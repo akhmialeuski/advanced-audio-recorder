@@ -86,7 +86,11 @@ import {
 	type Profile,
 	type ProfileKindId,
 } from './profiles';
-import { PROFILE_KINDS, type ProfileKind } from './profileKinds';
+import {
+	PROFILE_KINDS,
+	type ProfileKind,
+	type TemplateDialect,
+} from './profileKinds';
 import { ProfileTextChoice, ProfileTextSource } from './ProfileTextSource';
 import { appendTextToNote, readNoteText } from './ProfileNoteStore';
 import { ConfirmModal } from '../ui/ConfirmModal';
@@ -112,10 +116,8 @@ import {
 } from '../platform/capabilities';
 import { effectiveWordTimestamps } from '../transcription/providers/capabilities';
 import { errorMessage } from '../errors';
-import { sharedTemplateEngine } from '../templates/TemplateEngine';
 import { describeCheck } from '../templates/templateAnalysis';
 import { TemplateVariablesModal } from '../ui/TemplateVariablesModal';
-import type { TemplateCatalog } from '../templates/templateCatalog';
 
 /** Debounce delay for saving text settings, in milliseconds. */
 const TEXT_SETTING_SAVE_DEBOUNCE_MS = 500;
@@ -205,13 +207,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * and the caret out of the text area being typed in.
 	 */
 	private readonly recheckTemplateDebounced = debounce(
-		(id: string, body: string, variables: TemplateCatalog) => {
+		(id: string, body: string, template: TemplateDialect) => {
 			this.templateCheckRows
 				.get(id)
 				?.setDesc(
-					describeCheck(
-						sharedTemplateEngine().validate(body, variables),
-					),
+					describeCheck(template.check(body, this.plugin.settings)),
 				);
 		},
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
@@ -598,11 +598,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * @param profile - The profile whose body changed
 	 */
 	private recheckTemplate(profile: Profile): void {
-		const variables = PROFILE_KINDS.find(
+		const template = PROFILE_KINDS.find(
 			(kind) => kind.id === profile.kind,
-		)?.variables;
-		if (variables) {
-			this.recheckTemplateDebounced(profile.id, profile.body, variables);
+		)?.template;
+		if (template) {
+			this.recheckTemplateDebounced(profile.id, profile.body, template);
 		}
 	}
 
@@ -642,15 +642,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			profilesOfKind(this.plugin.settings.profiles, kind.id),
 			id,
 		);
-		if (!profile || !kind.variables) {
+		const template = kind.template;
+		if (!profile || !template) {
 			return;
 		}
-		const engine = sharedTemplateEngine();
 		new TemplateVariablesModal(this.app, {
 			subject: profile.name,
-			variables: kind.variables,
-			helpers: engine.helpers,
-			problems: engine.validate(profile.body, kind.variables),
+			variables: template.variables,
+			helpers: template.helpers(),
+			problems: template.check(profile.body, this.plugin.settings),
 		}).open();
 	}
 
@@ -875,17 +875,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 						profile.id === selectedProfileId(settings, kindId),
 					),
 					status: this.profileText.status(profile),
-					templateCheck: kind.variables
+					templateCheck: kind.template
 						? describeCheck(
-								sharedTemplateEngine().validate(
-									profile.body,
-									kind.variables,
-								),
+								kind.template.check(profile.body, settings),
 							)
 						: '',
 				})),
 			visible: kind.visible,
-			templated: kind.variables !== undefined,
+			templated: kind.template !== undefined,
 			renderTemplateCheck: (id, setting) =>
 				this.renderTemplateCheck(kind, id, setting),
 			add: (): void => {
