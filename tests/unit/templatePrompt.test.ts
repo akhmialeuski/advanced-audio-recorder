@@ -139,7 +139,7 @@ describe('readTemplateAnswer', () => {
 			['summary', 'actions', 'missing'],
 		);
 
-		expect([...answers]).toEqual([
+		expect([...(answers ?? [])]).toEqual([
 			['summary', 'S'],
 			['actions', ['a']],
 		]);
@@ -153,13 +153,16 @@ describe('readTemplateAnswer', () => {
 		'reads %s as the answer of a call of one part',
 		(_title, output, value) => {
 			expect(
-				readTemplateAnswer(output, ['summary']).get('summary'),
+				readTemplateAnswer(output, ['summary'])?.get('summary'),
 			).toEqual(value);
 		},
 	);
 
+	it('fails a call of several parts answered without a JSON object', () => {
+		expect(readTemplateAnswer('text', ['a', 'b'])).toBeUndefined();
+	});
+
 	it('reads nothing it cannot place', () => {
-		expect(readTemplateAnswer('text', ['a', 'b']).size).toBe(0);
-		expect(readTemplateAnswer('{"x": 1, "y": 2}', ['a']).size).toBe(0);
+		expect(readTemplateAnswer('{"x": 1, "y": 2}', ['a'])?.size).toBe(0);
 	});
 });

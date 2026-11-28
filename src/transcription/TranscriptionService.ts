@@ -140,7 +140,11 @@ import {
 	type RunFactsSource,
 	promptExpander,
 } from './runFacts';
-import { TemplatePass, templateProfileIds } from './templatePass';
+import {
+	TemplatePass,
+	templatePartProfiles,
+	templateProfileIds,
+} from './templatePass';
 import { TemplateRenderError } from '../templates/TemplateEngine';
 import {
 	costFromUsage,
@@ -821,20 +825,12 @@ export class TranscriptionService {
 		// The glossary, the roster, and the post-processing prompt of this run
 		// may be read from notes, and a note that went missing or could not be
 		// read leaves its profile on the text last read from it rather than on
-		// nothing. The run names only what it reads, by the gates that decide it
-		// reads it: terms resolved at all, speakers labelled, a pass that runs.
-		const lostSourceNotice = new ProfileTextSource(
-			this.app.vault,
-			unread,
-		).lostNotesNotice(settings, [
-			...(dictionaryTerms.length > 0
-				? ([ProfileKindId.Dictionary] as const)
-				: []),
-			...(diarize ? ([ProfileKindId.Participants] as const) : []),
-			...(postProcessing
-				? [PROMPT_KIND_OF_TASK[settings.llmPostProcessTask]]
-				: []),
-		]);
+		// nothing.
+		const lostSourceNotice = this.lostRunNotesNotice(settings, unread, {
+			dictionary: dictionaryTerms.length > 0,
+			diarize,
+			postProcessing,
+		});
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
@@ -2200,6 +2196,43 @@ export class TranscriptionService {
 			);
 			return markdown;
 		}
+	}
+
+	/**
+	 * What a run is told about the notes of the profiles it reads that are gone
+	 * or could not be read. The run names only what it reads, by the gates that
+	 * decide it reads it: terms resolved at all, speakers labelled, a pass that
+	 * runs, and the prompt profiles the parts of a note template name.
+	 * @param settings - The run's settings
+	 * @param unread - Ids of the profiles whose note could not be read
+	 * @param reads - Which of the run's profiles it reads
+	 */
+	private lostRunNotesNotice(
+		settings: AudioRecorderSettings,
+		unread: ReadonlySet<string>,
+		reads: {
+			dictionary: boolean;
+			diarize: boolean;
+			postProcessing: boolean;
+		},
+	): string | null {
+		const kinds: ProfileKindId[] = [];
+		if (reads.dictionary) {
+			kinds.push(ProfileKindId.Dictionary);
+		}
+		if (reads.diarize) {
+			kinds.push(ProfileKindId.Participants);
+		}
+		const source = new ProfileTextSource(this.app.vault, unread);
+		if (!reads.postProcessing) {
+			return source.lostNotesNotice(settings, kinds);
+		}
+		kinds.push(PROMPT_KIND_OF_TASK[settings.llmPostProcessTask]);
+		return source.lostNotesNotice(
+			settings,
+			kinds,
+			templatePartProfiles(settings),
+		);
 	}
 
 	/**

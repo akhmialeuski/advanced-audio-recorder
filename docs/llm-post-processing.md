@@ -90,29 +90,23 @@ The note is written from the selected **note template profile**: Markdown of you
 
 ![A note template profile page with Source set to Typed text, a template holding a summary part, an action items part and the transcript typed into it, and the Template variables row saying no problems were found](images/settings-note-template-page.png)
 
+<!-- prettier-ignore -->
 ```handlebars
-#
-{{title}}
+# {{title}}
 
-{{date recordedAt format='dddd, D MMMM YYYY'}}
-·
-{{duration}}
+{{date recordedAt format="dddd, D MMMM YYYY"}} · {{duration}}
 
 ## Summary
 
-{{#part 'summary' format='bullets' max=3}}
-	The three things that matter from this meeting, most important first.
-{{/part}}
+{{#part "summary" format="bullets" max=3}}The three things that matter from this meeting, most important first.{{/part}}
 
 ## Action items
 
-{{part 'actions' profile='Action items'}}
+{{part "actions" profile="Action items"}}
 
 ## Blockers
 
-{{#part 'blockers' format='bullets'}}
-	What stops a participant from moving on, and who is blocked.
-{{/part}}
+{{#part "blockers" format="bullets"}}What stops a participant from moving on, and who is blocked.{{/part}}
 
 {{transcript}}
 ```
@@ -171,14 +165,11 @@ For **Custom**, nothing is added: the instruction in the selected profile is the
 
 A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance. Only the prompt of the task that runs is filled in. Chapters that follow a run get the note the run wrote to; chapters generated later from the recording alone get the recording's facts only, so `{{title}}` is the recording's name and the note's properties are empty.
 
+<!-- prettier-ignore -->
 ```handlebars
-Summarize the meeting "{{title}}" held on
-{{date recordedAt format='dddd, D MMMM'}}
-({{duration}}).
-{{#if participants}}The participants were
-	{{join participants ', '}}; name them when you attribute an action item.{{/if}}
-The project is
-{{properties.project}}.
+Summarize the meeting "{{title}}" held on {{date recordedAt format="dddd, D MMMM"}} ({{duration}}).
+{{#if participants}}The participants were {{join participants ", "}}; name them when you attribute an action item.{{/if}}
+The project is {{properties.project}}.
 ```
 
 | Variable                | What it holds                                                                   |

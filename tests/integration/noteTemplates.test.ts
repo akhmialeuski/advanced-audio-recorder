@@ -202,6 +202,24 @@ describe('a run with a note template', () => {
 		);
 	});
 
+	it('uses the text last read from a part profile whose note is gone, with a notice', async () => {
+		const llm = scriptedLlm('{"actions": "A"}');
+
+		const { prompts } = await transcribe(
+			withTemplate('{{part "actions" profile="Action items"}}', [
+				{ ...ACTION_ITEMS, sourcePath: 'Prompts/Gone.md' },
+			]),
+			llm,
+		);
+
+		expect(prompts[0]?.system).toContain('Who does what for Weekly sync.');
+		expect(noticeMessages()).toEqual([
+			expect.stringMatching(
+				/"Action items".*Prompts\/Gone\.md.*so the text last read from it is used\./,
+			),
+		]);
+	});
+
 	it('asks for a separate part on its own and writes the rest when it fails', async () => {
 		silenceConsole('warn');
 		const llm = scriptedLlm(
@@ -220,7 +238,7 @@ describe('a run with a note template', () => {
 		expect(markdown).toBe('## Summary\n\nAll good.');
 		expect(noticeMessages()).toEqual(
 			expect.arrayContaining([
-				'The note template "Meeting" was written without "risks": the model could not be reached for it.',
+				'The note template "Meeting" was written without "risks": no answer the plugin could read came back for it.',
 			]),
 		);
 	});
@@ -240,27 +258,35 @@ describe('a run with a note template', () => {
 		expect(noticeMessages()).toEqual(
 			expect.arrayContaining([
 				expect.stringContaining(
-					'without "a", "b": the model could not be reached for them.',
+					'without "a", "b": no answer the plugin could read came back for them.',
 				),
 			]),
 		);
 	});
 
-	it('keeps the transcript when every call failed', async () => {
-		silenceConsole('warn');
+	it.each([
+		['the model cannot be reached', new Error('down')],
+		['the answer holds no JSON', 'Sorry, I cannot help with that.'],
+	])(
+		'keeps the transcript when %s for every call',
+		async (_title, answer) => {
+			silenceConsole('warn');
 
-		const { markdown } = await transcribe(
-			withTemplate('{{#part "a"}}A{{/part}}'),
-			scriptedLlm(new Error('down')),
-		);
+			const { markdown } = await transcribe(
+				withTemplate(
+					'## Summary\n\n{{#part "a"}}A{{/part}}\n\n## Actions\n\n{{#part "b"}}B{{/part}}',
+				),
+				scriptedLlm(answer),
+			);
 
-		expect(markdown).toBe('Ben sends the deck.');
-		expect(noticeMessages()).toEqual(
-			expect.arrayContaining([
-				'LLM post-processing failed; saving the raw transcript. no part of the note template "Meeting" could be filled',
-			]),
-		);
-	});
+			expect(markdown).toBe('Ben sends the deck.');
+			expect(noticeMessages()).toEqual(
+				expect.arrayContaining([
+					'LLM post-processing failed; saving the raw transcript. no part of the note template "Meeting" could be filled',
+				]),
+			);
+		},
+	);
 
 	it('leaves out a part whose profile is gone', async () => {
 		const llm = scriptedLlm('{"a": "A"}');

@@ -37,6 +37,10 @@ describe('answerItems', () => {
 			[{ text: 'Call Ben', owner: 'Anna' }, 42, null, ''],
 			['Call Ben', '42'],
 		],
+		[
+			['2.5 hours went into the migration', '-3 degrees at the site'],
+			['2.5 hours went into the migration', '-3 degrees at the site'],
+		],
 		[{ point: 'Only one' }, ['Only one']],
 		[[{ count: 1 }], []],
 	])('reads %p as %p', (answer, expected) => {
