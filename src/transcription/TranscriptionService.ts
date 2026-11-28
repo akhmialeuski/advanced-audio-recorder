@@ -560,6 +560,24 @@ function retryWaitMs(error: unknown, attempt: number): number | null {
 }
 
 /**
+ * The prompt of one post-processing task, with the run's facts filled in when
+ * that task is the one that runs. The others are handed over as typed: the
+ * request never sends them, so rendering one could only raise a notice about a
+ * prompt the model never sees.
+ * @param settings - The run's settings
+ * @param task - The task whose prompt this is
+ * @param expandPrompt - Fills the run's facts in
+ */
+function taskPrompt(
+	settings: AudioRecorderSettings,
+	task: LlmTask,
+	expandPrompt: PromptExpander,
+): string {
+	const text = resolveLlmPrompt(settings, task);
+	return task === settings.llmPostProcessTask ? expandPrompt(text) : text;
+}
+
+/**
  * Whether a buffer was transferred away, which leaves it empty for good.
  *
  * Read through the ES2024 `detached` property, typed here because the plugin
@@ -2048,6 +2066,8 @@ export class TranscriptionService {
 	): Promise<string> {
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		const llm = this.createLlm(settings, vendorId);
+		const promptOf = (task: LlmTask): string =>
+			taskPrompt(settings, task, expandPrompt);
 		const prompt = buildPostProcessPrompt(
 			settings.llmPostProcessTask === LlmTask.Summary
 				? plainText(transcript)
@@ -2058,15 +2078,9 @@ export class TranscriptionService {
 				segmentLanguages: segmentLanguages(transcript.segments),
 				// A prompt may name facts of the run, filled in here so the
 				// model is told which meeting, when, and with whom.
-				cleanupPrompt: expandPrompt(
-					resolveLlmPrompt(settings, LlmTask.Cleanup),
-				),
-				summaryPrompt: expandPrompt(
-					resolveLlmPrompt(settings, LlmTask.Summary),
-				),
-				customInstruction: expandPrompt(
-					resolveLlmPrompt(settings, LlmTask.Custom),
-				),
+				cleanupPrompt: promptOf(LlmTask.Cleanup),
+				summaryPrompt: promptOf(LlmTask.Summary),
+				customInstruction: promptOf(LlmTask.Custom),
 				// The user's Dictionary terms give the cleanup pass the canonical
 				// spellings, so even a single-pass run corrects garbled names and
 				// acronyms.

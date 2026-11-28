@@ -111,7 +111,7 @@ For **Custom**, nothing is added: the instruction in the selected profile is the
 
 ### Facts of the run in a prompt
 
-A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance.
+A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance. Only the prompt of the task that runs is filled in. Chapters that follow a run get the note the run wrote to; chapters generated later from the recording alone get the recording's facts only, so `{{title}}` is the recording's name and the note's properties are empty.
 
 ```handlebars
 Summarize the meeting "{{title}}" held on
@@ -133,10 +133,10 @@ The project is
 | `{{recordedAt}}`        | When the recording was made; format it with `{{date recordedAt format="..."}}`  |
 | `{{durationSeconds}}`   | Length in seconds; `{{duration}}` writes it as `1:02:05`                        |
 | `{{language}}`          | Language of the transcript, when the engine reported it                         |
-| `{{participants}}`      | Names of the participant profile used for the run                               |
-| `{{speakers}}`          | Distinct speakers of the transcript                                             |
-| `{{dictionary}}`        | Terms of the dictionary profile used for the run                                |
-| `{{tags}}`              | Tags of the note                                                                |
+| `{{participants}}`      | Names of the participant profile used for the run, as a list                    |
+| `{{speakers}}`          | Distinct speakers of the transcript, as a list                                  |
+| `{{dictionary}}`        | Terms of the dictionary profile used for the run, as a list                     |
+| `{{tags}}`              | Tags of the note, as a list                                                     |
 | `{{properties.<name>}}` | One property of the note                                                        |
 
 Lists such as `participants` are written with `{{join participants ", "}}` or repeated with `{{#each participants}}...{{/each}}`, and `{{#if ...}}...{{else}}...{{/if}}` leaves out a sentence when a fact is missing. The helpers are those of obsidian-citation-extended: `eq`, `ne`, `gt`, `lt`, `and`, `or`, `not`, `default`, `upper`, `lower`, `trim`, `truncate`, `replace`, `join`, `split`, `quote`, `date`, `time` and `duration`.
@@ -147,9 +147,9 @@ Three rules keep a prompt safe to write:
 - **A name the plugin does not know is sent as typed.** A JSON example such as `{"owner": "{{owner}}"}` reaches the model as written, and single braces are never touched.
 - **A prompt that cannot be filled in is sent as typed**, with a notice naming the problem, so a stray brace never costs you the pass.
 
-A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
+A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. It checks the prompt again each time you pause typing. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
 
-![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use and the Template variables row that lists them](images/settings-llm-prompt-editor.png)
+![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use](images/settings-llm-prompt-editor.png)
 
 ![The same page with Source set to Note, naming the note the prompt is read from](images/settings-llm-prompt-source-note.png)
 

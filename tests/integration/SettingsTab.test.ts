@@ -658,6 +658,43 @@ describe('AudioRecorderSettingTab', () => {
 			).toContain('Line 1, column 7: Unknown variable "titel".');
 		});
 
+		it('checks a prompt again once typing pauses, in place on the page', async () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
+			const row = tab.containerEl.createDiv({ cls: 'setting-item' });
+			row.createDiv({
+				cls: 'setting-item-name',
+				text: 'Template variables',
+			});
+			const desc = row.createDiv({
+				cls: 'setting-item-description',
+				text: 'No problems found.',
+			});
+			jest.useFakeTimers();
+			try {
+				void tab.setControlValue(
+					'profile.chapterPrompt.body#a',
+					'Summarize {{titel}}',
+				);
+
+				expect(desc.textContent).toBe('No problems found.');
+
+				await jest.advanceTimersByTimeAsync(
+					TEXT_SETTING_SAVE_DEBOUNCE_MS,
+				);
+
+				expect(desc.textContent).toBe(
+					'1 problem. Line 1, column 11: Unknown variable "titel".',
+				);
+				// Changed in place: the page is not drawn again, so the text
+				// area being typed in keeps the focus and the caret.
+				expect(updateSpy).not.toHaveBeenCalled();
+			} finally {
+				jest.useRealTimers();
+				tab.containerEl.empty();
+			}
+		});
+
 		it('lists nothing for a profile deleted while its page was open', () => {
 			mockSettings.transcriptionAutoChaptersEnabled = true;
 			mockSettings.profiles = [chapterProfile('a', 'Standup', 'x')];

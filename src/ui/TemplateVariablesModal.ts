@@ -39,12 +39,16 @@ interface Row {
 }
 
 /**
- * The rows of the variable table. A name is shown as a template writes it.
+ * The rows of the variable table. A name is shown as a template writes it, and
+ * an open one with the field it expects, since the object itself renders as
+ * nothing a reader wants.
  * @param variables - The catalogue
  */
 function variableRows(variables: TemplateCatalog): Row[] {
 	return variables.map((variable) => ({
-		name: `{{${variable.name}}}`,
+		name: variable.open
+			? `{{${variable.name}.<name>}}`
+			: `{{${variable.name}}}`,
 		description: variable.description,
 		example: variable.example ?? '',
 	}));

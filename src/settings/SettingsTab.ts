@@ -115,6 +115,8 @@ import { errorMessage } from '../errors';
 import { sharedTemplateEngine } from '../templates/TemplateEngine';
 import { describeCheck } from '../templates/templateAnalysis';
 import { TemplateVariablesModal } from '../ui/TemplateVariablesModal';
+import type { TemplateCatalog } from '../templates/templateCatalog';
+import { TEMPLATE_VARIABLES_ROW } from './sections/profilesSection';
 
 /** Debounce delay for saving text settings, in milliseconds. */
 const TEXT_SETTING_SAVE_DEBOUNCE_MS = 500;
@@ -135,6 +137,20 @@ const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
 	devices: [],
 	channelLimits: new Map(),
 };
+
+/**
+ * The description of the Template variables row on screen, or null when no
+ * profile page with one is open.
+ * @param container - The settings page
+ */
+function templateCheckDescription(container: HTMLElement): HTMLElement | null {
+	const row = Array.from(container.querySelectorAll('.setting-item')).find(
+		(item) =>
+			item.querySelector('.setting-item-name')?.textContent ===
+			TEMPLATE_VARIABLES_ROW,
+	);
+	return row?.querySelector<HTMLElement>('.setting-item-description') ?? null;
+}
 
 /**
  * Settings tab for the Audio Recorder plugin.
@@ -182,6 +198,25 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	private readonly saveTextSettingDebounced = debounce(
 		() => {
 			void this.plugin.saveSettings();
+		},
+		TEXT_SETTING_SAVE_DEBOUNCE_MS,
+		true,
+	);
+
+	/**
+	 * Checks a template body again once typing pauses and writes the result
+	 * into the Template variables row on screen. The row is changed in place
+	 * rather than the page read again, because a redraw would take the focus
+	 * and the caret out of the text area being typed in.
+	 */
+	private readonly recheckTemplateDebounced = debounce(
+		(body: string, variables: TemplateCatalog) => {
+			const desc = templateCheckDescription(this.containerEl);
+			if (desc) {
+				desc.textContent = describeCheck(
+					sharedTemplateEngine().validate(body, variables),
+				);
+			}
 		},
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
 		true,
@@ -453,6 +488,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (field) {
 			if (field.profile) {
 				field.profile.body = String(value);
+				this.recheckTemplate(field.profile);
 			}
 			// The body is a text area, so this fires per keystroke: the value
 			// is live in memory either way, only the write to disk waits.
@@ -558,6 +594,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		return saved.then(() => {
 			this.update();
 		});
+	}
+
+	/**
+	 * Schedules a new check of a profile's body, for a kind whose body is a
+	 * template, so the row under it follows the text as it is typed.
+	 * @param profile - The profile whose body changed
+	 */
+	private recheckTemplate(profile: Profile): void {
+		const variables = PROFILE_KINDS.find(
+			(kind) => kind.id === profile.kind,
+		)?.variables;
+		if (variables) {
+			this.recheckTemplateDebounced(profile.body, variables);
+		}
 	}
 
 	private getCompressionDescription(format: string): string {

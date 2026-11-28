@@ -185,7 +185,13 @@ async function transcribedWithAGap({
 		costs: { ...costs, totalUsd: () => 0.02 },
 		// Wired the way the plugin wires it, to the chapter service the
 		// top-up action is handed too.
-		generateChapters: async (target, transcript, runSettings, signal) => {
+		generateChapters: async (
+			target,
+			transcript,
+			runSettings,
+			_notePath,
+			signal,
+		) => {
 			await autoChapters.generate(target, transcript, {
 				signal,
 				runSettings,

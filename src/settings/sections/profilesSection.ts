@@ -24,6 +24,9 @@ import type { SettingGroupItem } from 'obsidian';
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
 
+/** Name of the row that lists what a profile's body can name. */
+export const TEMPLATE_VARIABLES_ROW = 'Template variables';
+
 /** Description of the row that names the note a profile's body is read from. */
 const PROFILE_NOTE_DESC =
 	'The note the text is read from, followed as it is edited, renamed, or moved. Its frontmatter is ignored.';
@@ -145,7 +148,7 @@ function profilePage(
 				visible: () => catalogue.templated,
 				items: [
 					{
-						name: 'Template variables',
+						name: TEMPLATE_VARIABLES_ROW,
 						desc: entry.templateCheck,
 						action: (): void => {
 							catalogue.showVariables(entry.id);
