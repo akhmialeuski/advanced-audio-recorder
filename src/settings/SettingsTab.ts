@@ -116,7 +116,6 @@ import { sharedTemplateEngine } from '../templates/TemplateEngine';
 import { describeCheck } from '../templates/templateAnalysis';
 import { TemplateVariablesModal } from '../ui/TemplateVariablesModal';
 import type { TemplateCatalog } from '../templates/templateCatalog';
-import { TEMPLATE_VARIABLES_ROW } from './sections/profilesSection';
 
 /** Debounce delay for saving text settings, in milliseconds. */
 const TEXT_SETTING_SAVE_DEBOUNCE_MS = 500;
@@ -138,19 +137,8 @@ const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
 	channelLimits: new Map(),
 };
 
-/**
- * The description of the Template variables row on screen, or null when no
- * profile page with one is open.
- * @param container - The settings page
- */
-function templateCheckDescription(container: HTMLElement): HTMLElement | null {
-	const row = Array.from(container.querySelectorAll('.setting-item')).find(
-		(item) =>
-			item.querySelector('.setting-item-name')?.textContent ===
-			TEMPLATE_VARIABLES_ROW,
-	);
-	return row?.querySelector<HTMLElement>('.setting-item-description') ?? null;
-}
+/** Marks a row drawn by hand that runs an action when clicked. */
+const CLICKABLE_ROW_CLASS = 'aar-setting-clickable-row';
 
 /**
  * Settings tab for the Audio Recorder plugin.
@@ -204,19 +192,27 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
+	 * The Template variables row of each profile page on screen, by profile id,
+	 * kept as the row was drawn. A profile page is drawn in an element of its
+	 * own beside the tab's, so the row is held rather than looked up in the DOM.
+	 */
+	private readonly templateCheckRows = new Map<string, Setting>();
+
+	/**
 	 * Checks a template body again once typing pauses and writes the result
-	 * into the Template variables row on screen. The row is changed in place
+	 * into that profile's Template variables row. The row is changed in place
 	 * rather than the page read again, because a redraw would take the focus
 	 * and the caret out of the text area being typed in.
 	 */
 	private readonly recheckTemplateDebounced = debounce(
-		(body: string, variables: TemplateCatalog) => {
-			const desc = templateCheckDescription(this.containerEl);
-			if (desc) {
-				desc.textContent = describeCheck(
-					sharedTemplateEngine().validate(body, variables),
+		(id: string, body: string, variables: TemplateCatalog) => {
+			this.templateCheckRows
+				.get(id)
+				?.setDesc(
+					describeCheck(
+						sharedTemplateEngine().validate(body, variables),
+					),
 				);
-			}
 		},
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
 		true,
@@ -606,8 +602,56 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			(kind) => kind.id === profile.kind,
 		)?.variables;
 		if (variables) {
-			this.recheckTemplateDebounced(profile.body, variables);
+			this.recheckTemplateDebounced(profile.id, profile.body, variables);
 		}
+	}
+
+	/**
+	 * Makes a profile's Template variables row open the list of variables on a
+	 * click, and keeps the row until the framework drops it, so a check made
+	 * while typing is written into it.
+	 * @param kind - The kind of the profile
+	 * @param id - The profile the row belongs to
+	 * @param setting - The row the framework built
+	 * @returns Forgets the row when the framework tears it down
+	 */
+	private renderTemplateCheck(
+		kind: ProfileKind,
+		id: string,
+		setting: Setting,
+	): () => void {
+		setting.settingEl.addClass(CLICKABLE_ROW_CLASS);
+		setting.settingEl.addEventListener('click', () => {
+			this.showTemplateVariables(kind, id);
+		});
+		setIcon(setting.controlEl.createSpan(), 'chevron-right');
+		this.templateCheckRows.set(id, setting);
+		return (): void => {
+			this.templateCheckRows.delete(id);
+		};
+	}
+
+	/**
+	 * Opens the list of what a profile's body can name, with its problems.
+	 * Nothing opens for a profile deleted while its page was open.
+	 * @param kind - The kind of the profile
+	 * @param id - The profile whose body is listed
+	 */
+	private showTemplateVariables(kind: ProfileKind, id: string): void {
+		const profile = findProfile(
+			profilesOfKind(this.plugin.settings.profiles, kind.id),
+			id,
+		);
+		if (!profile || !kind.variables) {
+			return;
+		}
+		const engine = sharedTemplateEngine();
+		new TemplateVariablesModal(this.app, {
+			subject: profile.name,
+			variables: kind.variables,
+			helpers: engine.helpers,
+			problems: engine.validate(profile.body, kind.variables),
+		}).open();
 	}
 
 	private getCompressionDescription(format: string): string {
@@ -842,19 +886,8 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				})),
 			visible: kind.visible,
 			templated: kind.variables !== undefined,
-			showVariables: (id): void => {
-				const profile = findProfile(ofKind(), id);
-				if (!profile || !kind.variables) {
-					return;
-				}
-				const engine = sharedTemplateEngine();
-				new TemplateVariablesModal(this.app, {
-					subject: profile.name,
-					variables: kind.variables,
-					helpers: engine.helpers,
-					problems: engine.validate(profile.body, kind.variables),
-				}).open();
-			},
+			renderTemplateCheck: (id, setting) =>
+				this.renderTemplateCheck(kind, id, setting),
 			add: (): void => {
 				const settings = this.plugin.settings;
 				const created = createProfile(

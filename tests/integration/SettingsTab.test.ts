@@ -637,19 +637,30 @@ describe('AudioRecorderSettingTab', () => {
 			expect(updateSpy).toHaveBeenCalledTimes(1);
 		});
 
+		/**
+		 * The Template variables row the open tab drew for the one profile.
+		 */
+		function templateVariablesRow(): HTMLElement {
+			// Drawn by the real update, then watched again, so a redraw
+			// caused by what the test does still shows.
+			updateSpy.mockRestore();
+			openSettingTab(tab);
+			updateSpy = jest
+				.spyOn(tab, 'update')
+				.mockImplementation(() => undefined);
+			return settingRow(tab.containerEl, 'Template variables');
+		}
+
 		it('checks a prompt as a template on its page and lists its variables', () => {
 			mockSettings.transcriptionAutoChaptersEnabled = true;
 			mockSettings.profiles = [
 				chapterProfile('a', 'Standup', 'Split {{titel}} by speaker'),
 			];
-			const row = rowIn(
-				pageOf(tab.getSettingDefinitions(), 'Standup'),
-				'Template variables',
-			);
+			const row = templateVariablesRow();
 
-			row.action?.(createDiv(), 0);
+			row.click();
 
-			expect(row.desc).toBe(
+			expect(el(row, SETTING.description).textContent).toBe(
 				'1 problem. Line 1, column 7: Unknown variable "titel".',
 			);
 			expect(
@@ -658,18 +669,16 @@ describe('AudioRecorderSettingTab', () => {
 			).toContain('Line 1, column 7: Unknown variable "titel".');
 		});
 
-		it('checks a prompt again once typing pauses, in place on the page', async () => {
+		it('checks a prompt again once typing pauses, in the row that was drawn', async () => {
 			mockSettings.transcriptionAutoChaptersEnabled = true;
 			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
-			const row = tab.containerEl.createDiv({ cls: 'setting-item' });
-			row.createDiv({
-				cls: 'setting-item-name',
-				text: 'Template variables',
-			});
-			const desc = row.createDiv({
-				cls: 'setting-item-description',
-				text: 'No problems found.',
-			});
+			const row = templateVariablesRow();
+			// Obsidian draws an open page in an element of its own beside the
+			// tab's, so the row is moved out of the tab's element here: the
+			// check has to reach it without looking it up there.
+			const page = createDiv();
+			page.appendChild(row);
+			const desc = el(row, SETTING.description);
 			jest.useFakeTimers();
 			try {
 				void tab.setControlValue(
@@ -691,21 +700,39 @@ describe('AudioRecorderSettingTab', () => {
 				expect(updateSpy).not.toHaveBeenCalled();
 			} finally {
 				jest.useRealTimers();
-				tab.containerEl.empty();
+				page.remove();
+			}
+		});
+
+		it('writes no check into a row the framework has dropped', async () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
+			const desc = el(templateVariablesRow(), SETTING.description);
+			tab.hide();
+			jest.useFakeTimers();
+			try {
+				void tab.setControlValue(
+					'profile.chapterPrompt.body#a',
+					'Summarize {{titel}}',
+				);
+				await jest.advanceTimersByTimeAsync(
+					TEXT_SETTING_SAVE_DEBOUNCE_MS,
+				);
+
+				expect(desc.textContent).toBe('No problems found.');
+			} finally {
+				jest.useRealTimers();
 			}
 		});
 
 		it('lists nothing for a profile deleted while its page was open', () => {
 			mockSettings.transcriptionAutoChaptersEnabled = true;
 			mockSettings.profiles = [chapterProfile('a', 'Standup', 'x')];
-			const row = rowIn(
-				pageOf(tab.getSettingDefinitions(), 'Standup'),
-				'Template variables',
-			);
+			const row = templateVariablesRow();
 			const opened = modalInstances.length;
 			mockSettings.profiles = [];
 
-			row.action?.(createDiv(), 0);
+			row.click();
 
 			expect(modalInstances).toHaveLength(opened);
 		});
