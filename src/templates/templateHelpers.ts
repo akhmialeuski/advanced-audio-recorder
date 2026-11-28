@@ -152,6 +152,23 @@ const RESERVED_SCALAR =
 	/^(true|false|yes|no|on|off|null|~|[-+]?(\d[\d_]*(\.\d*)?|\.\d+)([eE][-+]?\d+)?|0x[0-9a-fA-F]+|0o[0-7]+|[-+]?\.(inf|nan))$/i;
 
 /**
+ * `{{duration seconds}}`, or `{{duration}}` for the recording's own length,
+ * read from `durationSeconds` at the root of what the template renders with.
+ * A value the run does not have renders nothing, as it does for `date`,
+ * rather than the recording's length.
+ * @param args - The seconds, if given, and the options Handlebars appends
+ */
+function durationHelper(...args: unknown[]): string {
+	const values = positional(args);
+	if (values.length > 0) {
+		return formatDuration(values[0]);
+	}
+	const root = (optionsOf(args).data as { root?: unknown } | undefined)
+		?.root as { durationSeconds?: unknown } | undefined;
+	return formatDuration(root?.durationSeconds);
+}
+
+/**
  * Quotes a value for a YAML property when the bare text would not survive
  * there as the same string: a colon followed by a space, a leading character
  * YAML reserves, a quote, a line break, or text YAML reads as a boolean, a
@@ -348,8 +365,9 @@ export const TEMPLATE_HELPERS: readonly TemplateHelper[] = [
 	},
 	{
 		name: 'duration',
-		description: 'Seconds as a clock reading, e.g. 1:02:03.',
-		example: '{{duration durationSeconds}}',
-		fn: formatDuration,
+		description:
+			'Seconds as a clock reading, e.g. 1:02:03; without an argument, the length of the recording.',
+		example: '{{duration}}',
+		fn: durationHelper,
 	},
 ];

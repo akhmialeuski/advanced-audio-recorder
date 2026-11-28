@@ -199,7 +199,13 @@ function createSut(
 					return reported.usd;
 				},
 			}),
-			generateChapters: (file, transcript, _settings, signal) => {
+			generateChapters: (
+				file,
+				transcript,
+				_settings,
+				_notePath,
+				signal,
+			) => {
 				chaptered.push({ path: file.path, transcript });
 				return (
 					options.chapters?.(file.path, signal) ?? Promise.resolve()

@@ -19,7 +19,7 @@ import {
 } from './context';
 import { profileControlKey } from './controlKeys';
 import { listClass, nameFilter } from './rowHelpers';
-import type { SettingGroupItem } from 'obsidian';
+import type { Setting, SettingGroupItem } from 'obsidian';
 
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
@@ -133,6 +133,28 @@ function profilePage(
 							type: 'textarea',
 							key: profileControlKey(catalogue.bodyKey, entry.id),
 							rows: PROFILE_BODY_ROWS,
+						},
+					},
+				],
+			},
+			{
+				// A prompt names facts of the run, and the list of them sits
+				// next to the text being written, with what is wrong in it.
+				type: 'group',
+				cls: SETTINGS_SECTION_CLASS,
+				visible: () => catalogue.templated,
+				items: [
+					{
+						// Drawn by the tab, which keeps the row so a check made
+						// while typing is written into the row on screen.
+						name: 'Template variables',
+						desc: entry.templateCheck,
+						render: (setting: Setting): (() => void) => {
+							setting.setDesc(entry.templateCheck);
+							return catalogue.renderTemplateCheck(
+								entry.id,
+								setting,
+							);
 						},
 					},
 				],

@@ -62,6 +62,7 @@ export interface RecordingTranscriberServices {
 		file: TFile,
 		transcript: Transcript,
 		settings: AudioRecorderSettings,
+		notePath: string,
 		signal?: AbortSignal,
 	) => Promise<void>;
 }
@@ -216,6 +217,7 @@ export class RecordingTranscriber {
 					file,
 					result.transcript,
 					settings,
+					request.notePath,
 					request.token?.signal,
 				)
 			: null;
