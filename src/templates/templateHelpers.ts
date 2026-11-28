@@ -154,12 +154,14 @@ const RESERVED_SCALAR =
 /**
  * `{{duration seconds}}`, or `{{duration}}` for the recording's own length,
  * read from `durationSeconds` at the root of what the template renders with.
+ * A value the run does not have renders nothing, as it does for `date`,
+ * rather than the recording's length.
  * @param args - The seconds, if given, and the options Handlebars appends
  */
 function durationHelper(...args: unknown[]): string {
-	const [value] = positional(args);
-	if (value !== undefined) {
-		return formatDuration(value);
+	const values = positional(args);
+	if (values.length > 0) {
+		return formatDuration(values[0]);
 	}
 	const root = (optionsOf(args).data as { root?: unknown } | undefined)
 		?.root as { durationSeconds?: unknown } | undefined;

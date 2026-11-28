@@ -110,6 +110,12 @@ describe('date helpers', () => {
 		expect(text).toBe(String(new Date().getFullYear()));
 	});
 
+	it('renders nothing for a duration the run does not have', () => {
+		const text = render('{{duration pause}}', { durationSeconds: 3723 });
+
+		expect(text).toBe('');
+	});
+
 	it('renders a duration in seconds as a clock reading', () => {
 		const text = render('{{duration seconds}}', { seconds: 3723 });
 
