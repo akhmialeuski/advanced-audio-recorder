@@ -158,8 +158,14 @@ describe('readTemplateAnswer', () => {
 		},
 	);
 
-	it('fails a call of several parts answered without a JSON object', () => {
-		expect(readTemplateAnswer('text', ['a', 'b'])).toBeUndefined();
+	it.each([
+		['without a JSON object', 'text'],
+		[
+			'with an object naming none of them',
+			'{"result": {"a": "A", "b": "B"}}',
+		],
+	])('fails a call of several parts answered %s', (_title, output) => {
+		expect(readTemplateAnswer(output, ['a', 'b'])).toBeUndefined();
 	});
 
 	it('reads nothing it cannot place', () => {

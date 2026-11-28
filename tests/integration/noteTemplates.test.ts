@@ -267,6 +267,10 @@ describe('a run with a note template', () => {
 	it.each([
 		['the model cannot be reached', new Error('down')],
 		['the answer holds no JSON', 'Sorry, I cannot help with that.'],
+		[
+			'the answer names none of the parts',
+			'{"result": {"a": "Deck is late.", "b": "Ben sends it."}}',
+		],
 	])(
 		'keeps the transcript when %s for every call',
 		async (_title, answer) => {

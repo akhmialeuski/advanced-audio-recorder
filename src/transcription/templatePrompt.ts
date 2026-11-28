@@ -149,7 +149,7 @@ export function buildTemplatePrompt(input: TemplatePromptInput): LlmPrompt {
  * @param names - The names of the call's parts
  * @returns The raw answer per part, where a part the model left out is
  *   absent; undefined for a call of several parts whose answer holds no JSON
- *   object
+ *   object, or one that names none of its parts
  */
 export function readTemplateAnswer(
 	output: string,
@@ -167,13 +167,35 @@ export function readTemplateAnswer(
 			[only, parseJsonAnswer(output, 'array') ?? output.trim()],
 		]);
 	}
+	const answers = answersInObject(parsed, names);
+	// An object naming none of a shared call's parts, such as one wrapping
+	// them under a key of its own, breaks the contract as plain text does.
+	return answers.size === 0 && only === undefined ? undefined : answers;
+}
+
+/**
+ * The answer for each part found in the model's object. A call of one part
+ * whose object holds a single value under another key takes that value.
+ * @param parsed - The object the model answered with
+ * @param names - The names of the call's parts
+ */
+function answersInObject(
+	parsed: Record<string, unknown>,
+	names: readonly string[],
+): Map<string, unknown> {
 	const answers = new Map(
 		names
 			.filter((name) => Object.hasOwn(parsed, name))
 			.map((name) => [name, parsed[name]]),
 	);
 	const values = Object.values(parsed);
-	if (answers.size === 0 && only !== undefined && values.length === 1) {
+	const [only] = names;
+	if (
+		answers.size === 0 &&
+		names.length === 1 &&
+		only !== undefined &&
+		values.length === 1
+	) {
 		answers.set(only, values[0]);
 	}
 	return answers;
