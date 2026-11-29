@@ -193,7 +193,7 @@ describe('TranscriptStructurer', () => {
 			'a model that cannot be reached',
 			{},
 			{ answer: new Error('timeout') },
-			'Could not structure the transcript: no part of the note template "Sync" could be filled',
+			'Could not structure the transcript: timeout',
 		],
 	])(
 		'says so for %s, and records nothing',

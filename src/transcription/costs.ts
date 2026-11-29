@@ -699,14 +699,16 @@ export function runCostToRecord(
  * `recordLlmCall` fires once per completed call, so it must be given the cost of
  * that one call, not of the whole step.
  *
- * For post-processing and auto chapters a run makes exactly one call, so a
- * call's cost is the step's cost - {@link estimateStepCost} answers directly.
- * The advanced context agents are the exception: the step is a team of
- * `callCount` sequential calls, so its {@link estimateStepCost} line prices the
- * whole team. Charging that per call would multiply the team cost by the number
- * of calls in the session total. This prices one member instead (callCount = 1),
- * so the per-call amounts summed across the run add back up to the team line the
- * pre-run breakdown shows.
+ * Auto chapters make exactly one call, so a call's cost is the step's cost -
+ * {@link estimateStepCost} answers directly. Post-processing with a note
+ * template and the advanced context agents make several calls, so each call is
+ * charged its share of the step's line rather than the whole of it, which would
+ * multiply the step's cost by the number of calls in the session total.
+ *
+ * The context agents are a team of `callCount` sequential calls, priced here as
+ * one member (callCount = 1), so the per-call amounts summed across the run add
+ * back up to the team line the pre-run breakdown shows. A note template's call
+ * is priced as its share of the post-processing line.
  * @param step - Which billable step made the call
  * @param settings - The run's settings snapshot
  * @param durationSeconds - Material extent in seconds, null when unknown

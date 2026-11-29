@@ -37,6 +37,32 @@ describe('checkNoteTemplate', () => {
 		).toEqual([]);
 	});
 
+	it('takes parts of one name in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{#part "a"}}x{{/part}}{{else if properties.short}}{{#part "a"}}y{{/part}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{#part "a"}}x{{/part}}{{#if tags}}{{#part "a"}}y{{/part}}{{/if}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 49: Two parts are named "a"',
+			),
+		]);
+		expect(
+			check(
+				'{{#part "a"}}x{{/part}}{{#if title}}{{#part "a"}}y{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 37: Two parts are named "a"',
+			),
+		]);
+	});
+
 	it('warns about a template without parts', () => {
 		expect(check('# {{title}}')).toEqual([
 			expect.stringContaining('The template has no parts'),
@@ -77,6 +103,10 @@ describe('checkNoteTemplate', () => {
 			'Part "a" needs max to be a whole number',
 		],
 		[
+			'{{#part "a" separate="true"}}x{{/part}}',
+			'Part "a" needs separate to be true or false, without quotes.',
+		],
+		[
 			'{{#part "a" profile="P"}}x{{/part}}',
 			'Part "a" has both an instruction and profile="P"; keep one.',
 		],
@@ -85,8 +115,16 @@ describe('checkNoteTemplate', () => {
 			'Part "t" needs its columns, e.g. columns="Owner, Task, Due".',
 		],
 		[
+			'{{#part "d" format="decisions" layout="callout" callout="tip"}}x{{/part}}',
+			'Part "d" has an unknown setting "layout".',
+		],
+		[
 			'{{#part "t" format="tasks" style="org"}}x{{/part}}',
 			'Part "t" needs style to be plain, dataview or tasks.',
+		],
+		[
+			'{{#part "k" format="callout" folded="true"}}Key points.{{/part}}',
+			'Part "k" needs folded to be true or false, without quotes.',
 		],
 		['{{#part "a"}}  {{/part}}', 'Part "a" has no instruction'],
 		[
@@ -102,6 +140,9 @@ describe('checkNoteTemplate', () => {
 	it('leaves a format setting given as an expression to the run', () => {
 		expect(
 			check('{{#part "t" format="tasks" style=title}}x{{/part}}'),
+		).toEqual([]);
+		expect(
+			check('{{#part "t" format="table" columns=title}}x{{/part}}'),
 		).toEqual([]);
 	});
 
@@ -212,6 +253,31 @@ describe('checking the transcript of a template', () => {
 		);
 	});
 
+	it('takes the transcript in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{transcript callout="quote" folded=true}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{else if tags}}{{transcript timestamps=false}}{{else}}{{transcript speakers=false}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check('{{#each turns}}{{text}}{{else}}{{transcript}}{{/each}}'),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{#if tags}}{{transcript}}{{/if}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 2, column 40: The transcript is written more than once',
+			),
+		]);
+	});
+
 	it.each([
 		[
 			'{{transcript}}\n{{#if title}}{{transcript}}{{/if}}',
@@ -231,7 +297,7 @@ describe('checking the transcript of a template', () => {
 		],
 		[
 			'{{transcript callout="quote" folded="yes"}}',
-			'Line 2, column 1: {{transcript}} needs folded to be true or false.',
+			'Line 2, column 1: {{transcript}} needs folded to be true or false, without quotes.',
 		],
 		[
 			'{{transcript title="T"}}',
@@ -239,7 +305,7 @@ describe('checking the transcript of a template', () => {
 		],
 		[
 			'{{transcript chapters="yes"}}',
-			'Line 2, column 1: {{transcript}} needs chapters to be true, false or a heading level from 1 to 6.',
+			'Line 2, column 1: {{transcript}} needs chapters to be true, false or a heading level from 1 to 6, without quotes.',
 		],
 	])('finds what is wrong with %s', (source, message) => {
 		expect(check(source)).toEqual([expect.stringContaining(message)]);
@@ -262,7 +328,7 @@ describe('checking the callout of a part', () => {
 		],
 		[
 			'{{#part "a" callout="tip" folded="no"}}A{{/part}}',
-			'Part "a" needs folded to be true or false.',
+			'Part "a" needs folded to be true or false, without quotes.',
 		],
 	])('finds what is wrong with %s', (source, message) => {
 		expect(check(source)).toEqual([expect.stringContaining(message)]);
