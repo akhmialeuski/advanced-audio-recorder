@@ -254,6 +254,11 @@ export const PROFILES: readonly ProfileOption[] = [
 		kind: ProfileKindId.LlmCustom,
 		description: 'Custom instruction profile, by name, or none.',
 	},
+	{
+		param: 'template',
+		kind: ProfileKindId.LlmTemplate,
+		description: 'Note template profile, by name, or none.',
+	},
 ];
 
 /** Parameter that names the model of the run's engine. */

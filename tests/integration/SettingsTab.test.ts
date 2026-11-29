@@ -4,7 +4,7 @@
  * @module tests/integration/SettingsTab.test
  */
 
-import { App, Notice } from 'obsidian';
+import { App, Notice, Setting } from 'obsidian';
 import {
 	groupOf,
 	listIn,
@@ -723,6 +723,37 @@ describe('AudioRecorderSettingTab', () => {
 			} finally {
 				jest.useRealTimers();
 			}
+		});
+
+		it('checks a note template against the prompt profiles its parts name', () => {
+			mockSettings.transcriptionEnabled = true;
+			mockSettings.llmPostProcessEnabled = true;
+			mockSettings.llmPostProcessTask = 'template';
+			mockSettings.profiles = [
+				profileOf('llmCustom', 'c', 'Action items', 'Who does what.'),
+				profileOf(
+					'llmTemplate',
+					't',
+					'Meeting',
+					'{{part "actions" profile="Action items"}}\n{{part "risks" profile="Risks"}}',
+				),
+			];
+			const row = rowIn(
+				pageOf(tab.getSettingDefinitions(), 'Meeting'),
+				'Template variables',
+			);
+
+			const setting = new Setting(createDiv());
+			row.render?.(setting);
+			setting.settingEl.click();
+
+			expect(row.desc).toBe(
+				'1 problem. Line 2, column 1: Part "risks" names the profile "Risks", which no cleanup, summary or custom prompt profile is called.',
+			);
+			const text = at(modalInstances, modalInstances.length - 1).contentEl
+				.textContent;
+			expect(text).toContain('{{transcript}}');
+			expect(text).toContain('part');
 		});
 
 		it('lists nothing for a profile deleted while its page was open', () => {
