@@ -3,6 +3,7 @@
  * @module settings/settingsSchema
  */
 
+import { TaskStyle } from '../templates/partRenderers';
 import { ConversionLinkAction, OutputMode } from '../types';
 import {
 	FORMAT_WEBM,
@@ -708,6 +709,13 @@ export interface AudioRecorderSettings {
 	 * what the speech-translation endpoint does.
 	 */
 	llmTranslateTargetLanguage: string;
+	/**
+	 * How a tasks part of a note template writes who and by when, unless the
+	 * part names its own style: plain text, Dataview fields, or the Tasks
+	 * plugin's due date. Plain by default, since the plugin cannot read which
+	 * syntax the Tasks plugin is set to.
+	 */
+	llmTemplateTaskStyle: TaskStyle;
 	/** Engine that runs the post-processing pass */
 	llmProvider: LlmProviderId;
 	/** Engine that divides a transcript into chapters */
@@ -1117,6 +1125,7 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	llmPostProcessEnabled: false,
 	llmPostProcessTask: LlmTask.Cleanup,
 	llmTranslateTargetLanguage: '',
+	llmTemplateTaskStyle: TaskStyle.Plain,
 	profiles: seededProfiles(),
 	shippedProfileIds: shippedProfiles().map((profile) => profile.id),
 	selectedProfileIds: {

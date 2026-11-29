@@ -15,11 +15,12 @@ import {
 	TemplateProblemSeverity,
 	locationOf,
 } from './templateAnalysis';
-import { type AstCall, isCallTo, literal, setting } from './templateLiterals';
-import { TRANSCRIPT_HELPER, TRANSCRIPT_OPTIONS } from './transcriptPart';
+import { refusedSettings, settingNeed } from './partSettings';
+import { type AstCall, isCallTo, literalSettings } from './templateLiterals';
+import { TRANSCRIPT_HELPER, TRANSCRIPT_SETTINGS } from './transcriptPart';
 
-/** Settings of the transcript that are true or false. */
-const FLAGS: readonly string[] = ['folded', 'timestamps', 'speakers'];
+/** Names of the settings the transcript takes. */
+const TRANSCRIPT_OPTIONS = TRANSCRIPT_SETTINGS.map((each) => each.name);
 
 /** Settings that shape the callout, and mean nothing without one. */
 const CALLOUT_SHAPE: readonly string[] = ['title', 'folded'];
@@ -113,10 +114,9 @@ function settingProblems(node: AstCall): string[] {
 				(pair) =>
 					`{{transcript}} has an unknown setting "${pair.key}"; it takes ${TRANSCRIPT_OPTIONS.join(', ')}.`,
 			),
-		...FLAGS.filter((name) => {
-			const value = literal(setting(node, name));
-			return value !== undefined && typeof value !== 'boolean';
-		}).map((name) => `{{transcript}} needs ${name} to be true or false.`),
+		...refusedSettings(TRANSCRIPT_SETTINGS, literalSettings(node)).map(
+			(each) => `{{transcript}} ${settingNeed(each)}`,
+		),
 		...(given.has('callout')
 			? []
 			: CALLOUT_SHAPE.filter((name) => given.has(name)).map(

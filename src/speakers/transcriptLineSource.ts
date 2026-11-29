@@ -16,13 +16,13 @@ import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type { TranscriptSection } from '../sidecar/recordingSidecarModel';
 import type { TranscriptEditSidecar } from './applyTranscriptEdit';
 import { noteMarkdownOptions, type LineSpeakerSources } from './transcriptRows';
+import { restoreWikilinks } from '../templates/markdownSafety';
 import {
 	readRecordedTranscript,
 	type RecordedTranscript,
 } from '../transcription/recordedTranscript';
 import {
 	parseTranscriptLine,
-	restoreWikilinks,
 	type ParsedTranscriptLine,
 	type TranscriptMarkdownOptions,
 } from '../transcription/transcriptFormat';

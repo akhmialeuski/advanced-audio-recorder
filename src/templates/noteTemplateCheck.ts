@@ -35,10 +35,11 @@ import {
 	NOTE_TEMPLATE_VARIABLES,
 	PART_HELPER,
 	PARTS_ROOT,
-	SHARED_PART_OPTIONS,
+	SHARED_PART_SETTINGS,
 	noteTemplateEngine,
 } from './noteTemplate';
 import { DEFAULT_PART_FORMAT, partFormat, partFormats } from './partFormats';
+import { refusedSettings, settingNeed } from './partSettings';
 
 /** One part as the template text declares it. */
 export interface DeclaredPart {
@@ -251,7 +252,7 @@ function partProblems(
 	return [
 		...placementProblems(part, label, error),
 		...formatProblems(part, label, error),
-		...maxProblems(part, label, error),
+		...settingProblems(part, label, error),
 		...instructionProblems(part, label, error),
 		...profileProblems(part, label, isProfile),
 	];
@@ -296,7 +297,11 @@ function formatProblems(
 	error: PartError,
 ): TemplateProblem[] {
 	const format = partFormat(part.format);
-	const known = new Set([...SHARED_PART_OPTIONS, ...(format?.options ?? [])]);
+	const known = new Set(
+		[...SHARED_PART_SETTINGS, ...(format?.options ?? [])].map(
+			(setting) => setting.name,
+		),
+	);
 	const names = partFormats()
 		.map((each) => each.id)
 		.join(', ');
@@ -337,25 +342,23 @@ function formatCheck(
 }
 
 /**
- * A most-items setting that is not a whole number above zero.
+ * A setting given a value it does not hold: a quoted max, folded="true", a
+ * style no checklist is written in. The run reads only the values accepted
+ * here, so what is reported here is what the run would ignore. A setting
+ * given as an expression is left to the run, which knows its value.
  * @param part - The part
  * @param label - How problems name it
  * @param error - Makes an error at the part
  */
-function maxProblems(
+function settingProblems(
 	part: DeclaredPart,
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	const max = setting(part.node, 'max');
-	if (max === undefined) {
-		return [];
-	}
-	const value = literal(max);
-	const whole = typeof value === 'number' && Number.isInteger(value);
-	return whole && value > 0
-		? []
-		: [error(`${label} needs max to be a whole number, e.g. max=5.`)];
+	return refusedSettings(
+		[...SHARED_PART_SETTINGS, ...(partFormat(part.format)?.options ?? [])],
+		literalSettings(part.node),
+	).map((setting) => error(`${label} ${settingNeed(setting)}`));
 }
 
 /**

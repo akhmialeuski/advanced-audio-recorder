@@ -77,6 +77,10 @@ describe('checkNoteTemplate', () => {
 			'Part "a" needs max to be a whole number',
 		],
 		[
+			'{{#part "a" separate="true"}}x{{/part}}',
+			'Part "a" needs separate to be true or false, without quotes.',
+		],
+		[
 			'{{#part "a" profile="P"}}x{{/part}}',
 			'Part "a" has both an instruction and profile="P"; keep one.',
 		],
@@ -87,6 +91,10 @@ describe('checkNoteTemplate', () => {
 		[
 			'{{#part "t" format="tasks" style="org"}}x{{/part}}',
 			'Part "t" needs style to be plain, dataview or tasks.',
+		],
+		[
+			'{{#part "k" format="callout" folded="true"}}Key points.{{/part}}',
+			'Part "k" needs folded to be true or false, without quotes.',
 		],
 		['{{#part "a"}}  {{/part}}', 'Part "a" has no instruction'],
 		[
@@ -102,6 +110,9 @@ describe('checkNoteTemplate', () => {
 	it('leaves a format setting given as an expression to the run', () => {
 		expect(
 			check('{{#part "t" format="tasks" style=title}}x{{/part}}'),
+		).toEqual([]);
+		expect(
+			check('{{#part "t" format="table" columns=title}}x{{/part}}'),
 		).toEqual([]);
 	});
 
@@ -231,7 +242,7 @@ describe('checking the transcript of a template', () => {
 		],
 		[
 			'{{transcript callout="quote" folded="yes"}}',
-			'Line 2, column 1: {{transcript}} needs folded to be true or false.',
+			'Line 2, column 1: {{transcript}} needs folded to be true or false, without quotes.',
 		],
 		[
 			'{{transcript title="T"}}',

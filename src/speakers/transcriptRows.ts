@@ -27,8 +27,8 @@ import {
 import {
 	collectSpeakers,
 	dominantSegmentLanguage,
-	normalizeWhitespace,
 } from '../transcription/transcriptModel';
+import { normalizeWhitespace } from '../templates/markdownSafety';
 import type {
 	Transcript,
 	TranscriptSegment,

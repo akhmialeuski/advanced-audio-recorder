@@ -44,15 +44,16 @@ export function setting(node: AstCall, key: string): AstExpression | undefined {
 }
 
 /**
- * The settings of a call written as literals, by name; a setting given as an
- * expression is left out, since only a run knows its value.
+ * The settings of a call written as literals, by name. A setting given as an
+ * expression is present with the value undefined, since only a run knows its
+ * value, so a check can tell it from a setting that was not given at all.
  * @param node - The call
  */
 export function literalSettings(node: AstCall): Record<string, unknown> {
 	return Object.fromEntries(
-		(node.hash?.pairs ?? [])
-			.map((pair) => [pair.key, literal(pair.value)] as const)
-			.filter(([, value]) => value !== undefined),
+		(node.hash?.pairs ?? []).map(
+			(pair) => [pair.key, literal(pair.value)] as const,
+		),
 	);
 }
 

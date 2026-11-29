@@ -12,20 +12,42 @@
 
 import type { HelperDelegate, HelperOptions } from 'handlebars';
 import { renderCallout } from './partRenderers';
+import {
+	type PartSetting,
+	acceptedSettings,
+	booleanSetting,
+	textOrBooleanSetting,
+	textSetting,
+} from './partSettings';
 import type { TemplateCatalog } from './templateCatalog';
 import type { TemplateHelper } from './templateHelpers';
 
 /** Name of the helper that writes the transcript. */
 export const TRANSCRIPT_HELPER = 'transcript';
 
-/** Settings `{{transcript}}` accepts. */
-export const TRANSCRIPT_OPTIONS: readonly string[] = [
-	'callout',
-	'title',
-	'folded',
-	'timestamps',
-	'speakers',
+/**
+ * Settings `{{transcript}}` takes, with what each holds. The check reports a
+ * value one refuses, and the run reads only the values it accepts, as for the
+ * settings of a part ({@link module:templates/partSettings}).
+ */
+export const TRANSCRIPT_SETTINGS: readonly PartSetting[] = [
+	textOrBooleanSetting('callout'),
+	textSetting('title'),
+	booleanSetting('folded'),
+	booleanSetting('timestamps'),
+	booleanSetting('speakers'),
 ];
+
+/**
+ * The settings of one `{{transcript}}` the run reads: only those it takes,
+ * with values they accept.
+ * @param hash - The helper's settings as the template gave them
+ */
+function transcriptSettings(
+	hash: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+	return acceptedSettings(TRANSCRIPT_SETTINGS, hash);
+}
 
 /** What a template changes about the transcript lines themselves. */
 export interface TranscriptOverrides {
@@ -48,31 +70,24 @@ export const TURN_FIELDS: TemplateCatalog = [
 ];
 
 /**
- * A setting given as true or false, undefined otherwise.
- * @param value - The setting
- */
-function flag(value: unknown): boolean | undefined {
-	return typeof value === 'boolean' ? value : undefined;
-}
-
-/**
  * The transcript in a callout when the settings ask for one.
  * @param text - The transcript lines
- * @param hash - The helper's settings
+ * @param hash - The helper's settings as the template gave them
  */
 function inCallout(
 	text: string,
 	hash: Readonly<Record<string, unknown>>,
 ): string {
-	const callout = hash['callout'];
+	const settings = transcriptSettings(hash);
+	const callout = settings['callout'];
 	if (callout === undefined || callout === false) {
 		return text;
 	}
 	return renderCallout(text, {
 		options: {
 			type: typeof callout === 'string' ? callout : 'note',
-			title: hash['title'],
-			folded: hash['folded'],
+			title: settings['title'],
+			folded: settings['folded'],
 		},
 	});
 }
@@ -92,14 +107,15 @@ export function transcriptHelper(render: TranscriptRenderer): HelperDelegate {
 
 /**
  * The overrides a template's `{{transcript}}` settings make.
- * @param hash - The helper's settings
+ * @param hash - The helper's settings as the template gave them
  */
 export function transcriptOverrides(
 	hash: Readonly<Record<string, unknown>>,
 ): TranscriptOverrides {
+	const settings = transcriptSettings(hash);
 	return {
-		timestamps: flag(hash['timestamps']),
-		speakers: flag(hash['speakers']),
+		timestamps: settings['timestamps'] as boolean | undefined,
+		speakers: settings['speakers'] as boolean | undefined,
 	};
 }
 

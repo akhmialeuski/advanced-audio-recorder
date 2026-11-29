@@ -219,6 +219,7 @@ export function fullyPopulatedSettings(): Omit<
 		llmPostProcessEnabled: true,
 		llmPostProcessTask: 'summary',
 		llmTranslateTargetLanguage: 'Spanish',
+		llmTemplateTaskStyle: 'dataview',
 		profiles: [
 			{ id: 'p1', kind: 'dictionary', name: 'General', body: 'Foo\nBar' },
 			{

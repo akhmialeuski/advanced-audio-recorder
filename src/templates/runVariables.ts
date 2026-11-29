@@ -105,23 +105,27 @@ export const RUN_VARIABLES: TemplateCatalog = [
 	},
 	{
 		name: 'participants',
-		description: 'Names of the participant profile used for the run.',
-		example: 'Anna, Ben',
+		description:
+			'Names of the participant profile used for the run, as a list; join writes them out.',
+		example: '{{join participants ", "}}',
 	},
 	{
 		name: 'speakers',
-		description: 'Distinct speakers of the transcript.',
-		example: 'Anna, Speaker 2',
+		description:
+			'Distinct speakers of the transcript, as a list; join writes them out.',
+		example: '{{join speakers ", "}}',
 	},
 	{
 		name: 'dictionary',
-		description: 'Terms of the dictionary profile used for the run.',
-		example: 'Kubernetes, OKR',
+		description:
+			'Terms of the dictionary profile used for the run, as a list; join writes them out.',
+		example: '{{join dictionary ", "}}',
 	},
 	{
 		name: 'tags',
-		description: 'Tags of the note the result goes to.',
-		example: 'meeting, project/atlas',
+		description:
+			'Tags of the note the result goes to, as a list; join writes them out.',
+		example: '{{join tags ", "}}',
 	},
 	{
 		name: PROPERTIES_ROOT,

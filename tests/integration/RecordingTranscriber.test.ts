@@ -400,6 +400,7 @@ describe('the chapters that follow a run', () => {
 				selectedProfileIds: run.settings.selectedProfileIds,
 				transcriptionAutoChaptersOnTranscribe: true,
 			}),
+			run.notePath,
 			token.signal,
 		);
 	});
