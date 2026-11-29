@@ -18,15 +18,18 @@ import {
 	answerText,
 } from './partReaders';
 import {
+	DECISION_LAYOUTS,
 	type PartShape,
+	TERM_LAYOUTS,
 	TaskStyle,
 	listOf,
 	renderCallout,
-	renderLeads,
+	renderDecisions,
 	renderOutline,
 	renderQuotes,
 	renderTable,
 	renderTasks,
+	renderTerms,
 	tableColumns,
 } from './partRenderers';
 
@@ -196,12 +199,12 @@ const FORMATS: readonly PartFormat[] = [
 			['decision', 'what was decided'],
 			['reason', 'why, when the transcript says, or ""'],
 		],
-		description: 'Decisions, each with its reason.',
+		description:
+			'Decisions, each with its reason; layout="callout" puts them in a callout.',
 		outputRatio: 0.05,
-		options: [],
+		options: [choiceSetting('layout', DECISION_LAYOUTS)],
 		splitsAtColon: true,
-		write: (records, shape) =>
-			renderLeads(records, shape, 'decision', 'reason'),
+		write: renderDecisions,
 	}),
 	recordFormat({
 		id: 'terms',
@@ -209,12 +212,12 @@ const FORMATS: readonly PartFormat[] = [
 			['term', 'a name, term or acronym used in the recording'],
 			['definition', 'what it means there, in one sentence'],
 		],
-		description: 'A glossary of the terms used, each with its meaning.',
+		description:
+			'A glossary of the terms used, each with its meaning; layout="table" writes it as a table.',
 		outputRatio: 0.05,
-		options: [],
+		options: [choiceSetting('layout', TERM_LAYOUTS)],
 		splitsAtColon: true,
-		write: (records, shape) =>
-			renderLeads(records, shape, 'term', 'definition'),
+		write: renderTerms,
 	}),
 	recordFormat({
 		id: 'outline',

@@ -130,8 +130,8 @@ The formats:
 | `bullets`   | A bulleted list.                                                                                                          |                                                                                                                         |
 | `numbered`  | A numbered list, for steps in order.                                                                                      |                                                                                                                         |
 | `tasks`     | A checklist of action items with who does each and by when: `- [ ] Send the deck (Ben, due 2026-10-01)`.                  | `style="dataview"` writes `[owner:: Ben] [due:: 2026-10-01]`, `style="tasks"` writes the Tasks plugin's `📅 2026-10-01` |
-| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         |                                                                                                                         |
-| `terms`     | A glossary of the names and terms used, each with its meaning.                                                            |                                                                                                                         |
+| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         | `layout="callout"` puts the list in a success callout                                                                   |
+| `terms`     | A glossary of the names and terms used, each with its meaning.                                                            | `layout="table"` writes a table of terms and definitions                                                                |
 | `outline`   | The topics discussed, each with its points nested under it.                                                               |                                                                                                                         |
 | `quotes`    | Quotes as said, each in a quote block with who said it and a link to the moment in the recording, which the player opens. |                                                                                                                         |
 | `table`     | A table with the columns the part names.                                                                                  | `columns="Owner, Task, Due"`, required                                                                                  |
@@ -183,6 +183,26 @@ The deck is late, and Ben sends it on Friday.
 - [ ] Send the deck (Ben, due 2026-10-01)
 ```
 
+`tasks` with `style="dataview"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck [owner:: Ben] [due:: 2026-10-01]
+```
+
+`tasks` with `style="tasks"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben) 📅 2026-10-01
+```
+
 `decisions`:
 
 ```json
@@ -201,6 +221,31 @@ The deck is late, and Ben sends it on Friday.
 
 ```markdown
 - **OKR**: Objectives and key results
+```
+
+`decisions` with `layout="callout"`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+> [!success]
+> - **Ship Friday**: QA is done
+```
+
+`terms` with `layout="table"`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+| Term | Definition                 |
+| ---- | -------------------------- |
+| OKR  | Objectives and key results |
 ```
 
 `outline`:

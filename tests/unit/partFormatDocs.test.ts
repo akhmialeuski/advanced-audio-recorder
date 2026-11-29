@@ -1,6 +1,7 @@
 /**
  * The examples of the part formats in the documentation, checked against the
- * code: each example's model answer, read and written by its format, has to
+ * code: every format and every shape a choice of it gives has an example, and
+ * each example's model answer, read and written by its format, has to
  * come out as the Markdown the page shows, so the page cannot drift from what
  * the plugin writes.
  * @module tests/unit/partFormatDocs.test
@@ -48,10 +49,32 @@ function link(seconds: number): string {
 }
 
 describe('the examples of the part formats', () => {
-	it('show every format once', () => {
-		expect(examples.map((example) => example.id)).toEqual(
-			partFormats().map((format) => format.id),
+	it('show every format, and every value of every choice it takes', () => {
+		const shown = new Set(
+			examples.flatMap(({ id, options }) => [
+				id,
+				...Object.entries(options).map(
+					([name, value]) => `${id} ${name}=${value}`,
+				),
+			]),
 		);
+		// The first value of a choice is the one a part without the setting
+		// writes, so the example without it shows it.
+		const wanted = partFormats().flatMap((format) => [
+			format.id,
+			...format.options.flatMap((setting) =>
+				setting.kind === 'choice'
+					? setting.values
+							.slice(1)
+							.map(
+								(value) =>
+									`${format.id} ${setting.name}=${value}`,
+							)
+					: [],
+			),
+		]);
+
+		expect(wanted.filter((entry) => !shown.has(entry))).toEqual([]);
 	});
 
 	it.each(examples.map((example) => [example.id, example]))(

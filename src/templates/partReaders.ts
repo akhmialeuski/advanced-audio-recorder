@@ -172,7 +172,9 @@ function textRecord(
 	[main = '', second]: readonly string[],
 	splitsAtColon: boolean,
 ): PartRecord | undefined {
-	const text = clean(unmarked(scalarText(item)));
+	// Only a string is a record sent as text: a number in place of a task or
+	// a quote is an item that cannot be repaired, and is dropped on its own.
+	const text = typeof item === 'string' ? clean(unmarked(item)) : '';
 	// A colon divides only with a space or the end after it, so a time such
 	// as 10:30 in a decision stays whole.
 	const colon = text.search(/:(?:\s|$)/);

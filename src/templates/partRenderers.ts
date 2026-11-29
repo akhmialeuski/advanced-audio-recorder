@@ -346,3 +346,47 @@ export function renderCallout(text: string, shape: PartShape): string {
 	const head = `> [!${type || 'note'}]${fold}${title ? ` ${title}` : ''}`;
 	return `${head}\n${quoted(text)}`;
 }
+
+/** The shapes a list of decisions is written in. */
+export const DECISION_LAYOUTS = ['list', 'callout'] as const;
+
+/** The shapes a glossary is written in. */
+export const TERM_LAYOUTS = ['list', 'table'] as const;
+
+/**
+ * Decisions with their reasons: a list, or with `layout="callout"` the same
+ * list in a success callout, so the decisions stand out from the notes.
+ * @param records - The decisions
+ * @param shape - The part's settings
+ */
+export function renderDecisions(
+	records: readonly PartRecord[],
+	shape: PartShape,
+): string {
+	const list = renderLeads(records, shape, 'decision', 'reason');
+	return shape.options['layout'] === 'callout'
+		? renderCallout(list, { ...shape, options: { type: 'success' } })
+		: list;
+}
+
+/**
+ * A glossary: a list of definitions, or with `layout="table"` a table of
+ * terms and definitions.
+ * @param records - The terms
+ * @param shape - The part's settings
+ */
+export function renderTerms(
+	records: readonly PartRecord[],
+	shape: PartShape,
+): string {
+	if (shape.options['layout'] !== 'table') {
+		return renderLeads(records, shape, 'term', 'definition');
+	}
+	return renderTable(
+		records.map((record) => ({
+			Term: record['term'] ?? '',
+			Definition: record['definition'] ?? '',
+		})),
+		{ ...shape, options: { columns: 'Term, Definition' } },
+	);
+}

@@ -206,9 +206,27 @@ describe('records with a lead', () => {
 	});
 });
 
-describe('the three deviations of a record format', () => {
+describe('the three deviations of a list format', () => {
 	const table = { options: { columns: 'Owner, Task' } };
-	it.each([
+	/** Each list format with an answer as a string of lines, as strings in place of objects, and as one object in place of a list. */
+	const deviations: readonly (readonly [string, unknown, string])[] = [
+		['bullets', 'a\n- b', '- a\n- b'],
+		['bullets', ['a'], '- a'],
+		['bullets', { point: 'a' }, '- a'],
+		['numbered', '1. a\n2) b', '1. a\n2. b'],
+		['numbered', ['a'], '1. a'],
+		['numbered', { step: 'a' }, '1. a'],
+		[
+			'tasks',
+			'Send the deck\n- [ ] Book a room',
+			'- [ ] Send the deck\n- [ ] Book a room',
+		],
+		['tasks', ['Send the deck', 42], '- [ ] Send the deck'],
+		[
+			'tasks',
+			{ text: 'Send the deck', owner: 'Ben' },
+			'- [ ] Send the deck (Ben)',
+		],
 		[
 			'terms',
 			'OKR: Objectives\nKPI: Indicator',
@@ -260,7 +278,23 @@ describe('the three deviations of a record format', () => {
 			{ Owner: 'Ben', Task: 'Deck' },
 			'| Owner | Task |\n| ----- | ---- |\n| Ben   | Deck |',
 		],
-	])('repairs %s from %p', (id, answer, expected) => {
+	];
+
+	it('covers every format that asks for a list', () => {
+		const lists = partFormats()
+			.filter((format) =>
+				format
+					.contract({ options: { columns: 'A' } })
+					.includes('array'),
+			)
+			.map((format) => format.id);
+
+		expect([...new Set(deviations.map(([id]) => id))].sort()).toEqual(
+			lists.sort(),
+		);
+	});
+
+	it.each(deviations)('repairs %s from %p', (id, answer, expected) => {
 		expect(written(id, answer, id === 'table' ? table : {})).toBe(expected);
 	});
 });
