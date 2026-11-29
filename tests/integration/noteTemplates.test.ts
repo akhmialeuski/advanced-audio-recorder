@@ -224,6 +224,18 @@ describe('a run with a note template', () => {
 		]);
 	});
 
+	it('reads and names no part profile in a run of another task', async () => {
+		const settings = withTemplate(
+			'{{part "actions" profile="Action items"}}',
+			[{ ...ACTION_ITEMS, sourcePath: 'Prompts/Gone.md' }],
+		);
+		settings.llmPostProcessTask = 'cleanup';
+
+		await transcribe(settings, scriptedLlm('Cleaned.'));
+
+		expect(noticeMessages()).toEqual([]);
+	});
+
 	it('asks for a separate part on its own and writes the rest when it fails', async () => {
 		silenceConsole('warn');
 		const llm = scriptedLlm(
@@ -233,13 +245,15 @@ describe('a run with a note template', () => {
 
 		const { markdown, prompts } = await transcribe(
 			withTemplate(
-				'## Summary\n\n{{#part "summary"}}Summary.{{/part}}\n\n## Risks\n\n{{#part "risks" separate=true}}Risks.{{/part}}',
+				'## Summary\n\n{{#part "summary"}}Summary.{{/part}}\n\n## Risks\n\n{{#part "risks" separate=true empty="No risks."}}Risks.{{/part}}',
 			),
 			llm,
 		);
 
 		expect(prompts).toHaveLength(2);
+		// A part whose call failed is left out, not written as found empty.
 		expect(markdown).toBe('## Summary\n\nAll good.');
+		expect(markdown).not.toContain('No risks.');
 		expect(noticeMessages()).toEqual(
 			expect.arrayContaining([
 				'The note template "Meeting" was written without "risks": no answer the plugin could read came back for it.',

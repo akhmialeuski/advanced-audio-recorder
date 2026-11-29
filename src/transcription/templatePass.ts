@@ -196,7 +196,7 @@ export class TemplatePass {
 				`The note template "${this.request.templateName}" was written without ${failed.map((name) => `"${name}"`).join(', ')}: no answer the plugin could read came back for ${failed.length === 1 ? 'it' : 'them'}.`,
 			);
 		}
-		return assembleNote(template, context, results);
+		return assembleNote(template, context, results, new Set(failed));
 	}
 
 	/**

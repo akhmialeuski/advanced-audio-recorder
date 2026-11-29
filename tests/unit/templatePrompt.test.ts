@@ -116,6 +116,20 @@ describe('buildTemplatePrompt', () => {
 		expect(prompt.system).toContain('in the language of the transcript');
 		expect(prompt.user).toBe('');
 	});
+
+	it.each([new Date(2026, 10, 29, 0, 30), new Date(2026, 10, 29, 23, 30)])(
+		'tells the local date of a recording made at %s',
+		(when) => {
+			const prompt = buildTemplatePrompt({
+				parts: [],
+				facts: { ...facts, recordedAt: when.getTime() },
+				glossary: [],
+				transcript,
+			});
+
+			expect(prompt.system).toContain('Recorded: 2026-11-29');
+		},
+	);
 });
 
 describe('transcriptForModel', () => {

@@ -3,33 +3,33 @@
  * @module tests/unit/jsonAnswer.test
  */
 
-import {
-	extractJsonText,
-	parseJsonAnswer,
-} from 'src/transcription/llm/jsonAnswer';
-
-describe('extractJsonText', () => {
-	it.each([
-		['Here: [1, 2] done', 'array', '[1, 2]'],
-		['```json\n{"a": 1}\n```', 'object', '{"a": 1}'],
-		['no brackets', 'array', null],
-		['} reversed {', 'object', null],
-	] as const)('reads %p as %p', (output, kind, expected) => {
-		expect(extractJsonText(output, kind)).toBe(expected);
-	});
-});
+import { parseJsonAnswer } from 'src/transcription/llm/jsonAnswer';
 
 describe('parseJsonAnswer', () => {
-	it('answers the value of the kind asked for', () => {
-		expect(parseJsonAnswer('x [1] y', 'array')).toEqual([1]);
-		expect(parseJsonAnswer('{"a": [1]}', 'object')).toEqual({ a: [1] });
+	it.each([
+		['prose around an array', 'Here: [1, 2] done', 'array', [1, 2]],
+		['a fenced object', '```json\n{"a": 1}\n```', 'object', { a: 1 }],
+		['a bare object', '{"a": [1]}', 'object', { a: [1] }],
+	] as const)(
+		'answers the value of the kind asked for in %s',
+		(_title, output, kind, expected) => {
+			expect(
+				kind === 'array'
+					? parseJsonAnswer(output, kind)
+					: parseJsonAnswer(output, kind),
+			).toEqual(expected);
+		},
+	);
+
+	it('answers nothing for broken JSON or none at all', () => {
+		expect(parseJsonAnswer('{"a": }', 'object')).toBeUndefined();
+		expect(parseJsonAnswer('[1,]', 'array')).toBeUndefined();
+		expect(parseJsonAnswer('} reversed {', 'object')).toBeUndefined();
+		expect(parseJsonAnswer('nothing', 'object')).toBeUndefined();
 	});
 
-	it('answers nothing for broken JSON or a value of another kind', () => {
-		expect(parseJsonAnswer('{"a": }', 'object')).toBeUndefined();
+	it('reads the one object a model wrapped in an array', () => {
 		expect(parseJsonAnswer('[{"a": 1}]', 'object')).toEqual({ a: 1 });
-		expect(parseJsonAnswer('[1,]', 'array')).toBeUndefined();
-		expect(parseJsonAnswer('nothing', 'object')).toBeUndefined();
 	});
 
 	it.each([

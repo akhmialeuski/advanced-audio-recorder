@@ -20,21 +20,6 @@ export type JsonAnswerKind = keyof typeof BRACKETS;
 const FENCE = /```(?:json)?\s*([\s\S]*?)```/;
 
 /**
- * The JSON text in a model's answer: the inside of a code fence when there is
- * one, cut from the first opening bracket of the kind asked for to the last
- * closing one, which also drops prose before and after it.
- * @param output - The model's answer
- * @param kind - Whether an array or an object is expected
- * @returns Candidate JSON text, or null when the brackets are not there
- */
-export function extractJsonText(
-	output: string,
-	kind: JsonAnswerKind,
-): string | null {
-	return bracketed(FENCE.exec(output)?.[1] ?? output, kind);
-}
-
-/**
  * A text cut from its first opening bracket of a kind to its last closing one.
  * @param text - The text
  * @param kind - Whether an array or an object is expected

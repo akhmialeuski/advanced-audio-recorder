@@ -107,9 +107,25 @@ function formatMomentHelper(fallbackFormat: string): HelperDelegate {
 			typeof hash.format === 'string' && hash.format !== ''
 				? hash.format
 				: fallbackFormat;
-		const when = values.length === 0 ? momentOf() : momentAt(values[0]);
-		return when.isValid() ? when.format(format) : '';
+		return values.length === 0
+			? momentOf().format(format)
+			: formatDate(values[0], format);
 	};
+}
+
+/**
+ * A date in local time, as the `date` helper writes it, so a prompt and the
+ * note it feeds name the same day.
+ * @param value - Epoch milliseconds, an ISO 8601 string or a Date
+ * @param format - Moment format; the date alone by default
+ * @returns The formatted date, or empty for a value moment cannot read
+ */
+export function formatDate(
+	value: unknown,
+	format: string = DEFAULT_DATE_FORMAT,
+): string {
+	const when = momentAt(value);
+	return when.isValid() ? when.format(format) : '';
 }
 
 /**

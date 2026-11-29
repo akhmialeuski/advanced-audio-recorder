@@ -15,7 +15,7 @@ import type { LlmPrompt } from './llmPostProcess';
 import type { PartSpec } from '../templates/noteTemplate';
 import { partFormat, DEFAULT_PART_FORMAT } from '../templates/partFormats';
 import type { RunFacts } from '../templates/runVariables';
-import { formatDuration } from '../templates/templateHelpers';
+import { formatDate, formatDuration } from '../templates/templateHelpers';
 import type { Transcript } from './TranscriptTypes';
 import { formatTimecode } from '../utils/TimeUtils';
 import { parseJsonAnswer } from './llm/jsonAnswer';
@@ -56,9 +56,7 @@ function recordingClause(facts: RunFacts): string {
 		`Title: ${facts.title}`,
 		...(facts.recordedAt === null
 			? []
-			: [
-					`Recorded: ${new Date(facts.recordedAt).toISOString().slice(0, 10)}`,
-				]),
+			: [`Recorded: ${formatDate(facts.recordedAt)}`]),
 		...(facts.durationSeconds === null
 			? []
 			: [`Length: ${formatDuration(facts.durationSeconds)}`]),

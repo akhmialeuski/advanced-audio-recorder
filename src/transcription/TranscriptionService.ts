@@ -2231,7 +2231,9 @@ export class TranscriptionService {
 		return source.lostNotesNotice(
 			settings,
 			kinds,
-			templatePartProfiles(settings),
+			settings.llmPostProcessTask === LlmTask.Template
+				? templatePartProfiles(settings)
+				: [],
 		);
 	}
 
@@ -2242,9 +2244,13 @@ export class TranscriptionService {
 	 */
 	private async readRunProfiles(): Promise<ProfileNotesRead> {
 		const read = await readProfileNotes(this.app, this.getSettings());
-		const named = read.settings.llmPostProcessEnabled
-			? templateProfileIds(read.settings)
-			: [];
+		// Only a run that builds the note from the template reads the
+		// profiles its parts name; the template stays selected for other tasks.
+		const named =
+			read.settings.llmPostProcessEnabled &&
+			read.settings.llmPostProcessTask === LlmTask.Template
+				? templateProfileIds(read.settings)
+				: [];
 		if (named.length === 0) {
 			return read;
 		}
