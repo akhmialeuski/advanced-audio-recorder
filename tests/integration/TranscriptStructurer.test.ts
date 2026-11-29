@@ -133,7 +133,7 @@ describe('TranscriptStructurer', () => {
 		const text = await noteText(app);
 		expect(text).toContain('## Meeting');
 		expect(text).toContain(
-			'### Chapters\n\n- [[standup.webm#t=65|1:05]] Deck\n\n### Summary\n\n- Deck moves to Friday',
+			'### Chapters\n\n- 1:05 Deck\n\n### Summary\n\n- Deck moves to Friday',
 		);
 		expect(text).not.toContain('Funny');
 		const prompt = llm.complete.mock.calls[0]?.[0] as LlmPrompt;
@@ -215,6 +215,32 @@ describe('TranscriptStructurer', () => {
 			);
 		},
 	);
+
+	it('reports the note written when the sidecar refuses the record of the template', async () => {
+		const { app, structurer, sidecar } = build();
+		sidecar.recordAppliedTemplate.mockRejectedValue(new Error('paused'));
+		const warn = jest
+			.spyOn(console, 'warn')
+			.mockImplementation(() => undefined);
+
+		const outcome = await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		expect(outcome).toEqual({
+			written: true,
+			message: `Structured standup.webm with "Sync" into ${NOTE_PATH}.`,
+		});
+		expect(await noteText(app)).toContain('- Deck moves to Friday');
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('Could not record the template applied'),
+			expect.any(Error),
+		);
+		warn.mockRestore();
+	});
 
 	it('writes the transcript under the chapters of the recording when asked', async () => {
 		const { app, structurer } = build({

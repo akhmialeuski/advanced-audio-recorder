@@ -31,6 +31,7 @@ import {
 	activeRecordings,
 	describeRecording,
 	namedRecordings,
+	HOW_TO_NAME_THE_NOTE,
 	RECORDING_TARGET_PARAMS,
 } from './recordingTargets';
 import {
@@ -377,7 +378,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			description:
 				'Move a recording to the trash and remove its links from the note named.',
 			unavailable: ({ file }: FileContext): string =>
-				`Name the note to remove the links of ${file.path} from: file=<note>, or note=<note> beside path=<recording>.`,
+				`Name the note to remove the links of ${file.path} from: ${HOW_TO_NAME_THE_NOTE}.`,
 			execute: deleteRecordingWithLink,
 		},
 	},

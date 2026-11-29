@@ -133,7 +133,7 @@ export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 	{
 		name: CHAPTERS_VARIABLE,
 		description:
-			'The chapters of the recording as a list linked to their moments, when the template is applied to a recording that has them; empty otherwise, as in a transcription run, which writes the chapters after the note.',
+			'The chapters of the recording as a list with their timecodes, when the template is applied to a recording that has them; empty otherwise, as in a transcription run, which writes the chapters after the note.',
 		example: '{{#if chapters}}## Chapters\n\n{{chapters}}{{/if}}',
 	},
 	{

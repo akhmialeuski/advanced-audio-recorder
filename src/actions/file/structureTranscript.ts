@@ -16,6 +16,7 @@ import {
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
 import { type FileContext, actionNotePath } from './FileContext';
+import { HOW_TO_NAME_THE_NOTE } from './recordingTargets';
 
 /** The parameters of the structure command, beyond its target. */
 export const STRUCTURE_PARAMS: CliFlags = {
@@ -111,7 +112,7 @@ export async function structureTranscriptFromCli(
 	const { file, services } = context;
 	const notePath = targetNote(context);
 	if (notePath === '') {
-		return 'Name the note to write into with note=<path>.';
+		return `Name the note to write into: ${HOW_TO_NAME_THE_NOTE}.`;
 	}
 	const template = await cliTemplate(context, cliText(args, 'template'));
 	if ('refusal' in template) {

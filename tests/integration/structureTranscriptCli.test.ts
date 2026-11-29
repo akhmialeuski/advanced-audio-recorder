@@ -4,6 +4,7 @@
  * @module tests/integration/structureTranscriptCli.test
  */
 
+import type { CachedMetadata } from 'obsidian';
 import type { FileContext } from 'src/actions/file/FileContext';
 import { RecordingOrigin } from 'src/actions/file/RecordingOrigin';
 import {
@@ -13,6 +14,8 @@ import {
 import { StructureTranscriptModal } from 'src/ui/StructureTranscriptModal';
 import type { Profile } from 'src/settings/profiles';
 import { emptyTranscriptSection } from 'src/sidecar/recordingSidecarModel';
+import { loadTranscriptLines } from 'src/chapters/transcriptSources';
+import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
 import { modalInstances } from '../mocks/obsidian';
 
@@ -70,7 +73,7 @@ describe('structuring a transcript from the command line', () => {
 		const sut = createSut(WITH_TRANSCRIPT, RecordingOrigin.named(null));
 
 		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
-			'Name the note to write into with note=<path>.',
+			'Name the note to write into: file=<note>, or note=<note> beside path=<recording>.',
 		);
 	});
 
@@ -83,7 +86,7 @@ describe('structuring a transcript from the command line', () => {
 		[
 			'never the recording itself',
 			STANDUP,
-			'Name the note to write into with note=<path>.',
+			'Name the note to write into: file=<note>, or note=<note> beside path=<recording>.',
 		],
 	])(
 		'writes into %s when no note is named',
@@ -104,7 +107,7 @@ describe('structuring a transcript from the command line', () => {
 		jest.spyOn(sut.app.workspace, 'getActiveFile').mockReturnValue(null);
 
 		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
-			'Name the note to write into with note=<path>.',
+			'Name the note to write into: file=<note>, or note=<note> beside path=<recording>.',
 		);
 	});
 
@@ -142,6 +145,39 @@ describe('structuring a transcript from the command line', () => {
 		// Each line once with its time: the line read from the note is its
 		// text alone, and the note writes the time in front of it.
 		expect(text).toContain('### Structured\n\n0:00 Hello.\n\n1:05 Bye.');
+	});
+
+	// The note holds the transcript already, and the reader takes every line
+	// that links the recording as a transcript line: a turn, a quote or a
+	// chapter written as a link would come back as speech of its own.
+	it('writes no line the next read takes for the transcript', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		sut.settings.profiles = [
+			{
+				...PLAIN,
+				body: '{{#if chapters}}### Chapters\n\n{{chapters}}{{/if}}\n{{#each turns}}{{link}}: {{text}}\n{{/each}}',
+			},
+		];
+		jest.mocked(sut.services.recordingSidecar.getMarkers).mockResolvedValue(
+			[{ id: 'c', time: 65, label: 'Deck', kind: 'chapter' }],
+		);
+
+		await structureTranscriptFromCli(sut.context, {});
+		// Obsidian parses the note again once it is saved.
+		const written = await sut.app.vault.read(sut.file(MEETING));
+		jest.mocked(sut.app.metadataCache.getFileCache).mockReturnValue(
+			noteReferences(written) as CachedMetadata,
+		);
+
+		const found = await loadTranscriptLines(
+			sut.app,
+			sut.file(STANDUP),
+			sut.services.recordingSidecar,
+		);
+		expect(found?.lines).toEqual([
+			{ time: 0, text: 'Hello.' },
+			{ time: 65, text: 'Bye.' },
+		]);
 	});
 
 	it('applies the template the recording was last structured with when none is named', async () => {

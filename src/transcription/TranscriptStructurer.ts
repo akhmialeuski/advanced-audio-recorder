@@ -19,7 +19,6 @@ import { errorMessage } from '../errors';
 import { formatChapterOutline } from '../chapters/chapterExport';
 import type { TranscriptLinesSource } from '../chapters/transcriptSources';
 import { MARKER_KIND, type PlayerMarker } from '../markers/markerModel';
-import { timecodeLinkBuilder } from '../obsidian/timecodeRefs';
 import { vendorMaxTokens } from '../providers/providers';
 import {
 	type ProfileNotesRead,
@@ -46,6 +45,7 @@ import { jobVendorId, LlmJobId } from './llm/vendors';
 import { promptExpander } from './runFacts';
 import {
 	formatTranscriptMarkdown,
+	type TimecodeLinkBuilder,
 	type TranscriptChapter,
 	transcriptMarkdownOptions,
 } from './transcriptFormat';
@@ -250,15 +250,13 @@ export class TranscriptStructurer {
 	): Promise<string> {
 		const { file, notePath, source, signal } = request;
 		const transcript = transcriptFromLines(source);
-		const links = timecodeLinkBuilder(this.app, file, notePath);
-		// The lines are written with plain timecodes, not links: the note
-		// they go into usually holds the transcript they were read from, and
-		// a second set of links would make each line belong to the recording
-		// twice, so the next read of the note would find every line twice.
-		const options = {
-			...transcriptMarkdownOptions(settings),
-			timestampLinks: false,
-		};
+		// No timecode written here is a link: the note usually holds the
+		// transcript already, and the reader takes every line that links the
+		// recording as a transcript line, so a link in a turn, a quote or the
+		// chapter list would come back as a line of its own. One builder for
+		// every output keeps the rule in one place.
+		const links: TimecodeLinkBuilder = (_seconds, label) => label;
+		const options = transcriptMarkdownOptions(settings);
 		const facts = {
 			app: this.app,
 			settings,
@@ -323,11 +321,21 @@ export class TranscriptStructurer {
 				message: `Could not write to ${notePath}; the note may have been moved or deleted.`,
 			};
 		}
-		await this.sidecar.recordAppliedTemplate(file.path, {
-			profileId: template.id,
-			name: template.name,
-			appliedAt: new Date().toISOString(),
-		});
+		try {
+			await this.sidecar.recordAppliedTemplate(file.path, {
+				profileId: template.id,
+				name: template.name,
+				appliedAt: new Date().toISOString(),
+			});
+		} catch (error) {
+			// The note is written and the calls are paid for; reporting a
+			// failure would have the user run it again, for a second copy and
+			// a second bill. Only the default of the next run is lost.
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Could not record the template applied to ${file.path}:`,
+				error,
+			);
+		}
 		return {
 			written: true,
 			message: `Structured ${file.name} with "${template.name}" into ${notePath}.`,
