@@ -124,7 +124,7 @@ Every part of a template is asked for in **one call**: the model reads the trans
 | `format="..."`           | What the part is, from the formats below; `prose` when none is named.                                                                                                                                               |
 | `max=5`                  | Most items a list keeps. The model is asked for no more, and the plugin cuts the list there.                                                                                                                        |
 | `empty="remove"`         | What a part the model found nothing for does: `remove` (the default) drops it with the heading right above it, `keep` leaves the section empty, any other text is written instead.                                  |
-| `profile="Action items"` | Takes the instruction from a cleanup, summary, or custom prompt profile of that name, looked up in that order, so one instruction serves every template. A part names a profile or writes an instruction, not both. |
+| `profile="Action items"` | Takes the instruction from a custom, summary, or cleanup prompt profile of that name, looked up in that order, so one instruction serves every template. A part names a profile or writes an instruction, not both. |
 | `language="German"`      | Writes this part in another language than the rest.                                                                                                                                                                 |
 | `separate=true`          | Asks for the part in a call of its own.                                                                                                                                                                             |
 | `callout="success"`      | Puts the part's result in a callout of that type; `title="..."` and `folded=true` shape it, as they do for `{{transcript}}`.                                                                                        |
@@ -137,12 +137,173 @@ The formats:
 | `bullets`   | A bulleted list.                                                                                                          |                                                                                                                         |
 | `numbered`  | A numbered list, for steps in order.                                                                                      |                                                                                                                         |
 | `tasks`     | A checklist of action items with who does each and by when: `- [ ] Send the deck (Ben, due 2026-10-01)`.                  | `style="dataview"` writes `[owner:: Ben] [due:: 2026-10-01]`, `style="tasks"` writes the Tasks plugin's `📅 2026-10-01` |
-| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         |                                                                                                                         |
-| `terms`     | A glossary of the names and terms used, each with its meaning.                                                            |                                                                                                                         |
+| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         | `layout="callout"` puts the list in a success callout                                                                   |
+| `terms`     | A glossary of the names and terms used, each with its meaning.                                                            | `layout="table"` writes a table of terms and definitions                                                                |
 | `outline`   | The topics discussed, each with its points nested under it.                                                               |                                                                                                                         |
 | `quotes`    | Quotes as said, each in a quote block with who said it and a link to the moment in the recording, which the player opens. |                                                                                                                         |
 | `table`     | A table with the columns the part names.                                                                                  | `columns="Owner, Task, Due"`, required                                                                                  |
 | `callout`   | Paragraphs in a callout.                                                                                                  | `type="tip"`, `title="Key points"`, `folded=true`                                                                       |
+
+A tasks part writes in the **Task style** of the settings unless it sets `style` itself. The style starts as plain text because the plugin cannot read which syntax the Tasks plugin is set to: pick **Dataview fields** when your task queries are Dataview's, and **Tasks plugin** when the Tasks plugin reads its due dates in its emoji format.
+
+The model answers each part with data, and the plugin writes the Markdown from it. Each format by example, the model's answer first and the Markdown the plugin writes from it second:
+
+`prose`:
+
+```json
+"The deck is late, and Ben sends it on Friday."
+```
+
+```markdown
+The deck is late, and Ben sends it on Friday.
+```
+
+`bullets`:
+
+```json
+["The deck is late", "Ben sends it on Friday"]
+```
+
+```markdown
+- The deck is late
+- Ben sends it on Friday
+```
+
+`numbered`:
+
+```json
+["Export the slides", "Send them to the client"]
+```
+
+```markdown
+1. Export the slides
+2. Send them to the client
+```
+
+`tasks`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben, due 2026-10-01)
+```
+
+`tasks` with `style="dataview"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck [owner:: Ben] [due:: 2026-10-01]
+```
+
+`tasks` with `style="tasks"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben) 📅 2026-10-01
+```
+
+`decisions`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+```markdown
+- **Ship Friday**: QA is done
+```
+
+`terms`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+```markdown
+- **OKR**: Objectives and key results
+```
+
+`decisions` with `layout="callout"`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+> [!success]
+> - **Ship Friday**: QA is done
+```
+
+`terms` with `layout="table"`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+| Term | Definition                 |
+| ---- | -------------------------- |
+| OKR  | Objectives and key results |
+```
+
+`outline`:
+
+```json
+[{ "title": "Budget", "points": ["Over by 5%", "Freeze hiring"] }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+- **Budget**
+	- Over by 5%
+	- Freeze hiring
+```
+
+`quotes`:
+
+```json
+[{ "quote": "We ship Friday.", "speaker": "Anna", "time": "1:05" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+> We ship Friday.
+> - Anna, [[standup.webm#t=65|1:05]]
+```
+
+`table` with `columns="Owner, Task"`:
+
+```json
+[{ "Owner": "Ben", "Task": "Send the deck" }]
+```
+
+```markdown
+| Owner | Task          |
+| ----- | ------------- |
+| Ben   | Send the deck |
+```
+
+`callout` with `type="tip" title="Key points"`:
+
+```json
+"Ship Friday."
+```
+
+```markdown
+> [!tip] Key points
+> Ship Friday.
+```
+
+A model that answers in another shape than the one asked for is repaired where it can be: a list sent as one string of lines, items sent as strings in place of objects (for `terms` and `decisions` split at the first colon into the term and its meaning), a single object in place of a list, list markers and checkboxes left on, and a timestamp copied with its brackets, as in `[1:05]`. The table's columns are padded to the widest cell, measured as it shows on screen, so the table reads aligned in Source mode too.
 
 Whatever the model writes, a `[[link]]` in it is written as text, so a model never links a note or creates one, and a `|` or a line break cannot break a table row. A due date that is not a calendar date (`next week`) is left out rather than written where Dataview or Tasks would misread it.
 
@@ -163,13 +324,13 @@ The instruction of a part, and the profile it names, can use every [fact of the 
 {{transcript callout="quote" title="Transcript" folded=true}}
 ```
 
-A long meeting then stays one line on the screen until you open it, below the summary instead of pushing it away. Renaming a speaker later still finds the lines inside the callout, and the timestamps the template chose are recorded with the note, so a rename reads the lines the way they were written.
+A long meeting then stays one line on the screen until you open it, below the summary instead of pushing it away. Renaming a speaker later still finds the lines inside the callout, and the timestamps and speakers the template chose are recorded with the note, so splitting or merging a line, or filling in a part that failed, reads and writes the lines the way they were written, inside the callout.
 
 ![The Transcript section of a note in Reading view with the transcript in a folded quote callout titled Transcript, shown as one line until it is opened](images/transcript-callout-folded.png)
 
 ![The same callout open, each line starting with a timecode link to its moment, the speaker in bold and what they said](images/transcript-callout-open.png)
 
-To write the turns in a shape of your own, repeat a block over `turns`: each turn has `speaker`, `start` (seconds), `time` (`1:05`), `link` (a link to that moment of the recording) and `text`, with consecutive lines of one speaker merged as your settings merge them.
+To write the turns in a shape of your own, repeat a block over `turns`: each turn has `speaker`, `start` (seconds), `timecode` (`1:05`), `link` (a link to that moment of the recording) and `text`, with consecutive lines of one speaker merged as your settings merge them.
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -220,7 +381,7 @@ A template is applied as best it can be:
 - **A template that cannot be rendered**, such as one with two parts of the same name, keeps the plain transcript, with a notice naming the problem.
 - **With no template selected**, the transcript is kept as it is, with a notice.
 
-The **Template variables** row on a template's page checks it as you type: a part without a name or an instruction, an unknown format or setting, a part inside a repeat, a profile no prompt profile is called, `{{parts.name}}` naming no part, and a transcript written twice or with a setting it does not take. The cost estimate before a run counts the calls the selected template makes.
+The **Template variables** row on a template's page checks it as you type: a part without a name or an instruction, an unknown format or setting, a setting given a value it does not take (a quoted `max="5"` or `folded="true"`, which the run would ignore), a part inside a repeat, a profile no prompt profile is called, `{{parts.name}}` naming no part, and a transcript written twice or with a setting it does not take. The cost estimate before a run counts the calls the selected template makes.
 
 ---
 
@@ -252,7 +413,7 @@ For **Custom**, nothing is added: the instruction in the selected profile is the
 
 ### Facts of the run in a prompt
 
-A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance.
+A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance. Only the prompt of the task that runs is filled in. Chapters that follow a run get the note the run wrote to; chapters generated later from the recording alone get the recording's facts only, so `{{title}}` is the recording's name and the note's properties are empty.
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -271,10 +432,10 @@ The project is {{properties.project}}.
 | `{{recordedAt}}`        | When the recording was made; format it with `{{date recordedAt format="..."}}`  |
 | `{{durationSeconds}}`   | Length in seconds; `{{duration}}` writes it as `1:02:05`                        |
 | `{{language}}`          | Language of the transcript, when the engine reported it                         |
-| `{{participants}}`      | Names of the participant profile used for the run                               |
-| `{{speakers}}`          | Distinct speakers of the transcript                                             |
-| `{{dictionary}}`        | Terms of the dictionary profile used for the run                                |
-| `{{tags}}`              | Tags of the note                                                                |
+| `{{participants}}`      | Names of the participant profile used for the run, as a list                    |
+| `{{speakers}}`          | Distinct speakers of the transcript, as a list                                  |
+| `{{dictionary}}`        | Terms of the dictionary profile used for the run, as a list                     |
+| `{{tags}}`              | Tags of the note, as a list                                                     |
 | `{{properties.<name>}}` | One property of the note                                                        |
 
 Lists such as `participants` are written with `{{join participants ", "}}` or repeated with `{{#each participants}}...{{/each}}`, and `{{#if ...}}...{{else}}...{{/if}}` leaves out a sentence when a fact is missing. The helpers are those of obsidian-citation-extended: `eq`, `ne`, `gt`, `lt`, `and`, `or`, `not`, `default`, `upper`, `lower`, `trim`, `truncate`, `replace`, `join`, `split`, `quote`, `date`, `time` and `duration`.
@@ -285,9 +446,9 @@ Three rules keep a prompt safe to write:
 - **A name the plugin does not know is sent as typed.** A JSON example such as `{"owner": "{{owner}}"}` reaches the model as written, and single braces are never touched.
 - **A prompt that cannot be filled in is sent as typed**, with a notice naming the problem, so a stray brace never costs you the pass.
 
-A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
+A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. It checks the prompt again each time you pause typing. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
 
-![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use and the Template variables row that lists them](images/settings-llm-prompt-editor.png)
+![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use](images/settings-llm-prompt-editor.png)
 
 ![The same page with Source set to Note, naming the note the prompt is read from](images/settings-llm-prompt-source-note.png)
 
@@ -527,17 +688,18 @@ The exact headings come from the model following the summary prompt; the `### Su
 
 All controls live under **Settings > Advanced Audio Recorder > Transcription > LLM post-processing**.
 
-| Setting                         | Description                                                                                                                                    | Default         |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **Enable LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                           | Off             |
-| **Task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                | Clean up        |
-| **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                | empty           |
-| **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                   | Default profile |
-| **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                 | Default profile |
-| **Translation prompt profiles** | Named prompts for Translate (target language appended). None = built-in default. Shown when Task is Translate.                                 | Default profile |
-| **Custom instruction profiles** | Named instructions sent verbatim. Shown when Task is Custom.                                                                                   | Default profile |
-| **Note template profiles**      | Named note templates whose parts the model fills. None keeps the transcript as it is. Shown when Task is Structure with a template.            | None            |
-| **Post-processing engine**      | `OpenAI`, `Anthropic (Claude)`, `Google Gemini`, `Mistral`, or `DeepSeek`. Only the choice, since the service is configured under **Engines**. | OpenAI          |
+| Setting                         | Description                                                                                                                                                                 | Default         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **Enable LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
+| **Task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
+| **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                                             | empty           |
+| **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                                                | Default profile |
+| **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                                              | Default profile |
+| **Translation prompt profiles** | Named prompts for Translate (target language appended). None = built-in default. Shown when Task is Translate.                                                              | Default profile |
+| **Custom instruction profiles** | Named instructions sent verbatim. Shown when Task is Custom.                                                                                                                | Default profile |
+| **Note template profiles**      | Named note templates whose parts the model fills. None keeps the transcript as it is. Shown when Task is Structure with a template.                                         | None            |
+| **Task style**                  | How a `tasks` part writes who and by when: `Plain text`, `Dataview fields`, or `Tasks plugin`. A part's `style` overrides it. Shown when Task is Structure with a template. | Plain text      |
+| **Post-processing engine**      | `OpenAI`, `Anthropic (Claude)`, `Google Gemini`, `Mistral`, or `DeepSeek`. Only the choice, since the service is configured under **Engines**.                              | OpenAI          |
 
 The rows that describe the service itself sit on its page under **Engines**, shared by every job that calls it:
 

@@ -99,18 +99,29 @@ describe('the run transcript in a template', () => {
 			{
 				speaker: 'Ann',
 				start: 0,
-				time: '0:00',
+				timecode: '0:00',
 				link: '[0:00](#0)',
 				text: 'Hello. Again.',
 			},
 			{
 				speaker: '\\[\\[Ben\\]\\]',
 				start: 65,
-				time: '1:05',
+				timecode: '1:05',
 				link: '[1:05](#65)',
 				text: 'See \\[\\[x\\]\\].',
 			},
 		]);
 		expect(transcriptTurns(TRANSCRIPT, false, link)).toHaveLength(3);
+	});
+
+	it('writes every field of a turn by its bare name in a template', () => {
+		expect(
+			noteTemplateEngine().render(
+				'{{#each turns}}[{{timecode}}|{{start}}] {{speaker}}: {{text}} {{link}}\n{{/each}}',
+				{ turns: rendering.turns },
+			),
+		).toBe(
+			'[0:00|0] Ann: Hello. Again. [0:00](#0)\n[1:05|65] \\[\\[Ben\\]\\]: See \\[\\[x\\]\\]. [1:05](#65)\n',
+		);
 	});
 });

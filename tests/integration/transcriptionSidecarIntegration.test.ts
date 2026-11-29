@@ -22,6 +22,7 @@ import {
 	type TranscriptSection,
 } from 'src/sidecar/recordingSidecarModel';
 import { transcribeFile } from 'src/transcription/runTranscription';
+import { TRANSCRIPT_OVERRIDE_OPTIONS } from 'src/transcription/templatePass';
 import { TranscriptionService } from 'src/transcription/TranscriptionService';
 import type { TranscriptionProvider } from 'src/transcription/providers/TranscriptionProvider';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
@@ -529,6 +530,7 @@ describe('transcribeFile output registration', () => {
 					speakerFormat: settings.transcriptSpeakerFormat,
 					timestampFormat: settings.transcriptTimestampFormat,
 					includeTimestamps: false,
+					includeSpeakers: settings.transcriptIncludeSpeakers,
 					timestampLinks: settings.transcriptTimestampLinks,
 					mergeConsecutiveSpeaker:
 						settings.transcriptMergeConsecutiveSpeaker,
@@ -583,55 +585,68 @@ describe('transcribeFile output registration', () => {
 		expect(recorded.path).toBe('note.md');
 	});
 
-	it('records the timestamps a note template wrote the transcript with', async () => {
-		// A later rename finds the note's lines by how they were written, so
-		// the record says what the template did, not what the setting was.
-		const sidecar = makeSidecar(emptyTranscriptSection());
-		insertMock.mockReturnValue(true);
-		const settings = diarizedSettings({
-			transcriptDestination: 'note',
-			transcriptIncludeTimestamps: false,
-			llmPostProcessEnabled: true,
-			llmPostProcessTask: 'template',
-			profiles: [
+	it.each(
+		Object.entries(TRANSCRIPT_OVERRIDE_OPTIONS).flatMap(
+			([setting, option]) =>
+				[true, false].map(
+					(written) => [setting, option, written] as const,
+				),
+		),
+	)(
+		'records the %s a note template wrote the transcript with (%s=%s)',
+		async (setting, option, written) => {
+			// Splitting or merging a line and filling in a failed part read
+			// the note's lines back by this record, so it says what the
+			// template wrote, not what the setting was, for every override.
+			const sidecar = makeSidecar(emptyTranscriptSection());
+			insertMock.mockReturnValue(true);
+			const settingKey = `transcript${option.charAt(0).toUpperCase()}${option.slice(1)}`;
+			const settings = diarizedSettings({
+				transcriptDestination: 'note',
+				[settingKey]: !written,
+				llmPostProcessEnabled: true,
+				llmPostProcessTask: 'template',
+				profiles: [
+					{
+						id: 'tpl',
+						kind: 'llmTemplate',
+						name: 'Meeting',
+						body: `{{#part "summary"}}Points.{{/part}}\n{{transcript ${setting}=${String(written)}}}`,
+					},
+				],
+			});
+			expect(settingKey in settings).toBe(true);
+			setSelectedProfileId(settings, 'llmTemplate', 'tpl');
+			await transcribeFile(
+				makeApp(),
+				() => settings,
+				// A template reads the recording's dates.
 				{
-					id: 'tpl',
-					kind: 'llmTemplate',
-					name: 'Meeting',
-					body: '{{#part "summary"}}Points.{{/part}}\n{{transcript timestamps=true}}',
+					...audioFile,
+					basename: 'rec',
+					stat: { ctime: 0, mtime: 0, size: 4 },
 				},
-			],
-		});
-		setSelectedProfileId(settings, 'llmTemplate', 'tpl');
-		await transcribeFile(
-			makeApp(),
-			() => settings,
-			// A template reads the recording's dates.
-			{
-				...audioFile,
-				basename: 'rec',
-				stat: { ctime: 0, mtime: 0, size: 4 },
-			},
-			{ notePathForLinks: 'note.md', sidecar },
-			{
-				createProvider: () => makeProvider(twoSpeakerSegments),
-				createLlm: () => ({
-					id: LLM_PROVIDER_IDS.GEMINI,
-					label: EngineLabel.Gemini,
-					complete: jest.fn(async () =>
-						completed('{"summary": "Short."}'),
-					),
-				}),
-			},
-		);
+				{ notePathForLinks: 'note.md', sidecar },
+				{
+					createProvider: () => makeProvider(twoSpeakerSegments),
+					createLlm: () => ({
+						id: LLM_PROVIDER_IDS.GEMINI,
+						label: EngineLabel.Gemini,
+						complete: jest.fn(async () =>
+							completed('{"summary": "Short."}'),
+						),
+					}),
+				},
+			);
 
-		expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
-			'audio/rec.webm',
-			expect.objectContaining({
-				templates: expect.objectContaining({ includeTimestamps: true }),
-			}),
-		);
-	});
+			expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
+				'audio/rec.webm',
+				expect.objectContaining({
+					templates: expect.objectContaining({ [option]: written }),
+				}),
+			);
+		},
+	);
 
 	it('registers the outputs of a non-diarized run too', async () => {
 		// The sidecar is the general transcript ledger: an absent record must

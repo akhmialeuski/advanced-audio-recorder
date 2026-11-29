@@ -347,16 +347,23 @@ export class ProfileTextSource {
 	 * reads them, so a run is never told about a note it has no use for.
 	 * @param settings - The active settings
 	 * @param kinds - Kinds whose selected profile the run reads
+	 * @param others - Profiles the run reads without selecting them, such as
+	 *   the prompt profiles a note template's parts name
 	 * @returns The notice text, or null when every note was read
 	 */
 	lostNotesNotice(
 		settings: AudioRecorderSettings,
 		kinds: readonly ProfileKindId[],
+		others: readonly Profile[] = [],
 	): string | null {
+		const selected = kinds.flatMap((kind) => {
+			const profile = selectedProfile(settings, kind);
+			return profile ? [profile] : [];
+		});
+		const used = [...new Set([...selected, ...others])];
 		const sentences = Object.values(LostNoteOrigin).flatMap((origin) => {
-			const lost = kinds.flatMap((kind) => {
-				const profile = selectedProfile(settings, kind);
-				return profile?.sourcePath !== undefined &&
+			const lost = used.flatMap((profile) => {
+				return profile.sourcePath !== undefined &&
 					this.origin(profile) === origin
 					? [{ name: profile.name, path: profile.sourcePath }]
 					: [];

@@ -11,21 +11,39 @@
  */
 
 import type { HelperDelegate, HelperOptions } from 'handlebars';
-import { inCallout } from './partRenderers';
+import { CALLOUT_SETTINGS, inCallout } from './calloutSettings';
+import {
+	type PartSetting,
+	acceptedSettings,
+	booleanSetting,
+} from './partSettings';
 import type { TemplateCatalog } from './templateCatalog';
 import type { TemplateHelper } from './templateHelpers';
 
 /** Name of the helper that writes the transcript. */
 export const TRANSCRIPT_HELPER = 'transcript';
 
-/** Settings `{{transcript}}` accepts. */
-export const TRANSCRIPT_OPTIONS: readonly string[] = [
-	'callout',
-	'title',
-	'folded',
-	'timestamps',
-	'speakers',
+/**
+ * Settings `{{transcript}}` takes, with what each holds. The check reports a
+ * value one refuses, and the run reads only the values it accepts, as for the
+ * settings of a part ({@link module:templates/partSettings}).
+ */
+export const TRANSCRIPT_SETTINGS: readonly PartSetting[] = [
+	...CALLOUT_SETTINGS,
+	booleanSetting('timestamps'),
+	booleanSetting('speakers'),
 ];
+
+/**
+ * The settings of one `{{transcript}}` the run reads: only those it takes,
+ * with values they accept.
+ * @param hash - The helper's settings as the template gave them
+ */
+function transcriptSettings(
+	hash: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+	return acceptedSettings(TRANSCRIPT_SETTINGS, hash);
+}
 
 /** What a template changes about the transcript lines themselves. */
 export interface TranscriptOverrides {
@@ -42,18 +60,13 @@ export type TranscriptRenderer = (overrides: TranscriptOverrides) => string;
 export const TURN_FIELDS: TemplateCatalog = [
 	{ name: 'speaker', description: 'Who spoke; empty without speakers.' },
 	{ name: 'start', description: 'When the turn starts, in seconds.' },
-	{ name: 'time', description: 'When it starts, as a clock reading.' },
+	{
+		name: 'timecode',
+		description: 'When it starts, as a clock reading, e.g. 1:05.',
+	},
 	{ name: 'link', description: 'A link to that moment of the recording.' },
 	{ name: 'text', description: 'What was said.' },
 ];
-
-/**
- * A setting given as true or false, undefined otherwise.
- * @param value - The setting
- */
-function flag(value: unknown): boolean | undefined {
-	return typeof value === 'boolean' ? value : undefined;
-}
 
 /**
  * What `{{transcript}}` writes with a renderer of the run's transcript.
@@ -70,14 +83,15 @@ export function transcriptHelper(render: TranscriptRenderer): HelperDelegate {
 
 /**
  * The overrides a template's `{{transcript}}` settings make.
- * @param hash - The helper's settings
+ * @param hash - The helper's settings as the template gave them
  */
 export function transcriptOverrides(
 	hash: Readonly<Record<string, unknown>>,
 ): TranscriptOverrides {
+	const settings = transcriptSettings(hash);
 	return {
-		timestamps: flag(hash['timestamps']),
-		speakers: flag(hash['speakers']),
+		timestamps: settings['timestamps'] as boolean | undefined,
+		speakers: settings['speakers'] as boolean | undefined,
 	};
 }
 

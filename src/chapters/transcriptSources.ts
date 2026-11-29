@@ -14,6 +14,7 @@
 import { type App, TFile, TFolder } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { audioTimecodeRefs } from '../obsidian/timecodeRefs';
+import { quoteMarker } from '../templates/markdownSafety';
 import type { TranscriptSection } from '../sidecar/recordingSidecarModel';
 import { buildTranscriptFilePath } from '../transcription/transcriptOutput';
 import {
@@ -310,12 +311,14 @@ function audioLineTimes(
 
 /**
  * Strips the rendered transcript line down to readable text for the LLM:
- * wikilinks reduce to their alias (the timecode label), Markdown links to
- * their label, and bold markers around speaker names are removed.
+ * the quote marker of a line inside a callout is dropped, wikilinks reduce to
+ * their alias (the timecode label), Markdown links to their label, and bold
+ * markers around speaker names are removed.
  * @param line - Raw note line
  */
 function cleanNoteLine(line: string): string {
 	return line
+		.slice(quoteMarker(line).length)
 		.replace(/!?\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1')
 		.replace(/!?\[\[[^\]]*\]\]/g, '')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

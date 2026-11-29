@@ -357,6 +357,39 @@ describe('splitting a line from the command line', () => {
 	});
 });
 
+describe('a transcript a note template wrote in a callout', () => {
+	it('splits a line and keeps every row inside the callout', async () => {
+		const sut = createSut({ inCallout: true });
+		const line = renderedNote(undefined, true)
+			.split('\n')
+			.findIndex((each) => each.includes(MIXED_TURN));
+
+		await execute(sut, COMMAND_IDS.splitTranscriptSelection, {
+			line: String(line + 1),
+			text: 'Wait, I have a question.',
+			speaker: 'carol',
+			rest: 'new',
+		});
+
+		const note = (await noteNow(sut)).split('\n');
+		const head = note.indexOf('> [!quote]- Transcript');
+		const body = note.slice(head + 1, note.lastIndexOf(''));
+		expect(head).toBeGreaterThan(-1);
+		expect(body.filter((each) => !each.startsWith('>'))).toEqual([]);
+		expect(body.join('\n')).toContain('> [[rec.m4a#t=');
+		expect(body).toEqual(
+			expect.arrayContaining([
+				expect.stringMatching(/^> .*\*\*Speaker 1\*\* Sure\.$/),
+				expect.stringMatching(
+					/^> .*\*\*Carol\*\* Wait, I have a question\.$/,
+				),
+				expect.stringMatching(/^> .*\*\*Speaker 4\*\* Go ahead\.$/),
+				'>',
+			]),
+		);
+	});
+});
+
 describe('merging lines from the command line', () => {
 	const merge = COMMAND_IDS.mergeTranscriptLines;
 

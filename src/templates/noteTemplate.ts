@@ -25,7 +25,20 @@ import {
 	TemplateEngine,
 	TemplateRenderError,
 } from './TemplateEngine';
-import { DEFAULT_PART_FORMAT } from './partFormats';
+import { CALLOUT_SETTINGS } from './calloutSettings';
+import {
+	CALLOUT_FORMAT,
+	DEFAULT_PART_FORMAT,
+	type PartFormat,
+	formatOf,
+} from './partFormats';
+import {
+	type PartSetting,
+	acceptedSettings,
+	booleanSetting,
+	countSetting,
+	textSetting,
+} from './partSettings';
 import {
 	TRANSCRIPT_DECLARATION,
 	TRANSCRIPT_HELPER,
@@ -46,18 +59,32 @@ export const EmptyPart = {
 	Keep: 'keep',
 } as const;
 
-/** Settings every part accepts, whatever its format. */
-export const SHARED_PART_OPTIONS: readonly string[] = [
-	'format',
-	'profile',
-	'max',
-	'empty',
-	'language',
-	'separate',
-	'callout',
-	'title',
-	'folded',
+/** Settings every part takes, whatever its format, with what each holds. */
+export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
+	textSetting('format'),
+	textSetting('profile'),
+	countSetting('max'),
+	textSetting('empty'),
+	textSetting('language'),
+	booleanSetting('separate'),
 ];
+
+/**
+ * Every setting a part of a format takes, with what each holds: those every
+ * part takes, those that put it in a callout unless its format writes one
+ * already, and the format's own. The run reads, and the check judges the
+ * names and the values of, exactly this list.
+ * @param format - The part's format, undefined for a name no format has
+ */
+export function partSettingsOf(
+	format: PartFormat | undefined,
+): readonly PartSetting[] {
+	return [
+		...SHARED_PART_SETTINGS,
+		...(format?.id === CALLOUT_FORMAT ? [] : CALLOUT_SETTINGS),
+		...(format?.options ?? []),
+	];
+}
 
 /** One part of a template, as the run's facts made it. */
 export interface PartSpec {
@@ -96,7 +123,7 @@ export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 	{
 		name: 'turns',
 		description:
-			'The speaker turns of the transcript, to repeat with {{#each turns}}: speaker, start, time, link and text.',
+			'The speaker turns of the transcript, to repeat with {{#each turns}}: speaker, start, timecode, link and text.',
 		example: '{{#each turns}}**{{speaker}}** {{link}}: {{text}}{{/each}}',
 		fields: TURN_FIELDS,
 	},
@@ -153,23 +180,12 @@ function partCall(args: readonly unknown[]): {
 }
 
 /**
- * Reads a setting given as text.
- * @param value - The setting as the template gave it
+ * Reads a setting given as text, undefined for blank text.
+ * @param value - The setting as the check accepted it
  */
-function textSetting(value: unknown): string | undefined {
+function nonBlank(value: unknown): string | undefined {
 	return typeof value === 'string' && value.trim() !== ''
 		? value.trim()
-		: undefined;
-}
-
-/**
- * Reads the most items a list keeps: a whole number above zero, else none.
- * @param value - The setting as the template gave it
- */
-function maxSetting(value: unknown): number | undefined {
-	const max = typeof value === 'string' ? Number(value) : value;
-	return typeof max === 'number' && Number.isInteger(max) && max > 0
-		? max
 		: undefined;
 }
 
@@ -184,19 +200,20 @@ function partSpec(
 	hash: Readonly<Record<string, unknown>>,
 	body: string,
 ): PartSpec {
+	const format = nonBlank(hash['format']) ?? DEFAULT_PART_FORMAT;
+	// Only the values the check accepts, so the run never reads a setting
+	// the check reports, such as a quoted max or folded="true".
+	const options = acceptedSettings(partSettingsOf(formatOf(format)), hash);
 	return {
 		name,
 		instruction: body.trim(),
-		profile: textSetting(hash['profile']),
-		format: textSetting(hash['format']) ?? DEFAULT_PART_FORMAT,
-		max: maxSetting(hash['max']),
-		empty:
-			typeof hash['empty'] === 'string'
-				? hash['empty']
-				: EmptyPart.Remove,
-		language: textSetting(hash['language']),
-		separate: hash['separate'] === true,
-		options: { ...hash },
+		profile: nonBlank(options['profile']),
+		format,
+		max: options['max'] as number | undefined,
+		empty: (options['empty'] as string | undefined) ?? EmptyPart.Remove,
+		language: nonBlank(options['language']),
+		separate: options['separate'] === true,
+		options,
 	};
 }
 
@@ -255,29 +272,46 @@ function partOutput(result: string, empty: unknown): string {
 	return empty === EmptyPart.Keep || typeof empty !== 'string' ? '' : empty;
 }
 
+/** How a run wrote the parts and the transcript of a note. */
+export interface NoteAssembly {
+	/** Parts whose call failed. */
+	readonly failed?: ReadonlySet<string>;
+	/** Helpers this render writes with, e.g. the transcript. */
+	readonly helpers?: Readonly<Record<string, HelperDelegate>>;
+}
+
 /**
  * Writes the note: the template with each part's result in its place.
  * @param source - The template
  * @param context - The facts it renders with
  * @param results - The Markdown of each part, by name; '' for nothing found
- * @param helpers - Helpers this render writes with, e.g. the transcript as
- *   the run renders it
+ * @param written - How the run wrote it: the parts whose call failed, which
+ *   are removed whatever their empty setting says, since that setting
+ *   describes a model that found nothing, not one that never answered; and
+ *   the helpers this render writes with, e.g. the transcript as the run
+ *   renders it
  * @returns The note's Markdown
  */
 export function assembleNote(
 	source: string,
 	context: TemplateContext,
 	results: ReadonlyMap<string, string>,
-	helpers: Readonly<Record<string, HelperDelegate>> = {},
+	{ failed = new Set(), helpers = {} }: NoteAssembly = {},
 ): string {
 	const part: HelperDelegate = (...args: unknown[]) => {
 		const { name, options } = partCall(args);
+		if (typeof name === 'string' && failed.has(name)) {
+			return REMOVED;
+		}
 		const result =
 			typeof name === 'string' ? (results.get(name) ?? '') : '';
-		return partOutput(
-			result,
-			(options.hash as Record<string, unknown>)['empty'],
+		// Read as the run reads every setting, so an empty the check refuses
+		// is no setting here either.
+		const { empty } = acceptedSettings(
+			SHARED_PART_SETTINGS,
+			options.hash as Record<string, unknown>,
 		);
+		return partOutput(result, empty);
 	};
 	const rendered = noteTemplateEngine().render(
 		source,

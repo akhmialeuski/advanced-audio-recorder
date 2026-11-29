@@ -8,6 +8,7 @@
  */
 
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
+import { neutralizeWikilinks, quoteMarker } from '../templates/markdownSafety';
 import { escapeRegExp } from '../utils/regex';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
@@ -171,27 +172,6 @@ function applyTemplate(
 }
 
 /**
- * Neutralizes Obsidian wikilink/transclusion syntax in transcript content
- * before it is written into a note. Left raw, a `[[...]]` or `![[...]]` in
- * transcribed text would render as an unintended link or embed; escaping
- * the brackets keeps the literal text without linking.
- * @param text - Raw transcript text or speaker label
- */
-function neutralizeWikilinks(text: string): string {
-	return text.replace(/\[\[/g, '\\[\\[').replace(/\]\]/g, '\\]\\]');
-}
-
-/**
- * Reverses {@link neutralizeWikilinks}: turns text read back from a rendered
- * note line into the transcript text it was rendered from, so a segment
- * rebuilt from the note never carries the escaping twice.
- * @param text - Text as it appears in the note
- */
-export function restoreWikilinks(text: string): string {
-	return text.replace(/\\\[\\\[/g, '[[').replace(/\\\]\\\]/g, ']]');
-}
-
-/**
  * Renders the speaker fragment exactly as {@link formatTranscriptMarkdown}
  * does: the speaker template applied to the wikilink-neutralized label.
  * Exported so the rename flow can locate previously rendered speaker
@@ -258,7 +238,7 @@ export interface TranscriptTurn {
 	/** When the turn starts, in seconds. */
 	readonly start: number;
 	/** When it starts, as a clock reading. */
-	readonly time: string;
+	readonly timecode: string;
 	/** A link to that moment of the recording, labelled with the time. */
 	readonly link: string;
 	/** What was said, with wiki links shown as text. */
@@ -278,12 +258,12 @@ export function transcriptTurns(
 	linkBuilder: TimecodeLinkBuilder,
 ): TranscriptTurn[] {
 	return toRenderRows(transcript.segments, merge).map((row) => {
-		const time = formatTimecode(row.start);
+		const timecode = formatTimecode(row.start);
 		return {
 			speaker: neutralizeWikilinks(row.speaker ?? ''),
 			start: row.start,
-			time,
-			link: linkBuilder(row.start, time),
+			timecode,
+			link: linkBuilder(row.start, timecode),
 			text: neutralizeWikilinks(row.text.trim()),
 		};
 	});
@@ -388,7 +368,7 @@ function delimitsSpeaker(speakerFormat: string): boolean {
  * renderer so the two can never drift apart. Speakers are recognized by the
  * names given (longest first, so "Anna" never shadows "Anna Lee") and, when
  * the speaker template delimits its name, by that shape as well.
- * @param line - One rendered transcript line
+ * @param line - One rendered transcript line, inside a callout or not
  * @param options - The templates the line was written with
  * @param speakers - Speaker names the transcript is known to show
  * @returns The parts, or null when the line does not have the templates' shape
@@ -430,7 +410,12 @@ export function parseTranscriptLine(
 		speaker,
 		text: { first: '(?<text>.*?)', again: '\\k<text>' },
 	});
-	const match = new RegExp(`^[ \\t]*${pattern}[ \\t]*$`, 'd').exec(line);
+	// A line a callout holds opens with its quote marker, which is no part
+	// of the row; the offsets stay those of the whole line.
+	const marker = escapeRegExp(quoteMarker(line));
+	const match = new RegExp(`^${marker}[ \\t]*${pattern}[ \\t]*$`, 'd').exec(
+		line,
+	);
 	const span = match?.indices?.groups?.text;
 	if (!match || !span || span[0] === span[1]) {
 		return null;

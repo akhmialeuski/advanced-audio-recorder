@@ -23,7 +23,7 @@ function viewWith(
 		subject: 'Weekly summary',
 		variables: [
 			{ name: 'title', description: 'Note title', example: 'Sync' },
-			{ name: 'properties', description: 'Properties' },
+			{ name: 'properties', description: 'Properties', open: true },
 		],
 		helpers: [
 			{
@@ -57,7 +57,7 @@ describe('TemplateVariablesModal', () => {
 			`${MODAL.templateVariables} tbody td:first-child code`,
 		).map((code) => code.textContent);
 
-		expect(names).toEqual(['{{title}}', '{{properties}}', 'join']);
+		expect(names).toEqual(['{{title}}', '{{properties.<name>}}', 'join']);
 	});
 
 	it('says when the text has no problems', () => {

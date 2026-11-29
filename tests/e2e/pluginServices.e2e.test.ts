@@ -241,16 +241,18 @@ describe('the options a transcription run is opened with', () => {
 			file,
 			transcript,
 			run,
+			'Meetings/Weekly sync.md',
 			signal,
 		);
 
 		// The run's cancellation reaches the paid call, so a stopped queue
 		// ends the chapters it has in flight, and the run's own settings
-		// carry the guidance it picked.
+		// carry the guidance it picked, and the guidance reads the note the
+		// run wrote to.
 		expect(chapterService().generate).toHaveBeenCalledWith(
 			file,
 			transcript,
-			{ signal, runSettings: run },
+			{ signal, runSettings: run, notePath: 'Meetings/Weekly sync.md' },
 		);
 	});
 
@@ -306,6 +308,7 @@ describe('a collaborator that fails under the plugin', () => {
 				{ path: 'Recordings/take.webm' } as TFile,
 				{ segments: [], speakers: [] },
 				plugin.settings,
+				'',
 			),
 		).rejects.toThrow('note is read-only');
 		// The plugin is still the one holding the service afterwards, so a
