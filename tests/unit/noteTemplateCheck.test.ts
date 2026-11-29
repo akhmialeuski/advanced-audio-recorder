@@ -37,6 +37,32 @@ describe('checkNoteTemplate', () => {
 		).toEqual([]);
 	});
 
+	it('takes parts of one name in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{#part "a"}}x{{/part}}{{else if properties.short}}{{#part "a"}}y{{/part}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{#part "a"}}x{{/part}}{{#if tags}}{{#part "a"}}y{{/part}}{{/if}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 49: Two parts are named "a"',
+			),
+		]);
+		expect(
+			check(
+				'{{#part "a"}}x{{/part}}{{#if title}}{{#part "a"}}y{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 37: Two parts are named "a"',
+			),
+		]);
+	});
+
 	it('warns about a template without parts', () => {
 		expect(check('# {{title}}')).toEqual([
 			expect.stringContaining('The template has no parts'),
@@ -197,5 +223,83 @@ describe('planNoteTemplate', () => {
 
 		expect(plan.calls).toBe(calls);
 		expect(plan.outputRatio).toBeCloseTo(ratio);
+	});
+});
+
+describe('checking the transcript of a template', () => {
+	/**
+	 * What a check finds, as the lines a user reads.
+	 * @param source - The template
+	 */
+	function check(source: string): string[] {
+		return checkNoteTemplate(
+			`{{#part "a"}}A{{/part}}\n${source}`,
+			() => false,
+		).map(describeProblem);
+	}
+
+	it('accepts the settings it takes', () => {
+		expect(
+			check(
+				'{{transcript callout="quote" title="T" folded=true timestamps=false speakers=false}}',
+			),
+		).toEqual([]);
+		expect(check('{{#each turns}}{{speaker}}: {{text}}{{/each}}')).toEqual(
+			[],
+		);
+	});
+
+	it('takes the transcript in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{transcript callout="quote" folded=true}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{else if tags}}{{transcript timestamps=false}}{{else}}{{transcript speakers=false}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check('{{#each turns}}{{text}}{{else}}{{transcript}}{{/each}}'),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{#if tags}}{{transcript}}{{/if}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 2, column 40: The transcript is written more than once',
+			),
+		]);
+	});
+
+	it.each([
+		[
+			'{{transcript}}\n{{#if title}}{{transcript}}{{/if}}',
+			'Line 3, column 14: The transcript is written more than once',
+		],
+		[
+			'{{#each turns}}{{transcript}}{{/each}}',
+			'Line 2, column 16: {{transcript}} cannot stand inside a repeat',
+		],
+		[
+			'{{#transcript}}x{{/transcript}}',
+			'Line 2, column 1: {{transcript}} is not a block',
+		],
+		[
+			'{{transcript fold=true}}',
+			'Line 2, column 1: {{transcript}} has an unknown setting "fold"',
+		],
+		[
+			'{{transcript callout="quote" folded="yes"}}',
+			'Line 2, column 1: {{transcript}} needs folded to be true or false, without quotes.',
+		],
+		[
+			'{{transcript title="T"}}',
+			'Line 2, column 1: {{transcript}} has title but no callout',
+		],
+	])('finds what is wrong with %s', (source, message) => {
+		expect(check(source)).toEqual([expect.stringContaining(message)]);
 	});
 });

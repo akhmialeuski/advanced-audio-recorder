@@ -198,6 +198,43 @@ describe('parseTranscriptSection normalization', () => {
 		expect(section.noteOutputs[0]?.writtenAt).toBe('');
 	});
 
+	it('skips entries of the lists that are not records', () => {
+		const section = parseTranscriptSection({
+			noteOutputs: [null, 'note.md', 3],
+			fileOutputs: [null, 'rec.srt'],
+			history: [null, 'x', { names: null }, { names: { a: 'A' } }],
+		});
+
+		expect(section.noteOutputs).toEqual([]);
+		expect(section.fileOutputs).toEqual([]);
+		expect(section.history).toEqual([
+			{ at: '', names: expect.objectContaining({ a: 'A' }) },
+		]);
+	});
+
+	it('keeps the speakers a note output recorded, and none an older one lacks', () => {
+		const templates = (includeSpeakers?: unknown) =>
+			parseTranscriptSection({
+				noteOutputs: [
+					{
+						path: 'note.md',
+						templates: {
+							lineFormat: '{text}',
+							speakerFormat: '{speaker}:',
+							...(includeSpeakers === undefined
+								? {}
+								: { includeSpeakers }),
+						},
+					},
+				],
+			}).noteOutputs[0]?.templates;
+
+		expect(templates(false)?.includeSpeakers).toBe(false);
+		expect(templates(true)?.includeSpeakers).toBe(true);
+		expect(templates()).not.toHaveProperty('includeSpeakers');
+		expect(templates('no')).not.toHaveProperty('includeSpeakers');
+	});
+
 	it('keeps the timestamp template a note output recorded', () => {
 		const section = parseTranscriptSection({
 			noteOutputs: [

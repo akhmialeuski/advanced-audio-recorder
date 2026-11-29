@@ -50,7 +50,11 @@ import {
 } from './transcriptSplit';
 import type { TranscriptLineSelection } from './transcriptLineSelection';
 import type { TranscriptSegment } from '../transcription/TranscriptTypes';
-import { restoreWikilinks } from '../templates/markdownSafety';
+import {
+	quoteMarker,
+	quoted,
+	restoreWikilinks,
+} from '../templates/markdownSafety';
 import { formatTranscriptMarkdown } from '../transcription/transcriptFormat';
 import {
 	nextLineSeconds,
@@ -201,7 +205,8 @@ export interface SplitChoices {
 }
 
 /**
- * Renders segments as the note's transcript lines for this recording.
+ * Renders segments as the note's transcript lines for this recording, inside
+ * the callout the replaced line stands in, if any, so the edit keeps it whole.
  * @param app - Obsidian App
  * @param context - The selection
  * @param source - The templates the note was written with
@@ -213,10 +218,13 @@ function renderLines(
 	source: TranscriptSource,
 	segments: TranscriptSegment[],
 ): string {
-	return formatTranscriptMarkdown(
-		{ segments, speakers: [] },
-		source.options,
-		timecodeLinkBuilder(app, context.audio, context.note.path),
+	return quoted(
+		formatTranscriptMarkdown(
+			{ segments, speakers: [] },
+			source.options,
+			timecodeLinkBuilder(app, context.audio, context.note.path),
+		),
+		quoteMarker(context.lineText),
 	);
 }
 

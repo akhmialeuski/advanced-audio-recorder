@@ -33,6 +33,11 @@ import {
 	countSetting,
 	textSetting,
 } from './partSettings';
+import {
+	TRANSCRIPT_DECLARATION,
+	TRANSCRIPT_HELPER,
+	TURN_FIELDS,
+} from './transcriptPart';
 
 /** Name of the block that declares a part. */
 export const PART_HELPER = 'part';
@@ -87,9 +92,17 @@ export interface PartSpec {
 export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 	...RUN_VARIABLES,
 	{
-		name: 'transcript',
-		description: 'The transcript, written the way the note writes it.',
-		example: '{{transcript}}',
+		name: TRANSCRIPT_HELPER,
+		description:
+			'The transcript, written the way the note writes it; the transcript helper takes settings.',
+		example: '{{transcript callout="quote" folded=true}}',
+	},
+	{
+		name: 'turns',
+		description:
+			'The speaker turns of the transcript, to repeat with {{#each turns}}: speaker, start, timecode, link and text.',
+		example: '{{#each turns}}**{{speaker}}** {{link}}: {{text}}{{/each}}',
+		fields: TURN_FIELDS,
 	},
 	{
 		name: PARTS_ROOT,
@@ -119,7 +132,7 @@ let engine: TemplateEngine | undefined;
 
 /** The engine with the part block, shared by every note template. */
 export function noteTemplateEngine(): TemplateEngine {
-	engine ??= new TemplateEngine([PART_DECLARATION]);
+	engine ??= new TemplateEngine([PART_DECLARATION, TRANSCRIPT_DECLARATION]);
 	return engine;
 }
 
@@ -239,21 +252,31 @@ function partOutput(result: string, empty: unknown): string {
 	return empty === EmptyPart.Keep || typeof empty !== 'string' ? '' : empty;
 }
 
+/** How a run wrote the parts and the transcript of a note. */
+export interface NoteAssembly {
+	/** Parts whose call failed. */
+	readonly failed?: ReadonlySet<string>;
+	/** Helpers this render writes with, e.g. the transcript. */
+	readonly helpers?: Readonly<Record<string, HelperDelegate>>;
+}
+
 /**
  * Writes the note: the template with each part's result in its place.
  * @param source - The template
  * @param context - The facts it renders with
  * @param results - The Markdown of each part, by name; '' for nothing found
- * @param failed - Parts whose call failed. They are removed whatever their
- *   empty setting says, since that setting describes a model that found
- *   nothing, not one that never answered
+ * @param written - How the run wrote it: the parts whose call failed, which
+ *   are removed whatever their empty setting says, since that setting
+ *   describes a model that found nothing, not one that never answered; and
+ *   the helpers this render writes with, e.g. the transcript as the run
+ *   renders it
  * @returns The note's Markdown
  */
 export function assembleNote(
 	source: string,
 	context: TemplateContext,
 	results: ReadonlyMap<string, string>,
-	failed: ReadonlySet<string> = new Set(),
+	{ failed = new Set(), helpers = {} }: NoteAssembly = {},
 ): string {
 	const part: HelperDelegate = (...args: unknown[]) => {
 		const { name, options } = partCall(args);
@@ -262,16 +285,19 @@ export function assembleNote(
 		}
 		const result =
 			typeof name === 'string' ? (results.get(name) ?? '') : '';
-		return partOutput(
-			result,
-			(options.hash as Record<string, unknown>)['empty'],
+		// Read as the run reads every setting, so an empty the check refuses
+		// is no setting here either.
+		const { empty } = acceptedSettings(
+			SHARED_PART_SETTINGS,
+			options.hash as Record<string, unknown>,
 		);
+		return partOutput(result, empty);
 	};
 	const rendered = noteTemplateEngine().render(
 		source,
 		{ ...context, [PARTS_ROOT]: Object.fromEntries(results) },
 		NOTE_TEMPLATE_VARIABLES,
-		{ [PART_HELPER]: part },
+		{ ...helpers, [PART_HELPER]: part },
 	);
 	return removeEmptySections(rendered);
 }

@@ -12,7 +12,7 @@ import {
 	type TranscriptMarkdownOptions,
 } from 'src/transcription/transcriptFormat';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
-import { restoreWikilinks } from 'src/templates/markdownSafety';
+import { quoted, restoreWikilinks } from 'src/templates/markdownSafety';
 
 const wikiLink = (seconds: number, label: string): string =>
 	`[[rec.m4a#t=${String(Math.floor(seconds))}|${label}]]`;
@@ -48,6 +48,33 @@ function textOf(
 }
 
 describe('parseTranscriptLine', () => {
+	// A note template can write the transcript in a callout, nested in a
+	// quote or not: the line reads the same past its quote marker, with the
+	// offsets of the whole line.
+	it.each([
+		['the default layout', {}],
+		['no timestamps', { includeTimestamps: false }],
+		['no speakers', { includeSpeakers: false }],
+		['a bracketed timestamp', { timestampFormat: '[{time}]' }],
+	] as const)('reads a line inside a callout in %s', (_layout, overrides) => {
+		const line = renderLine(
+			{ start: 65, end: 70, text: 'Hello there', speaker: 'Ann' },
+			overrides,
+		);
+		const options = {
+			...DEFAULT_TRANSCRIPT_MARKDOWN_OPTIONS,
+			...overrides,
+		};
+		const plain = parseTranscriptLine(line, options, ['Ann']);
+
+		for (const inside of [quoted(line), quoted(quoted(line)), `>${line}`]) {
+			const parsed = parseTranscriptLine(inside, options, ['Ann']);
+			expect(parsed?.speaker).toBe(plain?.speaker);
+			expect(textOf(inside, overrides, ['Ann'])).toBe('Hello there');
+		}
+		expect(plain).not.toBeNull();
+	});
+
 	it('reads the speaker of a line in the default layout', () => {
 		const line = renderLine({
 			start: 12,

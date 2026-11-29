@@ -20,6 +20,8 @@ export type SettingKind =
 	| { readonly kind: 'boolean' }
 	/** A whole number above zero, without quotes. */
 	| { readonly kind: 'count' }
+	/** Text in quotes, or `true` or `false` without quotes. */
+	| { readonly kind: 'textOrBoolean' }
 	/** One of a closed set of words, in quotes. */
 	| { readonly kind: 'choice'; readonly values: readonly string[] };
 
@@ -43,6 +45,15 @@ export function textSetting(name: string): PartSetting {
  */
 export function booleanSetting(name: string): PartSetting {
 	return { name, kind: 'boolean' };
+}
+
+/**
+ * A setting that is text, or true or false: `callout="quote"` names the
+ * callout, `callout=true` asks for the plain one.
+ * @param name - The setting's name
+ */
+export function textOrBooleanSetting(name: string): PartSetting {
+	return { name, kind: 'textOrBoolean' };
 }
 
 /**
@@ -73,26 +84,27 @@ export function orList(words: readonly string[]): string {
 	return words.join(', ').replace(/, ([^,]*)$/, ' or $1');
 }
 
+/** Whether a value is of each kind but a choice, which names its values. */
+const HOLDS: Readonly<
+	Record<Exclude<SettingKind['kind'], 'choice'>, (value: unknown) => boolean>
+> = {
+	text: (value) => typeof value === 'string',
+	boolean: (value) => typeof value === 'boolean',
+	textOrBoolean: (value) =>
+		typeof value === 'string' || typeof value === 'boolean',
+	count: (value) =>
+		typeof value === 'number' && Number.isInteger(value) && value > 0,
+};
+
 /**
  * Whether a value is one the setting accepts.
  * @param setting - The setting
  * @param value - The value, as a literal of the template or of a run
  */
 export function accepts(setting: PartSetting, value: unknown): boolean {
-	switch (setting.kind) {
-		case 'text':
-			return typeof value === 'string';
-		case 'boolean':
-			return typeof value === 'boolean';
-		case 'count':
-			return (
-				typeof value === 'number' &&
-				Number.isInteger(value) &&
-				value > 0
-			);
-		case 'choice':
-			return setting.values.includes(value as string);
-	}
+	return setting.kind === 'choice'
+		? setting.values.includes(value as string)
+		: HOLDS[setting.kind](value);
 }
 
 /**
@@ -106,6 +118,8 @@ export function settingNeed(setting: PartSetting): string {
 			return `needs ${name} to be text in quotes, e.g. ${name}="...".`;
 		case 'boolean':
 			return `needs ${name} to be true or false, without quotes.`;
+		case 'textOrBoolean':
+			return `needs ${name} to be text in quotes, or true or false without quotes.`;
 		case 'count':
 			return `needs ${name} to be a whole number, e.g. ${name}=5.`;
 		case 'choice':
@@ -132,5 +146,23 @@ export function acceptedSettings(
 					accepts(setting, given[setting.name]),
 			)
 			.map((setting) => [setting.name, given[setting.name]]),
+	);
+}
+
+/**
+ * The settings given a value they refuse, among the literal settings of a
+ * call: the one judgement the checks of parts and of the transcript make. A
+ * setting given as an expression, undefined here, is left to the run.
+ * @param settings - The settings the call takes
+ * @param given - The call's settings written as literals, by name
+ */
+export function refusedSettings(
+	settings: readonly PartSetting[],
+	given: Readonly<Record<string, unknown>>,
+): PartSetting[] {
+	return settings.filter(
+		(setting) =>
+			given[setting.name] !== undefined &&
+			!accepts(setting, given[setting.name]),
 	);
 }

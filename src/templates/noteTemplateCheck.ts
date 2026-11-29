@@ -11,17 +11,25 @@
 
 import type {
 	AstBlock,
-	AstBooleanLiteral,
 	AstContent,
-	AstExpression,
 	AstMustache,
 	AstNode,
-	AstNumberLiteral,
-	AstPath,
 	AstProgram,
-	AstStatement,
-	AstStringLiteral,
 } from './handlebarsAst';
+import {
+	isCallTo,
+	literal,
+	literalSettings,
+	setting,
+} from './templateLiterals';
+import {
+	type BranchPath,
+	callsTo,
+	innermostBody,
+	isRepeating,
+	rendersTogether,
+} from './templateBranches';
+import { transcriptProblems } from './transcriptCheck';
 import {
 	type TemplateProblem,
 	TemplateProblemSeverity,
@@ -37,7 +45,7 @@ import {
 	noteTemplateEngine,
 } from './noteTemplate';
 import { DEFAULT_PART_FORMAT, partFormat, partFormats } from './partFormats';
-import { accepts, settingNeed } from './partSettings';
+import { refusedSettings, settingNeed } from './partSettings';
 
 /** One part as the template text declares it. */
 export interface DeclaredPart {
@@ -55,6 +63,8 @@ export interface DeclaredPart {
 	readonly node: AstBlock | AstMustache;
 	/** Whether it stands inside a block that repeats, or another part. */
 	readonly nested: 'each' | 'part' | undefined;
+	/** The blocks it stands inside, to tell parts one render declares both of. */
+	readonly within: BranchPath;
 }
 
 /** What it takes to fill a template, for the estimate before a run. */
@@ -68,66 +78,12 @@ export interface NoteTemplatePlan {
 /** Share of output a part of a format nobody knows is counted at. */
 const PROSE_RATIO = partFormat(DEFAULT_PART_FORMAT)?.outputRatio ?? 0;
 
-/** Blocks that write their body more than once. */
-const REPEATING_BLOCKS: ReadonlySet<string> = new Set(['each']);
-
-/**
- * The value of a literal argument, or undefined for anything else.
- * @param value - The argument
- */
-function literal(value: AstExpression | undefined): unknown {
-	switch (value?.type) {
-		case 'StringLiteral':
-			return (value as AstStringLiteral).value;
-		case 'NumberLiteral':
-			return (value as AstNumberLiteral).value;
-		case 'BooleanLiteral':
-			return (value as AstBooleanLiteral).value;
-		default:
-			return undefined;
-	}
-}
-
-/**
- * One setting of a call, as its node.
- * @param node - The call
- * @param key - The setting's name
- */
-function setting(
-	node: AstBlock | AstMustache,
-	key: string,
-): AstExpression | undefined {
-	return node.hash?.pairs.find((pair) => pair.key === key)?.value;
-}
-
-/**
- * The settings of a call written as literals, by name. A setting given as an
- * expression is present with the value undefined, since only a run knows its
- * value, so a check can tell it from a setting that was not given at all.
- * @param node - The call
- */
-function literalSettings(
-	node: AstBlock | AstMustache,
-): Record<string, unknown> {
-	return Object.fromEntries(
-		(node.hash?.pairs ?? []).map(
-			(pair) => [pair.key, literal(pair.value)] as const,
-		),
-	);
-}
-
 /**
  * Whether a call is the part block.
  * @param node - A mustache or block
  */
 function isPart(node: AstBlock | AstMustache): boolean {
-	const path = node.path as AstPath;
-	return (
-		path.type === 'PathExpression' &&
-		!path.data &&
-		path.parts.length === 1 &&
-		path.original === PART_HELPER
-	);
+	return isCallTo(node, PART_HELPER);
 }
 
 /**
@@ -155,11 +111,11 @@ function textOf(node: AstBlock | AstMustache, key: string): string | undefined {
 /**
  * A part as its node declares it.
  * @param node - The part's block or mustache
- * @param nested - What it stands inside
+ * @param within - The blocks it stands inside
  */
 function declaredPart(
 	node: AstBlock | AstMustache,
-	nested: DeclaredPart['nested'],
+	within: BranchPath,
 ): DeclaredPart {
 	const name = literal(node.params[0]);
 	return {
@@ -171,67 +127,54 @@ function declaredPart(
 			'program' in node ? node.program : undefined,
 		),
 		node,
-		nested,
+		nested: nestingOf(within),
+		within,
 	};
 }
 
 /**
- * What a block's body stands inside: a part, a repeat, or what the block does.
- * @param block - The block
- * @param nested - What the block stands inside
+ * What a part stands inside: the innermost part or repeat whose body holds it.
+ * @param within - The blocks it stands inside
  */
-function innerNesting(
-	block: AstBlock,
-	nested: DeclaredPart['nested'],
-): DeclaredPart['nested'] {
-	if (isPart(block)) {
-		return 'part';
+function nestingOf(within: BranchPath): DeclaredPart['nested'] {
+	const block = innermostBody(
+		within,
+		(each) => isPart(each) || isRepeating(each),
+	);
+	if (block === undefined) {
+		return undefined;
 	}
-	return REPEATING_BLOCKS.has(block.path.original) ? 'each' : nested;
-}
-
-/**
- * The parts one statement declares, its own and those inside it.
- * @param statement - A statement of a program
- * @param nested - What it stands inside
- * @param found - Where the parts are collected
- */
-function partsOf(
-	statement: AstStatement,
-	nested: DeclaredPart['nested'],
-	found: DeclaredPart[],
-): void {
-	if (
-		statement.type !== 'MustacheStatement' &&
-		statement.type !== 'BlockStatement'
-	) {
-		return;
-	}
-	const call = statement as AstBlock | AstMustache;
-	if (isPart(call)) {
-		found.push(declaredPart(call, nested));
-	}
-	if (statement.type === 'BlockStatement') {
-		const block = statement as AstBlock;
-		partsIn(block.program, innerNesting(block, nested), found);
-		partsIn(block.inverse, nested, found);
-	}
+	return isPart(block) ? 'part' : 'each';
 }
 
 /**
  * Every part a parsed template declares, in the order they stand.
  * @param program - The parsed template
- * @param nested - What the program stands inside
- * @param found - Where the parts are collected
  */
-function partsIn(
-	program: AstProgram | undefined,
-	nested: DeclaredPart['nested'],
-	found: DeclaredPart[],
-): void {
-	for (const statement of program?.body ?? []) {
-		partsOf(statement, nested, found);
-	}
+function partsIn(program: AstProgram): DeclaredPart[] {
+	return callsTo(program, PART_HELPER).map(({ node, within }) =>
+		declaredPart(node, within),
+	);
+}
+
+/**
+ * Whether a render that declares a part has declared one of its name before:
+ * two parts in the two branches of one `{{#if}}` are never asked together.
+ * @param part - The part
+ * @param earlier - The parts that stand before it
+ */
+function namedBefore(
+	part: DeclaredPart,
+	earlier: readonly DeclaredPart[],
+): boolean {
+	return (
+		part.name !== undefined &&
+		earlier.some(
+			(other) =>
+				other.name === part.name &&
+				rendersTogether(other.within, part.within),
+		)
+	);
 }
 
 /**
@@ -241,9 +184,7 @@ function partsIn(
  */
 export function declaredParts(source: string): DeclaredPart[] {
 	const program = parse(source);
-	const found: DeclaredPart[] = [];
-	partsIn(program, undefined, found);
-	return found;
+	return program ? partsIn(program) : [];
 }
 
 /**
@@ -404,18 +345,10 @@ function settingProblems(
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	const settings = [
-		...SHARED_PART_SETTINGS,
-		...(partFormat(part.format)?.options ?? []),
-	];
-	return Object.entries(literalSettings(part.node)).flatMap(
-		([name, value]) => {
-			const setting = settings.find((each) => each.name === name);
-			return setting && value !== undefined && !accepts(setting, value)
-				? [error(`${label} ${settingNeed(setting)}`)]
-				: [];
-		},
-	);
+	return refusedSettings(
+		[...SHARED_PART_SETTINGS, ...(partFormat(part.format)?.options ?? [])],
+		literalSettings(part.node),
+	).map((setting) => error(`${label} ${settingNeed(setting)}`));
 }
 
 /**
@@ -515,8 +448,7 @@ export function checkNoteTemplate(
 	if (!program) {
 		return problems;
 	}
-	const parts: DeclaredPart[] = [];
-	partsIn(program, undefined, parts);
+	const parts = partsIn(program);
 	if (parts.length === 0) {
 		problems.push({
 			severity: TemplateProblemSeverity.Warning,
@@ -524,24 +456,25 @@ export function checkNoteTemplate(
 				'The template has no parts, so no model is asked; add one with {{#part "summary"}}...{{/part}}.',
 		});
 	}
-	const seen = new Set<string>();
-	for (const part of parts) {
+	parts.forEach((part, index) => {
 		problems.push(...partProblems(part, isProfile));
-		if (part.name === undefined) {
-			continue;
-		}
-		if (seen.has(part.name)) {
+		if (namedBefore(part, parts.slice(0, index))) {
 			problems.push(
 				problem(
 					TemplateProblemSeverity.Error,
 					part.node,
-					`Two parts are named "${part.name}"; each needs a name of its own.`,
+					`Two parts are named "${String(part.name)}"; each needs a name of its own.`,
 				),
 			);
 		}
-		seen.add(part.name);
-	}
-	problems.push(...partReferenceProblems(program, seen));
+	});
+	const names = new Set(
+		parts.flatMap((part) => (part.name === undefined ? [] : [part.name])),
+	);
+	problems.push(
+		...partReferenceProblems(program, names),
+		...transcriptProblems(program),
+	);
 	return problems.sort(byPlace);
 }
 
