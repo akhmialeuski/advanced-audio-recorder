@@ -209,10 +209,11 @@ The deck is late, and Ben sends it on Friday.
 [{ "title": "Budget", "points": ["Over by 5%", "Freeze hiring"] }]
 ```
 
+<!-- prettier-ignore -->
 ```markdown
 - **Budget**
-    - Over by 5%
-    - Freeze hiring
+	- Over by 5%
+	- Freeze hiring
 ```
 
 `quotes`:
@@ -221,9 +222,9 @@ The deck is late, and Ben sends it on Friday.
 [{ "quote": "We ship Friday.", "speaker": "Anna", "time": "1:05" }]
 ```
 
+<!-- prettier-ignore -->
 ```markdown
 > We ship Friday.
->
 > - Anna, [[standup.webm#t=65|1:05]]
 ```
 
@@ -263,7 +264,7 @@ A template is applied as best it can be:
 - **A template that cannot be rendered**, such as one with two parts of the same name, keeps the plain transcript, with a notice naming the problem.
 - **With no template selected**, the transcript is kept as it is, with a notice.
 
-The **Template variables** row on a template's page checks it as you type: a part without a name or an instruction, an unknown format or setting, a part inside a repeat, a profile no prompt profile is called, and `{{parts.name}}` naming no part. The cost estimate before a run counts the calls the selected template makes.
+The **Template variables** row on a template's page checks it as you type: a part without a name or an instruction, an unknown format or setting, a setting given a value it does not take (a quoted `max="5"` or `folded="true"`, which the run would ignore), a part inside a repeat, a profile no prompt profile is called, and `{{parts.name}}` naming no part. The cost estimate before a run counts the calls the selected template makes.
 
 ---
 

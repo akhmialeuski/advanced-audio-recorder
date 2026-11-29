@@ -25,7 +25,14 @@ import {
 	TemplateEngine,
 	TemplateRenderError,
 } from './TemplateEngine';
-import { DEFAULT_PART_FORMAT } from './partFormats';
+import { DEFAULT_PART_FORMAT, formatOf } from './partFormats';
+import {
+	type PartSetting,
+	acceptedSettings,
+	booleanSetting,
+	countSetting,
+	textSetting,
+} from './partSettings';
 
 /** Name of the block that declares a part. */
 export const PART_HELPER = 'part';
@@ -41,14 +48,14 @@ export const EmptyPart = {
 	Keep: 'keep',
 } as const;
 
-/** Settings every part accepts, whatever its format. */
-export const SHARED_PART_OPTIONS: readonly string[] = [
-	'format',
-	'profile',
-	'max',
-	'empty',
-	'language',
-	'separate',
+/** Settings every part takes, whatever its format, with what each holds. */
+export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
+	textSetting('format'),
+	textSetting('profile'),
+	countSetting('max'),
+	textSetting('empty'),
+	textSetting('language'),
+	booleanSetting('separate'),
 ];
 
 /** One part of a template, as the run's facts made it. */
@@ -137,24 +144,12 @@ function partCall(args: readonly unknown[]): {
 }
 
 /**
- * Reads a setting given as text.
- * @param value - The setting as the template gave it
+ * Reads a setting given as text, undefined for blank text.
+ * @param value - The setting as the check accepted it
  */
-function textSetting(value: unknown): string | undefined {
+function nonBlank(value: unknown): string | undefined {
 	return typeof value === 'string' && value.trim() !== ''
 		? value.trim()
-		: undefined;
-}
-
-/**
- * Reads the most items a list keeps: a whole number above zero, else none.
- * @param value - The setting as the template gave it
- */
-function maxSetting(value: unknown): number | undefined {
-	// A number only, as the check accepts it: a limit in quotes is reported
-	// there, so the run does not quietly read it either.
-	return typeof value === 'number' && Number.isInteger(value) && value > 0
-		? value
 		: undefined;
 }
 
@@ -169,19 +164,23 @@ function partSpec(
 	hash: Readonly<Record<string, unknown>>,
 	body: string,
 ): PartSpec {
+	const format = nonBlank(hash['format']) ?? DEFAULT_PART_FORMAT;
+	// Only the values the check accepts, so the run never reads a setting
+	// the check reports, such as a quoted max or folded="true".
+	const options = acceptedSettings(
+		[...SHARED_PART_SETTINGS, ...formatOf(format).options],
+		hash,
+	);
 	return {
 		name,
 		instruction: body.trim(),
-		profile: textSetting(hash['profile']),
-		format: textSetting(hash['format']) ?? DEFAULT_PART_FORMAT,
-		max: maxSetting(hash['max']),
-		empty:
-			typeof hash['empty'] === 'string'
-				? hash['empty']
-				: EmptyPart.Remove,
-		language: textSetting(hash['language']),
-		separate: hash['separate'] === true,
-		options: { ...hash },
+		profile: nonBlank(options['profile']),
+		format,
+		max: options['max'] as number | undefined,
+		empty: (options['empty'] as string | undefined) ?? EmptyPart.Remove,
+		language: nonBlank(options['language']),
+		separate: options['separate'] === true,
+		options,
 	};
 }
 

@@ -92,6 +92,10 @@ describe('checkNoteTemplate', () => {
 			'{{#part "t" format="tasks" style="org"}}x{{/part}}',
 			'Part "t" needs style to be plain, dataview or tasks.',
 		],
+		[
+			'{{#part "k" format="callout" folded="true"}}Key points.{{/part}}',
+			'Part "k" needs folded to be true or false, without quotes.',
+		],
 		['{{#part "a"}}  {{/part}}', 'Part "a" has no instruction'],
 		[
 			'{{#part "a"}}x{{/part}}{{#part "a"}}y{{/part}}',

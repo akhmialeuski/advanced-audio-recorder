@@ -176,17 +176,6 @@ describe('tasks', () => {
 			}),
 		).toBe('- [ ] b (Ann)');
 	});
-
-	it('accepts only the styles it writes', () => {
-		const check = formatOf('tasks').check;
-
-		expect(check?.({})).toEqual([]);
-		expect(check?.({ style: 'dataview' })).toEqual([]);
-		expect(check?.({ style: undefined })).toEqual([]);
-		expect(check?.({ style: 'org' })).toEqual([
-			'needs style to be plain, dataview or tasks.',
-		]);
-	});
 });
 
 describe('records with a lead', () => {
@@ -246,8 +235,8 @@ describe('the three deviations of a record format', () => {
 		['outline', ['- Budget'], '- **Budget**'],
 		[
 			'outline',
-			{ title: 'Budget', points: '- Over by 5%' },
-			'- **Budget**\n\t- Over by 5%',
+			{ title: 'Budget', points: '- Over by 5%\n- Freeze hiring' },
+			'- **Budget**\n\t- Over by 5%\n\t- Freeze hiring',
 		],
 		['quotes', 'We ship.\nFine.', '> We ship.\n\n> Fine.'],
 		['quotes', ['We ship.'], '> We ship.'],
@@ -319,6 +308,7 @@ describe('table', () => {
 					{ owner: 'Ben', task: 'Send a|b\ndeck' },
 					{ Owner: 'Anna', Due: '2026-10-01' },
 					{ owner: '李明', task: 'Ship 📅' },
+					{ Owner: '', Task: 'Book a room', note: 'not a column' },
 				],
 				{ options: columns },
 			),
@@ -329,6 +319,7 @@ describe('table', () => {
 				'| Ben   | Send a\\|b deck |            |',
 				'| Anna  |                | 2026-10-01 |',
 				'| 李明  | Ship 📅        |            |',
+				'|       | Book a room    |            |',
 			].join('\n'),
 		);
 	});

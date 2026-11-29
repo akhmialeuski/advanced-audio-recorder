@@ -30,6 +30,13 @@ import {
 	tableColumns,
 } from './partRenderers';
 
+import {
+	type PartSetting,
+	booleanSetting,
+	choiceSetting,
+	textSetting,
+} from './partSettings';
+
 export type { PartShape } from './partRenderers';
 
 /** The value a format reads an answer into: text, or a list. */
@@ -48,11 +55,15 @@ export interface PartFormat {
 	 * reads, for the estimate before a run.
 	 */
 	readonly outputRatio: number;
-	/** Settings besides the shared ones this format accepts. */
-	readonly options: readonly string[];
 	/**
-	 * What is wrong with the settings of a part in this format, checked as
-	 * the template is typed.
+	 * Settings besides the shared ones this format takes, with what each
+	 * holds. The check reports a value one does not accept, and the run reads
+	 * only the values it accepts ({@link module:templates/partSettings}).
+	 */
+	readonly options: readonly PartSetting[];
+	/**
+	 * What is wrong with the settings of a part in this format beyond what
+	 * each holds, checked as the template is typed.
 	 * @param options - The part's settings
 	 * @returns A sentence per problem, after the part's name
 	 */
@@ -65,14 +76,6 @@ export interface PartFormat {
 	/** Builds the part's Markdown from its value. Empty for an empty value. */
 	readonly render: (value: PartValue, shape: PartShape) => string;
 }
-
-/** The styles a checklist of tasks is written in, as the check compares them. */
-const TASK_STYLE_VALUES: readonly unknown[] = Object.values(TaskStyle);
-
-/** The styles, named for a problem: `plain, dataview or tasks`. */
-const TASK_STYLE_LIST = Object.values(TaskStyle)
-	.join(', ')
-	.replace(/, ([^,]*)$/, ' or $1');
 
 /** The format a part takes when it names none. */
 export const DEFAULT_PART_FORMAT = 'prose';
@@ -131,7 +134,7 @@ function recordFormat(
 	return {
 		...rest,
 		contract: () => objects(fields),
-		read: (answer) => answerRecords(answer, names, splitsAtColon),
+		read: (answer) => answerRecords(answer, names, { splitsAtColon }),
 		render: (value, shape) => write(asRecords(value), shape),
 	};
 }
@@ -184,12 +187,7 @@ const FORMATS: readonly PartFormat[] = [
 		description:
 			'A checklist of action items with owner and due date; style="dataview" writes them as Dataview fields, style="tasks" as the Tasks plugin reads them.',
 		outputRatio: 0.06,
-		options: ['style'],
-		check: (options) =>
-			options['style'] === undefined ||
-			TASK_STYLE_VALUES.includes(options['style'])
-				? []
-				: [`needs style to be ${TASK_STYLE_LIST}.`],
+		options: [choiceSetting('style', Object.values(TaskStyle))],
 		write: renderTasks,
 	}),
 	recordFormat({
@@ -252,7 +250,7 @@ const FORMATS: readonly PartFormat[] = [
 			),
 		description: 'A table with the columns columns="A, B, C" names.',
 		outputRatio: 0.08,
-		options: ['columns'],
+		options: [textSetting('columns')],
 		// A setting given as an expression is present with no value: it is
 		// left to the run, which knows what it holds.
 		check: (options) =>
@@ -261,7 +259,8 @@ const FORMATS: readonly PartFormat[] = [
 				tableColumns({ options }).length === 0)
 				? ['needs its columns, e.g. columns="Owner, Task, Due".']
 				: [],
-		read: (answer, shape) => answerRecords(answer, tableColumns(shape)),
+		read: (answer, shape) =>
+			answerRecords(answer, tableColumns(shape), { needsMain: false }),
 		render: (value, shape) => renderTable(asRecords(value), shape),
 	},
 	{
@@ -270,7 +269,11 @@ const FORMATS: readonly PartFormat[] = [
 		description:
 			'Paragraphs in a callout; type="tip" picks its kind, title="..." its title, folded=true folds it.',
 		outputRatio: 0.15,
-		options: ['type', 'title', 'folded'],
+		options: [
+			textSetting('type'),
+			textSetting('title'),
+			booleanSetting('folded'),
+		],
 		read: answerText,
 		render: (value, shape) => renderCallout(asText(value), shape),
 	},
