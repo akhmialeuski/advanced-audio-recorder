@@ -50,10 +50,8 @@ import {
 } from './transcriptSplit';
 import type { TranscriptLineSelection } from './transcriptLineSelection';
 import type { TranscriptSegment } from '../transcription/TranscriptTypes';
-import {
-	formatTranscriptMarkdown,
-	restoreWikilinks,
-} from '../transcription/transcriptFormat';
+import { restoreWikilinks } from '../templates/markdownSafety';
+import { formatTranscriptMarkdown } from '../transcription/transcriptFormat';
 import {
 	nextLineSeconds,
 	readTranscriptLine,

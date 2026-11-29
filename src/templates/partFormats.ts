@@ -19,6 +19,7 @@ import {
 } from './partReaders';
 import {
 	type PartShape,
+	TaskStyle,
 	listOf,
 	renderCallout,
 	renderLeads,
@@ -65,8 +66,13 @@ export interface PartFormat {
 	readonly render: (value: PartValue, shape: PartShape) => string;
 }
 
-/** The styles a checklist of tasks is written in. */
-const TASK_STYLE_NAMES: readonly unknown[] = ['plain', 'dataview', 'tasks'];
+/** The styles a checklist of tasks is written in, as the check compares them. */
+const TASK_STYLE_VALUES: readonly unknown[] = Object.values(TaskStyle);
+
+/** The styles, named for a problem: `plain, dataview or tasks`. */
+const TASK_STYLE_LIST = Object.values(TaskStyle)
+	.join(', ')
+	.replace(/, ([^,]*)$/, ' or $1');
 
 /** The format a part takes when it names none. */
 export const DEFAULT_PART_FORMAT = 'prose';
@@ -109,6 +115,11 @@ function objects(fields: readonly (readonly [string, string])[]): string {
 function recordFormat(
 	spec: Omit<PartFormat, 'read' | 'render' | 'contract'> & {
 		readonly fields: readonly (readonly [string, string])[];
+		/**
+		 * Whether an item sent as plain text is divided at its first colon
+		 * into the first two fields, as `term: meaning`.
+		 */
+		readonly splitsAtColon?: boolean;
 		readonly write: (
 			records: readonly PartRecord[],
 			shape: PartShape,
@@ -116,11 +127,11 @@ function recordFormat(
 	},
 ): PartFormat {
 	const names = spec.fields.map(([name]) => name);
-	const { fields, write, ...rest } = spec;
+	const { fields, write, splitsAtColon = false, ...rest } = spec;
 	return {
 		...rest,
 		contract: () => objects(fields),
-		read: (answer) => answerRecords(answer, names),
+		read: (answer) => answerRecords(answer, names, splitsAtColon),
 		render: (value, shape) => write(asRecords(value), shape),
 	};
 }
@@ -176,9 +187,9 @@ const FORMATS: readonly PartFormat[] = [
 		options: ['style'],
 		check: (options) =>
 			options['style'] === undefined ||
-			TASK_STYLE_NAMES.includes(options['style'])
+			TASK_STYLE_VALUES.includes(options['style'])
 				? []
-				: ['needs style to be plain, dataview or tasks.'],
+				: [`needs style to be ${TASK_STYLE_LIST}.`],
 		write: renderTasks,
 	}),
 	recordFormat({
@@ -190,6 +201,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'Decisions, each with its reason.',
 		outputRatio: 0.05,
 		options: [],
+		splitsAtColon: true,
 		write: (records, shape) =>
 			renderLeads(records, shape, 'decision', 'reason'),
 	}),
@@ -202,6 +214,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'A glossary of the terms used, each with its meaning.',
 		outputRatio: 0.05,
 		options: [],
+		splitsAtColon: true,
 		write: (records, shape) =>
 			renderLeads(records, shape, 'term', 'definition'),
 	}),
@@ -240,11 +253,14 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'A table with the columns columns="A, B, C" names.',
 		outputRatio: 0.08,
 		options: ['columns'],
+		// A setting given as an expression is present with no value: it is
+		// left to the run, which knows what it holds.
 		check: (options) =>
-			typeof options['columns'] === 'string' &&
-			options['columns'].trim() !== ''
-				? []
-				: ['needs its columns, e.g. columns="Owner, Task, Due".'],
+			!('columns' in options) ||
+			(options['columns'] !== undefined &&
+				tableColumns({ options }).length === 0)
+				? ['needs its columns, e.g. columns="Owner, Task, Due".']
+				: [],
 		read: (answer, shape) => answerRecords(answer, tableColumns(shape)),
 		render: (value, shape) => renderTable(asRecords(value), shape),
 	},

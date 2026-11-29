@@ -10,7 +10,7 @@
  * @module templates/partReaders
  */
 
-import { neutralizeLinks } from './markdownSafety';
+import { neutralizeWikilinks } from './markdownSafety';
 
 /** One item of a list of records, by field name. */
 export type PartRecord = Readonly<Record<string, string>>;
@@ -20,7 +20,7 @@ export type PartRecord = Readonly<Record<string, string>>;
  * @param text - The text
  */
 function clean(text: string): string {
-	return neutralizeLinks(text.trim());
+	return neutralizeWikilinks(text.trim());
 }
 
 /**
@@ -77,12 +77,19 @@ function scalarText(value: unknown): string {
 
 /**
  * Text from one field of a record: a list of texts reads as one per line.
+ * Every line loses a list marker or checkbox a model left on it, because the
+ * format writes its own and a field such as `- [ ] Send the deck` would
+ * otherwise come out with two.
  * @param value - The field's value
  */
 function fieldText(value: unknown): string {
-	return Array.isArray(value)
-		? value.map(scalarText).filter(Boolean).join('\n')
-		: scalarText(value);
+	const lines = Array.isArray(value)
+		? value.map(scalarText)
+		: [scalarText(value)];
+	return lines
+		.map((line) => line.replace(LIST_MARKER, ''))
+		.filter(Boolean)
+		.join('\n');
 }
 
 /**
@@ -122,22 +129,52 @@ function fieldKey(name: string): string {
 }
 
 /**
+ * One record read from an item a model sent as plain text. Where the format
+ * splits at a colon, `OKR: Objectives and key results` is the main field
+ * before the first colon followed by a space and the second field after it;
+ * otherwise the whole text is the main field.
+ * @param item - The item
+ * @param fields - The fields of a record, the main one first
+ * @param splitsAtColon - Whether a colon divides the first two fields
+ * @returns The record, or undefined when it has no text
+ */
+function textRecord(
+	item: unknown,
+	[main = '', second]: readonly string[],
+	splitsAtColon: boolean,
+): PartRecord | undefined {
+	const text = clean(scalarText(item).replace(LIST_MARKER, ''));
+	// A colon divides only with a space or the end after it, so a time such
+	// as 10:30 in a decision stays whole.
+	const colon = text.search(/:(?:\s|$)/);
+	if (splitsAtColon && second !== undefined && colon > 0) {
+		return {
+			[main]: text.slice(0, colon).trim(),
+			[second]: text.slice(colon + 1).trim(),
+		};
+	}
+	return text === '' ? undefined : { [main]: text };
+}
+
+/**
  * One record of a list, with the fields asked for.
  * @param item - One element of the answer
  * @param fields - The fields of a record, the main one first
+ * @param splitsAtColon - Whether a colon divides the first two fields of an
+ *   item sent as plain text
  * @returns The record, or undefined when it has no main field
  */
 function recordOf(
 	item: unknown,
 	fields: readonly string[],
+	splitsAtColon: boolean,
 ): PartRecord | undefined {
 	const [main] = fields;
 	if (main === undefined) {
 		return undefined;
 	}
 	if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-		const text = clean(scalarText(item).replace(LIST_MARKER, ''));
-		return text === '' ? undefined : { [main]: text };
+		return textRecord(item, fields, splitsAtColon);
 	}
 	return objectRecord(item, fields, main);
 }
@@ -169,7 +206,7 @@ function objectRecord(
 	// its first text field that is none of the others.
 	const known = new Set(fields.map(fieldKey));
 	record[main] ??= clean(
-		scalarText(
+		fieldText(
 			[...byKey].find(
 				([key, value]) => !known.has(key) && typeof value === 'string',
 			)?.[1],
@@ -180,16 +217,20 @@ function objectRecord(
 
 /**
  * The records of an answer that should be a list of objects. An item given as
- * plain text is a record with only its main field; a field is matched by name
- * whatever its case or spelling; a record without its main field is dropped.
+ * plain text is a record with only its main field, or, where the format splits
+ * at a colon, with its first two; a field is matched by name whatever its case
+ * or spelling; a record without its main field is dropped.
  * @param answer - What the model answered for the part
  * @param fields - The fields of a record, the main one first
+ * @param splitsAtColon - Whether a colon divides the first two fields of an
+ *   item sent as plain text, as in a glossary line `term: meaning`
  */
 export function answerRecords(
 	answer: unknown,
 	fields: readonly string[],
+	splitsAtColon = false,
 ): PartRecord[] {
 	return elements(answer)
-		.map((item) => recordOf(item, fields))
+		.map((item) => recordOf(item, fields, splitsAtColon))
 		.filter((record): record is PartRecord => record !== undefined);
 }

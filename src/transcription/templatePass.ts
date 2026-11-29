@@ -29,7 +29,7 @@ import {
 	collectParts,
 	noteTemplateEngine,
 } from '../templates/noteTemplate';
-import { formatOf } from '../templates/partFormats';
+import { type PartShape, formatOf } from '../templates/partFormats';
 import {
 	PROPERTIES_ROOT,
 	type RunFacts,
@@ -126,18 +126,19 @@ export function groupCalls(parts: readonly PromptPart[]): CallGroup[] {
  * The Markdown of one part from the model's answer for it.
  * @param spec - The part
  * @param answer - What the model answered; undefined for nothing
- * @param links - Writes a link to a moment of the recording
+ * @param run - What the run adds to the part's own settings: how a link to a
+ *   moment of the recording is written, and the task style of the settings
  */
 export function renderPart(
 	spec: PartSpec,
 	answer: unknown,
-	links?: (seconds: number) => string,
+	run: Pick<PartShape, 'links' | 'taskStyle'> = {},
 ): string {
 	if (answer === undefined || answer === null) {
 		return '';
 	}
 	const format = formatOf(spec.format);
-	const shape = { max: spec.max, options: spec.options, links };
+	const shape: PartShape = { ...run, max: spec.max, options: spec.options };
 	return format.render(format.read(answer, shape), shape).trim();
 }
 
@@ -190,11 +191,11 @@ export class TemplatePass {
 			for (const { spec } of group) {
 				results.set(
 					spec.name,
-					renderPart(
-						spec,
-						answers.get(spec.name),
-						this.request.links,
-					),
+					renderPart(spec, answers.get(spec.name), {
+						links: this.request.links,
+						taskStyle:
+							this.request.source.settings.llmTemplateTaskStyle,
+					}),
 				);
 			}
 		}

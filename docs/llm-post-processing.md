@@ -137,6 +137,121 @@ The formats:
 | `table`     | A table with the columns the part names.                                                                                  | `columns="Owner, Task, Due"`, required                                                                                  |
 | `callout`   | Paragraphs in a callout.                                                                                                  | `type="tip"`, `title="Key points"`, `folded=true`                                                                       |
 
+A tasks part writes in the **Task style** of the settings unless it sets `style` itself. The style starts as plain text because the plugin cannot read which syntax the Tasks plugin is set to: pick **Dataview fields** when your task queries are Dataview's, and **Tasks plugin** when the Tasks plugin reads its due dates in its emoji format.
+
+The model answers each part with data, and the plugin writes the Markdown from it. Each format by example, the model's answer first and the Markdown the plugin writes from it second:
+
+`prose`:
+
+```json
+"The deck is late, and Ben sends it on Friday."
+```
+
+```markdown
+The deck is late, and Ben sends it on Friday.
+```
+
+`bullets`:
+
+```json
+["The deck is late", "Ben sends it on Friday"]
+```
+
+```markdown
+- The deck is late
+- Ben sends it on Friday
+```
+
+`numbered`:
+
+```json
+["Export the slides", "Send them to the client"]
+```
+
+```markdown
+1. Export the slides
+2. Send them to the client
+```
+
+`tasks`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben, due 2026-10-01)
+```
+
+`decisions`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+```markdown
+- **Ship Friday**: QA is done
+```
+
+`terms`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+```markdown
+- **OKR**: Objectives and key results
+```
+
+`outline`:
+
+```json
+[{ "title": "Budget", "points": ["Over by 5%", "Freeze hiring"] }]
+```
+
+```markdown
+- **Budget**
+    - Over by 5%
+    - Freeze hiring
+```
+
+`quotes`:
+
+```json
+[{ "quote": "We ship Friday.", "speaker": "Anna", "time": "1:05" }]
+```
+
+```markdown
+> We ship Friday.
+>
+> - Anna, [[standup.webm#t=65|1:05]]
+```
+
+`table` with `columns="Owner, Task"`:
+
+```json
+[{ "Owner": "Ben", "Task": "Send the deck" }]
+```
+
+```markdown
+| Owner | Task          |
+| ----- | ------------- |
+| Ben   | Send the deck |
+```
+
+`callout` with `type="tip" title="Key points"`:
+
+```json
+"Ship Friday."
+```
+
+```markdown
+> [!tip] Key points
+> Ship Friday.
+```
+
+A model that answers in another shape than the one asked for is repaired where it can be: a list sent as one string of lines, items sent as strings in place of objects (for `terms` and `decisions` split at the first colon into the term and its meaning), a single object in place of a list, list markers and checkboxes left on, and a timestamp copied with its brackets, as in `[1:05]`. The table's columns are padded to the widest cell, measured as it shows on screen, so the table reads aligned in Source mode too.
+
 Whatever the model writes, a `[[link]]` in it is written as text, so a model never links a note or creates one, and a `|` or a line break cannot break a table row. A due date that is not a calendar date (`next week`) is left out rather than written where Dataview or Tasks would misread it.
 
 The instruction of a part, and the profile it names, can use every [fact of the run](#facts-of-the-run-in-a-prompt), so it can name the meeting and its people. A template can use them too, and also `{{transcript}}`, the transcript as the note would write it, and `{{parts.summary}}`, the result of a part, for example in `{{#if parts.actions}}...{{/if}}`. A part inside a condition is asked for only when the condition holds. The model is told the title, date, length and participants of the recording, the terms of the dictionary profile in use, and to write in the transcript's language.
@@ -455,17 +570,18 @@ The exact headings come from the model following the summary prompt; the `### Su
 
 All controls live under **Settings > Advanced Audio Recorder > Transcription > LLM post-processing**.
 
-| Setting                         | Description                                                                                                                                    | Default         |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **Enable LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                           | Off             |
-| **Task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                | Clean up        |
-| **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                | empty           |
-| **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                   | Default profile |
-| **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                 | Default profile |
-| **Translation prompt profiles** | Named prompts for Translate (target language appended). None = built-in default. Shown when Task is Translate.                                 | Default profile |
-| **Custom instruction profiles** | Named instructions sent verbatim. Shown when Task is Custom.                                                                                   | Default profile |
-| **Note template profiles**      | Named note templates whose parts the model fills. None keeps the transcript as it is. Shown when Task is Structure with a template.            | None            |
-| **Post-processing engine**      | `OpenAI`, `Anthropic (Claude)`, `Google Gemini`, `Mistral`, or `DeepSeek`. Only the choice, since the service is configured under **Engines**. | OpenAI          |
+| Setting                         | Description                                                                                                                                                                 | Default         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **Enable LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
+| **Task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
+| **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                                             | empty           |
+| **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                                                | Default profile |
+| **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                                              | Default profile |
+| **Translation prompt profiles** | Named prompts for Translate (target language appended). None = built-in default. Shown when Task is Translate.                                                              | Default profile |
+| **Custom instruction profiles** | Named instructions sent verbatim. Shown when Task is Custom.                                                                                                                | Default profile |
+| **Note template profiles**      | Named note templates whose parts the model fills. None keeps the transcript as it is. Shown when Task is Structure with a template.                                         | None            |
+| **Task style**                  | How a `tasks` part writes who and by when: `Plain text`, `Dataview fields`, or `Tasks plugin`. A part's `style` overrides it. Shown when Task is Structure with a template. | Plain text      |
+| **Post-processing engine**      | `OpenAI`, `Anthropic (Claude)`, `Google Gemini`, `Mistral`, or `DeepSeek`. Only the choice, since the service is configured under **Engines**.                              | OpenAI          |
 
 The rows that describe the service itself sit on its page under **Engines**, shared by every job that calls it:
 

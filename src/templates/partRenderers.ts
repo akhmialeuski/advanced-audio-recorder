@@ -7,9 +7,33 @@
  * @module templates/partRenderers
  */
 
-import { oneLine, quoted, tableCell } from './markdownSafety';
+import {
+	displayWidth,
+	normalizeWhitespace,
+	quoted,
+	tableCell,
+} from './markdownSafety';
 import type { PartRecord } from './partReaders';
 import { formatTimecode, parseTimecode } from '../utils/TimeUtils';
+
+/**
+ * The styles a checklist of tasks is written in: plain text, Dataview inline
+ * fields, or the due date the Tasks plugin reads.
+ */
+export const TaskStyle = {
+	Plain: 'plain',
+	Dataview: 'dataview',
+	Tasks: 'tasks',
+} as const;
+export type TaskStyle = (typeof TaskStyle)[keyof typeof TaskStyle];
+
+/**
+ * Whether a value is one of the task styles.
+ * @param value - The value
+ */
+export function isTaskStyle(value: unknown): value is TaskStyle {
+	return (Object.values(TaskStyle) as unknown[]).includes(value);
+}
 
 /** What a part's settings say about how its result is shaped. */
 export interface PartShape {
@@ -22,6 +46,11 @@ export interface PartShape {
 	 * where no link can be written, and a moment is then its timecode alone.
 	 */
 	readonly links?: ((seconds: number) => string) | undefined;
+	/**
+	 * The task style of the plugin's settings, which a tasks part writes in
+	 * unless its own `style` says otherwise. Plain when absent.
+	 */
+	readonly taskStyle?: TaskStyle | undefined;
 }
 
 /**
@@ -77,7 +106,7 @@ export function listOf(
 	marker: (index: number) => string,
 ): string {
 	return limited(items, shape)
-		.map((item, index) => `${marker(index)} ${oneLine(item)}`)
+		.map((item, index) => `${marker(index)} ${normalizeWhitespace(item)}`)
 		.join('\n');
 }
 
@@ -100,19 +129,19 @@ function plainTaskDetail({ owner, due }: TaskFields): string[] {
 	return detail.length > 0 ? [`(${detail.join(', ')})`] : [];
 }
 
-/** How each style other than plain writes what follows a task's text. */
-const TASK_STYLES: Readonly<
-	Record<string, ((task: TaskFields) => string[]) | undefined>
-> = {
-	dataview: ({ owner, due }) => [
-		...(owner ? [`[owner:: ${owner}]`] : []),
-		...(due ? [`[due:: ${due}]`] : []),
-	],
-	tasks: ({ owner, due }) => [
-		...(owner ? [`(${owner})`] : []),
-		...(due ? [`📅 ${due}`] : []),
-	],
-};
+/** How each style writes what follows a task's text. */
+const TASK_STYLES: Readonly<Record<TaskStyle, (task: TaskFields) => string[]>> =
+	{
+		plain: plainTaskDetail,
+		dataview: ({ owner, due }) => [
+			...(owner ? [`[owner:: ${owner}]`] : []),
+			...(due ? [`[due:: ${due}]`] : []),
+		],
+		tasks: ({ owner, due }) => [
+			...(owner ? [`(${owner})`] : []),
+			...(due ? [`📅 ${due}`] : []),
+		],
+	};
 
 /**
  * The fields of one task, each on one line, and a due date only when it is a
@@ -122,8 +151,8 @@ const TASK_STYLES: Readonly<
 function taskFields(task: PartRecord): TaskFields {
 	const due = task['due'] ?? '';
 	return {
-		text: oneLine(task['text'] ?? ''),
-		owner: oneLine(task['owner'] ?? ''),
+		text: normalizeWhitespace(task['text'] ?? ''),
+		owner: normalizeWhitespace(task['owner'] ?? ''),
 		due: ISO_DATE.test(due) ? due : '',
 	};
 }
@@ -136,7 +165,9 @@ function taskFields(task: PartRecord): TaskFields {
  */
 function taskLine(task: PartRecord, style: string): string {
 	const fields = taskFields(task);
-	const extra = (TASK_STYLES[style] ?? plainTaskDetail)(fields);
+	const extra = (isTaskStyle(style) ? TASK_STYLES[style] : plainTaskDetail)(
+		fields,
+	);
 	return [`- [ ] ${fields.text}`, ...extra].join(' ');
 }
 
@@ -149,7 +180,11 @@ export function renderTasks(
 	tasks: readonly PartRecord[],
 	shape: PartShape,
 ): string {
-	const style = textOption(shape, 'style', 'plain');
+	const style = textOption(
+		shape,
+		'style',
+		shape.taskStyle ?? TaskStyle.Plain,
+	);
 	return limited(tasks, shape)
 		.map((task) => taskLine(task, style))
 		.join('\n');
@@ -171,8 +206,10 @@ export function renderLeads(
 ): string {
 	return limited(records, shape)
 		.map((record) => {
-			const head = oneLine(record[lead] ?? '');
-			const rest = record[detail] ? oneLine(record[detail]) : '';
+			const head = normalizeWhitespace(record[lead] ?? '');
+			const rest = record[detail]
+				? normalizeWhitespace(record[detail])
+				: '';
 			return rest ? `- **${head}**: ${rest}` : `- **${head}**`;
 		})
 		.join('\n');
@@ -191,12 +228,13 @@ export function renderOutline(
 		.map((record) => {
 			const points = (record['points'] ?? '')
 				.split('\n')
-				.map((point) => oneLine(point))
+				.map((point) => normalizeWhitespace(point))
 				.filter((point) => point !== '')
 				.map((point) => `\t- ${point}`);
-			return [`- **${oneLine(record['title'] ?? '')}**`, ...points].join(
-				'\n',
-			);
+			return [
+				`- **${normalizeWhitespace(record['title'] ?? '')}**`,
+				...points,
+			].join('\n');
 		})
 		.join('\n');
 }
@@ -207,12 +245,14 @@ export function renderOutline(
  * @param shape - The part's settings
  */
 function momentOf(time: string | undefined, shape: PartShape): string {
+	// A model copies the timestamp as the transcript shows it, in brackets.
+	const bare = time?.trim().replace(/^\[(.*)\]$/, '$1');
 	const seconds =
-		time === undefined
+		bare === undefined
 			? null
-			: /^\d+(?:\.\d+)?$/.test(time)
-				? Number(time)
-				: parseTimecode(time);
+			: /^\d+(?:\.\d+)?$/.test(bare)
+				? Number(bare)
+				: parseTimecode(bare);
 	if (seconds === null) {
 		return '';
 	}
@@ -231,15 +271,24 @@ export function renderQuotes(
 	return limited(records, shape)
 		.map((record) => {
 			const source = [
-				record['speaker'] ? oneLine(record['speaker']) : '',
+				record['speaker'] ? normalizeWhitespace(record['speaker']) : '',
 				momentOf(record['time'], shape),
 			].filter(Boolean);
-			const text = quoted(oneLine(record['quote'] ?? ''));
+			const text = quoted(normalizeWhitespace(record['quote'] ?? ''));
 			return source.length > 0
 				? `${text}\n> - ${source.join(', ')}`
 				: text;
 		})
 		.join('\n\n');
+}
+
+/**
+ * A cell padded with spaces to a display width.
+ * @param cell - The cell's text
+ * @param width - The width of its column
+ */
+function padded(cell: string, width: number): string {
+	return cell + ' '.repeat(Math.max(0, width - displayWidth(cell)));
 }
 
 /**
@@ -256,14 +305,26 @@ export function renderTable(
 	if (columns.length === 0 || rows.length === 0) {
 		return '';
 	}
-	const line = (cells: readonly string[]): string =>
-		`| ${cells.join(' | ')} |`;
-	return [
-		line(columns.map(tableCell)),
-		line(columns.map(() => '---')),
+	const cells = [
+		columns.map(tableCell),
 		...rows.map((row) =>
-			line(columns.map((column) => tableCell(row[column] ?? ''))),
+			columns.map((column) => tableCell(row[column] ?? '')),
 		),
+	];
+	// Each column as wide as its widest cell, measured as it shows on
+	// screen, so the table reads aligned in Source mode too.
+	const widths = columns.map((_, index) =>
+		Math.max(3, ...cells.map((row) => displayWidth(row[index] ?? ''))),
+	);
+	const line = (row: readonly string[]): string =>
+		`| ${row
+			.map((cell, index) => padded(cell, widths[index] ?? 0))
+			.join(' | ')} |`;
+	const [header = [], ...body] = cells;
+	return [
+		line(header),
+		line(widths.map((width) => '-'.repeat(width))),
+		...body.map(line),
 	].join('\n');
 }
 
@@ -281,7 +342,7 @@ export function renderCallout(text: string, shape: PartShape): string {
 		.replace(/[^a-z-]/g, '');
 	const folded = shape.options['folded'];
 	const fold = folded === true ? '-' : folded === false ? '+' : '';
-	const title = oneLine(textOption(shape, 'title', ''));
+	const title = normalizeWhitespace(textOption(shape, 'title', ''));
 	const head = `> [!${type || 'note'}]${fold}${title ? ` ${title}` : ''}`;
 	return `${head}\n${quoted(text)}`;
 }

@@ -107,6 +107,9 @@ describe('checkNoteTemplate', () => {
 		expect(
 			check('{{#part "t" format="tasks" style=title}}x{{/part}}'),
 		).toEqual([]);
+		expect(
+			check('{{#part "t" format="table" columns=title}}x{{/part}}'),
+		).toEqual([]);
 	});
 
 	it('warns about a profile and a part result nobody declared', () => {

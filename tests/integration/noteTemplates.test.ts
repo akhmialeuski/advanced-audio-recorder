@@ -253,18 +253,19 @@ describe('a run with a note template', () => {
 			}),
 		);
 
-		const { markdown, prompts } = await transcribe(
-			withTemplate(
-				[
-					'{{#part "actions" format="tasks" style="dataview"}}Actions.{{/part}}',
-					'',
-					'{{#part "said" format="quotes"}}Quotes.{{/part}}',
-					'',
-					'{{#part "owners" format="table" columns="Owner, Task"}}Who.{{/part}}',
-				].join('\n'),
-			),
-			llm,
+		const settings = withTemplate(
+			[
+				'{{#part "actions" format="tasks"}}Actions.{{/part}}',
+				'',
+				'{{#part "said" format="quotes"}}Quotes.{{/part}}',
+				'',
+				'{{#part "owners" format="table" columns="Owner, Task"}}Who.{{/part}}',
+			].join('\n'),
 		);
+		// The tasks part names no style, so it writes the settings' one.
+		settings.llmTemplateTaskStyle = 'dataview';
+
+		const { markdown, prompts } = await transcribe(settings, llm);
 
 		expect(markdown).toBe(
 			[
@@ -274,8 +275,8 @@ describe('a run with a note template', () => {
 				'> - Ben, [[standup.webm#t=42|0:42]]',
 				'',
 				'| Owner | Task |',
-				'| --- | --- |',
-				'| Ben | Deck |',
+				'| ----- | ---- |',
+				'| Ben   | Deck |',
 			].join('\n'),
 		);
 		expect(prompts[0]?.system).toContain(

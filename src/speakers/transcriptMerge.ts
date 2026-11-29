@@ -15,7 +15,7 @@
  * @module speakers/transcriptMerge
  */
 
-import { restoreWikilinks } from '../transcription/transcriptFormat';
+import { restoreWikilinks } from '../templates/markdownSafety';
 import type {
 	Transcript,
 	TranscriptSegment,
