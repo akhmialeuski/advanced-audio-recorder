@@ -64,7 +64,10 @@ export type TranscriptRenderer = (overrides: TranscriptOverrides) => string;
 export const TURN_FIELDS: TemplateCatalog = [
 	{ name: 'speaker', description: 'Who spoke; empty without speakers.' },
 	{ name: 'start', description: 'When the turn starts, in seconds.' },
-	{ name: 'time', description: 'When it starts, as a clock reading.' },
+	{
+		name: 'timecode',
+		description: 'When it starts, as a clock reading, e.g. 1:05.',
+	},
 	{ name: 'link', description: 'A link to that moment of the recording.' },
 	{ name: 'text', description: 'What was said.' },
 ];

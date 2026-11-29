@@ -38,6 +38,7 @@ import {
 import type { TemplateContext } from '../templates/TemplateEngine';
 import {
 	TRANSCRIPT_HELPER,
+	type TranscriptOverrides,
 	type TranscriptRenderer,
 	transcriptHelper,
 } from '../templates/transcriptPart';
@@ -120,6 +121,41 @@ export function templateProfileIds(settings: AudioRecorderSettings): string[] {
 	return templatePartProfiles(settings).map((profile) => profile.id);
 }
 
+/**
+ * The option each setting of `{{transcript}}` changes. Typed over every key
+ * of the overrides, so a new one cannot be added without saying what it
+ * changes, and the render and the record of the note both read this table.
+ */
+export const TRANSCRIPT_OVERRIDE_OPTIONS = {
+	timestamps: 'includeTimestamps',
+	speakers: 'includeSpeakers',
+} as const satisfies Record<
+	keyof TranscriptOverrides,
+	keyof TranscriptMarkdownOptions
+>;
+
+/**
+ * How the transcript lines are written with a template's overrides: each one
+ * the template set replaces its option, the rest keep the run's.
+ * @param options - How the run writes the transcript
+ * @param overrides - What the template changed
+ */
+export function withTranscriptOverrides(
+	options: TranscriptMarkdownOptions,
+	overrides: TranscriptOverrides,
+): TranscriptMarkdownOptions {
+	const written = { ...options };
+	for (const key of Object.keys(
+		TRANSCRIPT_OVERRIDE_OPTIONS,
+	) as (keyof TranscriptOverrides)[]) {
+		const value = overrides[key];
+		if (value !== undefined) {
+			written[TRANSCRIPT_OVERRIDE_OPTIONS[key]] = value;
+		}
+	}
+	return written;
+}
+
 /** How a run writes its transcript and links into its recording. */
 export interface NoteRendering {
 	/** A link to a moment of the recording, labelled with its timecode. */
@@ -148,13 +184,7 @@ export function noteRendering(
 		renderTranscript: (overrides) =>
 			formatTranscriptMarkdown(
 				transcript,
-				{
-					...options,
-					includeTimestamps:
-						overrides.timestamps ?? options.includeTimestamps,
-					includeSpeakers:
-						overrides.speakers ?? options.includeSpeakers,
-				},
+				withTranscriptOverrides(options, overrides),
 				links,
 			),
 		turns: transcriptTurns(
@@ -169,10 +199,10 @@ export function noteRendering(
 export interface TemplateNote {
 	readonly markdown: string;
 	/**
-	 * Whether the transcript lines carry timestamps, when the template said;
-	 * undefined when it kept the setting or wrote no transcript.
+	 * What the template changed about the transcript lines it wrote; empty
+	 * when it kept the settings or wrote no transcript.
 	 */
-	readonly timestamps: boolean | undefined;
+	readonly overrides: TranscriptOverrides;
 }
 
 /** The parts asked for in one call. */
@@ -236,7 +266,7 @@ export class TemplatePass {
 
 	/**
 	 * Builds the note.
-	 * @returns The note's Markdown, and the timestamps it decided on
+	 * @returns The note's Markdown, and what it changed about the transcript
 	 * @throws TemplateRenderError when the template cannot be rendered
 	 * @throws Error when every call the parts needed failed
 	 */
@@ -330,11 +360,11 @@ export class TemplatePass {
 		{ results, failed }: FilledParts,
 	): TemplateNote {
 		const { rendering, template } = this.request;
-		let timestamps: boolean | undefined;
+		let written: TranscriptOverrides = {};
 		const helpers = rendering
 			? {
 					[TRANSCRIPT_HELPER]: transcriptHelper((overrides) => {
-						timestamps = overrides.timestamps;
+						written = overrides;
 						return rendering.renderTranscript(overrides);
 					}),
 				}
@@ -343,7 +373,7 @@ export class TemplatePass {
 			failed,
 			helpers,
 		});
-		return { markdown, timestamps };
+		return { markdown, overrides: written };
 	}
 
 	/**

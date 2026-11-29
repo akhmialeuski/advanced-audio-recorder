@@ -8,7 +8,7 @@
  */
 
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
-import { neutralizeWikilinks } from '../templates/markdownSafety';
+import { neutralizeWikilinks, quoteMarker } from '../templates/markdownSafety';
 import { escapeRegExp } from '../utils/regex';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
@@ -238,7 +238,7 @@ export interface TranscriptTurn {
 	/** When the turn starts, in seconds. */
 	readonly start: number;
 	/** When it starts, as a clock reading. */
-	readonly time: string;
+	readonly timecode: string;
 	/** A link to that moment of the recording, labelled with the time. */
 	readonly link: string;
 	/** What was said, with wiki links shown as text. */
@@ -258,12 +258,12 @@ export function transcriptTurns(
 	linkBuilder: TimecodeLinkBuilder,
 ): TranscriptTurn[] {
 	return toRenderRows(transcript.segments, merge).map((row) => {
-		const time = formatTimecode(row.start);
+		const timecode = formatTimecode(row.start);
 		return {
 			speaker: neutralizeWikilinks(row.speaker ?? ''),
 			start: row.start,
-			time,
-			link: linkBuilder(row.start, time),
+			timecode,
+			link: linkBuilder(row.start, timecode),
 			text: neutralizeWikilinks(row.text.trim()),
 		};
 	});
@@ -368,7 +368,7 @@ function delimitsSpeaker(speakerFormat: string): boolean {
  * renderer so the two can never drift apart. Speakers are recognized by the
  * names given (longest first, so "Anna" never shadows "Anna Lee") and, when
  * the speaker template delimits its name, by that shape as well.
- * @param line - One rendered transcript line
+ * @param line - One rendered transcript line, inside a callout or not
  * @param options - The templates the line was written with
  * @param speakers - Speaker names the transcript is known to show
  * @returns The parts, or null when the line does not have the templates' shape
@@ -410,7 +410,12 @@ export function parseTranscriptLine(
 		speaker,
 		text: { first: '(?<text>.*?)', again: '\\k<text>' },
 	});
-	const match = new RegExp(`^[ \\t]*${pattern}[ \\t]*$`, 'd').exec(line);
+	// A line a callout holds opens with its quote marker, which is no part
+	// of the row; the offsets stay those of the whole line.
+	const marker = escapeRegExp(quoteMarker(line));
+	const match = new RegExp(`^${marker}[ \\t]*${pattern}[ \\t]*$`, 'd').exec(
+		line,
+	);
 	const span = match?.indices?.groups?.text;
 	if (!match || !span || span[0] === span[1]) {
 		return null;

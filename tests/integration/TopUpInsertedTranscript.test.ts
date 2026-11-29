@@ -179,7 +179,8 @@ async function transcribed(
 		const queue = [...planned];
 		return fakeProvider({
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-			capabilities: NO_DIARIZATION,
+			// A run that asks for speakers is answered with them.
+			capabilities: settings.transcriptionDiarize ? {} : NO_DIARIZATION,
 			transcribe: () => {
 				world.asked++;
 				const planned = queue.shift() ?? [];
@@ -199,14 +200,19 @@ async function transcribed(
 		{ notePathForLinks: NOTE_PATH, sidecar: store },
 		{
 			createProvider: () => firstRun,
-			// Asked only by a run that translates: it marks every numbered
-			// line, so the translation below the transcript reads apart.
+			// Asked only by a run that translates, where it marks every
+			// numbered line so the translation below the transcript reads
+			// apart, or by one with a note template, whose part it fills.
 			createLlm: () => ({
 				id: LLM_PROVIDER_IDS.GEMINI,
 				label: EngineLabel.Gemini,
 				complete: (prompt: { user: string }) =>
 					Promise.resolve(
-						completed(prompt.user.replace(/$/gm, ' (es)')),
+						completed(
+							settings.llmPostProcessTask === LlmTask.Template
+								? '{"summary": "Short."}'
+								: prompt.user.replace(/$/gm, ' (es)'),
+						),
 					),
 			}),
 		},
@@ -220,6 +226,31 @@ const TRANSLATED: Partial<AudioRecorderSettings> = {
 	llmPostProcessTask: LlmTask.Translate,
 	llmTranslateTargetLanguage: 'Spanish',
 };
+
+/**
+ * A run whose note a template writes: a part, then the transcript as the
+ * template's own setting asks.
+ * @param transcript - The transcript call, with its settings
+ */
+function templated(transcript: string): Partial<AudioRecorderSettings> {
+	return {
+		llmPostProcessEnabled: true,
+		llmPostProcessTask: LlmTask.Template,
+		transcriptHeading: '',
+		profiles: [
+			{
+				id: 'tpl',
+				kind: 'llmTemplate',
+				name: 'Meeting',
+				body: `{{#part "summary"}}Points.{{/part}}\n\n${transcript}`,
+			},
+		],
+		selectedProfileIds: {
+			...mergeSettings({}).selectedProfileIds,
+			llmTemplate: 'tpl',
+		},
+	};
+}
 
 /** The note from the heading of the translation section to its end. */
 function translationSection(world: World): string {
@@ -248,6 +279,13 @@ function transcriptLines(world: World): string[] {
 		.filter((line) => line.startsWith('[[standup.webm#t='));
 }
 
+/** The transcript lines once every part of the recording came back. */
+const FILLED_IN = [
+	'[[standup.webm#t=5|0:05]] the opening',
+	'[[standup.webm#t=65|1:05]] the middle',
+	'[[standup.webm#t=125|2:05]] the closing',
+];
+
 const LOST_MIDDLE: PartAnswer[] = [
 	said('the opening'),
 	new Error('rate limited'),
@@ -263,6 +301,53 @@ const LOST_TWO: PartAnswer[] = [
 beforeEach(preparedInThreeParts);
 
 describe('topping up a transcript inserted into a note', () => {
+	it('fills a gap in a transcript a template wrote in a callout, keeping it whole', async () => {
+		const world = await transcribed(
+			LOST_MIDDLE,
+			templated(
+				'{{transcript callout="quote" title="Transcript" folded=true}}',
+			),
+		);
+
+		await world.topUp([said('the middle')]);
+
+		const note = (world.files.get(NOTE_PATH) ?? '').split('\n');
+		const head = note.indexOf('> [!quote]- Transcript');
+		const end = note.findIndex(
+			(line, index) => index > head && !line.startsWith('>'),
+		);
+		expect(head).toBeGreaterThan(-1);
+		expect(note.slice(head + 1, end === -1 ? undefined : end)).toEqual([
+			'> [[standup.webm#t=5|0:05]] the opening',
+			'>',
+			'> [[standup.webm#t=65|1:05]] the middle',
+			'>',
+			'> [[standup.webm#t=125|2:05]] the closing',
+		]);
+	});
+
+	it('writes the recovered rows without the speakers a template left out', async () => {
+		const spoken = (text: string, speaker: string): PartAnswer => [
+			{ start: 5, end: 9, text, speaker },
+		];
+		const world = await transcribed(
+			[
+				spoken('the opening', 'Ann'),
+				new Error('rate limited'),
+				spoken('the closing', 'Ben'),
+			],
+			{
+				transcriptionDiarize: true,
+				transcriptIncludeSpeakers: true,
+				...templated('{{transcript speakers=false}}'),
+			},
+		);
+
+		await world.topUp([spoken('the middle', 'Cid')]);
+
+		expect(transcriptLines(world)).toEqual(FILLED_IN);
+	});
+
 	it('fills the gap in place and keeps what was edited around it', async () => {
 		const world = await transcribed(LOST_MIDDLE);
 		world.files.set(
@@ -316,11 +401,7 @@ describe('topping up a transcript inserted into a note', () => {
 		const outcome = await world.topUp([said('the closing')]);
 
 		expect(outcome.updatedNotes).toBe(1);
-		expect(transcriptLines(world)).toEqual([
-			'[[standup.webm#t=5|0:05]] the opening',
-			'[[standup.webm#t=65|1:05]] the middle',
-			'[[standup.webm#t=125|2:05]] the closing',
-		]);
+		expect(transcriptLines(world)).toEqual(FILLED_IN);
 		expect(world.files.get(NOTE_PATH)).not.toContain(
 			MISSING_PARTS_CALLOUT_HEAD,
 		);
@@ -453,11 +534,7 @@ describe('topping up a transcript inserted into a note', () => {
 		const note = world.files.get(NOTE_PATH) ?? '';
 		expect(note).toContain(`${remark}\n\n## Transcript`);
 		expect(note).not.toContain(MISSING_PARTS_CALLOUT_HEAD);
-		expect(transcriptLines(world)).toEqual([
-			'[[standup.webm#t=5|0:05]] the opening',
-			'[[standup.webm#t=65|1:05]] the middle',
-			'[[standup.webm#t=125|2:05]] the closing',
-		]);
+		expect(transcriptLines(world)).toEqual(FILLED_IN);
 	});
 
 	// The translation is rendered with the same links into the recording, so

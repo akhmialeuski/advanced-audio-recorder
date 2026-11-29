@@ -156,7 +156,7 @@ async function transcribe(
 	});
 	return {
 		markdown: result.markdown,
-		timestamps: result.noteTimestamps,
+		timestamps: result.noteOverrides?.timestamps,
 		prompts: llm.complete.mock.calls.map(([prompt]) => prompt as LlmPrompt),
 	};
 }

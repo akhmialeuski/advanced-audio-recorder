@@ -48,15 +48,35 @@ export function tableCell(text: string): string {
 	return normalizeWhitespace(text).replace(/\|/g, '\\|');
 }
 
+/** The blockquote markers a line opens with, nested ones included. */
+const QUOTE_MARKER = /^(?:[ \t]*>[ \t]?)*/;
+
 /**
- * Text prefixed for the body of a callout or a quote, every line kept inside.
+ * Text prefixed for the body of a callout or a quote, every line kept inside;
+ * a blank line takes the marker alone. Text written into a quote that is
+ * already there takes that quote's marker, from {@link quoteMarker}, so it
+ * stays inside it; an empty marker leaves the text as it is.
  * @param text - The body, possibly of several lines
+ * @param marker - The marker every line opens with
  */
-export function quoted(text: string): string {
+export function quoted(text: string, marker = '> '): string {
 	return text
 		.split('\n')
-		.map((line) => (line.trim() === '' ? '>' : `> ${line}`))
+		.map((line) =>
+			line.trim() === '' ? marker.trimEnd() : `${marker}${line}`,
+		)
 		.join('\n');
+}
+
+/**
+ * The blockquote markers a line opens with, as {@link quoted} writes them,
+ * e.g. `> ` for a line of a callout; empty for a line outside a quote. Every
+ * reader of a line that a quote may hold reads past this, and every writer
+ * of lines beside it writes them with it, so a callout is never broken.
+ * @param line - One line of a note
+ */
+export function quoteMarker(line: string): string {
+	return QUOTE_MARKER.exec(line)?.[0] ?? '';
 }
 
 /**

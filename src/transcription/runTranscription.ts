@@ -31,6 +31,8 @@ import {
 	writeTranscriptFile,
 } from './transcriptOutput';
 import type { PartFailure } from './partFailure';
+import { withTranscriptOverrides } from './templatePass';
+import { transcriptMarkdownOptions } from './transcriptFormat';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name
@@ -56,8 +58,10 @@ export interface TranscriptOutputSidecar extends TranscriptionSidecarAccess {
 }
 
 /**
- * How the note's transcript was written, for a later rename to find its
- * lines: the settings, with the timestamps a note template chose instead.
+ * How the note's transcript lines were written: the settings, with what a
+ * note template changed about them, through the same overrides the template
+ * rendered with. Splitting or merging a line and filling in a part that
+ * failed read the lines back, and write new ones, by this record.
  * @param settings - The run's settings
  * @param result - What the run produced
  */
@@ -65,15 +69,10 @@ function noteOutputTemplates(
 	settings: AudioRecorderSettings,
 	result: TranscribeRunResult,
 ): NoteOutputTemplates {
-	return {
-		lineFormat: settings.transcriptLineFormat,
-		speakerFormat: settings.transcriptSpeakerFormat,
-		timestampFormat: settings.transcriptTimestampFormat,
-		includeTimestamps:
-			result.noteTimestamps ?? settings.transcriptIncludeTimestamps,
-		timestampLinks: settings.transcriptTimestampLinks,
-		mergeConsecutiveSpeaker: settings.transcriptMergeConsecutiveSpeaker,
-	};
+	return withTranscriptOverrides(
+		transcriptMarkdownOptions(settings),
+		result.noteOverrides ?? {},
+	);
 }
 
 /** Options for a full transcribe-and-write run. */

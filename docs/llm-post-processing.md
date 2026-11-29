@@ -316,13 +316,13 @@ The instruction of a part, and the profile it names, can use every [fact of the 
 {{transcript callout='quote' title='Transcript' folded=true}}
 ```
 
-A long meeting then stays one line on the screen until you open it, below the summary instead of pushing it away. Renaming a speaker later still finds the lines inside the callout, and the timestamps the template chose are recorded with the note, so a rename reads the lines the way they were written.
+A long meeting then stays one line on the screen until you open it, below the summary instead of pushing it away. Renaming a speaker later still finds the lines inside the callout, and the timestamps and speakers the template chose are recorded with the note, so splitting or merging a line, or filling in a part that failed, reads and writes the lines the way they were written, inside the callout.
 
 ![The Transcript section of a note in Reading view with the transcript in a folded quote callout titled Transcript, shown as one line until it is opened](images/transcript-callout-folded.png)
 
 ![The same callout open, each line starting with a timecode link to its moment, the speaker in bold and what they said](images/transcript-callout-open.png)
 
-To write the turns in a shape of your own, repeat a block over `turns`: each turn has `speaker`, `start` (seconds), `time` (`1:05`), `link` (a link to that moment of the recording) and `text`, with consecutive lines of one speaker merged as your settings merge them.
+To write the turns in a shape of your own, repeat a block over `turns`: each turn has `speaker`, `start` (seconds), `timecode` (`1:05`), `link` (a link to that moment of the recording) and `text`, with consecutive lines of one speaker merged as your settings merge them.
 
 <!-- prettier-ignore -->
 ```handlebars

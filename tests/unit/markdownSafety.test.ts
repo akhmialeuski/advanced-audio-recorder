@@ -7,6 +7,8 @@
 import {
 	displayWidth,
 	neutralizeWikilinks,
+	quoteMarker,
+	quoted,
 	restoreWikilinks,
 } from 'src/templates/markdownSafety';
 
@@ -29,5 +31,31 @@ describe('wiki links', () => {
 
 		expect(escaped).toBe('See !\\[\\[a.png\\]\\] and \\[\\[B\\]\\].');
 		expect(restoreWikilinks(escaped)).toBe('See ![[a.png]] and [[B]].');
+	});
+});
+
+describe('quotes', () => {
+	it('writes every line inside the quote, a blank one as the bare marker', () => {
+		expect(quoted('a\n\nb')).toBe('> a\n>\n> b');
+		expect(quoted('a\n\nb', '> > ')).toBe('> > a\n> >\n> > b');
+		expect(quoted('a\n\nb', '')).toBe('a\n\nb');
+	});
+
+	it('reads back the marker every line it wrote opens with', () => {
+		for (const marker of ['> ', '> > ', '>']) {
+			for (const line of quoted('row\n\nrow', marker).split('\n')) {
+				expect(marker.startsWith(quoteMarker(line).trimEnd())).toBe(
+					true,
+				);
+				expect(
+					quoted(
+						line.slice(quoteMarker(line).length),
+						quoteMarker(line),
+					),
+				).toBe(line);
+			}
+		}
+		expect(quoteMarker('  not quoted > here')).toBe('');
+		expect(quoteMarker('')).toBe('');
 	});
 });

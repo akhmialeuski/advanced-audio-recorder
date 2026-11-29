@@ -149,6 +149,7 @@ import {
 	templateProfileIds,
 } from './templatePass';
 import { TemplateRenderError } from '../templates/TemplateEngine';
+import type { TranscriptOverrides } from '../templates/transcriptPart';
 import {
 	costFromUsage,
 	resolveEnginePricing,
@@ -348,10 +349,10 @@ export interface TranscribeRunResult {
 	 */
 	translation?: TranscriptTranslation;
 	/**
-	 * Whether the note's transcript lines carry timestamps, when a note
-	 * template decided it; undefined when the settings did.
+	 * What a note template changed about the transcript lines it wrote, over
+	 * the settings; undefined when no template wrote the note.
 	 */
-	noteTimestamps?: boolean | undefined;
+	noteOverrides?: TranscriptOverrides | undefined;
 }
 
 /** A translated transcript and the Markdown rendered from it. */
@@ -1010,8 +1011,8 @@ export class TranscriptionService {
 		}
 
 		let translation: TranscriptTranslation | undefined;
-		// What a note template decided about the transcript's timestamps.
-		let noteTimestamps: boolean | undefined;
+		// What a note template changed about the transcript's lines.
+		let noteOverrides: TranscriptOverrides | undefined;
 		// The facts a prompt can name are the ones this run holds: the note
 		// the result goes to, the recording, and the finished transcript.
 		const factsSource = {
@@ -1047,7 +1048,7 @@ export class TranscriptionService {
 						expandPrompt,
 					);
 				} else {
-					({ markdown, timestamps: noteTimestamps } =
+					({ markdown, overrides: noteOverrides } =
 						await this.rewrite(
 							factsSource,
 							markdown,
@@ -1086,7 +1087,7 @@ export class TranscriptionService {
 			cost: runCost(),
 			missingParts,
 			sentSeconds: sentSeconds(payloads),
-			noteTimestamps,
+			noteOverrides,
 			...(translation ? { translation } : {}),
 		};
 	}
@@ -2136,7 +2137,7 @@ export class TranscriptionService {
 	 * @param token - Cancellation for the run
 	 * @param expandPrompt - Fills the run's facts into the prompts
 	 * @param rendering - How the transcript is written into a template
-	 * @returns The new body, and the timestamps a template decided on
+	 * @returns The new body, and what a template changed about the transcript
 	 */
 	private async rewrite(
 		source: RunFactsSource & { readonly transcript: Transcript },
@@ -2164,7 +2165,7 @@ export class TranscriptionService {
 				token,
 				expandPrompt,
 			),
-			timestamps: undefined,
+			overrides: {},
 		};
 	}
 
@@ -2186,7 +2187,7 @@ export class TranscriptionService {
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
-		const unchanged = { markdown, timestamps: undefined };
+		const unchanged = { markdown, overrides: {} };
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
 		if (!template || template.body.trim() === '') {

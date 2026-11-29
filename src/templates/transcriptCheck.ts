@@ -3,20 +3,28 @@
  * read without running it.
  *
  * The transcript is the longest thing a note holds, so writing it twice, or
- * once per turn inside a repeat, is never what a template meant. Its settings
+ * once per turn inside a repeat, is never what a template meant; two branches
+ * of one `{{#if}}` that each write it are one transcript, since a render
+ * writes only one of them. Its settings
  * are checked as the part settings are: a name it does not take, or a value
  * of the wrong kind, is an error the settings show as the template is typed.
  * @module templates/transcriptCheck
  */
 
-import type { AstBlock, AstProgram, AstStatement } from './handlebarsAst';
+import type { AstProgram } from './handlebarsAst';
 import {
 	type TemplateProblem,
 	TemplateProblemSeverity,
 	locationOf,
 } from './templateAnalysis';
 import { refusedSettings, settingNeed } from './partSettings';
-import { type AstCall, isCallTo, literalSettings } from './templateLiterals';
+import {
+	type PlacedCall,
+	callsTo,
+	isRepeated,
+	rendersTogether,
+} from './templateBranches';
+import { type AstCall, literalSettings } from './templateLiterals';
 import { TRANSCRIPT_HELPER, TRANSCRIPT_SETTINGS } from './transcriptPart';
 
 /** Names of the settings the transcript takes. */
@@ -25,70 +33,19 @@ const TRANSCRIPT_OPTIONS = TRANSCRIPT_SETTINGS.map((each) => each.name);
 /** Settings that shape the callout, and mean nothing without one. */
 const CALLOUT_SHAPE: readonly string[] = ['title', 'folded'];
 
-/** One place the template writes the transcript. */
-interface TranscriptCall {
-	readonly node: AstCall;
-	/** Whether it stands inside a block that repeats. */
-	readonly repeated: boolean;
-}
-
-/**
- * The places a program writes the transcript, in the order they stand.
- * @param program - A program, or the body of a block
- * @param repeated - Whether the program stands inside a repeat
- * @param found - Where the places are collected
- */
-function callsIn(
-	program: AstProgram | undefined,
-	repeated: boolean,
-	found: TranscriptCall[],
-): void {
-	for (const statement of program?.body ?? []) {
-		callsOf(statement, repeated, found);
-	}
-}
-
-/**
- * The places one statement writes the transcript, itself and inside it.
- * @param statement - A statement of a program
- * @param repeated - Whether it stands inside a repeat
- * @param found - Where the places are collected
- */
-function callsOf(
-	statement: AstStatement,
-	repeated: boolean,
-	found: TranscriptCall[],
-): void {
-	if (
-		statement.type !== 'MustacheStatement' &&
-		statement.type !== 'BlockStatement'
-	) {
-		return;
-	}
-	const call = statement as AstCall;
-	if (isCallTo(call, TRANSCRIPT_HELPER)) {
-		found.push({ node: call, repeated });
-	}
-	if (statement.type === 'BlockStatement') {
-		const block = statement as AstBlock;
-		callsIn(block.program, repeated || isCallTo(block, 'each'), found);
-		callsIn(block.inverse, repeated, found);
-	}
-}
-
 /**
  * What is wrong with one place the transcript is written.
  * @param call - The place
- * @param first - Whether it is the first place the template writes it
+ * @param written - Whether a render that writes it has written it already
  */
-function callProblems(call: TranscriptCall, first: boolean): string[] {
+function callProblems(call: PlacedCall, written: boolean): string[] {
 	return [
-		...(first
-			? []
-			: [
+		...(written
+			? [
 					'The transcript is written more than once; write {{transcript}} once, or repeat its turns with {{#each turns}}.',
-				]),
-		...(call.repeated
+				]
+			: []),
+		...(isRepeated(call.within)
 			? [
 					'{{transcript}} cannot stand inside a repeat; use the fields of {{#each turns}} there.',
 				]
@@ -131,10 +88,16 @@ function settingProblems(node: AstCall): string[] {
  * @param program - The parsed template
  */
 export function transcriptProblems(program: AstProgram): TemplateProblem[] {
-	const calls: TranscriptCall[] = [];
-	callsIn(program, false, calls);
+	const calls = callsTo(program, TRANSCRIPT_HELPER);
 	return calls.flatMap((call, index) =>
-		callProblems(call, index === 0).map((message) => ({
+		callProblems(
+			call,
+			calls
+				.slice(0, index)
+				.some((earlier) =>
+					rendersTogether(earlier.within, call.within),
+				),
+		).map((message) => ({
 			severity: TemplateProblemSeverity.Error,
 			message,
 			location: locationOf(call.node),

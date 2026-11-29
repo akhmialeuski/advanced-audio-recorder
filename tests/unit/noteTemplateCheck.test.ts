@@ -37,6 +37,32 @@ describe('checkNoteTemplate', () => {
 		).toEqual([]);
 	});
 
+	it('takes parts of one name in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{#part "a"}}x{{/part}}{{else if properties.short}}{{#part "a"}}y{{/part}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{#part "a"}}x{{/part}}{{#if tags}}{{#part "a"}}y{{/part}}{{/if}}{{else}}{{#part "a"}}z{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 49: Two parts are named "a"',
+			),
+		]);
+		expect(
+			check(
+				'{{#part "a"}}x{{/part}}{{#if title}}{{#part "a"}}y{{/part}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 1, column 37: Two parts are named "a"',
+			),
+		]);
+	});
+
 	it('warns about a template without parts', () => {
 		expect(check('# {{title}}')).toEqual([
 			expect.stringContaining('The template has no parts'),
@@ -221,6 +247,31 @@ describe('checking the transcript of a template', () => {
 		expect(check('{{#each turns}}{{speaker}}: {{text}}{{/each}}')).toEqual(
 			[],
 		);
+	});
+
+	it('takes the transcript in the two branches of a block as one', () => {
+		expect(
+			check(
+				'{{#if properties.long}}{{transcript callout="quote" folded=true}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{else if tags}}{{transcript timestamps=false}}{{else}}{{transcript speakers=false}}{{/if}}',
+			),
+		).toEqual([]);
+		expect(
+			check('{{#each turns}}{{text}}{{else}}{{transcript}}{{/each}}'),
+		).toEqual([]);
+		expect(
+			check(
+				'{{#if title}}{{transcript}}{{#if tags}}{{transcript}}{{/if}}{{else}}{{transcript}}{{/if}}',
+			),
+		).toEqual([
+			expect.stringContaining(
+				'Line 2, column 40: The transcript is written more than once',
+			),
+		]);
 	});
 
 	it.each([

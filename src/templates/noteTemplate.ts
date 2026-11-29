@@ -100,7 +100,7 @@ export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 	{
 		name: 'turns',
 		description:
-			'The speaker turns of the transcript, to repeat with {{#each turns}}: speaker, start, time, link and text.',
+			'The speaker turns of the transcript, to repeat with {{#each turns}}: speaker, start, timecode, link and text.',
 		example: '{{#each turns}}**{{speaker}}** {{link}}: {{text}}{{/each}}',
 		fields: TURN_FIELDS,
 	},
