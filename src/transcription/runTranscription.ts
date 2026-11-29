@@ -71,8 +71,29 @@ function noteOutputTemplates(
 ): NoteOutputTemplates {
 	return withTranscriptOverrides(
 		transcriptMarkdownOptions(settings),
-		result.noteOverrides ?? {},
+		result.noteTranscript?.overrides ?? {},
 	);
+}
+
+/**
+ * The record of the note a run inserted its transcript into, as the run
+ * wrote it: the lines with what a note template changed about them, and the
+ * heading the transcript stands under, which a template may write between
+ * the heading the note is inserted under and the transcript.
+ * @param settings - The run's settings
+ * @param result - What the run produced
+ * @param written - Where the note is, and when it was written
+ */
+function noteOutputRecord(
+	settings: AudioRecorderSettings,
+	result: TranscribeRunResult,
+	written: Pick<NoteOutput, 'path' | 'writtenAt'>,
+): NoteOutput {
+	return {
+		...written,
+		templates: noteOutputTemplates(settings, result),
+		heading: result.noteTranscript?.heading ?? settings.transcriptHeading,
+	};
 }
 
 /** Options for a full transcribe-and-write run. */
@@ -239,12 +260,13 @@ export async function transcribeFile(
 				});
 			}
 			if (inserted) {
-				await options.sidecar.recordNoteOutput(file.path, {
-					path: options.notePathForLinks,
-					templates: noteOutputTemplates(settings, result),
-					heading: settings.transcriptHeading,
-					writtenAt,
-				});
+				await options.sidecar.recordNoteOutput(
+					file.path,
+					noteOutputRecord(settings, result, {
+						path: options.notePathForLinks,
+						writtenAt,
+					}),
+				);
 			}
 			const provenance: TranscriptProvenance = {
 				...(result.transcript.language

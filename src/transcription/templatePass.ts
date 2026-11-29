@@ -50,6 +50,7 @@ import {
 	transcriptTurns,
 } from './transcriptFormat';
 import type { Transcript } from './TranscriptTypes';
+import { headingAbove } from './noteTopUp';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { LlmProvider } from './llm/LlmProvider';
 import { type LlmCostSink, runLlmStep } from './llm/llmStep';
@@ -195,15 +196,33 @@ export function noteRendering(
 	};
 }
 
-/** The note a template wrote, and what it changed about the transcript. */
-export interface TemplateNote {
-	readonly markdown: string;
+/**
+ * How a note template wrote the transcript, for the record of the note: what
+ * reads the lines back later, the top-up and the line edits, finds them by
+ * this, not by the settings the template departed from.
+ */
+export interface WrittenTranscript {
 	/**
 	 * What the template changed about the transcript lines it wrote; empty
 	 * when it kept the settings or wrote no transcript.
 	 */
 	readonly overrides: TranscriptOverrides;
+	/**
+	 * The last heading above the transcript in the note the template wrote;
+	 * undefined when it wrote none above it, so the transcript stands under
+	 * the heading the run inserts the note under, or wrote no transcript.
+	 */
+	readonly heading?: string | undefined;
 }
+
+/** The note a template wrote, and how it wrote the transcript. */
+export interface TemplateNote {
+	readonly markdown: string;
+	readonly transcript: WrittenTranscript;
+}
+
+/** Marks where the transcript starts in the note, until it is found. */
+const TRANSCRIPT_MARK = '\u0000aar-transcript\u0000';
 
 /** The parts asked for in one call. */
 type CallGroup = readonly PromptPart[];
@@ -365,15 +384,25 @@ export class TemplatePass {
 			? {
 					[TRANSCRIPT_HELPER]: transcriptHelper((overrides) => {
 						written = overrides;
-						return rendering.renderTranscript(overrides);
+						return `${TRANSCRIPT_MARK}${rendering.renderTranscript(overrides)}`;
 					}),
 				}
 			: {};
-		const markdown = assembleNote(template, context, results, {
+		const marked = assembleNote(template, context, results, {
 			failed,
 			helpers,
 		});
-		return { markdown, overrides: written };
+		const at = marked.indexOf(TRANSCRIPT_MARK);
+		return {
+			markdown: marked.split(TRANSCRIPT_MARK).join(''),
+			transcript: {
+				overrides: written,
+				heading:
+					at === -1
+						? undefined
+						: headingAbove(marked.slice(0, at).split('\n')),
+			},
+		};
 	}
 
 	/**

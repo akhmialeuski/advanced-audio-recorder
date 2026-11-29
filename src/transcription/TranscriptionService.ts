@@ -143,13 +143,13 @@ import {
 import {
 	type NoteRendering,
 	type TemplateNote,
+	type WrittenTranscript,
 	TemplatePass,
 	noteRendering,
 	templatePartProfiles,
 	templateProfileIds,
 } from './templatePass';
 import { TemplateRenderError } from '../templates/TemplateEngine';
-import type { TranscriptOverrides } from '../templates/transcriptPart';
 import {
 	costFromUsage,
 	resolveEnginePricing,
@@ -352,7 +352,7 @@ export interface TranscribeRunResult {
 	 * What a note template changed about the transcript lines it wrote, over
 	 * the settings; undefined when no template wrote the note.
 	 */
-	noteOverrides?: TranscriptOverrides | undefined;
+	noteTranscript?: WrittenTranscript | undefined;
 }
 
 /** A translated transcript and the Markdown rendered from it. */
@@ -1012,7 +1012,7 @@ export class TranscriptionService {
 
 		let translation: TranscriptTranslation | undefined;
 		// What a note template changed about the transcript's lines.
-		let noteOverrides: TranscriptOverrides | undefined;
+		let noteTranscript: WrittenTranscript | undefined;
 		// The facts a prompt can name are the ones this run holds: the note
 		// the result goes to, the recording, and the finished transcript.
 		const factsSource = {
@@ -1048,7 +1048,7 @@ export class TranscriptionService {
 						expandPrompt,
 					);
 				} else {
-					({ markdown, overrides: noteOverrides } =
+					({ markdown, transcript: noteTranscript } =
 						await this.rewrite(
 							factsSource,
 							markdown,
@@ -1087,7 +1087,7 @@ export class TranscriptionService {
 			cost: runCost(),
 			missingParts,
 			sentSeconds: sentSeconds(payloads),
-			noteOverrides,
+			noteTranscript,
 			...(translation ? { translation } : {}),
 		};
 	}
@@ -2165,7 +2165,7 @@ export class TranscriptionService {
 				token,
 				expandPrompt,
 			),
-			overrides: {},
+			transcript: { overrides: {} },
 		};
 	}
 
@@ -2187,7 +2187,7 @@ export class TranscriptionService {
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
-		const unchanged = { markdown, overrides: {} };
+		const unchanged = { markdown, transcript: { overrides: {} } };
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
 		if (!template || template.body.trim() === '') {

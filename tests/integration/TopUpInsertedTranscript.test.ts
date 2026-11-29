@@ -301,30 +301,40 @@ const LOST_TWO: PartAnswer[] = [
 beforeEach(preparedInThreeParts);
 
 describe('topping up a transcript inserted into a note', () => {
-	it('fills a gap in a transcript a template wrote in a callout, keeping it whole', async () => {
-		const world = await transcribed(
-			LOST_MIDDLE,
-			templated(
-				'{{transcript callout="quote" title="Transcript" folded=true}}',
-			),
-		);
+	// The run inserts the note under its heading setting, and the template
+	// may write headings of its own between that heading and the transcript.
+	it.each([
+		['no heading at all', '', ''],
+		['the inserted heading', '## Transcript', ''],
+		['a heading of the template', '## Transcript', '## Record\n\n'],
+	])(
+		'fills a gap in a transcript a template wrote in a callout under %s',
+		async (_layout, transcriptHeading, above) => {
+			const world = await transcribed(LOST_MIDDLE, {
+				...templated(
+					`${above}{{transcript callout="quote" title="Transcript" folded=true}}`,
+				),
+				transcriptHeading,
+			});
 
-		await world.topUp([said('the middle')]);
+			const outcome = await world.topUp([said('the middle')]);
 
-		const note = (world.files.get(NOTE_PATH) ?? '').split('\n');
-		const head = note.indexOf('> [!quote]- Transcript');
-		const end = note.findIndex(
-			(line, index) => index > head && !line.startsWith('>'),
-		);
-		expect(head).toBeGreaterThan(-1);
-		expect(note.slice(head + 1, end === -1 ? undefined : end)).toEqual([
-			'> [[standup.webm#t=5|0:05]] the opening',
-			'>',
-			'> [[standup.webm#t=65|1:05]] the middle',
-			'>',
-			'> [[standup.webm#t=125|2:05]] the closing',
-		]);
-	});
+			const note = (world.files.get(NOTE_PATH) ?? '').split('\n');
+			const head = note.indexOf('> [!quote]- Transcript');
+			const end = note.findIndex(
+				(line, index) => index > head && !line.startsWith('>'),
+			);
+			expect(outcome.updatedNotes).toBe(1);
+			expect(head).toBeGreaterThan(-1);
+			expect(note.slice(head + 1, end === -1 ? undefined : end)).toEqual([
+				'> [[standup.webm#t=5|0:05]] the opening',
+				'>',
+				'> [[standup.webm#t=65|1:05]] the middle',
+				'>',
+				'> [[standup.webm#t=125|2:05]] the closing',
+			]);
+		},
+	);
 
 	it('writes the recovered rows without the speakers a template left out', async () => {
 		const spoken = (text: string, speaker: string): PartAnswer => [

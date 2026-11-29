@@ -106,6 +106,20 @@ function isBlank(line: string | undefined): boolean {
 const HEADING_LINE = /^#{1,6}\s/;
 
 /**
+ * The last heading among lines, as the top-up reads a heading: the section a
+ * transcript lies in opens at it. A writer that records the heading its
+ * transcript stands under asks here, so the two never judge a heading apart.
+ * @param lines - The lines above the transcript
+ * @returns The heading line trimmed, or undefined when none is a heading
+ */
+export function headingAbove(lines: readonly string[]): string | undefined {
+	return [...lines]
+		.reverse()
+		.find((line) => HEADING_LINE.test(line))
+		?.trim();
+}
+
+/**
  * The lines of the run's transcript in a note, by their timecode links.
  *
  * A link into the recording does not make a line part of the transcript: the
