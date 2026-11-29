@@ -42,8 +42,12 @@ export function answerText(answer: unknown): string {
 	return '';
 }
 
-/** A leading list marker or checkbox a model put on a line of a list. */
-const LIST_MARKER = /^\s*(?:[-*+•]|\d+[.)])?\s*(?:\[[ xX]\]\s*)?/;
+/**
+ * A leading list marker or checkbox a model put on a line of a list. A marker
+ * counts only with whitespace after it, so the start of "2.5 hours" or of
+ * "-3 degrees" is part of the item, not a marker.
+ */
+const LIST_MARKER = /^\s*(?:(?:[-*+•]|\d+[.)])\s+)?(?:\[[ xX]\]\s*)?/;
 
 /**
  * The elements of an answer that should be a list: a list as it is, a string

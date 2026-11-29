@@ -90,29 +90,23 @@ The note is written from the selected **note template profile**: Markdown of you
 
 ![A note template profile page with Source set to Typed text, a template holding a summary part, an action items part and the transcript typed into it, and the Template variables row saying no problems were found](images/settings-note-template-page.png)
 
+<!-- prettier-ignore -->
 ```handlebars
-#
-{{title}}
+# {{title}}
 
-{{date recordedAt format='dddd, D MMMM YYYY'}}
-·
-{{duration}}
+{{date recordedAt format="dddd, D MMMM YYYY"}} · {{duration}}
 
 ## Summary
 
-{{#part 'summary' format='bullets' max=3}}
-	The three things that matter from this meeting, most important first.
-{{/part}}
+{{#part "summary" format="bullets" max=3}}The three things that matter from this meeting, most important first.{{/part}}
 
 ## Action items
 
-{{part 'actions' profile='Action items'}}
+{{part "actions" profile="Action items"}}
 
 ## Blockers
 
-{{#part 'blockers' format='bullets'}}
-	What stops a participant from moving on, and who is blocked.
-{{/part}}
+{{#part "blockers" format="bullets"}}What stops a participant from moving on, and who is blocked.{{/part}}
 
 {{transcript}}
 ```
@@ -124,7 +118,7 @@ Every part of a template is asked for in **one call**: the model reads the trans
 | `format="..."`           | What the part is, from the formats below; `prose` when none is named.                                                                                                                                               |
 | `max=5`                  | Most items a list keeps. The model is asked for no more, and the plugin cuts the list there.                                                                                                                        |
 | `empty="remove"`         | What a part the model found nothing for does: `remove` (the default) drops it with the heading right above it, `keep` leaves the section empty, any other text is written instead.                                  |
-| `profile="Action items"` | Takes the instruction from a cleanup, summary, or custom prompt profile of that name, looked up in that order, so one instruction serves every template. A part names a profile or writes an instruction, not both. |
+| `profile="Action items"` | Takes the instruction from a custom, summary, or cleanup prompt profile of that name, looked up in that order, so one instruction serves every template. A part names a profile or writes an instruction, not both. |
 | `language="German"`      | Writes this part in another language than the rest.                                                                                                                                                                 |
 | `separate=true`          | Asks for the part in a call of its own.                                                                                                                                                                             |
 
@@ -186,16 +180,13 @@ For **Custom**, nothing is added: the instruction in the selected profile is the
 
 ### Facts of the run in a prompt
 
-A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance.
+A prompt can name facts of the run in double braces, and they are filled in just before the prompt is sent. The notation is the one note templates use: [Handlebars](https://handlebarsjs.com/), with the date notation of Obsidian's core Templates accepted too. Cleanup, summary, translation and custom prompts are filled in, and so is chapter guidance. Only the prompt of the task that runs is filled in. Chapters that follow a run get the note the run wrote to; chapters generated later from the recording alone get the recording's facts only, so `{{title}}` is the recording's name and the note's properties are empty.
 
+<!-- prettier-ignore -->
 ```handlebars
-Summarize the meeting "{{title}}" held on
-{{date recordedAt format='dddd, D MMMM'}}
-({{duration}}).
-{{#if participants}}The participants were
-	{{join participants ', '}}; name them when you attribute an action item.{{/if}}
-The project is
-{{properties.project}}.
+Summarize the meeting "{{title}}" held on {{date recordedAt format="dddd, D MMMM"}} ({{duration}}).
+{{#if participants}}The participants were {{join participants ", "}}; name them when you attribute an action item.{{/if}}
+The project is {{properties.project}}.
 ```
 
 | Variable                | What it holds                                                                   |
@@ -208,10 +199,10 @@ The project is
 | `{{recordedAt}}`        | When the recording was made; format it with `{{date recordedAt format="..."}}`  |
 | `{{durationSeconds}}`   | Length in seconds; `{{duration}}` writes it as `1:02:05`                        |
 | `{{language}}`          | Language of the transcript, when the engine reported it                         |
-| `{{participants}}`      | Names of the participant profile used for the run                               |
-| `{{speakers}}`          | Distinct speakers of the transcript                                             |
-| `{{dictionary}}`        | Terms of the dictionary profile used for the run                                |
-| `{{tags}}`              | Tags of the note                                                                |
+| `{{participants}}`      | Names of the participant profile used for the run, as a list                    |
+| `{{speakers}}`          | Distinct speakers of the transcript, as a list                                  |
+| `{{dictionary}}`        | Terms of the dictionary profile used for the run, as a list                     |
+| `{{tags}}`              | Tags of the note, as a list                                                     |
 | `{{properties.<name>}}` | One property of the note                                                        |
 
 Lists such as `participants` are written with `{{join participants ", "}}` or repeated with `{{#each participants}}...{{/each}}`, and `{{#if ...}}...{{else}}...{{/if}}` leaves out a sentence when a fact is missing. The helpers are those of obsidian-citation-extended: `eq`, `ne`, `gt`, `lt`, `and`, `or`, `not`, `default`, `upper`, `lower`, `trim`, `truncate`, `replace`, `join`, `split`, `quote`, `date`, `time` and `duration`.
@@ -222,9 +213,9 @@ Three rules keep a prompt safe to write:
 - **A name the plugin does not know is sent as typed.** A JSON example such as `{"owner": "{{owner}}"}` reaches the model as written, and single braces are never touched.
 - **A prompt that cannot be filled in is sent as typed**, with a notice naming the problem, so a stray brace never costs you the pass.
 
-A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
+A profile page whose prompt is filled in this way has a **Template variables** row. Its description says whether the prompt has problems, such as an unknown variable or an unclosed block, and names the first one with its line and column. It checks the prompt again each time you pause typing. Selecting it opens the full list of variables and helpers with examples, the problems found, and a **Copy list** button that copies them as a Markdown table.
 
-![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use and the Template variables row that lists them](images/settings-llm-prompt-editor.png)
+![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use](images/settings-llm-prompt-editor.png)
 
 ![The same page with Source set to Note, naming the note the prompt is read from](images/settings-llm-prompt-source-note.png)
 

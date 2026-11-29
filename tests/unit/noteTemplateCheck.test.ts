@@ -77,6 +77,10 @@ describe('checkNoteTemplate', () => {
 			'Part "a" needs max to be a whole number',
 		],
 		[
+			'{{#part "a" separate="true"}}x{{/part}}',
+			'Part "a" needs separate to be true or false, without quotes.',
+		],
+		[
 			'{{#part "a" profile="P"}}x{{/part}}',
 			'Part "a" has both an instruction and profile="P"; keep one.',
 		],

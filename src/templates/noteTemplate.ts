@@ -151,9 +151,10 @@ function textSetting(value: unknown): string | undefined {
  * @param value - The setting as the template gave it
  */
 function maxSetting(value: unknown): number | undefined {
-	const max = typeof value === 'string' ? Number(value) : value;
-	return typeof max === 'number' && Number.isInteger(max) && max > 0
-		? max
+	// A number only, as the check accepts it: a limit in quotes is reported
+	// there, so the run does not quietly read it either.
+	return typeof value === 'number' && Number.isInteger(value) && value > 0
+		? value
 		: undefined;
 }
 
@@ -244,15 +245,22 @@ function partOutput(result: string, empty: unknown): string {
  * @param source - The template
  * @param context - The facts it renders with
  * @param results - The Markdown of each part, by name; '' for nothing found
+ * @param failed - Parts whose call failed. They are removed whatever their
+ *   empty setting says, since that setting describes a model that found
+ *   nothing, not one that never answered
  * @returns The note's Markdown
  */
 export function assembleNote(
 	source: string,
 	context: TemplateContext,
 	results: ReadonlyMap<string, string>,
+	failed: ReadonlySet<string> = new Set(),
 ): string {
 	const part: HelperDelegate = (...args: unknown[]) => {
 		const { name, options } = partCall(args);
+		if (typeof name === 'string' && failed.has(name)) {
+			return REMOVED;
+		}
 		const result =
 			typeof name === 'string' ? (results.get(name) ?? '') : '';
 		return partOutput(

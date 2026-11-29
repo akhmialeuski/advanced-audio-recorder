@@ -54,7 +54,7 @@ export function llmGroup(
 				),
 				{
 					name: 'Task',
-					desc: 'Clean up, summarize into key points, translate, or apply a custom instruction.',
+					desc: 'Clean up, summarize into key points, translate, apply a custom instruction, or build the note from a template.',
 					visible: postProcessing,
 					control: {
 						type: 'dropdown',

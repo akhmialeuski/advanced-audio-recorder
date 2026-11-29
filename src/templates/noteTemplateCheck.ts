@@ -300,6 +300,7 @@ function partProblems(
 		...placementProblems(part, label, error),
 		...formatProblems(part, label, error),
 		...maxProblems(part, label, error),
+		...separateProblems(part, label, error),
 		...instructionProblems(part, label, error),
 		...profileProblems(part, label, isProfile),
 	];
@@ -404,6 +405,28 @@ function maxProblems(
 	return whole && value > 0
 		? []
 		: [error(`${label} needs max to be a whole number, e.g. max=5.`)];
+}
+
+/**
+ * A separate setting that is not true or false. The run reads only the
+ * boolean, so separate="true" would quietly share the call.
+ * @param part - The part
+ * @param label - How problems name it
+ * @param error - Makes an error at the part
+ */
+function separateProblems(
+	part: DeclaredPart,
+	label: string,
+	error: PartError,
+): TemplateProblem[] {
+	const separate = setting(part.node, 'separate');
+	return separate === undefined || typeof literal(separate) === 'boolean'
+		? []
+		: [
+				error(
+					`${label} needs separate to be true or false, without quotes.`,
+				),
+			];
 }
 
 /**

@@ -16,7 +16,11 @@
 import { Notice } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { findPartProfile } from '../settings/profileResolution';
-import { ProfileKindId, selectedProfile } from '../settings/profiles';
+import {
+	type Profile,
+	ProfileKindId,
+	selectedProfile,
+} from '../settings/profiles';
 import { declaredParts } from '../templates/noteTemplateCheck';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
@@ -71,13 +75,15 @@ export interface TemplatePassRequest {
 }
 
 /**
- * Ids of the prompt profiles the selected note template names, so a run
- * reads the notes they are kept in before it starts, as it does for the
- * profiles it has selected.
+ * The prompt profiles the selected note template names, so a run reads the
+ * notes they are kept in before it starts, and names a lost one, as it does
+ * for the profiles it has selected.
  * @param settings - The run's settings
- * @returns The ids, none when no template is selected
+ * @returns The profiles, none when no template is selected
  */
-export function templateProfileIds(settings: AudioRecorderSettings): string[] {
+export function templatePartProfiles(
+	settings: AudioRecorderSettings,
+): Profile[] {
 	const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
 	if (!template) {
 		return [];
@@ -87,8 +93,17 @@ export function templateProfileIds(settings: AudioRecorderSettings): string[] {
 			part.profile === undefined
 				? undefined
 				: findPartProfile(settings.profiles, part.profile);
-		return profile ? [profile.id] : [];
+		return profile ? [profile] : [];
 	});
+}
+
+/**
+ * Ids of the prompt profiles the selected note template names.
+ * @param settings - The run's settings
+ * @returns The ids, none when no template is selected
+ */
+export function templateProfileIds(settings: AudioRecorderSettings): string[] {
+	return templatePartProfiles(settings).map((profile) => profile.id);
 }
 
 /** The parts asked for in one call. */
@@ -128,7 +143,18 @@ export function renderPart(
 
 /** Runs one template over one transcript. */
 export class TemplatePass {
-	constructor(private readonly request: TemplatePassRequest) {}
+	/**
+	 * Why the last call that failed did, thrown when every call did so the
+	 * notice says why: the vendor's answer, or the advice of an answer cut at
+	 * the limit.
+	 */
+	private lastFailure: Error;
+
+	constructor(private readonly request: TemplatePassRequest) {
+		this.lastFailure = new Error(
+			`No part of the note template "${request.templateName}" could be filled.`,
+		);
+	}
 
 	/**
 	 * Builds the note.
@@ -173,16 +199,14 @@ export class TemplatePass {
 			}
 		}
 		if (groups.length > 0 && answered === 0) {
-			throw new Error(
-				`no part of the note template "${this.request.templateName}" could be filled`,
-			);
+			throw this.lastFailure;
 		}
 		if (failed.length > 0) {
 			new Notice(
-				`The note template "${this.request.templateName}" was written without ${failed.map((name) => `"${name}"`).join(', ')}: the model could not be reached for ${failed.length === 1 ? 'it' : 'them'}.`,
+				`The note template "${this.request.templateName}" was written without ${failed.map((name) => `"${name}"`).join(', ')}: no answer the plugin could read came back for ${failed.length === 1 ? 'it' : 'them'}.`,
 			);
 		}
-		return assembleNote(template, context, results);
+		return assembleNote(template, context, results, new Set(failed));
 	}
 
 	/**
@@ -223,7 +247,8 @@ export class TemplatePass {
 	 * Asks for the parts of one call.
 	 * @param group - The parts
 	 * @param facts - The facts of the run
-	 * @returns The answer per part, or undefined when the call failed
+	 * @returns The answer per part, or undefined when the call failed or its
+	 *   answer could not be read
 	 */
 	private async ask(
 		group: CallGroup,
@@ -250,13 +275,24 @@ export class TemplatePass {
 				costSink: request.costSink,
 				signal: request.signal,
 			});
-			return readTemplateAnswer(
+			const answers = readTemplateAnswer(
 				output,
 				group.map((part) => part.spec.name),
 			);
+			if (!answers) {
+				this.lastFailure = new Error(
+					`The model's answer for the note template "${request.templateName}" held no JSON object naming its parts.`,
+				);
+				console.warn(
+					`${PLUGIN_LOG_PREFIX} ${this.lastFailure.message}`,
+				);
+			}
+			return answers;
 		} catch (error) {
 			// A cancel is not a failed part: it ends the whole run.
 			request.signal?.throwIfAborted();
+			this.lastFailure =
+				error instanceof Error ? error : new Error(String(error));
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} A call for the note template "${request.templateName}" failed.`,
 				error,

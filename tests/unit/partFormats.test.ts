@@ -86,6 +86,12 @@ describe('prose and lists', () => {
 		expect(written('bullets', { point: 'only one' })).toBe('- only one');
 		expect(written('bullets', 'text')).toBe('- text');
 		expect(written('bullets', [[1]])).toBe('');
+		expect(
+			written('bullets', [
+				'2.5 hours went into the migration',
+				'-3 degrees at the site',
+			]),
+		).toBe('- 2.5 hours went into the migration\n- -3 degrees at the site');
 	});
 
 	it('writes nothing for a value of the other kind', () => {

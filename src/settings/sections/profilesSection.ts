@@ -19,7 +19,7 @@ import {
 } from './context';
 import { profileControlKey } from './controlKeys';
 import { listClass, nameFilter } from './rowHelpers';
-import type { SettingGroupItem } from 'obsidian';
+import type { Setting, SettingGroupItem } from 'obsidian';
 
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
@@ -145,10 +145,16 @@ function profilePage(
 				visible: () => catalogue.templated,
 				items: [
 					{
+						// Drawn by the tab, which keeps the row so a check made
+						// while typing is written into the row on screen.
 						name: 'Template variables',
 						desc: entry.templateCheck,
-						action: (): void => {
-							catalogue.showVariables(entry.id);
+						render: (setting: Setting): (() => void) => {
+							setting.setDesc(entry.templateCheck);
+							return catalogue.renderTemplateCheck(
+								entry.id,
+								setting,
+							);
 						},
 					},
 				],
