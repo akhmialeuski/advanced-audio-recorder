@@ -115,6 +115,10 @@ describe('checkNoteTemplate', () => {
 			'Part "t" needs its columns, e.g. columns="Owner, Task, Due".',
 		],
 		[
+			'{{#part "d" format="decisions" layout="callout" callout="tip"}}x{{/part}}',
+			'Part "d" has an unknown setting "layout".',
+		],
+		[
 			'{{#part "t" format="tasks" style="org"}}x{{/part}}',
 			'Part "t" needs style to be plain, dataview or tasks.',
 		],

@@ -588,4 +588,19 @@ describe('the shipped templates', () => {
 			'## Decisions\n\n> [!success] Decided\n> - **Use SQLite**: One file; Postgres was too much\n\n## Transcript\n\n> [!quote]- Full transcript',
 		);
 	});
+
+	it('writes the terms of an architecture discussion as a glossary table', async () => {
+		// The terms format reads a term given as one "term: meaning" string,
+		// which a generic table cannot split into its two columns.
+		const { markdown } = await transcribe(
+			withTemplate(ARCHITECTURE_TEMPLATE.body),
+			scriptedLlm(
+				JSON.stringify({ terms: ['WAL: The write-ahead log'] }),
+			),
+		);
+
+		expect(markdown).toContain(
+			'## Terms\n\n| Term | Definition          |\n| ---- | ------------------- |\n| WAL  | The write-ahead log |',
+		);
+	});
 });

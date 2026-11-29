@@ -1,7 +1,7 @@
 /**
  * The examples of the part formats in the documentation, checked against the
  * code: every format and every shape a choice of it gives has an example, and
- * each example's model answer, read and written by its format, has to
+ * each example's model answer, written the way a run writes a part, has to
  * come out as the Markdown the page shows, so the page cannot drift from what
  * the plugin writes.
  * @module tests/unit/partFormatDocs.test
@@ -9,7 +9,8 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { formatOf, partFormats } from 'src/templates/partFormats';
+import { CALLOUT_FORMAT, partFormats } from 'src/templates/partFormats';
+import { renderPart } from 'src/transcription/templatePass';
 import { formatTimecode } from 'src/utils/TimeUtils';
 
 /** The page that shows every format by example. */
@@ -80,12 +81,31 @@ describe('the examples of the part formats', () => {
 	it.each(examples.map((example) => [example.id, example]))(
 		'show what %s writes',
 		(_id, { id, options, answer, markdown }) => {
-			const format = formatOf(id);
-			const shape = { options, links: link };
+			const spec = {
+				name: id,
+				instruction: '',
+				format: id,
+				empty: 'remove',
+				separate: false,
+				options,
+			};
 
-			expect(format.render(format.read(answer, shape), shape)).toBe(
-				markdown,
-			);
+			expect(renderPart(spec, answer, { links: link })).toBe(markdown);
 		},
 	);
+
+	// A part of any format takes the callout settings, so a format that wrote
+	// a callout by a setting of its own would be a second way to the same
+	// note, and the two together would nest one callout in the other. The
+	// examples show every value of every choice a format takes.
+	it.each(
+		examples
+			.filter(
+				({ id, options }) =>
+					id !== CALLOUT_FORMAT && !('callout' in options),
+			)
+			.map((example) => [example.id, example]),
+	)('leave the callout of %s to the callout settings', (_id, example) => {
+		expect(example.markdown).not.toMatch(/^> \[!/m);
+	});
 });

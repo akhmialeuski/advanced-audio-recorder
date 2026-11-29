@@ -18,7 +18,6 @@ import {
 	answerText,
 } from './partReaders';
 import {
-	DECISION_LAYOUTS,
 	type PartShape,
 	TERM_LAYOUTS,
 	TaskStyle,
@@ -202,10 +201,9 @@ const FORMATS: readonly PartFormat[] = [
 			['decision', 'what was decided'],
 			['reason', 'why, when the transcript says, or ""'],
 		],
-		description:
-			'Decisions, each with its reason; layout="callout" puts them in a callout.',
+		description: 'Decisions, each with its reason.',
 		outputRatio: 0.05,
-		options: [choiceSetting('layout', DECISION_LAYOUTS)],
+		options: [],
 		splitsAtColon: true,
 		write: renderDecisions,
 	}),

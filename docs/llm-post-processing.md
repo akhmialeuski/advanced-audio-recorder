@@ -99,7 +99,7 @@ The note is written from the selected **note template profile**: Markdown of you
 ## Summary
 
 {{#part "summary" format="bullets" max=3}}
-The three things that matter from this meeting, most important first.
+The three things that matter from this meeting, most important first. Leave out greetings, small talk and anything nobody acted on.
 {{/part}}
 
 ## Action items
@@ -137,7 +137,7 @@ The formats:
 | `bullets`   | A bulleted list.                                                                                                          |                                                                                                                         |
 | `numbered`  | A numbered list, for steps in order.                                                                                      |                                                                                                                         |
 | `tasks`     | A checklist of action items with who does each and by when: `- [ ] Send the deck (Ben, due 2026-10-01)`.                  | `style="dataview"` writes `[owner:: Ben] [due:: 2026-10-01]`, `style="tasks"` writes the Tasks plugin's `📅 2026-10-01` |
-| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         | `layout="callout"` puts the list in a success callout                                                                   |
+| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         |                                                                                                                         |
 | `terms`     | A glossary of the names and terms used, each with its meaning.                                                            | `layout="table"` writes a table of terms and definitions                                                                |
 | `outline`   | The topics discussed, each with its points nested under it.                                                               |                                                                                                                         |
 | `quotes`    | Quotes as said, each in a quote block with who said it and a link to the moment in the recording, which the player opens. |                                                                                                                         |
@@ -230,7 +230,7 @@ The deck is late, and Ben sends it on Friday.
 - **OKR**: Objectives and key results
 ```
 
-`decisions` with `layout="callout"`:
+`decisions` with `callout="success" title="Decided"`:
 
 ```json
 [{ "decision": "Ship Friday", "reason": "QA is done" }]
@@ -238,7 +238,7 @@ The deck is late, and Ben sends it on Friday.
 
 <!-- prettier-ignore -->
 ```markdown
-> [!success]
+> [!success] Decided
 > - **Ship Friday**: QA is done
 ```
 
