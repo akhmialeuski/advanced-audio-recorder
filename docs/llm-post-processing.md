@@ -396,7 +396,7 @@ The dialog finds the transcript the way [Generate chapters from transcript](tran
 
 Two things differ from a template applied during a run:
 
-- **`{{transcript}}` and `turns` are written from the lines that were found.** A transcript read from a note or a file carries its timecodes as text, so its lines are written as they were found, without timecode links of their own, and the speakers stay in the text of each line.
+- **`{{transcript}}` and `turns` are written from the lines that were found.** Each line is written with its timecode as plain text rather than a link, because the note it goes into usually holds the transcript it was read from, and the speakers stay in the text of each line.
 - **`{{chapters}}` is the recording's chapters**, as a list linked to their moments, or nothing for a recording without any. A run cannot offer it, since its chapters are made after the note.
 
 Which template was applied, and when, is kept in the recording's sidecar, so the dialog opens on it the next time.

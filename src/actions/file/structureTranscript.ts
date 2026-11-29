@@ -12,10 +12,10 @@ import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
 	StructureTranscriptModal,
-	initialTemplateId,
+	openingTemplateId,
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
-import type { FileContext } from './FileContext';
+import { type FileContext, actionNotePath } from './FileContext';
 
 /** The parameters of the structure command, beyond its target. */
 export const STRUCTURE_PARAMS: CliFlags = {
@@ -39,18 +39,14 @@ function structurerOf(services: ActionServices): TranscriptStructurer {
 }
 
 /**
- * The note an action on a recording writes into: the one it was reached
- * through, else the active note, never the recording itself.
+ * The note the structured note goes into: the one the action names, never the
+ * recording itself.
  * @param context - The recording and how it was reached
  * @returns The note's path, '' for none
  */
-function targetNote({ file, origin, services }: FileContext): string {
-	const note = origin.noteForDialog();
-	const path =
-		note === undefined
-			? (services.app.workspace.getActiveFile()?.path ?? '')
-			: (note?.path ?? '');
-	return path === file.path ? '' : path;
+function targetNote(context: FileContext): string {
+	const path = actionNotePath(context);
+	return path === context.file.path ? '' : path;
 }
 
 /**
@@ -93,10 +89,11 @@ async function cliTemplate(
 					refusal: `No note template is called "${name}". There are: ${templates.map((template) => template.name).join(', ') || 'none'}.`,
 				};
 	}
-	const section = await context.services.recordingSidecar
-		.getTranscript(context.file.path)
-		.catch(() => null);
-	const id = initialTemplateId(settings, section?.appliedTemplate?.profileId);
+	const id = await openingTemplateId(
+		settings,
+		context.services.recordingSidecar,
+		context.file.path,
+	);
 	return id === '' ? { refusal: 'There is no note template yet.' } : { id };
 }
 

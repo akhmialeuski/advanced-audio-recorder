@@ -139,7 +139,9 @@ describe('structuring a transcript from the command line', () => {
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
 		);
 		const text = await sut.app.vault.read(sut.file(MEETING));
-		expect(text).toContain('### Structured');
+		// Each line once with its time: the line read from the note is its
+		// text alone, and the note writes the time in front of it.
+		expect(text).toContain('### Structured\n\n0:00 Hello.\n\n1:05 Bye.');
 	});
 
 	it('applies the template the recording was last structured with when none is named', async () => {

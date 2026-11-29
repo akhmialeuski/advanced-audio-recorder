@@ -22,7 +22,11 @@ import { AudioProcessingModal } from '../../cleanup/AudioProcessingModal';
 import { insertProcessedAudioEmbed } from '../../recording/NoteInserter';
 import type { ActionFamily } from '../core/PluginAction';
 import type { ActionServices } from '../core/actionServices';
-import type { FileAction, FileContext } from './FileContext';
+import {
+	type FileAction,
+	type FileContext,
+	actionNotePath,
+} from './FileContext';
 import {
 	activeRecordings,
 	describeRecording,
@@ -405,11 +409,7 @@ async function openChapterExport(context: FileContext): Promise<void> {
 		new Notice('This recording has no chapters or markers to export.');
 		return;
 	}
-	const note = context.origin.noteForDialog();
-	const notePath =
-		note === undefined
-			? (services.app.workspace.getActiveFile()?.path ?? '')
-			: (note?.path ?? '');
+	const notePath = actionNotePath(context);
 	new ChapterExportModal(services.app, {
 		file,
 		markers,

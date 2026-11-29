@@ -615,10 +615,10 @@ describe('topping up a transcript inserted into a note', () => {
 			world.audio,
 			world.store,
 		);
-		expect(source?.lines.map((line) => line.text)).toEqual([
-			'0:05 the opening',
-			'1:05 the middle',
-			'2:05 the closing',
+		expect(source?.lines).toEqual([
+			{ time: 5, text: 'the opening' },
+			{ time: 65, text: 'the middle' },
+			{ time: 125, text: 'the closing' },
 		]);
 	});
 });

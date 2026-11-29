@@ -38,3 +38,18 @@ export interface FileContext {
  * context alone: a recording reached through a note carries that note.
  */
 export type FileAction = PluginCommand<FileContext>;
+
+/**
+ * The note an action on a recording writes into or links from, resolved now:
+ * the note it was reached through, else the note active in the app, and ''
+ * where it was reached through none and none may be taken, as on the command
+ * line. Each action decides for itself what to do when that is the recording.
+ * @param context - The recording and how it was reached
+ * @returns The note's path, '' for none
+ */
+export function actionNotePath({ origin, services }: FileContext): string {
+	const note = origin.noteForDialog();
+	return note === undefined
+		? (services.app.workspace.getActiveFile()?.path ?? '')
+		: (note?.path ?? '');
+}
