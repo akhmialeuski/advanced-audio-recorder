@@ -9,10 +9,10 @@ import {
 	DEFAULT_TRANSCRIPT_MARKDOWN_OPTIONS,
 	formatTranscriptMarkdown,
 	parseTranscriptLine,
-	restoreWikilinks,
 	type TranscriptMarkdownOptions,
 } from 'src/transcription/transcriptFormat';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
+import { restoreWikilinks } from 'src/templates/markdownSafety';
 
 const wikiLink = (seconds: number, label: string): string =>
 	`[[rec.m4a#t=${String(Math.floor(seconds))}|${label}]]`;

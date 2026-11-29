@@ -16,6 +16,7 @@ import {
 	TranscriptFileFormat,
 } from '../transcription/TranscriptTypes';
 import { LlmTask } from '../transcription/llmPostProcess';
+import { TaskStyle } from '../templates/partRenderers';
 import type { LlmProviderId, TranscriptionProviderId } from './settingsSchema';
 import {
 	ConversionLinkAction,
@@ -92,6 +93,13 @@ export const LLM_TASK_LABELS: Record<LlmTask, string> = {
 	[LlmTask.Custom]: 'Custom',
 	[LlmTask.Translate]: 'Translate',
 	[LlmTask.Template]: 'Structure with a template',
+};
+
+/** Display labels for each style a tasks part of a note template writes in. */
+export const TASK_STYLE_LABELS: Record<TaskStyle, string> = {
+	[TaskStyle.Plain]: 'Plain text',
+	[TaskStyle.Dataview]: 'Dataview fields',
+	[TaskStyle.Tasks]: 'Tasks plugin',
 };
 
 /**

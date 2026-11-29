@@ -4,7 +4,7 @@
  */
 
 import { LLM_JOBS } from '../../transcription/llm/vendors';
-import { LLM_TASK_LABELS } from '../labels';
+import { LLM_TASK_LABELS, TASK_STYLE_LABELS } from '../labels';
 import { LlmTask } from '../../transcription/llmPostProcess';
 import {
 	SETTINGS_SECTION_CLASS,
@@ -78,6 +78,19 @@ export function llmGroup(
 				// The prompt profiles of whichever task is selected: each kind
 				// answers the task itself, so this is one entry, not a branch.
 				...profileCatalogues(ctx, ProfileSection.Llm),
+				{
+					name: 'Task style',
+					aliases: ['dataview', 'tasks plugin', 'checklist'],
+					desc: 'How a tasks part of a note template writes who does it and by when. A part that sets style= keeps its own.',
+					visible: (): boolean =>
+						postProcessing() &&
+						settings.llmPostProcessTask === LlmTask.Template,
+					control: {
+						type: 'dropdown',
+						key: 'llmTemplateTaskStyle',
+						options: TASK_STYLE_LABELS,
+					},
+				},
 			],
 		},
 	];

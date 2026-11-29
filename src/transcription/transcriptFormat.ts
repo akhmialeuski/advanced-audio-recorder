@@ -8,6 +8,7 @@
  */
 
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
+import { neutralizeWikilinks } from '../templates/markdownSafety';
 import { escapeRegExp } from '../utils/regex';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
@@ -168,27 +169,6 @@ function applyTemplate(
 				: '',
 	);
 	return substituted.replace(/[ \t]{2,}/g, ' ').trim();
-}
-
-/**
- * Neutralizes Obsidian wikilink/transclusion syntax in transcript content
- * before it is written into a note. Left raw, a `[[...]]` or `![[...]]` in
- * transcribed text would render as an unintended link or embed; escaping
- * the brackets keeps the literal text without linking.
- * @param text - Raw transcript text or speaker label
- */
-function neutralizeWikilinks(text: string): string {
-	return text.replace(/\[\[/g, '\\[\\[').replace(/\]\]/g, '\\]\\]');
-}
-
-/**
- * Reverses {@link neutralizeWikilinks}: turns text read back from a rendered
- * note line into the transcript text it was rendered from, so a segment
- * rebuilt from the note never carries the escaping twice.
- * @param text - Text as it appears in the note
- */
-export function restoreWikilinks(text: string): string {
-	return text.replace(/\\\[\\\[/g, '[[').replace(/\\\]\\\]/g, ']]');
 }
 
 /**

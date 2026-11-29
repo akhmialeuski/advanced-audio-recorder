@@ -33,10 +33,11 @@ import {
 	NOTE_TEMPLATE_VARIABLES,
 	PART_HELPER,
 	PARTS_ROOT,
-	SHARED_PART_OPTIONS,
+	SHARED_PART_SETTINGS,
 	noteTemplateEngine,
 } from './noteTemplate';
 import { DEFAULT_PART_FORMAT, partFormat, partFormats } from './partFormats';
+import { accepts, settingNeed } from './partSettings';
 
 /** One part as the template text declares it. */
 export interface DeclaredPart {
@@ -97,6 +98,22 @@ function setting(
 	key: string,
 ): AstExpression | undefined {
 	return node.hash?.pairs.find((pair) => pair.key === key)?.value;
+}
+
+/**
+ * The settings of a call written as literals, by name. A setting given as an
+ * expression is present with the value undefined, since only a run knows its
+ * value, so a check can tell it from a setting that was not given at all.
+ * @param node - The call
+ */
+function literalSettings(
+	node: AstBlock | AstMustache,
+): Record<string, unknown> {
+	return Object.fromEntries(
+		(node.hash?.pairs ?? []).map(
+			(pair) => [pair.key, literal(pair.value)] as const,
+		),
+	);
 }
 
 /**
@@ -284,8 +301,7 @@ function partProblems(
 	return [
 		...placementProblems(part, label, error),
 		...formatProblems(part, label, error),
-		...maxProblems(part, label, error),
-		...separateProblems(part, label, error),
+		...settingProblems(part, label, error),
 		...instructionProblems(part, label, error),
 		...profileProblems(part, label, isProfile),
 	];
@@ -330,7 +346,11 @@ function formatProblems(
 	error: PartError,
 ): TemplateProblem[] {
 	const format = partFormat(part.format);
-	const known = new Set([...SHARED_PART_OPTIONS, ...(format?.options ?? [])]);
+	const known = new Set(
+		[...SHARED_PART_SETTINGS, ...(format?.options ?? [])].map(
+			(setting) => setting.name,
+		),
+	);
 	const names = partFormats()
 		.map((each) => each.id)
 		.join(', ');
@@ -342,6 +362,7 @@ function formatProblems(
 						`${label} has an unknown format "${part.format}"; use one of ${names}.`,
 					),
 				]),
+		...formatCheck(part, label, error),
 		...(part.node.hash?.pairs ?? [])
 			.filter((pair) => !known.has(pair.key))
 			.map((pair) =>
@@ -351,47 +372,50 @@ function formatProblems(
 }
 
 /**
- * A most-items setting that is not a whole number above zero.
+ * What the part's format says is wrong with its settings.
  * @param part - The part
  * @param label - How problems name it
  * @param error - Makes an error at the part
  */
-function maxProblems(
+function formatCheck(
 	part: DeclaredPart,
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	const max = setting(part.node, 'max');
-	if (max === undefined) {
-		return [];
-	}
-	const value = literal(max);
-	const whole = typeof value === 'number' && Number.isInteger(value);
-	return whole && value > 0
-		? []
-		: [error(`${label} needs max to be a whole number, e.g. max=5.`)];
+	const check = partFormat(part.format)?.check;
+	return check
+		? check(literalSettings(part.node)).map((message) =>
+				error(`${label} ${message}`),
+			)
+		: [];
 }
 
 /**
- * A separate setting that is not true or false. The run reads only the
- * boolean, so separate="true" would quietly share the call.
+ * A setting given a value it does not hold: a quoted max, folded="true", a
+ * style no checklist is written in. The run reads only the values accepted
+ * here, so what is reported here is what the run would ignore. A setting
+ * given as an expression is left to the run, which knows its value.
  * @param part - The part
  * @param label - How problems name it
  * @param error - Makes an error at the part
  */
-function separateProblems(
+function settingProblems(
 	part: DeclaredPart,
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	const separate = setting(part.node, 'separate');
-	return separate === undefined || typeof literal(separate) === 'boolean'
-		? []
-		: [
-				error(
-					`${label} needs separate to be true or false, without quotes.`,
-				),
-			];
+	const settings = [
+		...SHARED_PART_SETTINGS,
+		...(partFormat(part.format)?.options ?? []),
+	];
+	return Object.entries(literalSettings(part.node)).flatMap(
+		([name, value]) => {
+			const setting = settings.find((each) => each.name === name);
+			return setting && value !== undefined && !accepts(setting, value)
+				? [error(`${label} ${settingNeed(setting)}`)]
+				: [];
+		},
+	);
 }
 
 /**
