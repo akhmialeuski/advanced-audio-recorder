@@ -31,4 +31,22 @@ describe('parseJsonAnswer', () => {
 		expect(parseJsonAnswer('[1,]', 'array')).toBeUndefined();
 		expect(parseJsonAnswer('nothing', 'object')).toBeUndefined();
 	});
+
+	it.each([
+		[
+			'a fenced answer whose value holds a fence',
+			'```json\n{"summary": "Run it:\\n```bash\\nnpm test\\n```", "actions": ["Ben ships"]}\n```',
+			{
+				summary: 'Run it:\n```bash\nnpm test\n```',
+				actions: ['Ben ships'],
+			},
+		],
+		[
+			'an answer whose value holds an inline fence',
+			'{"summary": "Use ```npm test``` first.", "actions": ["x"]}',
+			{ summary: 'Use ```npm test``` first.', actions: ['x'] },
+		],
+	])('reads %s', (_title, output, expected) => {
+		expect(parseJsonAnswer(output, 'object')).toEqual(expected);
+	});
 });

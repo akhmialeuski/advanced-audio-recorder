@@ -137,7 +137,18 @@ export function renderPart(spec: PartSpec, answer: unknown): string {
 
 /** Runs one template over one transcript. */
 export class TemplatePass {
-	constructor(private readonly request: TemplatePassRequest) {}
+	/**
+	 * Why the last call that failed did, thrown when every call did so the
+	 * notice says why: the vendor's answer, or the advice of an answer cut at
+	 * the limit.
+	 */
+	private lastFailure: Error;
+
+	constructor(private readonly request: TemplatePassRequest) {
+		this.lastFailure = new Error(
+			`No part of the note template "${request.templateName}" could be filled.`,
+		);
+	}
 
 	/**
 	 * Builds the note.
@@ -178,9 +189,7 @@ export class TemplatePass {
 			}
 		}
 		if (groups.length > 0 && answered === 0) {
-			throw new Error(
-				`no part of the note template "${this.request.templateName}" could be filled`,
-			);
+			throw this.lastFailure;
 		}
 		if (failed.length > 0) {
 			new Notice(
@@ -261,14 +270,19 @@ export class TemplatePass {
 				group.map((part) => part.spec.name),
 			);
 			if (!answers) {
+				this.lastFailure = new Error(
+					`The model's answer for the note template "${request.templateName}" held no JSON object naming its parts.`,
+				);
 				console.warn(
-					`${PLUGIN_LOG_PREFIX} A call for the note template "${request.templateName}" was answered without a JSON object.`,
+					`${PLUGIN_LOG_PREFIX} ${this.lastFailure.message}`,
 				);
 			}
 			return answers;
 		} catch (error) {
 			// A cancel is not a failed part: it ends the whole run.
 			request.signal?.throwIfAborted();
+			this.lastFailure =
+				error instanceof Error ? error : new Error(String(error));
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} A call for the note template "${request.templateName}" failed.`,
 				error,

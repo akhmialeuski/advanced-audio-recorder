@@ -207,7 +207,37 @@ describe('presetBodyOf', () => {
 		const body = presetBodyOf(EVERYDAY);
 
 		expect(body).toMatch(/^cleanup: /m);
-		expect(body).not.toMatch(/^(summary|translation|instruction): /m);
+		expect(body).not.toMatch(
+			/^(summary|translation|instruction|template): /m,
+		);
+	});
+
+	it('names the note template of a run that builds the note from one, and reads it back', () => {
+		const daily = mergeSettings({
+			...EVERYDAY,
+			llmPostProcessEnabled: true,
+			llmPostProcessTask: 'template',
+			profiles: [
+				{
+					id: 'daily',
+					kind: 'llmTemplate',
+					name: 'Daily sync',
+					body: '',
+				},
+				{ id: 'other', kind: 'llmTemplate', name: 'Retro', body: '' },
+			],
+			selectedProfileIds: { llmTemplate: 'daily' },
+		});
+		const body = presetBodyOf(daily);
+		const retro = mergeSettings({
+			...daily,
+			selectedProfileIds: { llmTemplate: 'other' },
+		});
+
+		const again = valueOrThrow(presetRun(retro, body)).apply(retro);
+
+		expect(body.split('\n')).toContain('template: Daily sync');
+		expect(again.selectedProfileIds.llmTemplate).toBe('daily');
 	});
 
 	it('leaves out the model of an engine that has none to choose', () => {

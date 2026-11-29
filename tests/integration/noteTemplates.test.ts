@@ -77,6 +77,10 @@ function withTemplate(
 	return settings;
 }
 
+/** Why a run whose calls were all answered unreadably kept the transcript. */
+const UNREADABLE_ANSWER =
+	'The model\'s answer for the note template "Meeting" held no JSON object naming its parts.';
+
 /** Where a prompt profile a part names is kept as a note. */
 const PROMPT_NOTE = 'Prompts/Action items.md';
 
@@ -265,15 +269,20 @@ describe('a run with a note template', () => {
 	});
 
 	it.each([
-		['the model cannot be reached', new Error('down')],
-		['the answer holds no JSON', 'Sorry, I cannot help with that.'],
+		['the model cannot be reached', new Error('down'), 'down'],
+		[
+			'the answer holds no JSON',
+			'Sorry, I cannot help with that.',
+			UNREADABLE_ANSWER,
+		],
 		[
 			'the answer names none of the parts',
 			'{"result": {"a": "Deck is late.", "b": "Ben sends it."}}',
+			UNREADABLE_ANSWER,
 		],
 	])(
-		'keeps the transcript when %s for every call',
-		async (_title, answer) => {
+		'keeps the transcript, saying why, when %s for every call',
+		async (_title, answer, reason) => {
 			silenceConsole('warn');
 
 			const { markdown } = await transcribe(
@@ -286,7 +295,7 @@ describe('a run with a note template', () => {
 			expect(markdown).toBe('Ben sends the deck.');
 			expect(noticeMessages()).toEqual(
 				expect.arrayContaining([
-					'LLM post-processing failed; saving the raw transcript. no part of the note template "Meeting" could be filled',
+					`LLM post-processing failed; saving the raw transcript. ${reason}`,
 				]),
 			);
 		},

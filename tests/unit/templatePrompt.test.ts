@@ -133,17 +133,40 @@ describe('transcriptForModel', () => {
 });
 
 describe('readTemplateAnswer', () => {
-	it('reads the value of every part the model answered', () => {
-		const answers = readTemplateAnswer(
+	it.each([
+		[
+			'a fenced answer',
 			'```json\n{"summary": "S", "actions": ["a"], "extra": 1}\n```',
-			['summary', 'actions', 'missing'],
-		);
+			'S',
+			['a'],
+		],
+		[
+			'a fenced answer whose value holds a fence',
+			'```json\n{"summary": "Run it:\\n```bash\\nnpm test\\n```", "actions": ["Ben ships"]}\n```',
+			'Run it:\n```bash\nnpm test\n```',
+			['Ben ships'],
+		],
+		[
+			'an answer whose value holds an inline fence',
+			'{"summary": "Use ```npm test``` first.", "actions": ["x"]}',
+			'Use ```npm test``` first.',
+			['x'],
+		],
+	])(
+		'reads the value of every part the model answered in %s',
+		(_title, output, summary, actions) => {
+			const answers = readTemplateAnswer(output, [
+				'summary',
+				'actions',
+				'missing',
+			]);
 
-		expect([...(answers ?? [])]).toEqual([
-			['summary', 'S'],
-			['actions', ['a']],
-		]);
-	});
+			expect([...(answers ?? [])]).toEqual([
+				['summary', summary],
+				['actions', actions],
+			]);
+		},
+	);
 
 	it.each([
 		['plain text', 'Just the summary.', 'Just the summary.'],
