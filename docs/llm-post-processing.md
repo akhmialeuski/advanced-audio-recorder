@@ -94,21 +94,27 @@ The note is written from the selected **note template profile**: Markdown of you
 ```handlebars
 # {{title}}
 
-{{date recordedAt format="dddd, D MMMM YYYY"}} · {{duration}}
+{{date recordedAt format="dddd, D MMMM YYYY"}} · {{duration}}{{#if participants}} · {{join participants ", "}}{{/if}}
 
 ## Summary
 
-{{#part "summary" format="bullets" max=3}}The three things that matter from this meeting, most important first.{{/part}}
+{{#part "summary" format="bullets" max=3}}
+The three things that matter from this meeting, most important first. Leave out greetings, small talk and anything nobody acted on.
+{{/part}}
 
 ## Action items
 
-{{part "actions" profile="Action items"}}
+{{part "actions" format="tasks" profile="Action items"}}
 
 ## Blockers
 
-{{#part "blockers" format="bullets"}}What stops a participant from moving on, and who is blocked.{{/part}}
+{{#part "blockers" format="bullets"}}
+What stops a participant from moving on, as they said it. Name who is blocked.
+{{/part}}
 
-{{transcript}}
+## Transcript
+
+{{transcript callout="quote" title="Full transcript" folded=true timestamps=false}}
 ```
 
 Every part of a template is asked for in **one call**: the model reads the transcript once and answers every part, which is cheaper and more consistent than a call per part. The model answers with data, never with Markdown, and the plugin writes the Markdown, so a list cannot come back broken. A part with `separate=true` is asked for in a call of its own, for a part whose instruction would crowd the others.
@@ -121,6 +127,7 @@ Every part of a template is asked for in **one call**: the model reads the trans
 | `profile="Action items"` | Takes the instruction from a custom, summary, or cleanup prompt profile of that name, looked up in that order, so one instruction serves every template. A part names a profile or writes an instruction, not both. |
 | `language="German"`      | Writes this part in another language than the rest.                                                                                                                                                                 |
 | `separate=true`          | Asks for the part in a call of its own.                                                                                                                                                                             |
+| `callout="success"`      | Puts the part's result in a callout of that type; `title="..."` and `folded=true` shape it, as they do for `{{transcript}}`.                                                                                        |
 
 The formats:
 
@@ -130,7 +137,7 @@ The formats:
 | `bullets`   | A bulleted list.                                                                                                          |                                                                                                                         |
 | `numbered`  | A numbered list, for steps in order.                                                                                      |                                                                                                                         |
 | `tasks`     | A checklist of action items with who does each and by when: `- [ ] Send the deck (Ben, due 2026-10-01)`.                  | `style="dataview"` writes `[owner:: Ben] [due:: 2026-10-01]`, `style="tasks"` writes the Tasks plugin's `📅 2026-10-01` |
-| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         | `layout="callout"` puts the list in a success callout                                                                   |
+| `decisions` | Decisions, each with its reason: `- **Ship Friday**: QA is done`.                                                         |                                                                                                                         |
 | `terms`     | A glossary of the names and terms used, each with its meaning.                                                            | `layout="table"` writes a table of terms and definitions                                                                |
 | `outline`   | The topics discussed, each with its points nested under it.                                                               |                                                                                                                         |
 | `quotes`    | Quotes as said, each in a quote block with who said it and a link to the moment in the recording, which the player opens. |                                                                                                                         |
@@ -223,7 +230,7 @@ The deck is late, and Ben sends it on Friday.
 - **OKR**: Objectives and key results
 ```
 
-`decisions` with `layout="callout"`:
+`decisions` with `callout="success" title="Decided"`:
 
 ```json
 [{ "decision": "Ship Friday", "reason": "QA is done" }]
@@ -231,7 +238,7 @@ The deck is late, and Ben sends it on Friday.
 
 <!-- prettier-ignore -->
 ```markdown
-> [!success]
+> [!success] Decided
 > - **Ship Friday**: QA is done
 ```
 
@@ -312,8 +319,9 @@ The instruction of a part, and the profile it names, can use every [fact of the 
 | `title="Transcript"`, `folded=true`  | The callout's title, and whether it starts closed (`true`) or open (`false`).                |
 | `timestamps=false`, `speakers=false` | Leaves the timestamp or the speaker off every line; `true` writes them whatever the setting. |
 
+<!-- prettier-ignore -->
 ```handlebars
-{{transcript callout='quote' title='Transcript' folded=true}}
+{{transcript callout="quote" title="Transcript" folded=true}}
 ```
 
 A long meeting then stays one line on the screen until you open it, below the summary instead of pushing it away. Renaming a speaker later still finds the lines inside the callout, and the timestamps and speakers the template chose are recorded with the note, so splitting or merging a line, or filling in a part that failed, reads and writes the lines the way they were written, inside the callout.
@@ -332,6 +340,39 @@ To write the turns in a shape of your own, repeat a block over `turns`: each tur
 ```
 
 The transcript is written once: a template that writes `{{transcript}}` twice, or inside a repeat, is shown as an error.
+
+#### Shipped templates
+
+Five note templates ship with the plugin, one per kind of recording, together with the **Action items** custom prompt profile that four of them name for their tasks. None of them is selected: pick one under **Note template profiles**, or copy the closest and edit it. An install that predates them is given each of them once when it loads; one you edited keeps your edits, and one you deleted does not come back.
+
+| Template                    | Parts                                                                                                        | Transcript                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| **Daily sync**              | Summary (three points), action items, blockers                                                               | Folded, without timestamps          |
+| **Architecture discussion** | Decisions with their reasons and rejected alternatives in a callout, open questions, tasks, a table of terms | Folded                              |
+| **Lecture**                 | Notes as a nested list in the order taught, terms with definitions, up to seven questions to check yourself  | Folded                              |
+| **Interview**               | Topics, up to five quotes linked to their moment, agreements                                                 | Open, with timestamps and speakers  |
+| **One-on-one**              | What was discussed (up to five points), agreements, what to prepare for next time                            | Not written: the recording keeps it |
+
+The daily sync is the template shown at the top of this section. For a sync where nobody named a blocker or took on a task, the note is its header, three points and the folded transcript, with no empty sections:
+
+```markdown
+# Weekly sync
+
+Thursday, 26 November 2026 · 12:41 · Anna, Ben
+
+## Summary
+
+- The release moves to Friday, since QA needs one more day.
+- The new onboarding flow is ready for review.
+- Support tickets are back to the usual volume.
+
+## Transcript
+
+> [!quote]- Full transcript
+> **Anna** Morning, everyone. Let us start with the release.
+>
+> **Ben** QA needs one more day, so Friday.
+```
 
 A template is applied as best it can be:
 

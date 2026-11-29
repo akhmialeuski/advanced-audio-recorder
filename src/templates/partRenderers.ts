@@ -347,15 +347,12 @@ export function renderCallout(text: string, shape: PartShape): string {
 	return `${head}\n${quoted(text)}`;
 }
 
-/** The shapes a list of decisions is written in. */
-export const DECISION_LAYOUTS = ['list', 'callout'] as const;
-
 /** The shapes a glossary is written in. */
 export const TERM_LAYOUTS = ['list', 'table'] as const;
 
 /**
- * Decisions with their reasons: a list, or with `layout="callout"` the same
- * list in a success callout, so the decisions stand out from the notes.
+ * Decisions with their reasons, as a list. A part puts them in a callout
+ * with the callout settings every format but the callout one takes.
  * @param records - The decisions
  * @param shape - The part's settings
  */
@@ -363,10 +360,7 @@ export function renderDecisions(
 	records: readonly PartRecord[],
 	shape: PartShape,
 ): string {
-	const list = renderLeads(records, shape, 'decision', 'reason');
-	return shape.options['layout'] === 'callout'
-		? renderCallout(list, { ...shape, options: { type: 'success' } })
-		: list;
+	return renderLeads(records, shape, 'decision', 'reason');
 }
 
 /**

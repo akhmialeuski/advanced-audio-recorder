@@ -115,6 +115,10 @@ describe('checkNoteTemplate', () => {
 			'Part "t" needs its columns, e.g. columns="Owner, Task, Due".',
 		],
 		[
+			'{{#part "d" format="decisions" layout="callout" callout="tip"}}x{{/part}}',
+			'Part "d" has an unknown setting "layout".',
+		],
+		[
 			'{{#part "t" format="tasks" style="org"}}x{{/part}}',
 			'Part "t" needs style to be plain, dataview or tasks.',
 		],
@@ -298,6 +302,29 @@ describe('checking the transcript of a template', () => {
 		[
 			'{{transcript title="T"}}',
 			'Line 2, column 1: {{transcript}} has title but no callout',
+		],
+	])('finds what is wrong with %s', (source, message) => {
+		expect(check(source)).toEqual([expect.stringContaining(message)]);
+	});
+});
+
+describe('checking the callout of a part', () => {
+	it('takes callout, title and folded on any part', () => {
+		expect(
+			check(
+				'{{#part "a" format="bullets" callout="tip" title="T" folded=true}}A{{/part}}',
+			),
+		).toEqual([]);
+	});
+
+	it.each([
+		[
+			'{{#part "a" title="T"}}A{{/part}}',
+			'Part "a" has title but no callout',
+		],
+		[
+			'{{#part "a" callout="tip" folded="no"}}A{{/part}}',
+			'Part "a" needs folded to be true or false, without quotes.',
 		],
 	])('finds what is wrong with %s', (source, message) => {
 		expect(check(source)).toEqual([expect.stringContaining(message)]);

@@ -18,7 +18,6 @@ import {
 	answerText,
 } from './partReaders';
 import {
-	DECISION_LAYOUTS,
 	type PartShape,
 	TERM_LAYOUTS,
 	TaskStyle,
@@ -82,6 +81,9 @@ export interface PartFormat {
 
 /** The format a part takes when it names none. */
 export const DEFAULT_PART_FORMAT = 'prose';
+
+/** The format that writes its paragraphs in a callout of its own. */
+export const CALLOUT_FORMAT = 'callout';
 
 /**
  * A value as text, '' for a list.
@@ -199,10 +201,9 @@ const FORMATS: readonly PartFormat[] = [
 			['decision', 'what was decided'],
 			['reason', 'why, when the transcript says, or ""'],
 		],
-		description:
-			'Decisions, each with its reason; layout="callout" puts them in a callout.',
+		description: 'Decisions, each with its reason.',
 		outputRatio: 0.05,
-		options: [choiceSetting('layout', DECISION_LAYOUTS)],
+		options: [],
 		splitsAtColon: true,
 		write: renderDecisions,
 	}),
@@ -267,7 +268,7 @@ const FORMATS: readonly PartFormat[] = [
 		render: (value, shape) => renderTable(asRecords(value), shape),
 	},
 	{
-		id: 'callout',
+		id: CALLOUT_FORMAT,
 		contract: () => 'a string of Markdown paragraphs',
 		description:
 			'Paragraphs in a callout; type="tip" picks its kind, title="..." its title, folded=true folds it.',

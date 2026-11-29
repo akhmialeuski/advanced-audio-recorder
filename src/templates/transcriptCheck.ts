@@ -25,13 +25,11 @@ import {
 	rendersTogether,
 } from './templateBranches';
 import { type AstCall, literalSettings } from './templateLiterals';
+import { calloutShapeProblems } from './calloutSettings';
 import { TRANSCRIPT_HELPER, TRANSCRIPT_SETTINGS } from './transcriptPart';
 
 /** Names of the settings the transcript takes. */
 const TRANSCRIPT_OPTIONS = TRANSCRIPT_SETTINGS.map((each) => each.name);
-
-/** Settings that shape the callout, and mean nothing without one. */
-const CALLOUT_SHAPE: readonly string[] = ['title', 'folded'];
 
 /**
  * What is wrong with one place the transcript is written.
@@ -74,12 +72,9 @@ function settingProblems(node: AstCall): string[] {
 		...refusedSettings(TRANSCRIPT_SETTINGS, literalSettings(node)).map(
 			(each) => `{{transcript}} ${settingNeed(each)}`,
 		),
-		...(given.has('callout')
-			? []
-			: CALLOUT_SHAPE.filter((name) => given.has(name)).map(
-					(name) =>
-						`{{transcript}} has ${name} but no callout; add callout="quote" or leave ${name} out.`,
-				)),
+		...calloutShapeProblems(given).map(
+			(message) => `{{transcript}} ${message}`,
+		),
 	];
 }
 

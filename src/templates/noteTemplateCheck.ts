@@ -41,11 +41,12 @@ import {
 	NOTE_TEMPLATE_VARIABLES,
 	PART_HELPER,
 	PARTS_ROOT,
-	SHARED_PART_SETTINGS,
+	partSettingsOf,
 	noteTemplateEngine,
 } from './noteTemplate';
 import { DEFAULT_PART_FORMAT, partFormat, partFormats } from './partFormats';
 import { refusedSettings, settingNeed } from './partSettings';
+import { calloutShapeProblems } from './calloutSettings';
 
 /** One part as the template text declares it. */
 export interface DeclaredPart {
@@ -288,9 +289,7 @@ function formatProblems(
 ): TemplateProblem[] {
 	const format = partFormat(part.format);
 	const known = new Set(
-		[...SHARED_PART_SETTINGS, ...(format?.options ?? [])].map(
-			(setting) => setting.name,
-		),
+		partSettingsOf(format).map((setting) => setting.name),
 	);
 	const names = partFormats()
 		.map((each) => each.id)
@@ -345,10 +344,19 @@ function settingProblems(
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	return refusedSettings(
-		[...SHARED_PART_SETTINGS, ...(partFormat(part.format)?.options ?? [])],
-		literalSettings(part.node),
-	).map((setting) => error(`${label} ${settingNeed(setting)}`));
+	const settings = partSettingsOf(partFormat(part.format));
+	const given = literalSettings(part.node);
+	return [
+		...refusedSettings(settings, given).map((setting) =>
+			error(`${label} ${settingNeed(setting)}`),
+		),
+		// Shaping a callout the part does not ask for, when it takes one.
+		...(settings.some((setting) => setting.name === 'callout')
+			? calloutShapeProblems(new Set(Object.keys(given))).map((message) =>
+					error(`${label} ${message}`),
+				)
+			: []),
+	];
 }
 
 /**

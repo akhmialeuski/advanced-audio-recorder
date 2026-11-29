@@ -25,7 +25,13 @@ import {
 	TemplateEngine,
 	TemplateRenderError,
 } from './TemplateEngine';
-import { DEFAULT_PART_FORMAT, formatOf } from './partFormats';
+import { CALLOUT_SETTINGS } from './calloutSettings';
+import {
+	CALLOUT_FORMAT,
+	DEFAULT_PART_FORMAT,
+	type PartFormat,
+	formatOf,
+} from './partFormats';
 import {
 	type PartSetting,
 	acceptedSettings,
@@ -62,6 +68,23 @@ export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
 	textSetting('language'),
 	booleanSetting('separate'),
 ];
+
+/**
+ * Every setting a part of a format takes, with what each holds: those every
+ * part takes, those that put it in a callout unless its format writes one
+ * already, and the format's own. The run reads, and the check judges the
+ * names and the values of, exactly this list.
+ * @param format - The part's format, undefined for a name no format has
+ */
+export function partSettingsOf(
+	format: PartFormat | undefined,
+): readonly PartSetting[] {
+	return [
+		...SHARED_PART_SETTINGS,
+		...(format?.id === CALLOUT_FORMAT ? [] : CALLOUT_SETTINGS),
+		...(format?.options ?? []),
+	];
+}
 
 /** One part of a template, as the run's facts made it. */
 export interface PartSpec {
@@ -121,7 +144,7 @@ export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 const PART_DECLARATION: TemplateHelper = {
 	name: PART_HELPER,
 	description:
-		'A section a model fills from the transcript. The body is the instruction; settings: format (prose, bullets, numbered, tasks, decisions, terms, outline, quotes, table, callout), max, empty="remove|keep|text", profile, language, separate.',
+		'A section a model fills from the transcript. The body is the instruction; settings: format (prose, bullets, numbered, tasks, decisions, terms, outline, quotes, table, callout), max, empty="remove|keep|text", profile, language, separate, and callout="quote" with title="..." and folded=true to put it in a callout.',
 	example:
 		'{{#part "summary" format="bullets" max=3}}The three things that matter.{{/part}}',
 	fn: () => '',
@@ -180,10 +203,7 @@ function partSpec(
 	const format = nonBlank(hash['format']) ?? DEFAULT_PART_FORMAT;
 	// Only the values the check accepts, so the run never reads a setting
 	// the check reports, such as a quoted max or folded="true".
-	const options = acceptedSettings(
-		[...SHARED_PART_SETTINGS, ...formatOf(format).options],
-		hash,
-	);
+	const options = acceptedSettings(partSettingsOf(formatOf(format)), hash);
 	return {
 		name,
 		instruction: body.trim(),

@@ -29,6 +29,7 @@ import {
 	collectParts,
 	noteTemplateEngine,
 } from '../templates/noteTemplate';
+import { inCallout } from '../templates/calloutSettings';
 import { type PartShape, formatOf } from '../templates/partFormats';
 import {
 	PROPERTIES_ROOT,
@@ -265,7 +266,10 @@ export function renderPart(
 	}
 	const format = formatOf(spec.format);
 	const shape: PartShape = { ...run, max: spec.max, options: spec.options };
-	return format.render(format.read(answer, shape), shape).trim();
+	const markdown = format.render(format.read(answer, shape), shape).trim();
+	// In a callout when the part asks for one; the settings of a part of the
+	// callout format hold no callout setting, as it writes one already.
+	return markdown === '' ? markdown : inCallout(markdown, spec.options);
 }
 
 /** Runs one template over one transcript. */

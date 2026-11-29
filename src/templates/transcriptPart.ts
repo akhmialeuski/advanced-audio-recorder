@@ -11,13 +11,11 @@
  */
 
 import type { HelperDelegate, HelperOptions } from 'handlebars';
-import { renderCallout } from './partRenderers';
+import { CALLOUT_SETTINGS, inCallout } from './calloutSettings';
 import {
 	type PartSetting,
 	acceptedSettings,
 	booleanSetting,
-	textOrBooleanSetting,
-	textSetting,
 } from './partSettings';
 import type { TemplateCatalog } from './templateCatalog';
 import type { TemplateHelper } from './templateHelpers';
@@ -31,9 +29,7 @@ export const TRANSCRIPT_HELPER = 'transcript';
  * settings of a part ({@link module:templates/partSettings}).
  */
 export const TRANSCRIPT_SETTINGS: readonly PartSetting[] = [
-	textOrBooleanSetting('callout'),
-	textSetting('title'),
-	booleanSetting('folded'),
+	...CALLOUT_SETTINGS,
 	booleanSetting('timestamps'),
 	booleanSetting('speakers'),
 ];
@@ -71,29 +67,6 @@ export const TURN_FIELDS: TemplateCatalog = [
 	{ name: 'link', description: 'A link to that moment of the recording.' },
 	{ name: 'text', description: 'What was said.' },
 ];
-
-/**
- * The transcript in a callout when the settings ask for one.
- * @param text - The transcript lines
- * @param hash - The helper's settings as the template gave them
- */
-function inCallout(
-	text: string,
-	hash: Readonly<Record<string, unknown>>,
-): string {
-	const settings = transcriptSettings(hash);
-	const callout = settings['callout'];
-	if (callout === undefined || callout === false) {
-		return text;
-	}
-	return renderCallout(text, {
-		options: {
-			type: typeof callout === 'string' ? callout : 'note',
-			title: settings['title'],
-			folded: settings['folded'],
-		},
-	});
-}
 
 /**
  * What `{{transcript}}` writes with a renderer of the run's transcript.

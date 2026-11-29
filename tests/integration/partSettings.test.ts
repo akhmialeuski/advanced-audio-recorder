@@ -5,7 +5,7 @@
  * @module tests/integration/partSettings.test
  */
 
-import { SHARED_PART_SETTINGS, collectParts } from 'src/templates/noteTemplate';
+import { collectParts, partSettingsOf } from 'src/templates/noteTemplate';
 import { checkNoteTemplate } from 'src/templates/noteTemplateCheck';
 import { partFormats } from 'src/templates/partFormats';
 import { type PartSetting, settingNeed } from 'src/templates/partSettings';
@@ -62,15 +62,16 @@ function refusedValue(setting: PartSetting): unknown {
 	return JSON.parse(refused(setting)) as unknown;
 }
 
-/** Every setting of every format, with the format that takes it. */
-const EVERY_SETTING: readonly (readonly [string, PartSetting])[] = [
-	...SHARED_PART_SETTINGS.filter((setting) => setting.name !== 'format').map(
-		(setting) => ['prose', setting] as const,
-	),
-	...partFormats().flatMap((format) =>
-		format.options.map((setting) => [format.id, setting] as const),
-	),
-];
+/**
+ * Every setting a part of each format takes, with that format: the shared
+ * ones, the callout ones and the format's own, as the run reads them.
+ */
+const EVERY_SETTING: readonly (readonly [string, PartSetting])[] =
+	partFormats().flatMap((format) =>
+		partSettingsOf(format)
+			.filter((setting) => setting.name !== 'format')
+			.map((setting) => [format.id, setting] as const),
+	);
 
 describe('a setting given a value it does not hold', () => {
 	it.each(
