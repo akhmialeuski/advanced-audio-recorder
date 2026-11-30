@@ -28,6 +28,7 @@ import { ProfileTextSource } from '../settings/ProfileTextSource';
 import { resolveDictionaryTermList } from '../settings/profileResolution';
 import {
 	findProfile,
+	type Profile,
 	ProfileKindId,
 	setSelectedProfileId,
 } from '../settings/profiles';
@@ -58,6 +59,7 @@ import {
 	templatePartProfiles,
 	withTemplateProfileNotes,
 } from './templatePass';
+import { runTemplateCommands } from './templaterStep';
 
 /** The sidecar this service reads chapters from and records the apply in. */
 export interface StructurerSidecar {
@@ -192,23 +194,17 @@ export class TranscriptStructurer {
 	 * @param request - The recording, the note, the template and the lines
 	 */
 	async structure(request: StructureRequest): Promise<StructureOutcome> {
-		const { templateId } = request;
 		try {
-			const { settings, unread } = await this.runSettings(templateId);
-			const template = findProfile(settings.profiles, templateId);
-			if (template?.kind !== ProfileKindId.LlmTemplate) {
+			const prepared = await this.prepare(request);
+			if (!prepared) {
 				return {
 					written: false,
 					message: 'That note template no longer exists.',
 				};
 			}
-			const note = await this.buildNote(request, settings, template);
-			const outcome = await this.insert(
-				request,
-				settings,
-				note,
-				template,
-			);
+			const { run, settings, unread, template } = prepared;
+			const note = await this.buildNote(run, settings, template);
+			const outcome = await this.insert(run, settings, note, template);
 			const lost = this.lostNotesNotice(settings, unread);
 			return lost
 				? { ...outcome, message: `${lost} ${outcome.message}` }
@@ -216,6 +212,43 @@ export class TranscriptStructurer {
 		} catch (error) {
 			return this.failure(request, error);
 		}
+	}
+
+	/**
+	 * The run as it goes ahead once the template's Templater commands ran:
+	 * the note where they left it, the template as they left it, and the
+	 * settings with the notes of every profile the run uses read.
+	 * @param request - The structuring
+	 * @returns The run, or null when the template no longer exists
+	 * @throws The signal's reason when the run was cancelled meanwhile
+	 */
+	private async prepare(request: StructureRequest): Promise<{
+		readonly run: StructureRequest;
+		readonly settings: AudioRecorderSettings;
+		readonly unread: ReadonlySet<string>;
+		readonly template: Profile;
+	} | null> {
+		const { templateId, signal } = request;
+		const read = await this.runSettings(templateId);
+		if (
+			findProfile(read.settings.profiles, templateId)?.kind !==
+			ProfileKindId.LlmTemplate
+		) {
+			return null;
+		}
+		const commands = await runTemplateCommands(
+			this.app,
+			read,
+			request.notePath,
+		);
+		// The commands may have taken a while, and nothing after them would
+		// notice a cancel before a template with no model part is written.
+		signal?.throwIfAborted();
+		const { settings, unread, notePath } = commands;
+		const template = findProfile(settings.profiles, templateId);
+		return template
+			? { run: { ...request, notePath }, settings, unread, template }
+			: null;
 	}
 
 	/**

@@ -149,6 +149,10 @@ import {
 	templatePartProfiles,
 	withTemplateProfileNotes,
 } from './templatePass';
+import {
+	runTemplateCommands,
+	type TemplaterRunSettings,
+} from './templaterStep';
 import type { NoteProperties } from '../templates/partProperties';
 import { TemplateRenderError } from '../templates/TemplateEngine';
 import {
@@ -359,6 +363,12 @@ export interface TranscribeRunResult {
 	 * undefined when no template did.
 	 */
 	noteTemplate?: AppliedNoteTemplate | undefined;
+	/**
+	 * The recording's note as the run ends, which a note template's Templater
+	 * commands may have renamed or moved; undefined when the run did not say,
+	 * so the note is where the run was told it is.
+	 */
+	notePath?: string | undefined;
 }
 
 /** What a note template a run applied adds to writing the note. */
@@ -1013,16 +1023,23 @@ export class TranscriptionService {
 				)
 			: canonical;
 
+		// A note template's Templater commands run before anything takes the
+		// note's path or the template: they may rename or move the note, and
+		// write parts whose prompts are read only now.
+		const templated = await this.runTemplaterStep(
+			{ settings, unread },
+			options.notePathForLinks,
+			postProcessing && settings.llmPostProcessTask === LlmTask.Template,
+			token,
+		);
+		const { notePath } = templated;
+
 		// Speaker labels are already stripped from the transcript when
 		// diarization is not in effect (see run()), so these options can honor
 		// the user's settings directly: includeSpeakers/mergeConsecutiveSpeaker
 		// simply have nothing to act on when there are no speakers.
 		const markdownOptions = transcriptMarkdownOptions(settings);
-		const links = timecodeLinkBuilder(
-			this.app,
-			file,
-			options.notePathForLinks,
-		);
+		const links = timecodeLinkBuilder(this.app, file, notePath);
 		// Hoisted so a translation renders through exactly the same options
 		// and link builder as the original, and the two documents read alike.
 		const render = (source: Transcript): string =>
@@ -1046,9 +1063,9 @@ export class TranscriptionService {
 		// the result goes to, the recording, and the finished transcript.
 		const factsSource = {
 			app: this.app,
-			settings,
+			settings: templated.settings,
 			recording: file,
-			notePath: options.notePathForLinks,
+			notePath,
 			transcript,
 		};
 		const expandPrompt = promptExpander(factsSource);
@@ -1119,6 +1136,7 @@ export class TranscriptionService {
 			sentSeconds: sentSeconds(payloads),
 			noteTranscript,
 			noteTemplate,
+			notePath,
 			...(translation ? { translation } : {}),
 		};
 	}
@@ -2310,6 +2328,39 @@ export class TranscriptionService {
 			read.settings.llmPostProcessTask === LlmTask.Template
 			? withTemplateProfileNotes(this.app, read)
 			: read;
+	}
+
+	/**
+	 * Runs the Templater commands of the note template a run builds its note
+	 * from, and names the prompt notes that only their output named and that
+	 * could not be read; the run named the rest as it started.
+	 * @param read - The run's settings, with the notes it read as it started
+	 * @param notePath - The recording's note; '' for none
+	 * @param templating - Whether the run builds its note from a template
+	 * @param token - Cancellation for the run, checked once the commands ran,
+	 *   since nothing after them would notice it before a template with no
+	 *   model part is written
+	 * @returns The settings to run on, and where the note is now
+	 */
+	private async runTemplaterStep(
+		read: ProfileNotesRead,
+		notePath: string,
+		templating: boolean,
+		token: CancellationToken,
+	): Promise<TemplaterRunSettings> {
+		if (!templating) {
+			return { ...read, notePath, added: [] };
+		}
+		const run = await runTemplateCommands(this.app, read, notePath);
+		this.throwIfCancelled(token);
+		const lost = new ProfileTextSource(
+			this.app.vault,
+			run.unread,
+		).lostNotesNotice(run.settings, [], run.added);
+		if (lost) {
+			new Notice(lost);
+		}
+		return run;
 	}
 
 	/**

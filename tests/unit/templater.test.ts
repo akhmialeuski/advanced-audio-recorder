@@ -10,6 +10,7 @@ import {
 	TemplaterOutcome,
 } from 'src/obsidian/templater';
 import { withTemplaterCommandsRun } from 'src/transcription/templaterStep';
+import { silenceConsole } from '../helpers/doubles';
 import { noticeMessages } from '../mocks/obsidian';
 
 /** The note a recording is in, which `tp.file` describes. */
@@ -145,33 +146,62 @@ describe('runTemplater', () => {
 });
 
 describe('withTemplaterCommandsRun', () => {
+	/** A template whose command writes the path of its note. */
+	const PLAIN = { name: 'Plain', body: 'From <% tp.file.path %>' };
+
 	it('runs the commands for the note the recording is in', async () => {
 		const { app } = appWithTemplater();
 
 		await expect(
-			withTemplaterCommandsRun(
-				{
-					app,
-					settings: {} as never,
-					recording,
-					notePath: target.path,
-				},
-				'From <% tp.file.path %>',
-				'Plain',
-			),
-		).resolves.toBe('From Meetings/standup.md');
+			withTemplaterCommandsRun(app, target.path, PLAIN),
+		).resolves.toEqual({
+			template: 'From Meetings/standup.md',
+			notePath: 'Meetings/standup.md',
+		});
 	});
+
+	it.each([
+		['processed them', () => Promise.resolve('# Sync')],
+		['failed after it', () => Promise.reject(new Error('tp.x'))],
+	])(
+		'gives the path a command renamed the note to, when Templater %s',
+		async (_label, after) => {
+			silenceConsole('warn');
+			const note = Object.assign(new TFile(), {
+				path: 'Meetings/standup.md',
+				extension: 'md',
+			});
+			const app = {
+				plugins: {
+					getPlugin: () => ({
+						templater: {
+							create_running_config: () => 'config',
+							parse_template: () => {
+								// Obsidian renames the file object in place.
+								note.path = 'Meetings/2026-11-30 sync.md';
+								return after();
+							},
+						},
+					}),
+				},
+				vault: { getFileByPath: () => note },
+			} as unknown as App;
+
+			const run = await withTemplaterCommandsRun(app, note.path, {
+				name: 'Sync',
+				body: '<% tp.file.rename("2026-11-30 sync") %># Sync',
+			});
+
+			expect(run.notePath).toBe('Meetings/2026-11-30 sync.md');
+		},
+	);
 
 	it('leaves them as typed, and says why, for a recording in no note', async () => {
 		const { app, parse_template } = appWithTemplater();
 
-		await expect(
-			withTemplaterCommandsRun(
-				{ app, settings: {} as never, recording, notePath: '' },
-				'From <% tp.file.path %>',
-				'Plain',
-			),
-		).resolves.toBe('From <% tp.file.path %>');
+		await expect(withTemplaterCommandsRun(app, '', PLAIN)).resolves.toEqual(
+			{ template: 'From <% tp.file.path %>', notePath: '' },
+		);
 		expect(parse_template).not.toHaveBeenCalled();
 		expect(noticeMessages()).toContain(
 			'The note template "Plain" has Templater commands, and they run only for a recording in a note, so they were left as they are.',

@@ -6,7 +6,7 @@
  * @module tests/integration/TranscriptStructurer.test
  */
 
-import { App } from 'obsidian';
+import { App, type TFile } from 'obsidian';
 import type { TranscriptLinesSource } from 'src/chapters/transcriptSources';
 import { LLM_PROVIDER_IDS } from 'src/constants';
 import type { PlayerMarker } from 'src/markers/markerModel';
@@ -59,9 +59,39 @@ const MARKERS: PlayerMarker[] = [
 	{ id: 'b1', time: 10, label: 'Funny', kind: 'bookmark' },
 ];
 
+/** A Templater stand-in: what it does with the template, for its note. */
+type TemplaterStandIn = (
+	app: App,
+	target: TFile,
+	text: string,
+) => Promise<string>;
+
+/**
+ * Enables a Templater stand-in in the app.
+ * @param app - The app the run reads plugins from
+ * @param parse - What Templater does with the template's text
+ */
+function enableTemplater(app: App, parse: TemplaterStandIn): void {
+	Object.assign(app, {
+		plugins: {
+			getPlugin: () => ({
+				templater: {
+					create_running_config: (
+						_template: unknown,
+						target: TFile,
+					) => target,
+					parse_template: (target: TFile, text: string) =>
+						parse(app, target, text),
+				},
+			}),
+		},
+	});
+}
+
 /**
  * A structurer over a vault holding the recording and the note.
- * @param options - The markers the recording has and the LLM's answer
+ * @param options - The markers the recording has, the LLM's answer, the
+ *   template's body, changes to the profiles, and a Templater stand-in
  */
 function build(
 	options: {
@@ -69,6 +99,7 @@ function build(
 		answer?: string | Error;
 		body?: string;
 		profiles?: (settings: AudioRecorderSettings) => void;
+		templater?: TemplaterStandIn;
 	} = {},
 ) {
 	const app = new App();
@@ -103,6 +134,9 @@ function build(
 	const structurer = new TranscriptStructurer(app, () => settings, sidecar, {
 		createLlm: () => llm,
 	});
+	if (options.templater) {
+		enableTemplater(app, options.templater);
+	}
 	return { app, structurer, sidecar, llm };
 }
 
@@ -114,6 +148,42 @@ async function noteText(app: App): Promise<string> {
 	const note = app.vault.getFileByPath(NOTE_PATH);
 	return note ? app.vault.read(note) : '';
 }
+
+/**
+ * A template that brings its part in through Templater, and the prompt
+ * profile that part names, kept in a note.
+ * @param settings - The run's settings
+ * @param sourcePath - The prompt profile's note
+ */
+function includedPart(
+	settings: AudioRecorderSettings,
+	sourcePath: string,
+): void {
+	const template = settings.profiles.find((profile) => profile.id === 'tpl');
+	Object.assign(template ?? {}, {
+		body: '<% tp.file.include("[[Parts]]") %>',
+	});
+	settings.profiles.push({
+		id: 'points',
+		kind: 'llmCustom',
+		name: 'Points',
+		body: 'The stored copy of the prompt.',
+		sourcePath,
+	});
+}
+
+/**
+ * A Templater stand-in whose include brings in one part naming the prompt
+ * profile {@link includedPart} adds; a template without the include is
+ * left as it is.
+ */
+const includePart: TemplaterStandIn = (_app, _target, text) =>
+	Promise.resolve(
+		text.replace(
+			'<% tp.file.include("[[Parts]]") %>',
+			'{{part "summary" format="bullets" profile="Points"}}',
+		),
+	);
 
 describe('TranscriptStructurer', () => {
 	it('inserts the note under the transcript heading, with the chapters the recording has', async () => {
@@ -179,6 +249,12 @@ describe('TranscriptStructurer', () => {
 			},
 		],
 		[
+			'a prompt profile only a part a Templater command wrote names',
+			(settings: AudioRecorderSettings) => {
+				includedPart(settings, 'Gone/Points.md');
+			},
+		],
+		[
 			'the dictionary whose terms it sends',
 			(settings: AudioRecorderSettings) => {
 				settings.transcriptionAdvancedSettingsEnabled = true;
@@ -198,7 +274,7 @@ describe('TranscriptStructurer', () => {
 	])(
 		'says the note of %s is gone, and still writes',
 		async (_case, profiles) => {
-			const { structurer } = build({ profiles });
+			const { structurer } = build({ profiles, templater: includePart });
 
 			const outcome = await structurer.structure({
 				file: recording,
@@ -317,12 +393,63 @@ describe('TranscriptStructurer', () => {
 		},
 	);
 
-	it('says a cancelled run was cancelled', async () => {
-		const { structurer, llm } = build();
-		const abort = new AbortController();
-		llm.complete.mockImplementation(() => {
-			abort.abort();
-			return Promise.reject(new Error('aborted'));
+	it.each([
+		[
+			'during the model call',
+			(abort: AbortController) => {
+				const built = build();
+				built.llm.complete.mockImplementation(() => {
+					abort.abort();
+					return Promise.reject(new Error('aborted'));
+				});
+				return built;
+			},
+		],
+		[
+			'while Templater works, for a template with no model part',
+			(abort: AbortController) =>
+				build({
+					body: '# <% x %>',
+					templater: () => {
+						abort.abort();
+						return Promise.resolve('# done');
+					},
+				}),
+		],
+	])(
+		'says a run cancelled %s was cancelled, and writes nothing',
+		async (_when, arrange) => {
+			const abort = new AbortController();
+			const { app, structurer } = arrange(abort);
+
+			const outcome = await structurer.structure({
+				file: recording,
+				notePath: NOTE_PATH,
+				templateId: 'tpl',
+				source: SOURCE,
+				signal: abort.signal,
+			});
+
+			expect(outcome).toEqual({
+				written: false,
+				message: 'Structuring cancelled.',
+			});
+			expect(await noteText(app)).toBe('Notes');
+		},
+	);
+});
+
+describe('TranscriptStructurer with Templater commands in the template', () => {
+	/** Where the rename command of the template moves the note. */
+	const RENAMED = 'Meetings/2026-11-30 sync.md';
+
+	it('writes into the note a command renamed, and calls the model once', async () => {
+		const { app, structurer, llm } = build({
+			body: `<% tp.file.rename("2026-11-30 sync") %>${TEMPLATE.body}`,
+			templater: async (app, target, text) => {
+				await app.vault.rename(target, RENAMED);
+				return text.replace(/<%.*?%>/, '');
+			},
 		});
 
 		const outcome = await structurer.structure({
@@ -330,13 +457,43 @@ describe('TranscriptStructurer', () => {
 			notePath: NOTE_PATH,
 			templateId: 'tpl',
 			source: SOURCE,
-			signal: abort.signal,
 		});
 
 		expect(outcome).toEqual({
-			written: false,
-			message: 'Structuring cancelled.',
+			written: true,
+			message: `Structured standup.webm with "Sync" into ${RENAMED}.`,
 		});
+		const note = app.vault.getFileByPath(RENAMED);
+		expect(note && (await app.vault.read(note))).toContain(
+			'### Summary\n\n- Deck moves to Friday',
+		);
+		expect(llm.complete).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends the prompt note of a part only the commands wrote', async () => {
+		const { app, structurer, llm } = build({
+			profiles: (settings) => {
+				includedPart(settings, 'Prompts/Points.md');
+			},
+			templater: includePart,
+		});
+		asMockVault(app.vault).seed([
+			{
+				path: 'Prompts/Points.md',
+				content: 'The prompt as the note has it.',
+			},
+		]);
+
+		await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		const prompt = JSON.stringify(llm.complete.mock.calls[0]?.[0]);
+		expect(prompt).toContain('The prompt as the note has it.');
+		expect(prompt).not.toContain('The stored copy of the prompt.');
 	});
 });
 

@@ -506,6 +506,23 @@ describe('the chapters that follow a run', () => {
 		);
 	});
 
+	it('reports, and generates the chapters into, the note a Templater command moved', async () => {
+		const moved = 'Meetings/2026-11-30 standup.md';
+		pipeline.mockResolvedValue(finished({ notePath: moved }));
+		const { transcriber, generateChapters } = createSut();
+
+		const outcome = await transcriber.transcribe(request(asksForChapters));
+
+		expect(outcome).toEqual(expect.objectContaining({ notePath: moved }));
+		expect(generateChapters).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.anything(),
+			expect.anything(),
+			moved,
+			undefined,
+		);
+	});
+
 	it('generates none for settings that do not ask for them', async () => {
 		const { transcriber, generateChapters } = createSut();
 

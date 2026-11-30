@@ -67,7 +67,6 @@ import { headingAbove } from './noteTopUp';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { LlmProvider } from './llm/LlmProvider';
 import { type LlmCostSink, runLlmStep } from './llm/llmStep';
-import { withTemplaterCommandsRun } from './templaterStep';
 import { LlmJobId } from './llm/vendors';
 import {
 	collectRunFacts,
@@ -82,7 +81,10 @@ import {
 
 /** Everything one template pass needs. */
 export interface TemplatePassRequest {
-	/** The template, as the selected profile holds it. */
+	/**
+	 * The template, as the selected profile holds it once its Templater
+	 * commands ran.
+	 */
 	readonly template: string;
 	/** Name of the template's profile, for what the user is told. */
 	readonly templateName: string;
@@ -347,11 +349,7 @@ export class TemplatePass {
 	 * @throws Error when every call the parts needed failed
 	 */
 	async run(): Promise<TemplateNote> {
-		const template = await withTemplaterCommandsRun(
-			this.request.source,
-			this.request.template,
-			this.request.templateName,
-		);
+		const { template } = this.request;
 		const facts = collectRunFacts(
 			this.request.source,
 			noteTemplateEngine().fieldsRead(template, PROPERTIES_ROOT),
@@ -366,7 +364,7 @@ export class TemplatePass {
 		const specs = collectParts(template, context);
 		const filled = await this.fillParts(specs, facts);
 		return {
-			...this.assemble(template, context, filled),
+			...this.assemble(context, filled),
 			properties: noteProperties(specs, filled.results),
 			templateName: this.request.templateName,
 		};
@@ -442,17 +440,15 @@ export class TemplatePass {
 	/**
 	 * The note with every part's result in its place, and the transcript
 	 * written as the template asks.
-	 * @param template - The template, its Templater commands run
 	 * @param context - What the template reads
 	 * @param filled - Every part's Markdown by name, and the parts whose call
 	 *   failed
 	 */
 	private assemble(
-		template: string,
 		context: TemplateContext,
 		{ results, failed }: FilledParts,
 	): Pick<TemplateNote, 'markdown' | 'transcript'> {
-		const { rendering } = this.request;
+		const { rendering, template } = this.request;
 		let written: TranscriptOverrides = {};
 		const helpers = rendering
 			? {

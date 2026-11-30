@@ -9,7 +9,14 @@ import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { EngineLabel } from 'src/providers/providers';
 import type { Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
+import type { App, TFile } from 'obsidian';
+import { noticeMessages } from '../mocks/obsidian';
 import { transcribeFile } from 'src/transcription/runTranscription';
+import {
+	type CancellationToken,
+	CancellationSource,
+} from 'src/utils/cancellation';
+import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
 import { recordingVault } from '../helpers/recordingVault';
 import { completed } from '../helpers/llmDoubles';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
@@ -39,18 +46,37 @@ const SYNC: Profile = {
 	].join('\n'),
 };
 
+/** A Templater stand-in: what it does with the template, for its note. */
+type TemplaterStandIn = (
+	app: App,
+	target: TFile,
+	text: string,
+) => Promise<string>;
+
 /**
  * Runs a transcription of the recording into the meeting note, or into none.
  * @param notePath - The recording's note; '' for none
  * @param settings - Settings over the template run's
+ * @param templater - The run's template body, a Templater stand-in that
+ *   processes it, the run's cancellation, and more profiles and notes
  */
 async function run(
 	notePath: string,
 	settings: Partial<AudioRecorderSettings> = {},
+	templater: {
+		body?: string;
+		parse?: TemplaterStandIn;
+		token?: CancellationToken;
+		profiles?: Profile[];
+		notes?: Record<string, string>;
+	} = {},
 ) {
 	const vault = recordingVault({
 		recordings: [STANDUP],
-		notes: { [MEETING]: '---\nstatus: draft\n---\n![[standup.webm]]' },
+		notes: {
+			[MEETING]: '---\nstatus: draft\n---\n![[standup.webm]]',
+			...templater.notes,
+		},
 		settings: {
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 			whisperApiKey: 'sk-test',
@@ -61,7 +87,26 @@ async function run(
 			...settings,
 		},
 	});
-	vault.settings.profiles = [...vault.settings.profiles, SYNC];
+	vault.settings.profiles = [
+		...vault.settings.profiles,
+		{ ...SYNC, body: templater.body ?? SYNC.body },
+		...(templater.profiles ?? []),
+	];
+	const { parse } = templater;
+	if (parse) {
+		Object.assign(vault.app, {
+			plugins: {
+				getPlugin: () => ({
+					templater: {
+						create_running_config: (_t: unknown, target: TFile) =>
+							target,
+						parse_template: (target: TFile, text: string) =>
+							parse(vault.app, target, text),
+					},
+				}),
+			},
+		});
+	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
 	const complete = jest
 		.fn()
@@ -80,7 +125,11 @@ async function run(
 		vault.app,
 		() => vault.settings,
 		vault.file(STANDUP),
-		{ notePathForLinks: notePath, sidecar: sidecar as never },
+		{
+			notePathForLinks: notePath,
+			sidecar: sidecar as never,
+			token: templater.token,
+		},
 		{
 			createProvider: () =>
 				fakeProvider({
@@ -177,6 +226,95 @@ describe('a template run writing its note apart', () => {
 			expect(await read(OWN_NOTE)).toContain(
 				'## Summary\n\nShip Friday.',
 			);
+		},
+	);
+});
+
+describe('a template run whose Templater commands touch the note', () => {
+	/** Where the template's rename command moves the meeting note. */
+	const RENAMED = 'Meetings/2026-11-30 standup.md';
+
+	it('writes into the note a command renamed, and records it there', async () => {
+		const { read, sidecar, complete } = await run(
+			MEETING,
+			{},
+			{
+				body: `<% tp.file.rename("2026-11-30 standup") %>${SYNC.body}`,
+				parse: async (app, target, text) => {
+					await app.vault.rename(target, RENAMED);
+					return text.replace(/<%.*?%>/, '');
+				},
+			},
+		);
+
+		const note = await read(RENAMED);
+		expect(note).toMatch(/decision: "Go\."\nmeeting: "2026-11-30 standup"/);
+		expect(note).toContain('## Notes\n\n## Summary\n\nShip Friday.');
+		expect(complete).toHaveBeenCalledTimes(1);
+		expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
+			STANDUP,
+			expect.objectContaining({ path: RENAMED }),
+		);
+		expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing when cancelled while Templater works', async () => {
+		const cancel = new CancellationSource();
+		const written = run(
+			MEETING,
+			{},
+			{
+				body: '# <% x %>',
+				parse: () => {
+					cancel.cancel();
+					return Promise.resolve('# done');
+				},
+				token: cancel.token,
+			},
+		);
+
+		await expect(written).rejects.toBeInstanceOf(
+			TranscriptionCancelledError,
+		);
+	});
+
+	it.each([
+		[
+			'reads its note as the run starts',
+			{ 'Prompts/Points.md': 'The prompt as the note has it.' },
+			'The prompt as the note has it.',
+		],
+		['says its note is gone', {}, 'The stored copy of the prompt.'],
+	])(
+		'for a prompt profile only a part a command wrote names, %s',
+		async (_label, notes, sent) => {
+			const sourcePath = Object.keys(notes)[0] ?? 'Gone/Points.md';
+			const { complete } = await run(
+				MEETING,
+				{},
+				{
+					body: '<% tp.file.include("[[Parts]]") %>',
+					parse: () =>
+						Promise.resolve('{{part "summary" profile="Points"}}'),
+					profiles: [
+						{
+							id: 'points',
+							kind: 'llmCustom',
+							name: 'Points',
+							body: 'The stored copy of the prompt.',
+							sourcePath,
+						},
+					],
+					notes,
+				},
+			);
+
+			expect(JSON.stringify(complete.mock.calls[0])).toContain(sent);
+			expect(
+				noticeMessages().some((message) =>
+					message.includes('Gone/Points.md'),
+				),
+			).toBe(sourcePath === 'Gone/Points.md');
 		},
 	);
 });
