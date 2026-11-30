@@ -220,27 +220,42 @@ describe('StructureTranscriptModal', () => {
 
 	// A property naming no template is the note deciding: the dialog falls
 	// back to the settings' selection, not to the template last applied, and
-	// says why.
-	it('opens on the selected template when the note names none, and says so', async () => {
-		asMockApp(app).vault.seed([{ path: 'Meetings/Retro.md', content: '' }]);
-		asMockApp(app).metadataCache.getFileCache.mockImplementation((note) =>
-			note.path === 'Meetings/Retro.md'
-				? { frontmatter: { 'note-template': 'Retro' } }
-				: null,
-		);
-		const { modal, settings } = build({
-			applied: 'b',
-			notePath: 'Meetings/Retro.md',
-		});
-		setSelectedProfileId(settings, 'llmTemplate', 'a');
+	// says why. With nothing selected, as the plugin ships, it opens on the
+	// template last applied and still says why.
+	it.each([
+		[
+			'the selected template',
+			'a',
+			'a',
+			'so "Sync" was used. Applies, selected in the settings.',
+		],
+		['the template last applied', '', 'b', 'so "Review" was used.'],
+	])(
+		'opens on %s when the note names none, and says so',
+		async (_label, selected, opened, said) => {
+			asMockApp(app).vault.seed([
+				{ path: 'Meetings/Retro.md', content: '' },
+			]);
+			asMockApp(app).metadataCache.getFileCache.mockImplementation(
+				(note) =>
+					note.path === 'Meetings/Retro.md'
+						? { frontmatter: { 'note-template': 'Retro' } }
+						: null,
+			);
+			const { modal, settings } = build({
+				applied: 'b',
+				notePath: 'Meetings/Retro.md',
+			});
+			setSelectedProfileId(settings, 'llmTemplate', selected);
 
-		await open(modal);
+			await open(modal);
 
-		expect(modal.contentEl.querySelector('select')?.value).toBe('a');
-		expect(modal.contentEl.textContent).toContain(
-			`The note's note-template property names "Retro", and no note template is called that, so "Sync" from the settings was used. Applies, selected in the settings.`,
-		);
-	});
+			expect(modal.contentEl.querySelector('select')?.value).toBe(opened);
+			expect(modal.contentEl.textContent).toContain(
+				`The note's note-template property names "Retro", and no note template is called that, ${said}`,
+			);
+		},
+	);
 
 	it('says so when the selected model has no built-in rate', async () => {
 		const { modal } = build({

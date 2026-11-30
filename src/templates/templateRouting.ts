@@ -268,7 +268,7 @@ export function unknownTemplateText(
 ): string {
 	return route.unknownName === undefined
 		? ''
-		: `The note's ${TEMPLATE_PROPERTY} property names "${route.unknownName}", and no note template is called that, so "${used}" from the settings was used.`;
+		: `The note's ${TEMPLATE_PROPERTY} property names "${route.unknownName}", and no note template is called that, so "${used}" was used.`;
 }
 
 /**

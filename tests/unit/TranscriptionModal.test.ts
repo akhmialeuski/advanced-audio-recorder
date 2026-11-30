@@ -47,7 +47,7 @@ beforeEach(() => {
 type TranscriptionModalInternals = {
 	setRunning: (running: boolean) => void;
 	updateProgress: (fraction: number, label: string) => void;
-	startRun: () => Promise<void>;
+	startRun: (picked: boolean) => Promise<void>;
 	minimize: () => void;
 	restore: () => void;
 	cancellation: { token: { isCancelled: () => boolean } };
@@ -253,7 +253,7 @@ describe('TranscriptionModal platform gating', () => {
 		const internals = internalsOf<TranscriptionModalInternals>(modal);
 		modal.onOpen();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(internals.busy).toBe(false);
 		expect(notice).toHaveBeenCalledWith(
@@ -267,7 +267,7 @@ describe('TranscriptionModal platform gating', () => {
 		const modal = createLocalWhisperModal({ onRunSettled });
 		modal.onOpen();
 
-		await internalsOf<TranscriptionModalInternals>(modal).startRun();
+		await internalsOf<TranscriptionModalInternals>(modal).startRun(true);
 
 		expect(onRunSettled).toHaveBeenCalledWith({
 			status: 'failed',
@@ -1199,7 +1199,7 @@ describe('TranscriptionModal running the job', () => {
 		const { modal, internals } = openRunnable();
 		const close = jest.spyOn(modal, 'close');
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 		expect(close).toHaveBeenCalledTimes(1);
@@ -1210,7 +1210,7 @@ describe('TranscriptionModal running the job', () => {
 	it('asks for the run the user set up, into the note it was opened on', async () => {
 		const { internals, settings } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const request = at(transcriber.transcribe.mock.calls, 0)[0];
 		expect(request.settings).toEqual(settings);
@@ -1236,7 +1236,7 @@ describe('TranscriptionModal running the job', () => {
 		});
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain(
 			'Transcription cost ~$0.05 (session total ~$0.12).',
@@ -1247,7 +1247,7 @@ describe('TranscriptionModal running the job', () => {
 		transcriber.transcribe.mockResolvedValue({ status: 'cancelled' });
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain('Transcription cancelled.');
 		expect(internals.busy).toBe(false);
@@ -1260,7 +1260,7 @@ describe('TranscriptionModal running the job', () => {
 		});
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain(
 			'Transcription failed: the endpoint refused the key',
@@ -1272,7 +1272,7 @@ describe('TranscriptionModal running the job', () => {
 		// second billed job.
 		const { internals } = openRunnable();
 
-		await Promise.all([internals.startRun(), internals.startRun()]);
+		await Promise.all([internals.startRun(true), internals.startRun(true)]);
 
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 	});
@@ -1287,7 +1287,7 @@ describe('TranscriptionModal running the job', () => {
 		const { internals } = openRunnable();
 		internals.minimize();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(internals.minimized).toBe(false);
 	});
@@ -1317,6 +1317,31 @@ describe('TranscriptionModal running the job', () => {
 		expect(internals.cancellation.token.isCancelled()).toBe(false);
 	});
 
+	// The automatic run of transcribe-on-save starts before anyone saw the
+	// template, so the run routes it again and names it once it is over.
+	it.each([
+		['minimized', true],
+		['in view', false],
+	])(
+		'leaves the template of an automatic run %s unpicked',
+		(_label, startMinimized) => {
+			transcriber.transcribe.mockReturnValue(new Promise(() => {}));
+
+			openRunnable(
+				{},
+				{
+					autoStart: true,
+					startMinimized,
+					backgroundProgress: { show: jest.fn(), clear: jest.fn() },
+				},
+			);
+
+			expect(
+				at(transcriber.transcribe.mock.calls, 0)[0].templatePicked,
+			).toBe(false);
+		},
+	);
+
 	it('counts the elapsed time up while the run is in flight', () => {
 		// Driven by fake timers: on the real clock the counter only ticks in a
 		// test that happens to run longer than a second.
@@ -1326,7 +1351,7 @@ describe('TranscriptionModal running the job', () => {
 			const { modal } = openRunnable();
 			const elapsed = (): string | null | undefined =>
 				maybeEl(modal.contentEl, MODAL.transcribeElapsed)?.textContent;
-			void internalsOf<TranscriptionModalInternals>(modal).startRun();
+			void internalsOf<TranscriptionModalInternals>(modal).startRun(true);
 			expect(elapsed()).toBe('Elapsed 0:00');
 
 			jest.advanceTimersByTime(2000);

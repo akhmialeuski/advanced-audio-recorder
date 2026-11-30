@@ -131,12 +131,12 @@ async function cliTemplate(
 		return { refusal: 'There is no note template yet.' };
 	}
 	// A property naming no template falls back to the settings' selection,
-	// and the answer says so before what the run did.
-	const fallback =
-		id === route.templateId ? findProfile(templates, id) : undefined;
+	// or past it to the template last applied when nothing is selected, and
+	// the answer names the one used before what the run did.
+	const used = findProfile(templates, id);
 	return {
 		id,
-		unknown: fallback ? unknownTemplateText(route, fallback.name) : '',
+		unknown: used ? unknownTemplateText(route, used.name) : '',
 	};
 }
 

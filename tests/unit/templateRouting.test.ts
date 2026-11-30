@@ -104,7 +104,7 @@ describe('routeTemplate', () => {
 			unknownName: 'Retro',
 		});
 		expect(unknownTemplateText(route, 'daily')).toBe(
-			`The note's note-template property names "Retro", and no note template is called that, so "daily" from the settings was used.`,
+			`The note's note-template property names "Retro", and no note template is called that, so "daily" was used.`,
 		);
 	});
 

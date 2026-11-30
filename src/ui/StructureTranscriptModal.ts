@@ -123,6 +123,8 @@ export class StructureTranscriptModal extends PluginModal {
 	private templateId = '';
 	/** Which template the note calls for, and why. */
 	private route: TemplateRoute | null = null;
+	/** The template the dialog opened on, before any pick in it. */
+	private openedOn = '';
 	/** Where this run's note goes, the settings' choice to begin with. */
 	private output: TemplateOutput = TemplateOutput.Note;
 	private loaded = false;
@@ -194,6 +196,7 @@ export class StructureTranscriptModal extends PluginModal {
 			this.file.path,
 			noteRuleTemplateId(this.route),
 		);
+		this.openedOn = this.templateId;
 		this.output = settings.llmTemplateOutput;
 		this.loaded = true;
 	}
@@ -230,14 +233,16 @@ export class StructureTranscriptModal extends PluginModal {
 	}
 
 	/**
-	 * The line under the template row, naming the rule of the note that chose
-	 * the template while it is still the one picked.
+	 * The line under the template row: that the note's property named no
+	 * template, while the dialog is still on the one it opened on instead,
+	 * and the rule of the note that chose the template while it is still the
+	 * one picked.
 	 */
 	private templateDescription(): string {
 		const intro =
 			'Builds the note from the transcript this recording already has, without transcribing it again.';
 		const route = this.route;
-		if (!route || noteRuleTemplateId(route) !== this.templateId) {
+		if (!route) {
 			return intro;
 		}
 		const name =
@@ -245,8 +250,12 @@ export class StructureTranscriptModal extends PluginModal {
 				?.name ?? '';
 		return [
 			intro,
-			unknownTemplateText(route, name),
-			`Applies, ${routeReasonText(route)}.`,
+			this.templateId === this.openedOn
+				? unknownTemplateText(route, name)
+				: '',
+			noteRuleTemplateId(route) === this.templateId
+				? `Applies, ${routeReasonText(route)}.`
+				: '',
 		]
 			.filter((sentence) => sentence !== '')
 			.join(' ');

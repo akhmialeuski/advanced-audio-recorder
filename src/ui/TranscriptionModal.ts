@@ -365,7 +365,7 @@ export class TranscriptionModal extends PluginModal {
 				ref: (button) => {
 					this.runButton = button;
 				},
-				onClick: () => this.startRun(),
+				onClick: () => this.startRun(true),
 			},
 			{
 				text: 'Minimize',
@@ -401,7 +401,9 @@ export class TranscriptionModal extends PluginModal {
 			// Auto-run for the transcribe-on-save hook: the modal still shows
 			// progress and offers cancel, so an automatic run stays visible and
 			// interruptible instead of being a silent background job.
-			void this.startRun();
+			// Nobody saw or chose its template, so the run routes it again
+			// and names it once it is over.
+			void this.startRun(false);
 			// The run is busy from its first synchronous step, so the dialog
 			// closes in the same task it opened in and is never painted.
 			if (this.options.startMinimized) {
@@ -1032,8 +1034,10 @@ export class TranscriptionModal extends PluginModal {
 
 	/**
 	 * Runs the transcription, updating progress and handling errors.
+	 * @param picked - Whether the user started it from the dialog, which
+	 *   showed the template and let it be changed; an automatic run is not
 	 */
-	private async startRun(): Promise<void> {
+	private async startRun(picked: boolean): Promise<void> {
 		if (this.busy) {
 			return;
 		}
@@ -1059,8 +1063,7 @@ export class TranscriptionModal extends PluginModal {
 				file: this.file,
 				settings,
 				notePath: this.notePath,
-				// The dialog showed the template and let it be changed.
-				templatePicked: true,
+				templatePicked: picked,
 				durationSeconds: () => this.durationSeconds,
 				// Reuse the bytes read for the estimate probe so a manual run
 				// does not read the whole file twice (undefined on an auto-run,
