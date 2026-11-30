@@ -432,7 +432,7 @@ With the [Templater](https://github.com/SilentVoid13/Templater) plugin installed
 <%* } %>
 ```
 
-`tp.file` is the note the recording is in, or the recording itself when it is in none. The commands run only on the template you wrote, never on what the model wrote or on the transcript, so a `<% %>` that a speaker said or a model returned stays text. Without Templater the commands stay in the note as typed, and a notice says so; a command Templater fails on is left as typed as well, with Templater's error in the notice. The cost estimate and the check on the template's page read the template as typed, before Templater runs.
+`tp.file` is the note the recording is in. A recording in no note, such as one transcribed with **Transcribe audio** on the recording itself, has no note for the commands to run for, so they stay in the template's note as typed and a notice says so. The plugin runs the commands only on the template you wrote, never on what the model wrote or on the transcript, so a `<% %>` that a speaker said or a model returned stays text. Templater's own setting **Trigger Templater on new file creation** is separate: when it is on, Templater runs the commands of every new note, including a transcript file in Markdown and a template's note written as a note of its own, so add the folder of your recordings to its **Excluded folders**. Without Templater the commands stay in the note as typed, and a notice says so; a command Templater fails on is left as typed as well, with Templater's error in the notice. The cost estimate and the check on the template's page read the template as typed, before Templater runs.
 
 #### Which template a run applies
 

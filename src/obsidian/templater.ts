@@ -24,6 +24,9 @@ export const TEMPLATER_PLUGIN_ID = 'templater-obsidian';
  */
 const DYNAMIC_PROCESSOR_RUN_MODE = 4;
 
+/** The extension of a note, the only kind of file Templater runs for. */
+const NOTE_EXTENSION = 'md';
+
 /** A `<% ... %>` command, in any of Templater's forms. */
 const COMMAND = /<%[\s\S]*?%>/;
 
@@ -43,6 +46,11 @@ export const TemplaterOutcome = {
 	NoCommands: 'noCommands',
 	/** Templater processed the text. */
 	Processed: 'processed',
+	/**
+	 * The text holds commands, and there is no note for `tp.file` to describe,
+	 * so Templater was not asked.
+	 */
+	NoNote: 'noNote',
 	/** The text holds commands, and Templater is not installed or enabled. */
 	Missing: 'missing',
 	/** Templater failed on the text, which is left as it was. */
@@ -90,19 +98,35 @@ function templaterOf(app: App): TemplaterApi | null {
 }
 
 /**
- * Processes the Templater commands of a text, its `tp.file` being the target.
+ * Whether a file is a note, which Templater can run commands for.
+ *
+ * Templater fills `tp.file.content` with the whole target file on every run,
+ * whatever the commands use, so any other file, such as a recording, would
+ * be read whole as text.
+ * @param file - The file, if any
+ */
+function isNote(file: TFile | null): file is TFile {
+	return file?.extension === NOTE_EXTENSION;
+}
+
+/**
+ * Processes the Templater commands of a text, its `tp.file` being the target
+ * note. Without a note to run for, Templater is not asked.
  * @param app - Obsidian App
  * @param text - The text
- * @param target - The file `tp.file` describes
+ * @param target - The note `tp.file` describes, or null for none
  * @returns The text, processed when it could be, and how it went
  */
 export async function runTemplater(
 	app: App,
 	text: string,
-	target: TFile,
+	target: TFile | null,
 ): Promise<TemplaterResult> {
 	if (!hasTemplaterCommands(text)) {
 		return { text, outcome: TemplaterOutcome.NoCommands };
+	}
+	if (!isNote(target)) {
+		return { text, outcome: TemplaterOutcome.NoNote };
 	}
 	const templater = templaterOf(app);
 	if (!templater) {

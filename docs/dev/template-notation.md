@@ -79,7 +79,7 @@ user writes is lost.
 **Templater as the template engine.** Templater evaluates JavaScript from the
 template text. Making it the engine would make a community plugin a hard
 requirement, which the plugin must not have, and would execute code from any
-template shared by copying. It is integrated instead as an optional last step:
+template shared by copying. It is integrated instead as an optional first step:
 when Templater is installed, the template's text is handed to its
 `templater.parse_template(config, text)`, which processes `<% %>` commands in a
 string without creating a file; when it is not, the commands stay in the text
@@ -91,8 +91,14 @@ assembled note, as first planned. Run on the note, they would also run any
 `<% %>` a model wrote into a part or a speaker said into the transcript: JavaScript
 from text nobody chose to trust. Run on the template, they see only what the user
 wrote, and their output can still write `{{#part}}` blocks or choose which ones the
-note has. `tp.file` is the note the recording is in, or the recording itself when it
-is in none.
+note has. `tp.file` is the note the recording is in. A recording in no note has no
+note for them to run for, so they stay as typed and a notice says so: Templater reads
+its target file whole into `tp.file.content` on every run, and a recording would be
+decoded as text, hundreds of megabytes for an hour of audio. The guarantee is this
+plugin's own: Templater's setting Trigger Templater on new file creation runs the
+commands of every new note, including a transcript file or a template's note the
+plugin creates with the model's text in it, unless the user excludes its folder in
+Templater's settings.
 
 **Configuration of parts outside the template** (named slots in plain Markdown,
 settings per part on a separate page). The text would look exactly like the note

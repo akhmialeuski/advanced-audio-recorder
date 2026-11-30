@@ -3,15 +3,55 @@
  * @module tests/unit/templater.test
  */
 
-import type { App, TFile } from 'obsidian';
+import { type App, TFile } from 'obsidian';
 import {
 	hasTemplaterCommands,
 	runTemplater,
 	TemplaterOutcome,
 } from 'src/obsidian/templater';
 import { withTemplaterCommandsRun } from 'src/transcription/templaterStep';
+import { noticeMessages } from '../mocks/obsidian';
 
-const target = { path: 'Recordings/standup.webm' } as TFile;
+/** The note a recording is in, which `tp.file` describes. */
+const target = Object.assign(new TFile(), {
+	path: 'Meetings/standup.md',
+	extension: 'md',
+});
+
+/** A recording, which is no note. */
+const recording = Object.assign(new TFile(), {
+	path: 'Recordings/standup.webm',
+	extension: 'webm',
+});
+
+/**
+ * An app with a Templater that processes every text it is given into the
+ * path of the file it runs for, and a vault holding the target note.
+ */
+function appWithTemplater(): {
+	app: App;
+	parse_template: jest.Mock;
+} {
+	const parse_template = jest.fn(
+		(config: TFile, text: string): Promise<string> =>
+			Promise.resolve(text.replace('<% tp.file.path %>', config.path)),
+	);
+	const app = {
+		plugins: {
+			getPlugin: () => ({
+				templater: {
+					create_running_config: (_t: unknown, file: TFile) => file,
+					parse_template,
+				},
+			}),
+		},
+		vault: {
+			getFileByPath: (path: string) =>
+				path === target.path ? target : null,
+		},
+	} as unknown as App;
+	return { app, parse_template };
+}
 
 /**
  * An app whose plugin registry answers with the given plugin.
@@ -61,6 +101,24 @@ describe('runTemplater', () => {
 		});
 	});
 
+	it.each([
+		['no target', null],
+		['a target that is no note, such as a recording', recording],
+	])(
+		'leaves the commands as typed, without asking Templater, for %s',
+		async (_label, file) => {
+			const { app, parse_template } = appWithTemplater();
+
+			await expect(
+				runTemplater(app, '<% tp.file.path %>', file),
+			).resolves.toEqual({
+				text: '<% tp.file.path %>',
+				outcome: TemplaterOutcome.NoNote,
+			});
+			expect(parse_template).not.toHaveBeenCalled();
+		},
+	);
+
 	it('asks Templater to process the text on its own, for the target', async () => {
 		const create_running_config = jest.fn(() => 'config');
 		const parse_template = jest.fn(() => Promise.resolve('standup'));
@@ -87,26 +145,36 @@ describe('runTemplater', () => {
 });
 
 describe('withTemplaterCommandsRun', () => {
-	it('runs the commands for the recording when it is in no note', async () => {
-		const parse_template = jest.fn(
-			(config: TFile, text: string): Promise<string> =>
-				Promise.resolve(
-					text.replace('<% tp.file.path %>', config.path),
-				),
-		);
-		const app = appWith({
-			templater: {
-				create_running_config: (_t: unknown, file: TFile) => file,
-				parse_template,
-			},
-		});
+	it('runs the commands for the note the recording is in', async () => {
+		const { app } = appWithTemplater();
 
 		await expect(
 			withTemplaterCommandsRun(
-				{ app, settings: {} as never, recording: target, notePath: '' },
+				{
+					app,
+					settings: {} as never,
+					recording,
+					notePath: target.path,
+				},
 				'From <% tp.file.path %>',
 				'Plain',
 			),
-		).resolves.toBe('From Recordings/standup.webm');
+		).resolves.toBe('From Meetings/standup.md');
+	});
+
+	it('leaves them as typed, and says why, for a recording in no note', async () => {
+		const { app, parse_template } = appWithTemplater();
+
+		await expect(
+			withTemplaterCommandsRun(
+				{ app, settings: {} as never, recording, notePath: '' },
+				'From <% tp.file.path %>',
+				'Plain',
+			),
+		).resolves.toBe('From <% tp.file.path %>');
+		expect(parse_template).not.toHaveBeenCalled();
+		expect(noticeMessages()).toContain(
+			'The note template "Plain" has Templater commands, and they run only for a recording in a note, so they were left as they are.',
+		);
 	});
 });
