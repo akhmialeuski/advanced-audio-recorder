@@ -51,6 +51,8 @@ function refused(setting: PartSetting): string {
 			return '"none-of-them"';
 		case 'textOrBoolean':
 			return '5';
+		case 'headingLevel':
+			return '7';
 	}
 }
 

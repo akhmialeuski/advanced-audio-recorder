@@ -147,7 +147,7 @@ import {
 	TemplatePass,
 	noteRendering,
 	templatePartProfiles,
-	templateProfileIds,
+	withTemplateProfileNotes,
 } from './templatePass';
 import { TemplateRenderError } from '../templates/TemplateEngine';
 import {
@@ -2270,19 +2270,10 @@ export class TranscriptionService {
 		const read = await readProfileNotes(this.app, this.getSettings());
 		// Only a run that builds the note from the template reads the
 		// profiles its parts name; the template stays selected for other tasks.
-		const named =
-			read.settings.llmPostProcessEnabled &&
+		return read.settings.llmPostProcessEnabled &&
 			read.settings.llmPostProcessTask === LlmTask.Template
-				? templateProfileIds(read.settings)
-				: [];
-		if (named.length === 0) {
-			return read;
-		}
-		const again = await readProfileNotes(this.app, read.settings, named);
-		return {
-			settings: again.settings,
-			unread: new Set([...read.unread, ...again.unread]),
-		};
+			? withTemplateProfileNotes(this.app, read)
+			: read;
 	}
 
 	/**

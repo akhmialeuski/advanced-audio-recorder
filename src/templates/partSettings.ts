@@ -22,6 +22,11 @@ export type SettingKind =
 	| { readonly kind: 'count' }
 	/** Text in quotes, or `true` or `false` without quotes. */
 	| { readonly kind: 'textOrBoolean' }
+	/**
+	 * `true` or `false`, or a Markdown heading level from 1 to
+	 * {@link MAX_HEADING_LEVEL}, without quotes.
+	 */
+	| { readonly kind: 'headingLevel' }
 	/** One of a closed set of words, in quotes. */
 	| { readonly kind: 'choice'; readonly values: readonly string[] };
 
@@ -54,6 +59,18 @@ export function booleanSetting(name: string): PartSetting {
  */
 export function textOrBooleanSetting(name: string): PartSetting {
 	return { name, kind: 'textOrBoolean' };
+}
+
+/** The deepest heading Markdown has. */
+export const MAX_HEADING_LEVEL = 6;
+
+/**
+ * A setting that is true or false, or the level of a heading: `chapters=true`
+ * takes the default level, `chapters=2` names one.
+ * @param name - The setting's name
+ */
+export function headingLevelSetting(name: string): PartSetting {
+	return { name, kind: 'headingLevel' };
 }
 
 /**
@@ -94,6 +111,12 @@ const HOLDS: Readonly<
 		typeof value === 'string' || typeof value === 'boolean',
 	count: (value) =>
 		typeof value === 'number' && Number.isInteger(value) && value > 0,
+	headingLevel: (value) =>
+		typeof value === 'boolean' ||
+		(typeof value === 'number' &&
+			Number.isInteger(value) &&
+			value >= 1 &&
+			value <= MAX_HEADING_LEVEL),
 };
 
 /**
@@ -122,6 +145,8 @@ export function settingNeed(setting: PartSetting): string {
 			return `needs ${name} to be text in quotes, or true or false without quotes.`;
 		case 'count':
 			return `needs ${name} to be a whole number, e.g. ${name}=5.`;
+		case 'headingLevel':
+			return `needs ${name} to be true, false or a heading level from 1 to ${String(MAX_HEADING_LEVEL)}, without quotes.`;
 		case 'choice':
 			return `needs ${name} to be ${orList(setting.values)}.`;
 	}

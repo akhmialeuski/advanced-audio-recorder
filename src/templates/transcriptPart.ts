@@ -16,6 +16,7 @@ import {
 	type PartSetting,
 	acceptedSettings,
 	booleanSetting,
+	headingLevelSetting,
 } from './partSettings';
 import type { TemplateCatalog } from './templateCatalog';
 import type { TemplateHelper } from './templateHelpers';
@@ -32,7 +33,11 @@ export const TRANSCRIPT_SETTINGS: readonly PartSetting[] = [
 	...CALLOUT_SETTINGS,
 	booleanSetting('timestamps'),
 	booleanSetting('speakers'),
+	headingLevelSetting('chapters'),
 ];
+
+/** Heading level of a chapter when `chapters=true` names none. */
+export const DEFAULT_CHAPTER_HEADING_LEVEL = 3;
 
 /**
  * The settings of one `{{transcript}}` the run reads: only those it takes,
@@ -45,12 +50,21 @@ function transcriptSettings(
 	return acceptedSettings(TRANSCRIPT_SETTINGS, hash);
 }
 
-/** What a template changes about the transcript lines themselves. */
-export interface TranscriptOverrides {
+/** What a template changes about how each transcript line is written. */
+export interface TranscriptLineOverrides {
 	/** Whether each line carries its timestamp; unset keeps the setting. */
 	readonly timestamps?: boolean | undefined;
 	/** Whether each line carries its speaker; unset keeps the setting. */
 	readonly speakers?: boolean | undefined;
+}
+
+/** What a template changes about the transcript it writes. */
+export interface TranscriptOverrides extends TranscriptLineOverrides {
+	/**
+	 * Heading level the recording's chapters split the transcript under;
+	 * unset writes it in one piece, as does a run with no chapters yet.
+	 */
+	readonly chapters?: number | undefined;
 }
 
 /** Writes the transcript lines with a template's overrides. */
@@ -92,7 +106,20 @@ export function transcriptOverrides(
 	return {
 		timestamps: settings['timestamps'] as boolean | undefined,
 		speakers: settings['speakers'] as boolean | undefined,
+		chapters: chapterLevel(settings['chapters']),
 	};
+}
+
+/**
+ * The heading level an accepted `chapters` asks for: true is the default
+ * level, a number is that level, and false or none splits nothing.
+ * @param value - The setting, as its setting accepts it
+ */
+function chapterLevel(value: unknown): number | undefined {
+	if (value === true) {
+		return DEFAULT_CHAPTER_HEADING_LEVEL;
+	}
+	return typeof value === 'number' ? value : undefined;
 }
 
 /**
@@ -102,7 +129,7 @@ export function transcriptOverrides(
 export const TRANSCRIPT_DECLARATION: TemplateHelper = {
 	name: TRANSCRIPT_HELPER,
 	description:
-		'Writes the transcript. Settings: callout="quote" puts it in a callout, title="..." and folded=true shape that callout, timestamps=false and speakers=false leave those out of every line.',
+		'Writes the transcript. Settings: callout="quote" puts it in a callout, title="..." and folded=true shape that callout, timestamps=false and speakers=false leave those out of every line, chapters=true writes it in sections under the recording\'s chapters when it has them.',
 	example: '{{transcript callout="quote" title="Transcript" folded=true}}',
 	fn: (...args: unknown[]) => {
 		const options = args[args.length - 1] as HelperOptions;

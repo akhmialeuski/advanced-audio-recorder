@@ -27,6 +27,10 @@ export interface AudioTimecodeRef {
 	startLine: number;
 	/** Zero-based last line of the reference. */
 	endLine: number;
+	/** Zero-based column its text starts at on its first line. */
+	startCol: number;
+	/** Zero-based column just past its text on its last line. */
+	endCol: number;
 	/** Seconds parsed from the subpath, or null when its value is invalid. */
 	seconds: number | null;
 }
@@ -96,6 +100,8 @@ export function audioTimecodeRefs(
 		refs.push({
 			startLine: ref.position.start.line,
 			endLine: ref.position.end.line,
+			startCol: ref.position.start.col,
+			endCol: ref.position.end.col,
 			seconds: resolved.seconds,
 		});
 	}

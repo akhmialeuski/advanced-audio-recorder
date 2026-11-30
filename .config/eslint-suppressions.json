@@ -15,11 +15,6 @@
 			"count": 3
 		}
 	},
-	"src/actions/file/fileActions.ts": {
-		"complexity": {
-			"count": 1
-		}
-	},
 	"src/actions/file/recordingTargets.ts": {
 		"complexity": {
 			"count": 1
