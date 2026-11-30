@@ -17,10 +17,8 @@
  * @module speakers/transcriptSplit
  */
 
-import {
-	restoreWikilinks,
-	type ParsedTranscriptLine,
-} from '../transcription/transcriptFormat';
+import { restoreWikilinks } from '../templates/markdownSafety';
+import type { ParsedTranscriptLine } from '../transcription/transcriptFormat';
 import type { TranscriptSegment } from '../transcription/TranscriptTypes';
 import { parseTimecode } from '../utils/TimeUtils';
 import type { Refusable } from '../utils/refusal';

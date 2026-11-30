@@ -62,13 +62,13 @@ describe('collectParts', () => {
 		expect(collectParts(source, { participants: [] })).toHaveLength(0);
 	});
 
-	it('reads a limit written as text and ignores one that is not a count', () => {
+	it('reads no limit written as text or one that is not a count, as the check reports them', () => {
 		const [text, bad] = collectParts(
 			'{{#part "a" max="4"}}x{{/part}}{{#part "b" max=0}}x{{/part}}',
 			{},
 		);
 
-		expect(text?.max).toBe(4);
+		expect(text?.max).toBeUndefined();
 		expect(bad?.max).toBeUndefined();
 	});
 

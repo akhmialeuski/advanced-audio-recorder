@@ -102,6 +102,11 @@ export interface NoteOutputTemplates {
 	timestampFormat?: string;
 	/** Whether a timestamp fragment was written on each line. */
 	includeTimestamps: boolean;
+	/**
+	 * Whether a speaker fragment was written on each line. Absent on outputs
+	 * recorded before it was stored, which then read as the current setting.
+	 */
+	includeSpeakers?: boolean;
 	/** Whether timestamps were written as timecode links. */
 	timestampLinks: boolean;
 	/** Whether consecutive same-speaker lines were merged. */
@@ -421,37 +426,44 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 	return result;
 }
 
+/**
+ * A flag of a stored record, or the fallback when it is missing or is not a
+ * boolean.
+ * @param record - The stored record
+ * @param key - The flag's name
+ * @param fallback - What a missing flag reads as
+ */
+function flag(
+	record: Record<string, unknown>,
+	key: string,
+	fallback: boolean,
+): boolean {
+	const value = record[key];
+	return typeof value === 'boolean' ? value : fallback;
+}
+
 /** Parses one note output's templates, or null when not template-shaped. */
 function parseTemplates(value: unknown): NoteOutputTemplates | null {
 	if (typeof value !== 'object' || value === null) {
 		return null;
 	}
 	const record = value as Record<string, unknown>;
-	const lineFormat = record.lineFormat;
-	const speakerFormat = record.speakerFormat;
+	const { lineFormat, speakerFormat, timestampFormat, includeSpeakers } =
+		record;
 	if (typeof lineFormat !== 'string' || typeof speakerFormat !== 'string') {
 		return null;
 	}
 	// Booleans the plugin always writes; a hand-edited or missing flag falls
 	// back to the shipped defaults rather than invalidating the whole entry.
+	// Fields an older record lacks stay absent, to read as the setting.
 	return {
 		lineFormat,
 		speakerFormat,
-		...(typeof record.timestampFormat === 'string'
-			? { timestampFormat: record.timestampFormat }
-			: {}),
-		includeTimestamps:
-			typeof record.includeTimestamps === 'boolean'
-				? record.includeTimestamps
-				: true,
-		timestampLinks:
-			typeof record.timestampLinks === 'boolean'
-				? record.timestampLinks
-				: true,
-		mergeConsecutiveSpeaker:
-			typeof record.mergeConsecutiveSpeaker === 'boolean'
-				? record.mergeConsecutiveSpeaker
-				: true,
+		...(typeof timestampFormat === 'string' ? { timestampFormat } : {}),
+		includeTimestamps: flag(record, 'includeTimestamps', true),
+		...(typeof includeSpeakers === 'boolean' ? { includeSpeakers } : {}),
+		timestampLinks: flag(record, 'timestampLinks', true),
+		mergeConsecutiveSpeaker: flag(record, 'mergeConsecutiveSpeaker', true),
 	};
 }
 

@@ -9,6 +9,7 @@
  */
 
 import { Notice, Setting } from 'obsidian';
+import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { App, TFile } from 'obsidian';
 import {
 	loadTranscriptLines,
@@ -64,6 +65,34 @@ export function initialTemplateId(
 		ids[0] ??
 		''
 	);
+}
+
+/**
+ * The template the dialog and the command line open on for a recording, the
+ * one place that reads which template it was last structured with. A sidecar
+ * that cannot be read loses only that default, so the structuring still
+ * runs, on the selected template, and the console says why.
+ * @param settings - The current settings
+ * @param sidecar - The recordings' sidecar store
+ * @param path - The recording's path
+ * @returns The id, '' when there is no template at all
+ */
+export async function openingTemplateId(
+	settings: AudioRecorderSettings,
+	sidecar: TranscriptSectionReader,
+	path: string,
+): Promise<string> {
+	let applied: string | undefined;
+	try {
+		applied = (await sidecar.getTranscript(path)).appliedTemplate
+			?.profileId;
+	} catch (error) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Could not read the sidecar of ${path}; opening on the selected note template.`,
+			error,
+		);
+	}
+	return initialTemplateId(settings, applied);
 }
 
 /** Structures one recording's transcript with a template. */
@@ -127,12 +156,10 @@ export class StructureTranscriptModal extends PluginModal {
 	private async load(): Promise<void> {
 		const { sidecar } = this.options;
 		this.source = await loadTranscriptLines(this.app, this.file, sidecar);
-		const section = await sidecar
-			.getTranscript(this.file.path)
-			.catch(() => null);
-		this.templateId = initialTemplateId(
+		this.templateId = await openingTemplateId(
 			this.options.getSettings(),
-			section?.appliedTemplate?.profileId,
+			sidecar,
+			this.file.path,
 		);
 		this.loaded = true;
 	}

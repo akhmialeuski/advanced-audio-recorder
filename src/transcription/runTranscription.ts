@@ -31,6 +31,8 @@ import {
 	writeTranscriptFile,
 } from './transcriptOutput';
 import type { PartFailure } from './partFailure';
+import { withTranscriptOverrides } from './templatePass';
+import { transcriptMarkdownOptions } from './transcriptFormat';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name
@@ -56,8 +58,10 @@ export interface TranscriptOutputSidecar extends TranscriptionSidecarAccess {
 }
 
 /**
- * How the note's transcript was written, for a later rename to find its
- * lines: the settings, with the timestamps a note template chose instead.
+ * How the note's transcript lines were written: the settings, with what a
+ * note template changed about them, through the same overrides the template
+ * rendered with. Splitting or merging a line and filling in a part that
+ * failed read the lines back, and write new ones, by this record.
  * @param settings - The run's settings
  * @param result - What the run produced
  */
@@ -65,14 +69,30 @@ function noteOutputTemplates(
 	settings: AudioRecorderSettings,
 	result: TranscribeRunResult,
 ): NoteOutputTemplates {
+	return withTranscriptOverrides(
+		transcriptMarkdownOptions(settings),
+		result.noteTranscript?.overrides ?? {},
+	);
+}
+
+/**
+ * The record of the note a run inserted its transcript into, as the run
+ * wrote it: the lines with what a note template changed about them, and the
+ * heading the transcript stands under, which a template may write between
+ * the heading the note is inserted under and the transcript.
+ * @param settings - The run's settings
+ * @param result - What the run produced
+ * @param written - Where the note is, and when it was written
+ */
+function noteOutputRecord(
+	settings: AudioRecorderSettings,
+	result: TranscribeRunResult,
+	written: Pick<NoteOutput, 'path' | 'writtenAt'>,
+): NoteOutput {
 	return {
-		lineFormat: settings.transcriptLineFormat,
-		speakerFormat: settings.transcriptSpeakerFormat,
-		timestampFormat: settings.transcriptTimestampFormat,
-		includeTimestamps:
-			result.noteTimestamps ?? settings.transcriptIncludeTimestamps,
-		timestampLinks: settings.transcriptTimestampLinks,
-		mergeConsecutiveSpeaker: settings.transcriptMergeConsecutiveSpeaker,
+		...written,
+		templates: noteOutputTemplates(settings, result),
+		heading: result.noteTranscript?.heading ?? settings.transcriptHeading,
 	};
 }
 
@@ -240,12 +260,13 @@ export async function transcribeFile(
 				});
 			}
 			if (inserted) {
-				await options.sidecar.recordNoteOutput(file.path, {
-					path: options.notePathForLinks,
-					templates: noteOutputTemplates(settings, result),
-					heading: settings.transcriptHeading,
-					writtenAt,
-				});
+				await options.sidecar.recordNoteOutput(
+					file.path,
+					noteOutputRecord(settings, result, {
+						path: options.notePathForLinks,
+						writtenAt,
+					}),
+				);
 			}
 			const provenance: TranscriptProvenance = {
 				...(result.transcript.language

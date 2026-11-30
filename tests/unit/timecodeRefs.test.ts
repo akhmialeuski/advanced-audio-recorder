@@ -33,7 +33,7 @@ describe('audioTimecodeRefs', () => {
 		]);
 
 		expect(audioTimecodeRefs(app, note, audio.path)).toEqual([
-			{ startLine: 1, endLine: 1, seconds: 9 },
+			{ startLine: 1, endLine: 1, startCol: 0, endCol: 20, seconds: 9 },
 		]);
 	});
 });

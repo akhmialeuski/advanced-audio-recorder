@@ -19,9 +19,12 @@ import { errorMessage } from '../errors';
 import { formatChapterOutline } from '../chapters/chapterExport';
 import type { TranscriptLinesSource } from '../chapters/transcriptSources';
 import { MARKER_KIND, type PlayerMarker } from '../markers/markerModel';
-import { timecodeLinkBuilder } from '../obsidian/timecodeRefs';
 import { vendorMaxTokens } from '../providers/providers';
-import { readProfileNotes } from '../settings/ProfileNoteStore';
+import {
+	type ProfileNotesRead,
+	readProfileNotes,
+} from '../settings/ProfileNoteStore';
+import { ProfileTextSource } from '../settings/ProfileTextSource';
 import { resolveDictionaryTermList } from '../settings/profileResolution';
 import {
 	findProfile,
@@ -42,6 +45,7 @@ import { jobVendorId, LlmJobId } from './llm/vendors';
 import { promptExpander } from './runFacts';
 import {
 	formatTranscriptMarkdown,
+	type TimecodeLinkBuilder,
 	type TranscriptChapter,
 	transcriptMarkdownOptions,
 } from './transcriptFormat';
@@ -49,6 +53,7 @@ import { insertTranscriptIntoNote } from './transcriptOutput';
 import {
 	noteRendering,
 	TemplatePass,
+	templatePartProfiles,
 	withTemplateProfileNotes,
 } from './templatePass';
 
@@ -172,7 +177,7 @@ export class TranscriptStructurer {
 	async structure(request: StructureRequest): Promise<StructureOutcome> {
 		const { templateId } = request;
 		try {
-			const settings = await this.runSettings(templateId);
+			const { settings, unread } = await this.runSettings(templateId);
 			const template = findProfile(settings.profiles, templateId);
 			if (template?.kind !== ProfileKindId.LlmTemplate) {
 				return {
@@ -181,7 +186,16 @@ export class TranscriptStructurer {
 				};
 			}
 			const markdown = await this.buildNote(request, settings, template);
-			return await this.insert(request, settings, markdown, template);
+			const outcome = await this.insert(
+				request,
+				settings,
+				markdown,
+				template,
+			);
+			const lost = this.lostNotesNotice(settings, unread);
+			return lost
+				? { ...outcome, message: `${lost} ${outcome.message}` }
+				: outcome;
 		} catch (error) {
 			return this.failure(request, error);
 		}
@@ -192,13 +206,35 @@ export class TranscriptStructurer {
 	 * for it, and the notes of every profile they use read now.
 	 * @param templateId - The template to apply
 	 */
-	private async runSettings(
-		templateId: string,
-	): Promise<AudioRecorderSettings> {
+	private async runSettings(templateId: string): Promise<ProfileNotesRead> {
 		const run = { ...this.getSettings() };
 		setSelectedProfileId(run, ProfileKindId.LlmTemplate, templateId);
 		const read = await readProfileNotes(this.app, run);
-		return (await withTemplateProfileNotes(this.app, read)).settings;
+		return withTemplateProfileNotes(this.app, read);
+	}
+
+	/**
+	 * What the user is told about the notes of the profiles the run read that
+	 * are gone or could not be read, as a transcription run tells it: the
+	 * template, the prompt profiles its parts name, and the dictionary when
+	 * its terms are sent.
+	 * @param settings - The run's settings
+	 * @param unread - Ids of the profiles whose note could not be read
+	 */
+	private lostNotesNotice(
+		settings: AudioRecorderSettings,
+		unread: ReadonlySet<string>,
+	): string | null {
+		return new ProfileTextSource(this.app.vault, unread).lostNotesNotice(
+			settings,
+			[
+				ProfileKindId.LlmTemplate,
+				...(resolveDictionaryTermList(settings).length > 0
+					? [ProfileKindId.Dictionary]
+					: []),
+			],
+			templatePartProfiles(settings),
+		);
 	}
 
 	/**
@@ -214,13 +250,13 @@ export class TranscriptStructurer {
 	): Promise<string> {
 		const { file, notePath, source, signal } = request;
 		const transcript = transcriptFromLines(source);
-		const links = timecodeLinkBuilder(this.app, file, notePath);
-		// Read from a note or a file, the lines carry their own timecodes as
-		// text, so the transcript is written without links of its own.
-		const options = {
-			...transcriptMarkdownOptions(settings),
-			timestampLinks: false,
-		};
+		// No timecode written here is a link: the note usually holds the
+		// transcript already, and the reader takes every line that links the
+		// recording as a transcript line, so a link in a turn, a quote or the
+		// chapter list would come back as a line of its own. One builder for
+		// every output keeps the rule in one place.
+		const links: TimecodeLinkBuilder = (_seconds, label) => label;
+		const options = transcriptMarkdownOptions(settings);
 		const facts = {
 			app: this.app,
 			settings,
@@ -285,11 +321,21 @@ export class TranscriptStructurer {
 				message: `Could not write to ${notePath}; the note may have been moved or deleted.`,
 			};
 		}
-		await this.sidecar.recordAppliedTemplate(file.path, {
-			profileId: template.id,
-			name: template.name,
-			appliedAt: new Date().toISOString(),
-		});
+		try {
+			await this.sidecar.recordAppliedTemplate(file.path, {
+				profileId: template.id,
+				name: template.name,
+				appliedAt: new Date().toISOString(),
+			});
+		} catch (error) {
+			// The note is written and the calls are paid for; reporting a
+			// failure would have the user run it again, for a second copy and
+			// a second bill. Only the default of the next run is lost.
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Could not record the template applied to ${file.path}:`,
+				error,
+			);
+		}
 		return {
 			written: true,
 			message: `Structured ${file.name} with "${template.name}" into ${notePath}.`,
