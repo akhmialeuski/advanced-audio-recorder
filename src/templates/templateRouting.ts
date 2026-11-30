@@ -252,7 +252,7 @@ export function routeReasonText(route: TemplateRoute): string {
 		case TemplateRouteReason.Folder:
 			return `picked by the folder ${route.matched}`;
 		default:
-			return 'selected in the settings';
+			return 'selected in the settings or the run preset';
 	}
 }
 

@@ -272,6 +272,39 @@ describe('the note template a run applies', () => {
 		expect(noticeMessages().join()).not.toContain('Structured with');
 	});
 
+	// A run preset may state a template other than the settings' selection,
+	// and lays it over the run's settings before routing: with no rule in the
+	// note, the notice names that step without claiming the settings chose.
+	it('names the template the run started with when the note has no rule', async () => {
+		const sut = createSut();
+		pipeline.mockResolvedValue(finished(structured));
+		asMockApp(sut.app).vault.seed([{ path: 'Notes/a.md', content: '' }]);
+		const lectures: Partial<AudioRecorderSettings> = {
+			...templated,
+			profiles: [
+				...(templated.profiles ?? []),
+				{
+					id: 'lecture',
+					kind: 'llmTemplate',
+					name: 'Lecture',
+					body: '',
+				},
+			],
+			selectedProfileIds: {
+				...DEFAULT_SETTINGS.selectedProfileIds,
+				llmTemplate: 'lecture',
+			},
+		};
+
+		await sut.transcriber.transcribe(
+			request(lectures, { notePath: 'Notes/a.md' }),
+		);
+
+		expect(noticeMessages()).toContain(
+			'Structured with "Lecture", selected in the settings or the run preset.',
+		);
+	});
+
 	it('keeps the template picked for the run', async () => {
 		await expect(runIntoMeeting({ templatePicked: true })).resolves.toBe(
 			'daily',

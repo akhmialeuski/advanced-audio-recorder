@@ -424,8 +424,8 @@ A note can say which template it wants, so a daily sync is not structured as a l
 1. **A pick for this run**, in the **Transcribe** dialog or the **Structure transcript with a template** dialog, or `template=` on the command line.
 2. **The note's `note-template` property**, naming a template by its name, whatever its case. A property naming no template falls back to the selected one, and the notice says so. With none selected, **Structure transcript with a template** and `structure` fall back to the template the recording was last structured with, else the first, and say which one they used.
 3. **A tag of the note** that a template declares under **Apply to notes tagged**. A nested tag counts: a template for `meeting` applies to a note tagged `#meeting/weekly`. When several templates declare a tag the note carries, the first in the list wins.
-4. **A folder the note lies in** that a template declares under **Apply to notes in folder**, or a folder inside it. `Meetings` covers `Meetings/2026/standup.md` and not `Meetings old/standup.md`, and the deepest folder declared wins, so a template for `Meetings/Clients` beats one for `Meetings`.
-5. **The template the settings select.**
+4. **A folder the note lies in** that a template declares under **Apply to notes in folder**, picked from the vault's folders, or a folder inside it. `Meetings` covers `Meetings/2026/standup.md` and not `Meetings old/standup.md`, and the deepest folder declared wins, so a template for `Meetings/Clients` beats one for `Meetings`.
+5. **The template the settings select**, or the one the run preset picked for the run states. A note's rule wins over a preset's template, and the notice names this step as _selected in the settings or the run preset_.
 
 <!-- prettier-ignore -->
 ```yaml

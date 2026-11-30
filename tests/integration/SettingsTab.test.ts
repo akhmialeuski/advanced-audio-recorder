@@ -762,8 +762,11 @@ describe('AudioRecorderSettingTab', () => {
 			];
 			const page = pageOf(tab.getSettingDefinitions(), 'Meeting');
 			const tagKey = rowIn(page, 'Apply to notes tagged').control?.key;
-			const folderKey = rowIn(page, 'Apply to notes in folder').control
-				?.key;
+			const folder = rowIn(page, 'Apply to notes in folder').control;
+			const folderKey = folder?.key;
+			// The vault's own folders are offered, so the rule names one
+			// that exists, in its own case.
+			expect(folder?.type).toBe('folder');
 
 			await tab.setControlValue(tagKey ?? '', 'meeting');
 			await tab.setControlValue(folderKey ?? '', 'Meetings');

@@ -161,7 +161,7 @@ function profilePage(
 						name: 'Apply to notes in folder',
 						desc: 'A folder such as Meetings. A run into a note in it, or in a folder inside it, uses this template; the deepest folder wins. Empty for none.',
 						control: {
-							type: 'text',
+							type: 'folder',
 							key: profileControlKey(
 								catalogue.routeFolderKey,
 								entry.id,

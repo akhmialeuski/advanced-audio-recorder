@@ -227,7 +227,7 @@ describe('StructureTranscriptModal', () => {
 			'the selected template',
 			'a',
 			'a',
-			'so "Sync" was used. Applies, selected in the settings.',
+			'so "Sync" was used. Applies, selected in the settings or the run preset.',
 		],
 		['the template last applied', '', 'b', 'so "Review" was used.'],
 	])(

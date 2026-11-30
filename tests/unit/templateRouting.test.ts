@@ -179,7 +179,11 @@ describe('routeReasonText', () => {
 			'Meetings',
 			'picked by the folder Meetings',
 		],
-		[TemplateRouteReason.Settings, '', 'selected in the settings'],
+		[
+			TemplateRouteReason.Settings,
+			'',
+			'selected in the settings or the run preset',
+		],
 	])('says what %s chose', (reason, matched, text) => {
 		expect(routeReasonText({ templateId: 'x', reason, matched })).toBe(
 			text,
