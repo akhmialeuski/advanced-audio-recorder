@@ -7,7 +7,14 @@
 
 import type { CliData, CliFlags } from 'obsidian';
 import { loadTranscriptLines } from '../../chapters/transcriptSources';
-import { valueParam, cliText } from '../../obsidian/cliArgs';
+import {
+	choiceParam,
+	cliChoice,
+	cliText,
+	valueParam,
+} from '../../obsidian/cliArgs';
+import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
+import { isRefusal } from '../../utils/refusal';
 import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
@@ -16,13 +23,19 @@ import {
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
 import { type FileContext, actionNotePath } from './FileContext';
-import { HOW_TO_NAME_THE_NOTE } from './recordingTargets';
+
+/** The places the note goes, as `output=` takes them. */
+const OUTPUT_VALUES = TEMPLATE_OUTPUT_OPTIONS.map((option) => option.value);
 
 /** The parameters of the structure command, beyond its target. */
 export const STRUCTURE_PARAMS: CliFlags = {
 	template: valueParam(
 		'<template>',
 		'Note template profile, by name. Defaults to the one this recording was last structured with.',
+	),
+	output: choiceParam(
+		OUTPUT_VALUES,
+		"Into the recording's note, or a note of its own next to the recording. Defaults to the setting.",
 	),
 };
 
@@ -100,7 +113,7 @@ async function cliTemplate(
 
 /**
  * Structures a recording's transcript from the command line, into the note
- * named beside it.
+ * named beside it, or into a note of its own when none is named.
  * @param context - The recording and the note
  * @param args - The arguments as typed
  * @returns The answer
@@ -110,9 +123,9 @@ export async function structureTranscriptFromCli(
 	args: CliData,
 ): Promise<string> {
 	const { file, services } = context;
-	const notePath = targetNote(context);
-	if (notePath === '') {
-		return `Name the note to write into: ${HOW_TO_NAME_THE_NOTE}.`;
+	const output = cliChoice(args, 'output', OUTPUT_VALUES);
+	if (isRefusal(output)) {
+		return output.refusal;
 	}
 	const template = await cliTemplate(context, cliText(args, 'template'));
 	if ('refusal' in template) {
@@ -128,8 +141,9 @@ export async function structureTranscriptFromCli(
 	}
 	const outcome = await structurerOf(services).structure({
 		file,
-		notePath,
+		notePath: targetNote(context),
 		templateId: template.id,
+		output: output.value ?? undefined,
 		source,
 	});
 	return outcome.message;

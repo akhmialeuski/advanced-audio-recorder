@@ -240,6 +240,23 @@ describe('presetBodyOf', () => {
 		expect(again.selectedProfileIds.llmTemplate).toBe('daily');
 	});
 
+	// The dialog sets where a template's note goes for one run, and the
+	// save button stores the run as the dialog shows it.
+	it('keeps where a note template writes its note, and reads it back', () => {
+		const apart = mergeSettings({
+			...EVERYDAY,
+			llmPostProcessEnabled: true,
+			llmPostProcessTask: 'template',
+			llmTemplateOutput: 'separate',
+		});
+		const body = presetBodyOf(apart);
+
+		const again = valueOrThrow(presetRun(EVERYDAY, body)).apply(EVERYDAY);
+
+		expect(body.split('\n')).toContain('output: separate');
+		expect(again.llmTemplateOutput).toBe('separate');
+	});
+
 	it('leaves out the model of an engine that has none to choose', () => {
 		const local = {
 			...EVERYDAY,

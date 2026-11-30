@@ -31,6 +31,8 @@ import {
 	writeTranscriptFile,
 } from './transcriptOutput';
 import type { PartFailure } from './partFailure';
+import { TemplateOutput } from './llmPostProcess';
+import { writeTemplateNote } from './templateNoteOutput';
 import { withTranscriptOverrides } from './templatePass';
 import { transcriptMarkdownOptions } from './transcriptFormat';
 
@@ -96,6 +98,111 @@ function noteOutputRecord(
 	};
 }
 
+/**
+ * Whether a transcript destination writes into the recording's note.
+ * @param destination - The destination
+ */
+function writesIntoNote(destination: TranscriptDestination): boolean {
+	return (
+		destination === TranscriptDestination.Note ||
+		destination === TranscriptDestination.Both
+	);
+}
+
+/**
+ * Writes the run's Markdown into a note: the recording's, or where the note
+ * template that wrote it sends it, with its properties. What a template wrote
+ * is a note whatever the transcript destination says: a destination that
+ * keeps the transcript out of the recording's note sends it to a note of its
+ * own, since the transcript file holds only the transcript and the parts the
+ * calls were paid for would be lost.
+ * @param app - Obsidian App
+ * @param settings - The run's settings
+ * @param file - The recording
+ * @param notePath - The recording's note; '' when there is none
+ * @param result - What the run produced
+ * @returns The path of the note written, null when none was or could be
+ */
+async function writeNote(
+	app: App,
+	settings: AudioRecorderSettings,
+	file: TFile,
+	notePath: string,
+	result: TranscribeRunResult,
+): Promise<string | null> {
+	const intoNote = writesIntoNote(settings.transcriptDestination);
+	const markdown = result.translation
+		? `${result.markdown}\n\n### ${result.translation.language}\n\n${result.translation.markdown}`
+		: result.markdown;
+	const template = result.noteTemplate;
+	if (template) {
+		return writeTemplateNote(app, {
+			recording: file,
+			notePath,
+			markdown,
+			heading: settings.transcriptHeading,
+			templateName: template.name,
+			properties: template.properties,
+			output: intoNote
+				? settings.llmTemplateOutput
+				: TemplateOutput.Separate,
+		});
+	}
+	if (!intoNote) {
+		return null;
+	}
+	const inserted = await insertTranscriptIntoNote(
+		app,
+		notePath,
+		markdown,
+		settings.transcriptHeading,
+		file,
+	);
+	return inserted ? notePath : null;
+}
+
+/**
+ * Where the run's transcript came from, as the sidecar keeps it.
+ * @param result - What the run produced
+ * @param writtenAt - When its outputs were written, for a transcript that
+ *   does not say when it was made
+ */
+function provenanceOf(
+	result: TranscribeRunResult,
+	writtenAt: string,
+): TranscriptProvenance {
+	const { language, model, createdAt } = result.transcript;
+	return {
+		...(language ? { language } : {}),
+		...(model ? { model } : {}),
+		createdAt: createdAt ?? writtenAt,
+	};
+}
+
+/**
+ * Records what the run could not transcribe. Written whatever the run
+ * produced, and before the output records: an absent record has to mean
+ * "nothing is missing", so a run that came back whole must clear what an
+ * earlier one left behind. Best-effort, as every sidecar write of a run is.
+ * @param sidecar - The recording's sidecar
+ * @param file - The recording
+ * @param result - What the run produced
+ */
+async function recordFailedParts(
+	sidecar: TranscriptOutputSidecar,
+	file: TFile,
+	result: TranscribeRunResult,
+): Promise<void> {
+	try {
+		await sidecar.setFailedParts(file.path, result.missingParts);
+	} catch (error) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Failed to record the missing parts of ${file.path}:`,
+			error,
+		);
+	}
+}
+
 /** Options for a full transcribe-and-write run. */
 export interface TranscribeFileOptions {
 	/** Source note path used to generate relative timecode links. */
@@ -153,9 +260,7 @@ export async function transcribeFile(
 		destination === TranscriptDestination.File ||
 		destination === TranscriptDestination.Both ||
 		destination === TranscriptDestination.Link;
-	const wantsNote =
-		destination === TranscriptDestination.Note ||
-		destination === TranscriptDestination.Both;
+	const wantsNote = writesIntoNote(destination);
 	const wantsLink = destination === TranscriptDestination.Link;
 
 	let transcriptFile: TFile | null = null;
@@ -181,18 +286,16 @@ export async function transcribeFile(
 			result.translation.language,
 		);
 	}
-	let inserted = false;
-	if (wantsNote) {
-		inserted = await insertTranscriptIntoNote(
-			app,
-			options.notePathForLinks,
-			result.translation
-				? `${result.markdown}\n\n### ${result.translation.language}\n\n${result.translation.markdown}`
-				: result.markdown,
-			settings.transcriptHeading,
-			file,
-		);
-	}
+	// The note the transcript went into: the recording's, or the one a
+	// template wrote apart, which every template run writes.
+	const notePath = await writeNote(
+		app,
+		settings,
+		file,
+		options.notePathForLinks,
+		result,
+	);
+	const inserted = notePath !== null;
 	let linkInserted = false;
 	if (wantsLink && transcriptFile) {
 		linkInserted = await insertTranscriptFileLink(
@@ -226,20 +329,7 @@ export async function transcribeFile(
 	// transcript", never "a transcript this feature ignored". Best-effort: a
 	// sidecar failure never fails a completed (and possibly billed) run.
 	if (options.sidecar) {
-		// Written whatever the run produced, and before the output records:
-		// an absent record has to mean "nothing is missing", so a run that
-		// came back whole must clear what an earlier one left behind.
-		try {
-			await options.sidecar.setFailedParts(
-				file.path,
-				result.missingParts,
-			);
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to record the missing parts of ${file.path}:`,
-				error,
-			);
-		}
+		await recordFailedParts(options.sidecar, file, result);
 	}
 	if (options.sidecar && (transcriptFile || inserted)) {
 		try {
@@ -263,21 +353,15 @@ export async function transcribeFile(
 				await options.sidecar.recordNoteOutput(
 					file.path,
 					noteOutputRecord(settings, result, {
-						path: options.notePathForLinks,
+						path: notePath ?? options.notePathForLinks,
 						writtenAt,
 					}),
 				);
 			}
-			const provenance: TranscriptProvenance = {
-				...(result.transcript.language
-					? { language: result.transcript.language }
-					: {}),
-				...(result.transcript.model
-					? { model: result.transcript.model }
-					: {}),
-				createdAt: result.transcript.createdAt ?? writtenAt,
-			};
-			await options.sidecar.recordProvenance(file.path, provenance);
+			await options.sidecar.recordProvenance(
+				file.path,
+				provenanceOf(result, writtenAt),
+			);
 		} catch (error) {
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Failed to record transcript outputs for ${file.path}:`,

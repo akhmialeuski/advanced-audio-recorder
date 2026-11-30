@@ -87,6 +87,7 @@ describe('the examples of the part formats', () => {
 				format: id,
 				empty: 'remove',
 				separate: false,
+				asksModel: true,
 				options,
 			};
 

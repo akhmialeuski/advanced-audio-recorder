@@ -23,6 +23,7 @@ import {
 import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import {
 	LLM_TASK_OPTIONS,
+	TEMPLATE_OUTPUT_OPTIONS,
 	TRANSCRIPT_DESTINATION_OPTIONS,
 	TRANSCRIPT_FILE_FORMAT_OPTIONS,
 	TRANSCRIPTION_PROVIDER_OPTIONS,
@@ -38,7 +39,8 @@ type ChoiceSetting =
 	| 'transcriptionProvider'
 	| 'transcriptDestination'
 	| 'transcriptFileFormat'
-	| 'llmPostProcessTask';
+	| 'llmPostProcessTask'
+	| 'llmTemplateOutput';
 
 /** A dropdown of the dialog, as a parameter. */
 interface ChoiceOption {
@@ -146,6 +148,12 @@ export const CHOICES: readonly ChoiceOption[] = [
 		'llmPostProcessTask',
 		LLM_TASK_OPTIONS,
 		'LLM post-processing task.',
+	),
+	choice(
+		'output',
+		'llmTemplateOutput',
+		TEMPLATE_OUTPUT_OPTIONS,
+		"Where a note template's note goes.",
 	),
 ];
 

@@ -41,6 +41,10 @@ import {
 	type RunFacts,
 	runTemplateContext,
 } from '../templates/runVariables';
+import {
+	type NoteProperties,
+	noteProperties,
+} from '../templates/partProperties';
 import type { TemplateContext } from '../templates/TemplateEngine';
 import {
 	TRANSCRIPT_HELPER,
@@ -263,6 +267,10 @@ export interface WrittenTranscript {
 /** The note a template wrote, and how it wrote the transcript. */
 export interface TemplateNote {
 	readonly markdown: string;
+	/** The properties its parts write to the note; none for a plain task. */
+	readonly properties: NoteProperties;
+	/** Name of the template that wrote it; undefined for a plain task. */
+	readonly templateName?: string | undefined;
 	readonly transcript: WrittenTranscript;
 }
 
@@ -351,8 +359,12 @@ export class TemplatePass {
 			[CHAPTERS_VARIABLE]: this.request.chapters ?? '',
 		};
 		const specs = collectParts(template, context);
-		const results = await this.fillParts(specs, facts);
-		return this.assemble(context, results);
+		const filled = await this.fillParts(specs, facts);
+		return {
+			...this.assemble(context, filled),
+			properties: noteProperties(specs, filled.results),
+			templateName: this.request.templateName,
+		};
 	}
 
 	/**
@@ -369,10 +381,16 @@ export class TemplatePass {
 		facts: RunFacts,
 	): Promise<FilledParts> {
 		const links = this.request.rendering?.links;
+		// A part the model does not fill is its own body, and costs no call.
 		const results = new Map<string, string>(
-			specs.map((spec) => [spec.name, '']),
+			specs.map((spec) => [
+				spec.name,
+				spec.asksModel ? '' : spec.instruction,
+			]),
 		);
-		const groups = groupCalls(this.withInstructions(specs));
+		const groups = groupCalls(
+			this.withInstructions(specs.filter((spec) => spec.asksModel)),
+		);
 		const failed: string[] = [];
 		for (const group of groups) {
 			const answers = await this.ask(group, facts);
@@ -426,7 +444,7 @@ export class TemplatePass {
 	private assemble(
 		context: TemplateContext,
 		{ results, failed }: FilledParts,
-	): TemplateNote {
+	): Pick<TemplateNote, 'markdown' | 'transcript'> {
 		const { rendering, template } = this.request;
 		let written: TranscriptOverrides = {};
 		const helpers = rendering

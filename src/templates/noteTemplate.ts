@@ -67,7 +67,22 @@ export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
 	textSetting('empty'),
 	textSetting('language'),
 	booleanSetting('separate'),
+	textSetting('property'),
+	booleanSetting('model'),
+	booleanSetting('inline'),
 ];
+
+/** The setting that sends a part's result to a property of the note. */
+export const PROPERTY_SETTING = 'property';
+
+/**
+ * The setting that, set to false, keeps a part out of the place it stands, so
+ * `{{parts.name}}` writes it where it belongs, such as in a heading.
+ */
+export const INLINE_SETTING = 'inline';
+
+/** The setting that, set to false, makes a part's body its own result. */
+export const MODEL_SETTING = 'model';
 
 /**
  * Every setting a part of a format takes, with what each holds: those every
@@ -104,6 +119,16 @@ export interface PartSpec {
 	readonly language?: string | undefined;
 	/** Whether the part is asked for in a call of its own. */
 	readonly separate: boolean;
+	/**
+	 * The property of the note the result is written to instead of the body;
+	 * undefined for a part written where it stands.
+	 */
+	readonly property?: string | undefined;
+	/**
+	 * Whether a model fills the part. A part with `model=false` is filled by
+	 * its own body, rendered with the facts of the run, and costs no call.
+	 */
+	readonly asksModel: boolean;
 	/** Every setting of the part, by name, as the template gave it. */
 	readonly options: Readonly<Record<string, unknown>>;
 }
@@ -153,7 +178,7 @@ export const NOTE_TEMPLATE_VARIABLES: TemplateCatalog = [
 const PART_DECLARATION: TemplateHelper = {
 	name: PART_HELPER,
 	description:
-		'A section a model fills from the transcript. The body is the instruction; settings: format (prose, bullets, numbered, tasks, decisions, terms, outline, quotes, table, callout), max, empty="remove|keep|text", profile, language, separate, and callout="quote" with title="..." and folded=true to put it in a callout.',
+		'A section a model fills from the transcript. The body is the instruction; settings: format (prose, bullets, numbered, tasks, decisions, terms, outline, quotes, table, callout), max, empty="remove|keep|text", profile, language, separate, callout="quote" with title="..." and folded=true to put it in a callout, property="name" to write the result to a property of the note instead, inline=false to write it only where {{parts.name}} names it, model=false to take the body itself as the result.',
 	example:
 		'{{#part "summary" format="bullets" max=3}}The three things that matter.{{/part}}',
 	fn: () => '',
@@ -222,6 +247,8 @@ function partSpec(
 		empty: (options['empty'] as string | undefined) ?? EmptyPart.Remove,
 		language: nonBlank(options['language']),
 		separate: options['separate'] === true,
+		property: nonBlank(options[PROPERTY_SETTING]),
+		asksModel: options[MODEL_SETTING] !== false,
 		options,
 	};
 }
@@ -309,18 +336,25 @@ export function assembleNote(
 ): string {
 	const part: HelperDelegate = (...args: unknown[]) => {
 		const { name, options } = partCall(args);
-		if (typeof name === 'string' && failed.has(name)) {
+		// Read as the run reads every setting, so a value the check refuses
+		// is no setting here either.
+		const settings = acceptedSettings(
+			SHARED_PART_SETTINGS,
+			options.hash as Record<string, unknown>,
+		);
+		// A part sent to a property, or kept out of its place, leaves nothing
+		// in the body, heading and all; `{{parts.name}}` still writes it
+		// wherever the template wants. A part whose call failed goes too.
+		if (
+			(typeof name === 'string' && failed.has(name)) ||
+			nonBlank(settings[PROPERTY_SETTING]) !== undefined ||
+			settings[INLINE_SETTING] === false
+		) {
 			return REMOVED;
 		}
 		const result =
 			typeof name === 'string' ? (results.get(name) ?? '') : '';
-		// Read as the run reads every setting, so an empty the check refuses
-		// is no setting here either.
-		const { empty } = acceptedSettings(
-			SHARED_PART_SETTINGS,
-			options.hash as Record<string, unknown>,
-		);
-		return partOutput(result, empty);
+		return partOutput(result, settings['empty']);
 	};
 	const rendered = noteTemplateEngine().render(
 		source,
