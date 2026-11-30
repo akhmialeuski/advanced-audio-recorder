@@ -2,18 +2,13 @@
  * What is wrong with where a part of a note template sends its result and
  * who fills it, read without running it.
  *
- * A part sent to a property needs the property's name as text, and two parts
- * writing one property would leave it holding whichever came last. A part its
+ * Two parts writing one property would leave it holding whichever came last. A part its
  * own body fills asks no model, so a profile or a call of its own would be a
  * setting that does nothing.
  * @module templates/partOutputCheck
  */
 
-import {
-	INLINE_SETTING,
-	MODEL_SETTING,
-	PROPERTY_SETTING,
-} from './noteTemplate';
+import { MODEL_SETTING, PROPERTY_SETTING } from './noteTemplate';
 import { type AstCall, literal, setting } from './templateLiterals';
 
 /**
@@ -34,29 +29,6 @@ export function propertyOf(node: AstCall): string | undefined {
  */
 export function asksModel(node: AstCall): boolean {
 	return literal(setting(node, MODEL_SETTING)) !== false;
-}
-
-/**
- * Property and model settings of the wrong kind.
- * @param node - The part's call
- */
-function kindProblems(node: AstCall): string[] {
-	const model = literal(setting(node, MODEL_SETTING));
-	const inline = literal(setting(node, INLINE_SETTING));
-	return [
-		...(setting(node, PROPERTY_SETTING) !== undefined &&
-		propertyOf(node) === undefined
-			? [
-					'needs property to be the name of a property in quotes, e.g. property="summary".',
-				]
-			: []),
-		...(model !== undefined && typeof model !== 'boolean'
-			? ['needs model to be true or false.']
-			: []),
-		...(inline !== undefined && typeof inline !== 'boolean'
-			? ['needs inline to be true or false.']
-			: []),
-	];
 }
 
 /**
@@ -82,12 +54,14 @@ function unaskedProblems(node: AstCall): string[] {
 }
 
 /**
- * What is wrong with a part's property and model settings.
+ * What is wrong with a part's property and model settings beyond their kind,
+ * which the settings schema judges with every other setting
+ * ({@link module:templates/partSettings}).
  * @param node - The part's call
  * @returns The problems, each a sentence to follow the part's label
  */
 export function partOutputProblems(node: AstCall): string[] {
-	return [...kindProblems(node), ...unaskedProblems(node)];
+	return unaskedProblems(node);
 }
 
 /**

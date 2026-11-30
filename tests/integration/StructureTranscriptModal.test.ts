@@ -14,6 +14,7 @@ import type { TranscriptStructurer } from 'src/transcription/TranscriptStructure
 import {
 	StructureTranscriptModal,
 	initialTemplateId,
+	openingTemplateId,
 } from 'src/ui/StructureTranscriptModal';
 import { at } from '../helpers/assertions';
 import { flushMicrotasks } from '../helpers/async';
@@ -118,6 +119,44 @@ describe('initialTemplateId', () => {
 		expect(initialTemplateId(settings, undefined)).toBe('b');
 		settings.profiles = [];
 		expect(initialTemplateId(settings, 'b')).toBe('');
+	});
+});
+
+// The dialog and the command line both open through this one read of the
+// sidecar, so neither can drop its failure silently.
+describe('openingTemplateId', () => {
+	it('opens on the template last applied', async () => {
+		const settings = mergeSettings({});
+		settings.profiles = TEMPLATES;
+		const sidecar = {
+			getTranscript: jest.fn().mockResolvedValue({
+				appliedTemplate: { profileId: 'b', name: 'x', appliedAt: 't' },
+			}),
+		};
+
+		await expect(
+			openingTemplateId(settings, sidecar, file.path),
+		).resolves.toBe('b');
+	});
+
+	it('opens on the selected template and says why when the sidecar cannot be read', async () => {
+		const settings = mergeSettings({});
+		settings.profiles = TEMPLATES;
+		setSelectedProfileId(settings, 'llmTemplate', 'b');
+		const error = new Error('unreadable');
+		const sidecar = { getTranscript: jest.fn().mockRejectedValue(error) };
+		const warn = jest
+			.spyOn(console, 'warn')
+			.mockImplementation(() => undefined);
+
+		await expect(
+			openingTemplateId(settings, sidecar, file.path),
+		).resolves.toBe('b');
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('Could not read the sidecar of rec.webm'),
+			error,
+		);
+		warn.mockRestore();
 	});
 });
 

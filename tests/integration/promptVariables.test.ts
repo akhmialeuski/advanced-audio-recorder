@@ -17,6 +17,8 @@ import { setSelectedProfileId, type Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
+import { AutoChapterService } from 'src/chapters/AutoChapterService';
+import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import { partial } from '../helpers/doubles';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 import { echoingLlm } from '../helpers/llmDoubles';
@@ -112,7 +114,93 @@ async function systemPromptOf(
 	return prompt.system;
 }
 
+/**
+ * Generates chapters for the recording after a run that wrote to the note, and
+ * answers the system prompt the LLM was sent.
+ * @param settings - The run's settings
+ * @param app - The app whose vault holds the recording and the note
+ */
+async function chapterPromptOf(
+	settings: AudioRecorderSettings,
+	app: App,
+): Promise<string> {
+	const llm = echoingLlm();
+	const store = partial<RecordingSidecarStore>({
+		getMarkers: jest.fn(() => Promise.resolve([])),
+		updateMarkers: jest.fn(() => Promise.resolve([])),
+	});
+	const service = new AutoChapterService(
+		app,
+		() => settings,
+		store,
+		undefined,
+		{
+			createLlm: () => llm,
+			probeDuration: () => Promise.resolve(null),
+		},
+	);
+	await service.generate(
+		recording,
+		{ segments: [{ start: 0, end: 62, text: 'Hi' }], speakers: [] },
+		{ notePath: NOTE_PATH, runSettings: settings, notify: () => undefined },
+	);
+	const [prompt] = llm.complete.mock.calls[0] as [LlmPrompt];
+	return prompt.system;
+}
+
 describe('a prompt that names facts of the run', () => {
+	it.each([
+		['llmCleanup', 'cleanup'],
+		['llmSummary', 'summary'],
+		['llmCustom', 'custom'],
+	] as const)('fills a %s prompt', async (kind, task) => {
+		const settings = withPrompt(kind, task, 'About "{{title}}".');
+
+		const system = await systemPromptOf(settings, vaultWith({}));
+
+		expect(system).toContain('About "Weekly sync".');
+	});
+
+	it('leaves the prompt of a task that does not run unrendered, without a notice', async () => {
+		const settings = withPrompt(
+			'llmCleanup',
+			'cleanup',
+			'Clean {{title}}.',
+		);
+		const broken: Profile = {
+			id: 's',
+			kind: 'llmSummary',
+			name: 'Broken summary',
+			body: '{{#if participants}}With {{join participants ", "}}',
+		};
+		settings.profiles.push(broken);
+		setSelectedProfileId(settings, 'llmSummary', broken.id);
+		const warn = jest.spyOn(console, 'warn').mockImplementation();
+
+		const system = await systemPromptOf(settings, vaultWith({}));
+
+		expect(system).toContain('Clean Weekly sync.');
+		expect(noticeMessages()).toEqual([]);
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('fills chapter guidance with the note the run wrote to', async () => {
+		const settings = withPrompt(
+			'chapterPrompt',
+			'summary',
+			'Split the {{properties.project}} meeting "{{title}}" by agenda item.',
+		);
+
+		const system = await chapterPromptOf(
+			settings,
+			vaultWith({ project: 'Atlas' }),
+		);
+
+		expect(system).toContain(
+			'Split the Atlas meeting "Weekly sync" by agenda item.',
+		);
+	});
+
 	it('is sent with the note, the date, the length and the participants', async () => {
 		const settings = withPrompt(
 			'llmSummary',

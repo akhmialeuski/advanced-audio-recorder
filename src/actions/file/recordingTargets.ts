@@ -43,6 +43,12 @@ export const NOTE_PARAM = 'note';
 /** Runs on every recording a note links. */
 export const ALL_FLAG = 'all';
 
+/**
+ * The two ways the command line names a recording's note, for an answer that
+ * asks for one: so every command that needs a note asks in the same words.
+ */
+export const HOW_TO_NAME_THE_NOTE = `${FILE_PARAM}=<note>, or ${NOTE_PARAM}=<note> beside ${PATH_PARAM}=<recording>`;
+
 /** The parameters naming a single file, recording or note. */
 export const FILE_TARGET_PARAMS: CliFlags = {
 	[FILE_PARAM]: valueParam(

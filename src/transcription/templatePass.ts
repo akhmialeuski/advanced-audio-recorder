@@ -20,7 +20,11 @@ import {
 	type ProfileNotesRead,
 	readProfileNotes,
 } from '../settings/ProfileNoteStore';
-import { ProfileKindId, selectedProfile } from '../settings/profiles';
+import {
+	type Profile,
+	ProfileKindId,
+	selectedProfile,
+} from '../settings/profiles';
 import { declaredParts } from '../templates/noteTemplateCheck';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
@@ -30,8 +34,8 @@ import {
 	collectParts,
 	noteTemplateEngine,
 } from '../templates/noteTemplate';
-import { CALLOUT_FORMAT, formatOf } from '../templates/partFormats';
-import { inCallout } from '../templates/partRenderers';
+import { inCallout } from '../templates/calloutSettings';
+import { type PartShape, formatOf } from '../templates/partFormats';
 import {
 	PROPERTIES_ROOT,
 	type RunFacts,
@@ -44,6 +48,8 @@ import {
 import type { TemplateContext } from '../templates/TemplateEngine';
 import {
 	TRANSCRIPT_HELPER,
+	type TranscriptLineOverrides,
+	type TranscriptOverrides,
 	type TranscriptRenderer,
 	transcriptHelper,
 } from '../templates/transcriptPart';
@@ -57,6 +63,7 @@ import {
 	transcriptTurns,
 } from './transcriptFormat';
 import type { Transcript } from './TranscriptTypes';
+import { headingAbove } from './noteTopUp';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { LlmProvider } from './llm/LlmProvider';
 import { type LlmCostSink, runLlmStep } from './llm/llmStep';
@@ -99,13 +106,15 @@ export interface TemplatePassRequest {
 }
 
 /**
- * Ids of the prompt profiles the selected note template names, so a run
- * reads the notes they are kept in before it starts, as it does for the
- * profiles it has selected.
+ * The prompt profiles the selected note template names, so a run reads the
+ * notes they are kept in before it starts, and names a lost one, as it does
+ * for the profiles it has selected.
  * @param settings - The run's settings
- * @returns The ids, none when no template is selected
+ * @returns The profiles, none when no template is selected
  */
-export function templateProfileIds(settings: AudioRecorderSettings): string[] {
+export function templatePartProfiles(
+	settings: AudioRecorderSettings,
+): Profile[] {
 	const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
 	if (!template) {
 		return [];
@@ -115,8 +124,54 @@ export function templateProfileIds(settings: AudioRecorderSettings): string[] {
 			part.profile === undefined
 				? undefined
 				: findPartProfile(settings.profiles, part.profile);
-		return profile ? [profile.id] : [];
+		return profile ? [profile] : [];
 	});
+}
+
+/**
+ * Ids of the prompt profiles the selected note template names.
+ * @param settings - The run's settings
+ * @returns The ids, none when no template is selected
+ */
+export function templateProfileIds(settings: AudioRecorderSettings): string[] {
+	return templatePartProfiles(settings).map((profile) => profile.id);
+}
+
+/**
+ * The option each setting of `{{transcript}}` changes. Typed over every key
+ * of the overrides, so a new one cannot be added without saying what it
+ * changes, and the render and the record of the note both read this table.
+ * `chapters` is not among them: it splits the lines under headings rather
+ * than changing how each line is written.
+ */
+export const TRANSCRIPT_OVERRIDE_OPTIONS = {
+	timestamps: 'includeTimestamps',
+	speakers: 'includeSpeakers',
+} as const satisfies Record<
+	keyof TranscriptLineOverrides,
+	keyof TranscriptMarkdownOptions
+>;
+
+/**
+ * How the transcript lines are written with a template's overrides: each one
+ * the template set replaces its option, the rest keep the run's.
+ * @param options - How the run writes the transcript
+ * @param overrides - What the template changed
+ */
+export function withTranscriptOverrides(
+	options: TranscriptMarkdownOptions,
+	overrides: TranscriptLineOverrides,
+): TranscriptMarkdownOptions {
+	const written = { ...options };
+	for (const key of Object.keys(
+		TRANSCRIPT_OVERRIDE_OPTIONS,
+	) as (keyof TranscriptLineOverrides)[]) {
+		const value = overrides[key];
+		if (value !== undefined) {
+			written[TRANSCRIPT_OVERRIDE_OPTIONS[key]] = value;
+		}
+	}
+	return written;
 }
 
 /**
@@ -171,12 +226,7 @@ export function noteRendering(
 	return {
 		links: (seconds) => links(seconds, formatTimecode(seconds)),
 		renderTranscript: (overrides) => {
-			const lines = {
-				...options,
-				includeTimestamps:
-					overrides.timestamps ?? options.includeTimestamps,
-				includeSpeakers: overrides.speakers ?? options.includeSpeakers,
-			};
+			const lines = withTranscriptOverrides(options, overrides);
 			return overrides.chapters !== undefined
 				? formatTranscriptByChapters(
 						transcript,
@@ -195,22 +245,48 @@ export function noteRendering(
 	};
 }
 
-/** The note a template wrote, and what it changed about the transcript. */
+/**
+ * How a note template wrote the transcript, for the record of the note: what
+ * reads the lines back later, the top-up and the line edits, finds them by
+ * this, not by the settings the template departed from.
+ */
+export interface WrittenTranscript {
+	/**
+	 * What the template changed about the transcript lines it wrote; empty
+	 * when it kept the settings or wrote no transcript.
+	 */
+	readonly overrides: TranscriptOverrides;
+	/**
+	 * The last heading above the transcript in the note the template wrote;
+	 * undefined when it wrote none above it, so the transcript stands under
+	 * the heading the run inserts the note under, or wrote no transcript.
+	 */
+	readonly heading?: string | undefined;
+}
+
+/** The note a template wrote, and how it wrote the transcript. */
 export interface TemplateNote {
 	readonly markdown: string;
 	/** The properties its parts write to the note; none for a plain task. */
 	readonly properties: NoteProperties;
 	/** Name of the template that wrote it; undefined for a plain task. */
 	readonly templateName?: string | undefined;
-	/**
-	 * Whether the transcript lines carry timestamps, when the template said;
-	 * undefined when it kept the setting or wrote no transcript.
-	 */
-	readonly timestamps: boolean | undefined;
+	readonly transcript: WrittenTranscript;
 }
+
+/** Marks where the transcript starts in the note, until it is found. */
+const TRANSCRIPT_MARK = '\u0000aar-transcript\u0000';
 
 /** The parts asked for in one call. */
 type CallGroup = readonly PromptPart[];
+
+/** What the calls for the parts brought back. */
+interface FilledParts {
+	/** Every part's Markdown by name, empty for one that failed. */
+	readonly results: ReadonlyMap<string, string>;
+	/** The parts whose call failed. */
+	readonly failed: ReadonlySet<string>;
+}
 
 /**
  * The calls a set of parts is asked for in: one for every part that shares,
@@ -229,32 +305,43 @@ export function groupCalls(parts: readonly PromptPart[]): CallGroup[] {
  * The Markdown of one part from the model's answer for it.
  * @param spec - The part
  * @param answer - What the model answered; undefined for nothing
- * @param links - Writes a link to a moment of the recording
+ * @param run - What the run adds to the part's own settings: how a link to a
+ *   moment of the recording is written, and the task style of the settings
  */
 export function renderPart(
 	spec: PartSpec,
 	answer: unknown,
-	links?: (seconds: number) => string,
+	run: Pick<PartShape, 'links' | 'taskStyle'> = {},
 ): string {
 	if (answer === undefined || answer === null) {
 		return '';
 	}
 	const format = formatOf(spec.format);
-	const shape = { max: spec.max, options: spec.options, links };
+	const shape: PartShape = { ...run, max: spec.max, options: spec.options };
 	const markdown = format.render(format.read(answer, shape), shape).trim();
-	// A callout part is its own callout; any other is put in one on request.
-	return markdown === '' || format.id === CALLOUT_FORMAT
-		? markdown
-		: inCallout(markdown, spec.options);
+	// In a callout when the part asks for one; the settings of a part of the
+	// callout format hold no callout setting, as it writes one already.
+	return markdown === '' ? markdown : inCallout(markdown, spec.options);
 }
 
 /** Runs one template over one transcript. */
 export class TemplatePass {
-	constructor(private readonly request: TemplatePassRequest) {}
+	/**
+	 * Why the last call that failed did, thrown when every call did so the
+	 * notice says why: the vendor's answer, or the advice of an answer cut at
+	 * the limit.
+	 */
+	private lastFailure: Error;
+
+	constructor(private readonly request: TemplatePassRequest) {
+		this.lastFailure = new Error(
+			`No part of the note template "${request.templateName}" could be filled.`,
+		);
+	}
 
 	/**
 	 * Builds the note.
-	 * @returns The note's Markdown, and the timestamps it decided on
+	 * @returns The note's Markdown, and what it changed about the transcript
 	 * @throws TemplateRenderError when the template cannot be rendered
 	 * @throws Error when every call the parts needed failed
 	 */
@@ -272,10 +359,10 @@ export class TemplatePass {
 			[CHAPTERS_VARIABLE]: this.request.chapters ?? '',
 		};
 		const specs = collectParts(template, context);
-		const results = await this.fillParts(specs, facts);
+		const filled = await this.fillParts(specs, facts);
 		return {
-			...this.assemble(context, results),
-			properties: noteProperties(specs, results),
+			...this.assemble(context, filled),
+			properties: noteProperties(specs, filled.results),
 			templateName: this.request.templateName,
 		};
 	}
@@ -285,13 +372,14 @@ export class TemplatePass {
 	 * and writes each answer as its format does.
 	 * @param specs - The parts the template asks for
 	 * @param facts - The facts of the run
-	 * @returns Every part's Markdown by name, empty for one that failed
+	 * @returns Every part's Markdown by name, empty for one that failed, and
+	 *   the parts whose call failed
 	 * @throws Error when every call the parts needed failed
 	 */
 	private async fillParts(
 		specs: readonly PartSpec[],
 		facts: RunFacts,
-	): Promise<Map<string, string>> {
+	): Promise<FilledParts> {
 		const links = this.request.rendering?.links;
 		// A part the model does not fill is its own body, and costs no call.
 		const results = new Map<string, string>(
@@ -313,34 +401,35 @@ export class TemplatePass {
 			for (const { spec } of group) {
 				results.set(
 					spec.name,
-					renderPart(spec, answers.get(spec.name), links),
+					renderPart(spec, answers.get(spec.name), {
+						links,
+						taskStyle:
+							this.request.source.settings.llmTemplateTaskStyle,
+					}),
 				);
 			}
 		}
 		this.reportFailures(groups, failed);
-		return results;
+		return { results, failed: new Set(failed) };
 	}
 
 	/**
 	 * Tells the user which parts are missing, and fails the pass when all are.
 	 * @param groups - The calls the parts were asked in
 	 * @param failed - The parts whose call failed
-	 * @throws Error when every call failed
+	 * @throws Error when every call failed, with why the last one did
 	 */
 	private reportFailures(
 		groups: readonly CallGroup[],
 		failed: readonly string[],
 	): void {
-		const { templateName } = this.request;
 		const asked = groups.reduce((sum, group) => sum + group.length, 0);
 		if (asked > 0 && failed.length === asked) {
-			throw new Error(
-				`no part of the note template "${templateName}" could be filled`,
-			);
+			throw this.lastFailure;
 		}
 		if (failed.length > 0) {
 			new Notice(
-				`The note template "${templateName}" was written without ${failed.map((name) => `"${name}"`).join(', ')}: the model could not be reached for ${failed.length === 1 ? 'it' : 'them'}.`,
+				`The note template "${this.request.templateName}" was written without ${failed.map((name) => `"${name}"`).join(', ')}: no answer the plugin could read came back for ${failed.length === 1 ? 'it' : 'them'}.`,
 			);
 		}
 	}
@@ -349,24 +438,38 @@ export class TemplatePass {
 	 * The note with every part's result in its place, and the transcript
 	 * written as the template asks.
 	 * @param context - What the template reads
-	 * @param results - Every part's Markdown, by name
+	 * @param filled - Every part's Markdown by name, and the parts whose call
+	 *   failed
 	 */
 	private assemble(
 		context: TemplateContext,
-		results: ReadonlyMap<string, string>,
-	): Pick<TemplateNote, 'markdown' | 'timestamps'> {
+		{ results, failed }: FilledParts,
+	): Pick<TemplateNote, 'markdown' | 'transcript'> {
 		const { rendering, template } = this.request;
-		let timestamps: boolean | undefined;
+		let written: TranscriptOverrides = {};
 		const helpers = rendering
 			? {
 					[TRANSCRIPT_HELPER]: transcriptHelper((overrides) => {
-						timestamps = overrides.timestamps;
-						return rendering.renderTranscript(overrides);
+						written = overrides;
+						return `${TRANSCRIPT_MARK}${rendering.renderTranscript(overrides)}`;
 					}),
 				}
 			: {};
-		const markdown = assembleNote(template, context, results, helpers);
-		return { markdown, timestamps };
+		const marked = assembleNote(template, context, results, {
+			failed,
+			helpers,
+		});
+		const at = marked.indexOf(TRANSCRIPT_MARK);
+		return {
+			markdown: marked.split(TRANSCRIPT_MARK).join(''),
+			transcript: {
+				overrides: written,
+				heading:
+					at === -1
+						? undefined
+						: headingAbove(marked.slice(0, at).split('\n')),
+			},
+		};
 	}
 
 	/**
@@ -407,7 +510,8 @@ export class TemplatePass {
 	 * Asks for the parts of one call.
 	 * @param group - The parts
 	 * @param facts - The facts of the run
-	 * @returns The answer per part, or undefined when the call failed
+	 * @returns The answer per part, or undefined when the call failed or its
+	 *   answer could not be read
 	 */
 	private async ask(
 		group: CallGroup,
@@ -434,13 +538,24 @@ export class TemplatePass {
 				costSink: request.costSink,
 				signal: request.signal,
 			});
-			return readTemplateAnswer(
+			const answers = readTemplateAnswer(
 				output,
 				group.map((part) => part.spec.name),
 			);
+			if (!answers) {
+				this.lastFailure = new Error(
+					`The model's answer for the note template "${request.templateName}" held no JSON object naming its parts.`,
+				);
+				console.warn(
+					`${PLUGIN_LOG_PREFIX} ${this.lastFailure.message}`,
+				);
+			}
+			return answers;
 		} catch (error) {
 			// A cancel is not a failed part: it ends the whole run.
 			request.signal?.throwIfAborted();
+			this.lastFailure =
+				error instanceof Error ? error : new Error(String(error));
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} A call for the note template "${request.templateName}" failed.`,
 				error,

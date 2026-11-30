@@ -6,6 +6,7 @@
  */
 
 import type { Editor } from 'obsidian';
+import { type FileContext, actionNotePath } from 'src/actions/file/FileContext';
 import {
 	RecordingOrigin,
 	type LinkLocation,
@@ -158,5 +159,44 @@ describe('what two handlers of one menu found together', () => {
 		const merged = RecordingOrigin.direct().merge(RecordingOrigin.direct());
 
 		expect(merged.offersPlainDelete()).toBe(true);
+	});
+});
+
+// The export and the structure actions both resolve their note through this
+// one function, so the rule cannot drift between them.
+describe('the note an action resolves now', () => {
+	const active = createFile('Meetings/retro.md');
+
+	it.each([
+		[
+			'the note it was reached through',
+			RecordingOrigin.inNote(note),
+			note.path,
+		],
+		[
+			'the active note when it was reached on its own',
+			RecordingOrigin.direct(),
+			active.path,
+		],
+		[
+			'none when the command line named none',
+			RecordingOrigin.named(null),
+			'',
+		],
+	])('is %s', (_case, origin, expected) => {
+		const context = partial<FileContext>({
+			origin,
+			services: partial<FileContext['services']>({
+				app: partial<FileContext['services']['app']>({
+					workspace: partial<
+						FileContext['services']['app']['workspace']
+					>({
+						getActiveFile: () => active,
+					}),
+				}),
+			}),
+		});
+
+		expect(actionNotePath(context)).toBe(expected);
 	});
 });

@@ -8,13 +8,13 @@ import {
 	collectSpeakers,
 	dominantSegmentLanguage,
 	normalizeSegments,
-	normalizeWhitespace,
 	offsetSegment,
 	plainText,
 	segmentLanguages,
 	stitchChunks,
 	stripSpeakers,
 } from 'src/transcription/transcriptModel';
+import { normalizeWhitespace } from 'src/templates/markdownSafety';
 import { at } from '../helpers/assertions';
 import type {
 	Transcript,

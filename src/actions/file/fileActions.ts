@@ -22,11 +22,16 @@ import { AudioProcessingModal } from '../../cleanup/AudioProcessingModal';
 import { insertProcessedAudioEmbed } from '../../recording/NoteInserter';
 import type { ActionFamily } from '../core/PluginAction';
 import type { ActionServices } from '../core/actionServices';
-import type { FileAction, FileContext } from './FileContext';
+import {
+	type FileAction,
+	type FileContext,
+	actionNotePath,
+} from './FileContext';
 import {
 	activeRecordings,
 	describeRecording,
 	namedRecordings,
+	HOW_TO_NAME_THE_NOTE,
 	RECORDING_TARGET_PARAMS,
 } from './recordingTargets';
 import {
@@ -373,7 +378,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			description:
 				'Move a recording to the trash and remove its links from the note named.',
 			unavailable: ({ file }: FileContext): string =>
-				`Name the note to remove the links of ${file.path} from: file=<note>, or note=<note> beside path=<recording>.`,
+				`Name the note to remove the links of ${file.path} from: ${HOW_TO_NAME_THE_NOTE}.`,
 			execute: deleteRecordingWithLink,
 		},
 	},
@@ -405,11 +410,7 @@ async function openChapterExport(context: FileContext): Promise<void> {
 		new Notice('This recording has no chapters or markers to export.');
 		return;
 	}
-	const note = context.origin.noteForDialog();
-	const notePath =
-		note === undefined
-			? (services.app.workspace.getActiveFile()?.path ?? '')
-			: (note?.path ?? '');
+	const notePath = actionNotePath(context);
 	new ChapterExportModal(services.app, {
 		file,
 		markers,
