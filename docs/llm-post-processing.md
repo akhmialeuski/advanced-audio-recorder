@@ -415,7 +415,7 @@ Reading a property sends its value to the model, and writing one sends nothing a
 
 ![The LLM post-processing settings with Task set to Structure with a template, the Note template profile row set to Weekly sync, and the Template output row set to Into the recording's note](images/settings-llm-template-output.png)
 
-A run with no note to go into, such as **Transcribe audio** on the recording itself, writes the template's note as a note of its own instead of a transcript file, since what a template writes is a note.
+A run with no note to go into, such as **Transcribe audio** on the recording itself, writes the template's note as a note of its own instead of a transcript file, since what a template writes is a note. So does a run whose **Transcript destination** keeps the transcript out of the note (**File** or **Link**): the transcript goes where the destination says, and the template's note is written as a note of its own beside it, since the transcript file holds none of the parts.
 
 #### Structuring a transcript you already have
 

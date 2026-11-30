@@ -129,7 +129,7 @@ describe('structuring a transcript from the command line', () => {
 
 		await expect(
 			structureTranscriptFromCli(sut.context, { output: 'daily' }),
-		).resolves.toBe('output= takes note or separate.');
+		).resolves.toBe('output=daily is not one of: note, separate.');
 	});
 
 	it('names the templates there are when the one typed is not among them', async () => {

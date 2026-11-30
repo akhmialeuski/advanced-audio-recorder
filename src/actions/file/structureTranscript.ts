@@ -7,9 +7,15 @@
 
 import type { CliData, CliFlags } from 'obsidian';
 import { loadTranscriptLines } from '../../chapters/transcriptSources';
-import { valueParam, cliText } from '../../obsidian/cliArgs';
+import {
+	choiceParam,
+	cliChoice,
+	cliText,
+	valueParam,
+} from '../../obsidian/cliArgs';
+import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
+import { isRefusal } from '../../utils/refusal';
 import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
-import { TemplateOutput } from '../../transcription/llmPostProcess';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
 	StructureTranscriptModal,
@@ -18,40 +24,20 @@ import {
 import type { ActionServices } from '../core/actionServices';
 import { type FileContext, actionNotePath } from './FileContext';
 
+/** The places the note goes, as `output=` takes them. */
+const OUTPUT_VALUES = TEMPLATE_OUTPUT_OPTIONS.map((option) => option.value);
+
 /** The parameters of the structure command, beyond its target. */
 export const STRUCTURE_PARAMS: CliFlags = {
 	template: valueParam(
 		'<template>',
 		'Note template profile, by name. Defaults to the one this recording was last structured with.',
 	),
-	output: valueParam(
-		'<note|separate>',
+	output: choiceParam(
+		OUTPUT_VALUES,
 		"Into the recording's note, or a note of its own next to the recording. Defaults to the setting.",
 	),
 };
-
-/** The values `output=` takes, by what is typed. */
-const CLI_OUTPUTS: ReadonlyMap<string, TemplateOutput> = new Map(
-	Object.values(TemplateOutput).map((output) => [output, output]),
-);
-
-/**
- * Where the note goes, as typed after `output=`.
- * @param typed - What was typed, null for nothing
- * @returns The output, undefined for the setting's, or the answer when what
- *   was typed is not one
- */
-function cliOutput(
-	typed: string | null,
-): { output: TemplateOutput | undefined } | { refusal: string } {
-	if (typed === null) {
-		return { output: undefined };
-	}
-	const output = CLI_OUTPUTS.get(typed.trim().toLowerCase());
-	return output
-		? { output }
-		: { refusal: `output= takes ${[...CLI_OUTPUTS.keys()].join(' or ')}.` };
-}
 
 /**
  * The structurer an action runs, over the services every action shares.
@@ -137,8 +123,8 @@ export async function structureTranscriptFromCli(
 	args: CliData,
 ): Promise<string> {
 	const { file, services } = context;
-	const output = cliOutput(cliText(args, 'output'));
-	if ('refusal' in output) {
+	const output = cliChoice(args, 'output', OUTPUT_VALUES);
+	if (isRefusal(output)) {
 		return output.refusal;
 	}
 	const template = await cliTemplate(context, cliText(args, 'template'));
@@ -157,7 +143,7 @@ export async function structureTranscriptFromCli(
 		file,
 		notePath: targetNote(context),
 		templateId: template.id,
-		output: output.output,
+		output: output.value ?? undefined,
 		source,
 	});
 	return outcome.message;

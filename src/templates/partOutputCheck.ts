@@ -16,7 +16,7 @@ import { type AstCall, literal, setting } from './templateLiterals';
  * @param node - The part's call
  * @returns The name, undefined for a part written in the body
  */
-export function propertyOf(node: AstCall): string | undefined {
+function propertyOf(node: AstCall): string | undefined {
 	const value = literal(setting(node, PROPERTY_SETTING));
 	return typeof value === 'string' && value.trim() !== ''
 		? value.trim()
@@ -32,10 +32,14 @@ export function asksModel(node: AstCall): boolean {
 }
 
 /**
- * Settings that do nothing on a part its own text fills.
+ * What is wrong with a part's model setting beyond its kind, which the
+ * settings schema judges with every other setting
+ * ({@link module:templates/partSettings}): the settings that do nothing on a
+ * part its own text fills.
  * @param node - The part's call
+ * @returns The problems, each a sentence to follow the part's label
  */
-function unaskedProblems(node: AstCall): string[] {
+export function partOutputProblems(node: AstCall): string[] {
 	if (asksModel(node)) {
 		return [];
 	}
@@ -51,17 +55,6 @@ function unaskedProblems(node: AstCall): string[] {
 				]
 			: []),
 	];
-}
-
-/**
- * What is wrong with a part's property and model settings beyond their kind,
- * which the settings schema judges with every other setting
- * ({@link module:templates/partSettings}).
- * @param node - The part's call
- * @returns The problems, each a sentence to follow the part's label
- */
-export function partOutputProblems(node: AstCall): string[] {
-	return unaskedProblems(node);
 }
 
 /**
