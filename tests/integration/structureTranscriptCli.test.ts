@@ -241,6 +241,35 @@ describe('structuring a transcript from the command line', () => {
 		);
 	});
 
+	it('applies the selected template when the note names none, and says so', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		const other: Profile = { ...PLAIN, id: 'other', name: 'Other' };
+		sut.settings.profiles = [other, PLAIN];
+		sut.settings.selectedProfileIds.llmTemplate = PLAIN.id;
+		jest.mocked(
+			sut.services.recordingSidecar.getTranscript,
+		).mockResolvedValue({
+			...emptyTranscriptSection(),
+			appliedTemplate: {
+				profileId: other.id,
+				name: 'Other',
+				appliedAt: 't',
+			},
+		});
+		const { getFileCache } = asMockApp(sut.app).metadataCache;
+		const cacheOf = getFileCache.getMockImplementation();
+		getFileCache.mockImplementation((note) => ({
+			...(cacheOf?.(note) as object),
+			...(note.path === MEETING
+				? { frontmatter: { 'note-template': 'Retro' } }
+				: {}),
+		}));
+
+		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
+			`The note's note-template property names "Retro", and no note template is called that, so "Plain" from the settings was used. Structured standup.webm with "Plain" into ${MEETING}.`,
+		);
+	});
+
 	it('falls back to the first template when the sidecar cannot be read', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);
 		sut.settings.profiles = [PLAIN];

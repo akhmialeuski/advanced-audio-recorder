@@ -235,14 +235,22 @@ describe('the note template a run applies', () => {
 		},
 	};
 
+	/** What the pipeline brings back when the template wrote the note. */
+	const structured: Partial<TranscribeRunResult> = {
+		noteTemplate: { name: 'Meeting', properties: {} },
+	};
+
 	/**
 	 * Runs into the meeting note, which lies in the folder a template declares.
 	 * @param run - What differs in the request
+	 * @param result - What the pipeline brings back
 	 */
 	async function runIntoMeeting(
 		run: Partial<RecordingTranscriptionRequest> = {},
+		result: Partial<TranscribeRunResult> = structured,
 	): Promise<string> {
 		const sut = createSut();
+		pipeline.mockResolvedValue(finished(result));
 		asMockApp(sut.app).vault.seed([{ path: NOTE, content: '' }]);
 		await sut.transcriber.transcribe(request(templated, run));
 		const [, getSettings] = at(pipeline.mock.calls, 0);
@@ -254,6 +262,14 @@ describe('the note template a run applies', () => {
 		expect(noticeMessages()).toContain(
 			'Structured with "Meeting", picked by the folder Meetings.',
 		);
+	});
+
+	// The template step keeps the raw transcript when its call fails or the
+	// template cannot be rendered, and says so in a notice of its own.
+	it('names no template when none wrote the note', async () => {
+		await runIntoMeeting({}, {});
+
+		expect(noticeMessages().join()).not.toContain('Structured with');
 	});
 
 	it('keeps the template picked for the run', async () => {

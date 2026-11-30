@@ -215,7 +215,8 @@ export class TranscriptionModal extends PluginModal {
 	private readonly notePath: string;
 	/**
 	 * Which template the note calls for, and why. Routed again on every
-	 * preset pick, since a preset starts the run's options over.
+	 * preset pick, since a preset starts the run's options over, and once
+	 * when the run comes to write a template note.
 	 */
 	private route: TemplateRoute | undefined;
 
@@ -286,6 +287,17 @@ export class TranscriptionModal extends PluginModal {
 			route.templateId,
 		);
 		return route;
+	}
+
+	/**
+	 * Routes the run once it comes to write a template note, after the dialog
+	 * opened on a task that wrote none, and never again after that, so a
+	 * template picked in the dialog is not overwritten by the note's rules.
+	 */
+	private routeOnTemplateTask(): void {
+		if (this.route === undefined) {
+			this.route = this.routeTemplate();
+		}
 	}
 
 	/**
@@ -697,7 +709,10 @@ export class TranscriptionModal extends PluginModal {
 			name: 'LLM post-processing',
 			desc: 'Clean up, summarize, or apply a custom instruction with an LLM.',
 			get: () => s.llmPostProcessEnabled,
-			set: (v) => (s.llmPostProcessEnabled = v),
+			set: (v) => {
+				s.llmPostProcessEnabled = v;
+				this.routeOnTemplateTask();
+			},
 			rerender: true,
 		});
 		if (s.llmPostProcessEnabled) {
@@ -708,7 +723,10 @@ export class TranscriptionModal extends PluginModal {
 				name: 'LLM task',
 				options: LLM_TASK_OPTIONS,
 				get: () => s.llmPostProcessTask,
-				set: (v) => (s.llmPostProcessTask = v as LlmTask),
+				set: (v) => {
+					s.llmPostProcessTask = v as LlmTask;
+					this.routeOnTemplateTask();
+				},
 				// Drawn again so the profile row below offers the new task's.
 				rerender: true,
 			});

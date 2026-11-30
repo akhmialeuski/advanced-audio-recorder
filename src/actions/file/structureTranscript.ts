@@ -15,11 +15,16 @@ import {
 } from '../../obsidian/cliArgs';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
 import { isRefusal } from '../../utils/refusal';
-import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
+import {
+	ProfileKindId,
+	findProfile,
+	profilesOfKind,
+} from '../../settings/profiles';
 import { routedNoteOf } from '../../transcription/runFacts';
 import {
 	noteRuleTemplateId,
 	routeTemplate,
+	unknownTemplateText,
 } from '../../templates/templateRouting';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
@@ -87,13 +92,16 @@ export function openStructureTranscript(context: FileContext): void {
  * regard to case, else the dialog's default.
  * @param context - The recording
  * @param name - The name typed, null for none
- * @returns The template's id, or the answer when no template fits
+ * @param notePath - The note whose rules choose the template; '' for none
+ * @returns The template's id with the sentence saying the note's property
+ *   named no template ('' when it did not), or the answer when no template
+ *   fits
  */
 async function cliTemplate(
 	context: FileContext,
 	name: string | null,
 	notePath: string,
-): Promise<{ id: string } | { refusal: string }> {
+): Promise<{ id: string; unknown: string } | { refusal: string }> {
 	const settings = context.services.getSettings();
 	const templates = profilesOfKind(
 		settings.profiles,
@@ -104,7 +112,7 @@ async function cliTemplate(
 			(template) => template.name.toLowerCase() === name.toLowerCase(),
 		);
 		return named
-			? { id: named.id }
+			? { id: named.id, unknown: '' }
 			: {
 					refusal: `No note template is called "${name}". There are: ${templates.map((template) => template.name).join(', ') || 'none'}.`,
 				};
@@ -119,7 +127,17 @@ async function cliTemplate(
 		context.file.path,
 		noteRuleTemplateId(route),
 	);
-	return id === '' ? { refusal: 'There is no note template yet.' } : { id };
+	if (id === '') {
+		return { refusal: 'There is no note template yet.' };
+	}
+	// A property naming no template falls back to the settings' selection,
+	// and the answer says so before what the run did.
+	const fallback =
+		id === route.templateId ? findProfile(templates, id) : undefined;
+	return {
+		id,
+		unknown: fallback ? unknownTemplateText(route, fallback.name) : '',
+	};
 }
 
 /**
@@ -162,5 +180,7 @@ export async function structureTranscriptFromCli(
 		output: output.value ?? undefined,
 		source,
 	});
-	return outcome.message;
+	return [template.unknown, outcome.message]
+		.filter((sentence) => sentence !== '')
+		.join(' ');
 }

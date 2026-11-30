@@ -1548,6 +1548,98 @@ describe('TranscriptionModal profile of the post-processing task', () => {
 		expect(rowDescription(row())).not.toContain('Applies');
 	});
 
+	// The dialog may open on a task that writes no template note, and be
+	// switched to one: the note's rules decide then, as they would have had
+	// it opened on that task.
+	describe('switched to a template after it opened', () => {
+		/** Lecture declares the folder of the note; the settings select Sync. */
+		function openedOnSummary(
+			settings: Partial<AudioRecorderSettings>,
+		): TranscriptionModal {
+			const templates = settingsWithTemplates();
+			const app = new App();
+			asMockApp(app).vault.seed([{ path: 'Meetings/a.md', content: '' }]);
+			const modal = new TranscriptionModal(
+				app,
+				createAudioFile(),
+				() => ({
+					...templates,
+					profiles: templates.profiles.map((profile) =>
+						profile.id === 't2'
+							? { ...profile, routeFolder: 'Meetings' }
+							: profile,
+					),
+					...settings,
+				}),
+				{ transcriber, notePath: 'Meetings/a.md' },
+			);
+			modal.onOpen();
+			return modal;
+		}
+
+		it.each([
+			[
+				'the task',
+				{ llmPostProcessTask: 'summary' as const },
+				(modal: TranscriptionModal) => {
+					const task = rowSelect(
+						settingRow(modal.contentEl, 'LLM task'),
+					);
+					task.value = 'template';
+					task.dispatchEvent(new Event('change'));
+				},
+			],
+			[
+				'post-processing',
+				{ llmPostProcessEnabled: false },
+				(modal: TranscriptionModal) => {
+					toggleByName(modal, 'LLM post-processing').click();
+				},
+			],
+		])(
+			'applies the template the note calls for when %s turns to it',
+			async (_label, settings, turn) => {
+				const modal = openedOnSummary(settings);
+
+				turn(modal);
+				await tick();
+				const row = settingRow(
+					modal.contentEl,
+					'Note template profile',
+				);
+
+				expect(rowSelect(row).value).toBe('t2');
+				expect(rowDescription(row)).toContain(
+					'Applies, picked by the folder Meetings.',
+				);
+			},
+		);
+
+		it('keeps a template picked in the dialog when the task turns again', async () => {
+			const modal = openedOnSummary({ llmPostProcessTask: 'summary' });
+			const task = () =>
+				rowSelect(settingRow(modal.contentEl, 'LLM task'));
+			const pick = (value: string) => {
+				task().value = value;
+				task().dispatchEvent(new Event('change'));
+			};
+			pick('template');
+			await tick();
+			const template = () =>
+				rowSelect(settingRow(modal.contentEl, 'Note template profile'));
+			template().value = 't1';
+			template().dispatchEvent(new Event('change'));
+			await tick();
+
+			pick('summary');
+			await tick();
+			pick('template');
+			await tick();
+
+			expect(template().value).toBe('t1');
+		});
+	});
+
 	it('follows the task: a summary offers the summary prompts', async () => {
 		const modal = openedOver(settingsWithTemplates());
 

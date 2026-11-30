@@ -218,6 +218,30 @@ describe('StructureTranscriptModal', () => {
 		);
 	});
 
+	// A property naming no template is the note deciding: the dialog falls
+	// back to the settings' selection, not to the template last applied, and
+	// says why.
+	it('opens on the selected template when the note names none, and says so', async () => {
+		asMockApp(app).vault.seed([{ path: 'Meetings/Retro.md', content: '' }]);
+		asMockApp(app).metadataCache.getFileCache.mockImplementation((note) =>
+			note.path === 'Meetings/Retro.md'
+				? { frontmatter: { 'note-template': 'Retro' } }
+				: null,
+		);
+		const { modal, settings } = build({
+			applied: 'b',
+			notePath: 'Meetings/Retro.md',
+		});
+		setSelectedProfileId(settings, 'llmTemplate', 'a');
+
+		await open(modal);
+
+		expect(modal.contentEl.querySelector('select')?.value).toBe('a');
+		expect(modal.contentEl.textContent).toContain(
+			`The note's note-template property names "Retro", and no note template is called that, so "Sync" from the settings was used. Applies, selected in the settings.`,
+		);
+	});
+
 	it('says so when the selected model has no built-in rate', async () => {
 		const { modal } = build({
 			settings: {

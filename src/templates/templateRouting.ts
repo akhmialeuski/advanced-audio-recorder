@@ -273,12 +273,15 @@ export function unknownTemplateText(
 
 /**
  * The template a rule of the note chose, for a caller that weighs it against
- * choices of its own before the settings' selection.
+ * choices of its own before the settings' selection. A property naming no
+ * template is the note deciding too: it falls back to the settings'
+ * selection, which the caller then names with the reason.
  * @param route - The route
  * @returns The id; undefined when only the settings decided
  */
 export function noteRuleTemplateId(route: TemplateRoute): string | undefined {
-	return route.reason === TemplateRouteReason.Settings
+	return route.reason === TemplateRouteReason.Settings &&
+		route.unknownName === undefined
 		? undefined
 		: route.templateId;
 }

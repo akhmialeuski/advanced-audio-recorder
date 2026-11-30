@@ -18,6 +18,7 @@ import {
 } from '../chapters/transcriptSources';
 import {
 	ProfileKindId,
+	findProfile,
 	profilesOfKind,
 	selectedProfileId,
 	setSelectedProfileId,
@@ -36,6 +37,7 @@ import {
 	routeReasonText,
 	routeTemplate,
 	type TemplateRoute,
+	unknownTemplateText,
 } from '../templates/templateRouting';
 import type { TranscriptStructurer } from '../transcription/TranscriptStructurer';
 import { CancellationSource } from '../utils/cancellation';
@@ -235,9 +237,19 @@ export class StructureTranscriptModal extends PluginModal {
 		const intro =
 			'Builds the note from the transcript this recording already has, without transcribing it again.';
 		const route = this.route;
-		return route && noteRuleTemplateId(route) === this.templateId
-			? `${intro} Applies, ${routeReasonText(route)}.`
-			: intro;
+		if (!route || noteRuleTemplateId(route) !== this.templateId) {
+			return intro;
+		}
+		const name =
+			findProfile(this.options.getSettings().profiles, this.templateId)
+				?.name ?? '';
+		return [
+			intro,
+			unknownTemplateText(route, name),
+			`Applies, ${routeReasonText(route)}.`,
+		]
+			.filter((sentence) => sentence !== '')
+			.join(' ');
 	}
 
 	/**
