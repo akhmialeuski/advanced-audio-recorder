@@ -22,6 +22,7 @@ import {
 	type RecordingRange,
 } from './partFailure';
 import { formatTranscriptMarkdown } from './transcriptFormat';
+import { quoteMarker, quoted } from '../templates/markdownSafety';
 import type { Transcript } from './TranscriptTypes';
 
 /** What one stretch of a top-up puts into the note. */
@@ -44,6 +45,8 @@ interface AnchoredLine {
 	index: number;
 	/** The whole second its timecode link points at. */
 	seconds: number;
+	/** The quote marker it opens with, `> ` inside a callout, '' outside. */
+	marker: string;
 }
 
 /**
@@ -88,8 +91,33 @@ function findCallout(
 		: null;
 }
 
+/**
+ * Whether a line is blank, the bare quote marker of a blank line inside a
+ * callout included; past the note's end there is no line to be blank.
+ * @param line - One line of the note, undefined past its end
+ */
+function isBlank(line: string | undefined): boolean {
+	return (
+		line !== undefined && line.slice(quoteMarker(line).length).trim() === ''
+	);
+}
+
 /** A Markdown heading line, which ends the section a transcript lies in. */
 const HEADING_LINE = /^#{1,6}\s/;
+
+/**
+ * The last heading among lines, as the top-up reads a heading: the section a
+ * transcript lies in opens at it. A writer that records the heading its
+ * transcript stands under asks here, so the two never judge a heading apart.
+ * @param lines - The lines above the transcript
+ * @returns The heading line trimmed, or undefined when none is a heading
+ */
+export function headingAbove(lines: readonly string[]): string | undefined {
+	return [...lines]
+		.reverse()
+		.find((line) => HEADING_LINE.test(line))
+		?.trim();
+}
 
 /**
  * The lines of the run's transcript in a note, by their timecode links.
@@ -114,7 +142,9 @@ function transcriptAnchors(
 ): AnchoredLine[] {
 	const anchors = lines.flatMap((line, index) => {
 		const seconds = secondsOf(line);
-		return seconds === null ? [] : [{ index, seconds }];
+		return seconds === null
+			? []
+			: [{ index, seconds, marker: quoteMarker(line) }];
 	});
 	const sectionFrom = (start: number): AnchoredLine[] => {
 		const end = lines.findIndex(
@@ -188,13 +218,18 @@ export function spliceTranscriptNote(
 		inserted.set(before, [...(inserted.get(before) ?? []), ...rows]);
 	};
 	// A rendered line is followed by a blank one, so the blank line goes with
-	// it and a replaced stretch leaves no double gap behind.
+	// it and a replaced stretch leaves no double gap behind. Inside a callout
+	// the blank line is the bare quote marker.
 	const remove = (index: number): void => {
 		removed.add(index);
-		if (lines[index + 1]?.trim() === '') {
+		if (isBlank(lines[index + 1])) {
 			removed.add(index + 1);
 		}
 	};
+	// Rows take the quote marker of the line they are placed beside, so a
+	// transcript a template wrote in a callout stays in one callout.
+	const beside = (line: AnchoredLine, rows: readonly string[]): string[] =>
+		rows.map((row) => quoted(row, line.marker));
 
 	const warning = findCallout(lines, first.index);
 	if (warning) {
@@ -220,12 +255,18 @@ export function spliceTranscriptNote(
 		if (next) {
 			insert(
 				next.index,
-				rows.flatMap((row) => [row, '']),
+				beside(
+					next,
+					rows.flatMap((row) => [row, '']),
+				),
 			);
 		} else {
 			insert(
 				last.index + 1,
-				rows.flatMap((row) => ['', row]),
+				beside(
+					last,
+					rows.flatMap((row) => ['', row]),
+				),
 			);
 		}
 	}
@@ -385,10 +426,13 @@ export class TranscriptNoteTopUp {
 	): NoteStretchFill[] {
 		const options = {
 			...noteMarkdownOptions(note.output.templates, this.settings),
-			// The record keeps no speaker switch, and the run strips the
-			// labels when diarization is off, so the current switch decides
-			// exactly as it did for the rest of the note.
-			includeSpeakers: this.settings.transcriptIncludeSpeakers,
+			// The speakers the note was written with, as a template may have
+			// changed them; a record from before they were kept reads as the
+			// current switch. The run strips the labels when diarization is
+			// off, so either decides exactly as it did for the rest of the note.
+			includeSpeakers:
+				note.output.templates.includeSpeakers ??
+				this.settings.transcriptIncludeSpeakers,
 		};
 		const links = timecodeLinkBuilder(this.app, this.audio, note.file.path);
 		const placed = new Set<object>();

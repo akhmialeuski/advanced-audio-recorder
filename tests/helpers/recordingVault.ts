@@ -16,6 +16,7 @@ import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { asMockApp } from './obsidianMock';
 import { commonActionServices } from './doubles';
+import { noteReferences } from './createApp';
 
 /** What a suite says about its vault. */
 export interface RecordingVaultOptions {
@@ -71,54 +72,6 @@ const textOf = (note: readonly string[] | string): string =>
 	typeof note === 'string' ? note : noteText(note);
 
 /**
- * The links and embeds of a note as the metadata cache reports them,
- * positions and all, read off its text.
- * @param content - The note's text
- */
-function referencesOf(content: string): {
-	links: unknown[];
-	embeds: unknown[];
-	frontmatterLinks: unknown[];
-} {
-	const found: {
-		links: unknown[];
-		embeds: unknown[];
-		frontmatterLinks: unknown[];
-	} = { links: [], embeds: [], frontmatterLinks: [] };
-	// A link in the properties block is a property's value, which the cache
-	// reports apart from the body's, with no position.
-	const frontmatterEnd = content.startsWith('---\n')
-		? content.indexOf('\n---', 4)
-		: -1;
-	let offset = 0;
-	content.split('\n').forEach((line, index) => {
-		for (const match of line.matchAll(
-			/(!?)\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
-		)) {
-			const start = offset + match.index;
-			if (start < frontmatterEnd) {
-				found.frontmatterLinks.push({ link: match[2], key: 'audio' });
-				continue;
-			}
-			(match[1] ? found.embeds : found.links).push({
-				link: match[2],
-				original: match[0],
-				position: {
-					start: { line: index, col: match.index, offset: start },
-					end: {
-						line: index,
-						col: match.index + match[0].length,
-						offset: start + match[0].length,
-					},
-				},
-			});
-		}
-		offset += line.length + 1;
-	});
-	return found;
-}
-
-/**
  * Builds the vault.
  * @param options - Its recordings, notes, active file and settings
  * @returns The vault and services over it
@@ -154,7 +107,7 @@ export function recordingVault(
 	mock.metadataCache.getFileCache.mockImplementation(
 		(note: { path: string }) => {
 			const text = texts.get(note.path);
-			return text === undefined ? null : referencesOf(text);
+			return text === undefined ? null : noteReferences(text);
 		},
 	);
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(

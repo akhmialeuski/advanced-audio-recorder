@@ -15,7 +15,7 @@ import type { LlmPrompt } from './llmPostProcess';
 import type { PartSpec } from '../templates/noteTemplate';
 import { formatOf } from '../templates/partFormats';
 import type { RunFacts } from '../templates/runVariables';
-import { formatDuration } from '../templates/templateHelpers';
+import { formatDate, formatDuration } from '../templates/templateHelpers';
 import type { Transcript } from './TranscriptTypes';
 import { formatTimecode } from '../utils/TimeUtils';
 import { parseJsonAnswer } from './llm/jsonAnswer';
@@ -56,9 +56,7 @@ function recordingClause(facts: RunFacts): string {
 		`Title: ${facts.title}`,
 		...(facts.recordedAt === null
 			? []
-			: [
-					`Recorded: ${new Date(facts.recordedAt).toISOString().slice(0, 10)}`,
-				]),
+			: [`Recorded: ${formatDate(facts.recordedAt)}`]),
 		...(facts.durationSeconds === null
 			? []
 			: [`Length: ${formatDuration(facts.durationSeconds)}`]),
@@ -147,28 +145,55 @@ export function buildTemplatePrompt(input: TemplatePromptInput): LlmPrompt {
  * under another key as the only one, is read as that part's answer.
  * @param output - The model's answer
  * @param names - The names of the call's parts
- * @returns The raw answer per part; a part the model left out is absent
+ * @returns The raw answer per part, where a part the model left out is
+ *   absent; undefined for a call of several parts whose answer holds no JSON
+ *   object, or one that names none of its parts
  */
 export function readTemplateAnswer(
 	output: string,
 	names: readonly string[],
-): Map<string, unknown> {
+): Map<string, unknown> | undefined {
 	const only = names.length === 1 ? names[0] : undefined;
 	const parsed = parseJsonAnswer(output, 'object');
 	if (!parsed) {
-		return only === undefined
-			? new Map<string, unknown>()
-			: new Map([
-					[only, parseJsonAnswer(output, 'array') ?? output.trim()],
-				]);
+		// Parts of a shared call can only be told apart inside an object, so
+		// an answer without one is a failed call, not a call of empty parts.
+		if (only === undefined) {
+			return undefined;
+		}
+		return new Map([
+			[only, parseJsonAnswer(output, 'array') ?? output.trim()],
+		]);
 	}
+	const answers = answersInObject(parsed, names);
+	// An object naming none of a shared call's parts, such as one wrapping
+	// them under a key of its own, breaks the contract as plain text does.
+	return answers.size === 0 && only === undefined ? undefined : answers;
+}
+
+/**
+ * The answer for each part found in the model's object. A call of one part
+ * whose object holds a single value under another key takes that value.
+ * @param parsed - The object the model answered with
+ * @param names - The names of the call's parts
+ */
+function answersInObject(
+	parsed: Record<string, unknown>,
+	names: readonly string[],
+): Map<string, unknown> {
 	const answers = new Map(
 		names
 			.filter((name) => Object.hasOwn(parsed, name))
 			.map((name) => [name, parsed[name]]),
 	);
 	const values = Object.values(parsed);
-	if (answers.size === 0 && only !== undefined && values.length === 1) {
+	const [only] = names;
+	if (
+		answers.size === 0 &&
+		names.length === 1 &&
+		only !== undefined &&
+		values.length === 1
+	) {
 		answers.set(only, values[0]);
 	}
 	return answers;

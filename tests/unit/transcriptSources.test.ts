@@ -23,8 +23,8 @@ import { directoryOf } from 'src/utils/paths';
 import {
 	createFile,
 	createMockApp,
-	type LinkRef,
 	type NoteCache,
+	noteReferences,
 } from '../helpers/createApp';
 
 /** Builds a fake App over an in-memory file map with a metadata cache. */
@@ -236,31 +236,64 @@ describe('loadTranscriptLines', () => {
 			['other.wav', ''],
 			['note.md', note],
 		]);
-		const refs: LinkRef[] = [
-			{
-				link: 'rec.wav#t=0',
-				position: { start: { line: 1 }, end: { line: 1 } },
-			},
-			{
-				link: 'rec.wav#t=65',
-				position: { start: { line: 2 }, end: { line: 2 } },
-			},
-			{
-				link: 'other.wav#t=5',
-				position: { start: { line: 3 }, end: { line: 3 } },
-			},
-		];
 		const app = makeApp(files, {
 			resolvedLinks: { 'note.md': { 'rec.wav': 3, 'other.wav': 1 } },
-			caches: { 'note.md': { links: refs } },
+			caches: { 'note.md': noteReferences(note) },
 		});
 		const found = await loadTranscriptLines(app, createFile('rec.wav'));
 		expect(found?.origin).toBe('note.md');
 		expect(found?.lines).toEqual([
-			{ time: 0, text: '0:00 Speaker 1 welcome' },
-			{ time: 65, text: '1:05 Speaker 2 first topic' },
+			{ time: 0, text: 'Speaker 1 welcome' },
+			{ time: 65, text: 'Speaker 2 first topic' },
 		]);
 	});
+
+	// TimedLine.text is the line without its time, which travels apart in
+	// TimedLine.time: a consumer that writes the time again (the chapter
+	// prompt, a structured note) would otherwise write it twice. The same
+	// line, as each source stores it, has to come out as the same text.
+	it.each([
+		[
+			'the JSON sidecar',
+			'rec.transcript.json',
+			JSON.stringify({
+				segments: [{ start: 65, end: 70, text: 'first topic' }],
+			}),
+		],
+		[
+			'an SRT file',
+			'rec.srt',
+			'1\n00:01:05,000 --> 00:01:10,000\nfirst topic\n',
+		],
+		[
+			'a VTT file',
+			'rec.vtt',
+			'WEBVTT\n\n00:01:05.000 --> 00:01:10.000\nfirst topic\n',
+		],
+		['a plain-text file', 'rec.txt', '[1:05] first topic'],
+		['a note', 'note.md', '# Meeting\n[[rec.wav#t=65|1:05]] first topic\n'],
+		[
+			'a note with the line in a callout',
+			'note.md',
+			'> [!quote]\n> [[rec.wav#t=65|1:05]] first topic\n',
+		],
+	])(
+		'gives the text of a line without its time from %s',
+		async (_source, path, content) => {
+			const files = new Map([
+				['rec.wav', ''],
+				[path, content],
+			]);
+			const app = makeApp(files, {
+				resolvedLinks: { [path]: { 'rec.wav': 1 } },
+				caches: { [path]: noteReferences(content) },
+			});
+
+			const found = await loadTranscriptLines(app, createFile('rec.wav'));
+
+			expect(found?.lines).toEqual([{ time: 65, text: 'first topic' }]);
+		},
+	);
 
 	it("ignores a sibling recording's own sidecar", async () => {
 		const files = new Map([
@@ -376,17 +409,9 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 			['note.md', note],
 			['cleaned.md', 'llm prose without timecodes'],
 		]);
-		const refs: LinkRef[] = [
-			{
-				link: 'rec.wav#t=0',
-				position: { start: { line: 1 }, end: { line: 1 } },
-			},
-			{
-				link: 'rec.wav#t=65',
-				position: { start: { line: 2 }, end: { line: 2 } },
-			},
-		];
-		const app = makeApp(files, { caches: { 'note.md': { links: refs } } });
+		const app = makeApp(files, {
+			caches: { 'note.md': noteReferences(note) },
+		});
 		const section: TranscriptSection = {
 			...emptyTranscriptSection(),
 			noteOutputs: [recordedNote('cleaned.md'), recordedNote('note.md')],
@@ -400,8 +425,8 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 		expect(found?.origin).toBe('note.md');
 		expect(found?.language).toBe('en');
 		expect(found?.lines).toEqual([
-			{ time: 0, text: '0:00 Speaker 1 welcome' },
-			{ time: 65, text: '1:05 Speaker 2 first topic' },
+			{ time: 0, text: 'Speaker 1 welcome' },
+			{ time: 65, text: 'Speaker 2 first topic' },
 		]);
 	});
 
@@ -417,18 +442,8 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 			['rec.wav', ''],
 			['cleaned.md', note],
 		]);
-		const refs: LinkRef[] = [
-			{
-				link: 'rec.wav#t=0',
-				position: { start: { line: 1 }, end: { line: 1 } },
-			},
-			{
-				link: 'rec.wav#t=65',
-				position: { start: { line: 2 }, end: { line: 2 } },
-			},
-		];
 		const app = makeApp(files, {
-			caches: { 'cleaned.md': { links: refs } },
+			caches: { 'cleaned.md': noteReferences(note) },
 		});
 		const section: TranscriptSection = {
 			...emptyTranscriptSection(),
@@ -441,8 +456,8 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 		);
 		expect(found?.origin).toBe('cleaned.md');
 		expect(found?.lines).toEqual([
-			{ time: 0, text: '0:00 Speaker 1 welcome.' },
-			{ time: 65, text: '1:05 Speaker 2 first topic.' },
+			{ time: 0, text: 'Speaker 1 welcome.' },
+			{ time: 65, text: 'Speaker 2 first topic.' },
 		]);
 	});
 

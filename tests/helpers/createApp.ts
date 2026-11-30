@@ -457,12 +457,70 @@ export function fakeVaultFiles(
  */
 export interface LinkRef {
 	link: string;
-	position: { start: { line: number }; end: { line: number } };
+	/** The reference as written, when a suite reads it off a note's text. */
+	original?: string;
+	position: { start: LinkPoint; end: LinkPoint };
+}
+
+/** One end of a reference: its line, and where on it when a suite says. */
+interface LinkPoint {
+	line: number;
+	col?: number;
+	offset?: number;
 }
 
 /** A note's parsed references, as `metadataCache.getFileCache` reports them. */
 export interface NoteCache {
 	links?: LinkRef[];
 	embeds?: LinkRef[];
-	frontmatterLinks?: { link: string }[];
+	frontmatterLinks?: { link: string; key?: string }[];
+}
+
+/**
+ * The links and embeds of a note as the metadata cache reports them,
+ * positions and all, read off its text.
+ * @param content - The note's text
+ */
+export function noteReferences(content: string): NoteCache & {
+	links: LinkRef[];
+	embeds: LinkRef[];
+	frontmatterLinks: { link: string; key?: string }[];
+} {
+	const found: {
+		links: LinkRef[];
+		embeds: LinkRef[];
+		frontmatterLinks: { link: string; key?: string }[];
+	} = { links: [], embeds: [], frontmatterLinks: [] };
+	// A link in the properties block is a property's value, which the cache
+	// reports apart from the body's, with no position.
+	const frontmatterEnd = content.startsWith('---\n')
+		? content.indexOf('\n---', 4)
+		: -1;
+	let offset = 0;
+	content.split('\n').forEach((line, index) => {
+		for (const match of line.matchAll(
+			/(!?)\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
+		)) {
+			const start = offset + match.index;
+			const link = match[2] ?? '';
+			if (start < frontmatterEnd) {
+				found.frontmatterLinks.push({ link, key: 'audio' });
+				continue;
+			}
+			(match[1] ? found.embeds : found.links).push({
+				link,
+				original: match[0],
+				position: {
+					start: { line: index, col: match.index, offset: start },
+					end: {
+						line: index,
+						col: match.index + match[0].length,
+						offset: start + match[0].length,
+					},
+				},
+			});
+		}
+		offset += line.length + 1;
+	});
+	return found;
 }

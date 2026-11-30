@@ -23,6 +23,7 @@ import {
 import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import {
 	LLM_TASK_OPTIONS,
+	TEMPLATE_OUTPUT_OPTIONS,
 	TRANSCRIPT_DESTINATION_OPTIONS,
 	TRANSCRIPT_FILE_FORMAT_OPTIONS,
 	TRANSCRIPTION_PROVIDER_OPTIONS,
@@ -38,7 +39,8 @@ type ChoiceSetting =
 	| 'transcriptionProvider'
 	| 'transcriptDestination'
 	| 'transcriptFileFormat'
-	| 'llmPostProcessTask';
+	| 'llmPostProcessTask'
+	| 'llmTemplateOutput';
 
 /** A dropdown of the dialog, as a parameter. */
 interface ChoiceOption {
@@ -147,6 +149,12 @@ export const CHOICES: readonly ChoiceOption[] = [
 		LLM_TASK_OPTIONS,
 		'LLM post-processing task.',
 	),
+	choice(
+		'output',
+		'llmTemplateOutput',
+		TEMPLATE_OUTPUT_OPTIONS,
+		"Where a note template's note goes.",
+	),
 ];
 
 /** The dialog's switches. */
@@ -253,6 +261,11 @@ export const PROFILES: readonly ProfileOption[] = [
 		param: 'instruction',
 		kind: ProfileKindId.LlmCustom,
 		description: 'Custom instruction profile, by name, or none.',
+	},
+	{
+		param: 'template',
+		kind: ProfileKindId.LlmTemplate,
+		description: 'Note template profile, by name, or none.',
 	},
 ];
 

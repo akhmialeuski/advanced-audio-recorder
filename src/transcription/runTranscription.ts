@@ -31,7 +31,10 @@ import {
 	writeTranscriptFile,
 } from './transcriptOutput';
 import type { PartFailure } from './partFailure';
+import { TemplateOutput } from './llmPostProcess';
 import { writeTemplateNote } from './templateNoteOutput';
+import { withTranscriptOverrides } from './templatePass';
+import { transcriptMarkdownOptions } from './transcriptFormat';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name
@@ -57,8 +60,10 @@ export interface TranscriptOutputSidecar extends TranscriptionSidecarAccess {
 }
 
 /**
- * How the note's transcript was written, for a later rename to find its
- * lines: the settings, with the timestamps a note template chose instead.
+ * How the note's transcript lines were written: the settings, with what a
+ * note template changed about them, through the same overrides the template
+ * rendered with. Splitting or merging a line and filling in a part that
+ * failed read the lines back, and write new ones, by this record.
  * @param settings - The run's settings
  * @param result - What the run produced
  */
@@ -66,26 +71,57 @@ function noteOutputTemplates(
 	settings: AudioRecorderSettings,
 	result: TranscribeRunResult,
 ): NoteOutputTemplates {
+	return withTranscriptOverrides(
+		transcriptMarkdownOptions(settings),
+		result.noteTranscript?.overrides ?? {},
+	);
+}
+
+/**
+ * The record of the note a run inserted its transcript into, as the run
+ * wrote it: the lines with what a note template changed about them, and the
+ * heading the transcript stands under, which a template may write between
+ * the heading the note is inserted under and the transcript.
+ * @param settings - The run's settings
+ * @param result - What the run produced
+ * @param written - Where the note is, and when it was written
+ */
+function noteOutputRecord(
+	settings: AudioRecorderSettings,
+	result: TranscribeRunResult,
+	written: Pick<NoteOutput, 'path' | 'writtenAt'>,
+): NoteOutput {
 	return {
-		lineFormat: settings.transcriptLineFormat,
-		speakerFormat: settings.transcriptSpeakerFormat,
-		timestampFormat: settings.transcriptTimestampFormat,
-		includeTimestamps:
-			result.noteTimestamps ?? settings.transcriptIncludeTimestamps,
-		timestampLinks: settings.transcriptTimestampLinks,
-		mergeConsecutiveSpeaker: settings.transcriptMergeConsecutiveSpeaker,
+		...written,
+		templates: noteOutputTemplates(settings, result),
+		heading: result.noteTranscript?.heading ?? settings.transcriptHeading,
 	};
 }
 
 /**
+ * Whether a transcript destination writes into the recording's note.
+ * @param destination - The destination
+ */
+function writesIntoNote(destination: TranscriptDestination): boolean {
+	return (
+		destination === TranscriptDestination.Note ||
+		destination === TranscriptDestination.Both
+	);
+}
+
+/**
  * Writes the run's Markdown into a note: the recording's, or where the note
- * template that wrote it sends it, with its properties.
+ * template that wrote it sends it, with its properties. What a template wrote
+ * is a note whatever the transcript destination says: a destination that
+ * keeps the transcript out of the recording's note sends it to a note of its
+ * own, since the transcript file holds only the transcript and the parts the
+ * calls were paid for would be lost.
  * @param app - Obsidian App
  * @param settings - The run's settings
  * @param file - The recording
  * @param notePath - The recording's note; '' when there is none
  * @param result - What the run produced
- * @returns The path of the note written, null when none could be
+ * @returns The path of the note written, null when none was or could be
  */
 async function writeNote(
 	app: App,
@@ -94,6 +130,7 @@ async function writeNote(
 	notePath: string,
 	result: TranscribeRunResult,
 ): Promise<string | null> {
+	const intoNote = writesIntoNote(settings.transcriptDestination);
 	const markdown = result.translation
 		? `${result.markdown}\n\n### ${result.translation.language}\n\n${result.translation.markdown}`
 		: result.markdown;
@@ -106,8 +143,13 @@ async function writeNote(
 			heading: settings.transcriptHeading,
 			templateName: template.name,
 			properties: template.properties,
-			output: settings.llmTemplateOutput,
+			output: intoNote
+				? settings.llmTemplateOutput
+				: TemplateOutput.Separate,
 		});
+	}
+	if (!intoNote) {
+		return null;
 	}
 	const inserted = await insertTranscriptIntoNote(
 		app,
@@ -218,9 +260,7 @@ export async function transcribeFile(
 		destination === TranscriptDestination.File ||
 		destination === TranscriptDestination.Both ||
 		destination === TranscriptDestination.Link;
-	const wantsNote =
-		destination === TranscriptDestination.Note ||
-		destination === TranscriptDestination.Both;
+	const wantsNote = writesIntoNote(destination);
 	const wantsLink = destination === TranscriptDestination.Link;
 
 	let transcriptFile: TFile | null = null;
@@ -247,10 +287,14 @@ export async function transcribeFile(
 		);
 	}
 	// The note the transcript went into: the recording's, or the one a
-	// template wrote apart.
-	const notePath = wantsNote
-		? await writeNote(app, settings, file, options.notePathForLinks, result)
-		: null;
+	// template wrote apart, which every template run writes.
+	const notePath = await writeNote(
+		app,
+		settings,
+		file,
+		options.notePathForLinks,
+		result,
+	);
 	const inserted = notePath !== null;
 	let linkInserted = false;
 	if (wantsLink && transcriptFile) {
@@ -306,12 +350,13 @@ export async function transcribeFile(
 				});
 			}
 			if (inserted) {
-				await options.sidecar.recordNoteOutput(file.path, {
-					path: notePath ?? options.notePathForLinks,
-					templates: noteOutputTemplates(settings, result),
-					heading: settings.transcriptHeading,
-					writtenAt,
-				});
+				await options.sidecar.recordNoteOutput(
+					file.path,
+					noteOutputRecord(settings, result, {
+						path: notePath ?? options.notePathForLinks,
+						writtenAt,
+					}),
+				);
 			}
 			await options.sidecar.recordProvenance(
 				file.path,

@@ -13,7 +13,11 @@
 
 import { type App, TFile, TFolder } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
-import { audioTimecodeRefs } from '../obsidian/timecodeRefs';
+import {
+	type AudioTimecodeRef,
+	audioTimecodeRefs,
+} from '../obsidian/timecodeRefs';
+import { quoteMarker } from '../templates/markdownSafety';
 import type { TranscriptSection } from '../sidecar/recordingSidecarModel';
 import { buildTranscriptFilePath } from '../transcription/transcriptOutput';
 import {
@@ -285,7 +289,8 @@ function linesFromSidecar(
 
 /**
  * Maps each note line that carries a timecode link resolving to the audio
- * onto that link's seconds (the earliest when a line carries several).
+ * onto the link that gives it its time (the earliest when a line carries
+ * several).
  * @param app - Obsidian App
  * @param note - Note to inspect
  * @param audioPath - Vault path of the audio file
@@ -294,15 +299,15 @@ function audioLineTimes(
 	app: App,
 	note: TFile,
 	audioPath: string,
-): Map<number, number> {
-	const times = new Map<number, number>();
+): Map<number, AudioTimecodeRef & { seconds: number }> {
+	const times = new Map<number, AudioTimecodeRef & { seconds: number }>();
 	for (const ref of audioTimecodeRefs(app, note, audioPath)) {
 		if (ref.seconds === null) {
 			continue;
 		}
 		const existing = times.get(ref.startLine);
-		if (existing === undefined || ref.seconds < existing) {
-			times.set(ref.startLine, ref.seconds);
+		if (existing === undefined || ref.seconds < existing.seconds) {
+			times.set(ref.startLine, { ...ref, seconds: ref.seconds });
 		}
 	}
 	return times;
@@ -310,12 +315,14 @@ function audioLineTimes(
 
 /**
  * Strips the rendered transcript line down to readable text for the LLM:
- * wikilinks reduce to their alias (the timecode label), Markdown links to
- * their label, and bold markers around speaker names are removed.
- * @param line - Raw note line
+ * the quote marker of a line inside a callout is dropped, wikilinks reduce to
+ * their alias, Markdown links to their label, and bold markers around speaker
+ * names are removed.
+ * @param line - Raw note line, without the link that gave it its time
  */
 function cleanNoteLine(line: string): string {
 	return line
+		.slice(quoteMarker(line).length)
 		.replace(/!?\[\[[^\]|]*\|([^\]]*)\]\]/g, '$1')
 		.replace(/!?\[\[[^\]]*\]\]/g, '')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -327,6 +334,8 @@ function cleanNoteLine(line: string): string {
 /**
  * Reads a note's transcript lines for one recording: the lines whose
  * timecode links resolve to the audio, each stamped with its link's time.
+ * The link that gives a line its time is cut out of its text, so a line read
+ * from a note is its text alone, as every other source gives it.
  * @param app - Obsidian App
  * @param note - Note carrying the rendered transcript
  * @param audioPath - Vault path of the audio file
@@ -343,10 +352,13 @@ async function linesFromNote(
 	const content = await app.vault.cachedRead(note);
 	const noteLines = content.split('\n');
 	const lines: TimedLine[] = [];
-	for (const [index, time] of times) {
-		const text = cleanNoteLine(noteLines[index] ?? '');
+	for (const [index, ref] of times) {
+		const raw = noteLines[index] ?? '';
+		const text = cleanNoteLine(
+			raw.slice(0, ref.startCol) + raw.slice(ref.endCol),
+		);
 		if (text) {
-			lines.push({ time, text });
+			lines.push({ time: ref.seconds, text });
 		}
 	}
 	return lines;

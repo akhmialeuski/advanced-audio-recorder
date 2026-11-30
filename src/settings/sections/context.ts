@@ -220,8 +220,12 @@ export interface ProfileCatalogue {
 	/** Control keys of a profile's tag and folder rules. */
 	readonly routeTagKey: string;
 	readonly routeFolderKey: string;
-	/** Opens the list of what a profile's body can name, and its problems. */
-	showVariables(id: string): void;
+	/**
+	 * Takes a profile's Template variables row as drawn: a click on it lists
+	 * what the body can name, and a check made while typing is written into
+	 * it. Returns the cleanup the framework runs when it drops the row.
+	 */
+	renderTemplateCheck(id: string, setting: Setting): () => void;
 	/** Adds an empty profile under a free name. */
 	add(): void;
 	/** Asks for a new name for a profile and applies it. */

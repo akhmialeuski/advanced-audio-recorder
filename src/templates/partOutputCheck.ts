@@ -2,18 +2,13 @@
  * What is wrong with where a part of a note template sends its result and
  * who fills it, read without running it.
  *
- * A part sent to a property needs the property's name as text, and two parts
- * writing one property would leave it holding whichever came last. A part its
+ * Two parts writing one property would leave it holding whichever came last. A part its
  * own body fills asks no model, so a profile or a call of its own would be a
  * setting that does nothing.
  * @module templates/partOutputCheck
  */
 
-import {
-	INLINE_SETTING,
-	MODEL_SETTING,
-	PROPERTY_SETTING,
-} from './noteTemplate';
+import { MODEL_SETTING, PROPERTY_SETTING } from './noteTemplate';
 import { type AstCall, literal, setting } from './templateLiterals';
 
 /**
@@ -21,7 +16,7 @@ import { type AstCall, literal, setting } from './templateLiterals';
  * @param node - The part's call
  * @returns The name, undefined for a part written in the body
  */
-export function propertyOf(node: AstCall): string | undefined {
+function propertyOf(node: AstCall): string | undefined {
 	const value = literal(setting(node, PROPERTY_SETTING));
 	return typeof value === 'string' && value.trim() !== ''
 		? value.trim()
@@ -37,33 +32,14 @@ export function asksModel(node: AstCall): boolean {
 }
 
 /**
- * Property and model settings of the wrong kind.
+ * What is wrong with a part's model setting beyond its kind, which the
+ * settings schema judges with every other setting
+ * ({@link module:templates/partSettings}): the settings that do nothing on a
+ * part its own text fills.
  * @param node - The part's call
+ * @returns The problems, each a sentence to follow the part's label
  */
-function kindProblems(node: AstCall): string[] {
-	const model = literal(setting(node, MODEL_SETTING));
-	const inline = literal(setting(node, INLINE_SETTING));
-	return [
-		...(setting(node, PROPERTY_SETTING) !== undefined &&
-		propertyOf(node) === undefined
-			? [
-					'needs property to be the name of a property in quotes, e.g. property="summary".',
-				]
-			: []),
-		...(model !== undefined && typeof model !== 'boolean'
-			? ['needs model to be true or false.']
-			: []),
-		...(inline !== undefined && typeof inline !== 'boolean'
-			? ['needs inline to be true or false.']
-			: []),
-	];
-}
-
-/**
- * Settings that do nothing on a part its own text fills.
- * @param node - The part's call
- */
-function unaskedProblems(node: AstCall): string[] {
+export function partOutputProblems(node: AstCall): string[] {
 	if (asksModel(node)) {
 		return [];
 	}
@@ -79,15 +55,6 @@ function unaskedProblems(node: AstCall): string[] {
 				]
 			: []),
 	];
-}
-
-/**
- * What is wrong with a part's property and model settings.
- * @param node - The part's call
- * @returns The problems, each a sentence to follow the part's label
- */
-export function partOutputProblems(node: AstCall): string[] {
-	return [...kindProblems(node), ...unaskedProblems(node)];
 }
 
 /**
