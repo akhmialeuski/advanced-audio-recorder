@@ -15,7 +15,17 @@ import {
 } from '../../obsidian/cliArgs';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
 import { isRefusal } from '../../utils/refusal';
-import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
+import {
+	ProfileKindId,
+	findProfile,
+	profilesOfKind,
+} from '../../settings/profiles';
+import { routedNoteOf } from '../../transcription/runFacts';
+import {
+	noteRuleTemplateId,
+	routeTemplate,
+	unknownTemplateText,
+} from '../../templates/templateRouting';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
 	StructureTranscriptModal,
@@ -82,12 +92,16 @@ export function openStructureTranscript(context: FileContext): void {
  * regard to case, else the dialog's default.
  * @param context - The recording
  * @param name - The name typed, null for none
- * @returns The template's id, or the answer when no template fits
+ * @param notePath - The note whose rules choose the template; '' for none
+ * @returns The template's id with the sentence saying the note's property
+ *   named no template ('' when it did not), or the answer when no template
+ *   fits
  */
 async function cliTemplate(
 	context: FileContext,
 	name: string | null,
-): Promise<{ id: string } | { refusal: string }> {
+	notePath: string,
+): Promise<{ id: string; unknown: string } | { refusal: string }> {
 	const settings = context.services.getSettings();
 	const templates = profilesOfKind(
 		settings.profiles,
@@ -98,17 +112,31 @@ async function cliTemplate(
 			(template) => template.name.toLowerCase() === name.toLowerCase(),
 		);
 		return named
-			? { id: named.id }
+			? { id: named.id, unknown: '' }
 			: {
 					refusal: `No note template is called "${name}". There are: ${templates.map((template) => template.name).join(', ') || 'none'}.`,
 				};
 	}
+	const route = routeTemplate(
+		settings,
+		routedNoteOf(context.services.app, notePath),
+	);
 	const id = await openingTemplateId(
 		settings,
 		context.services.recordingSidecar,
 		context.file.path,
+		noteRuleTemplateId(route),
 	);
-	return id === '' ? { refusal: 'There is no note template yet.' } : { id };
+	// The id is '' when there is no template at all; any other is one of
+	// them, so finding it is the one check for both.
+	const used = findProfile(templates, id);
+	if (!used) {
+		return { refusal: 'There is no note template yet.' };
+	}
+	// A property naming no template falls back to the settings' selection,
+	// or past it to the template last applied when nothing is selected, and
+	// the answer names the one used before what the run did.
+	return { id: used.id, unknown: unknownTemplateText(route, used.name) };
 }
 
 /**
@@ -127,7 +155,12 @@ export async function structureTranscriptFromCli(
 	if (isRefusal(output)) {
 		return output.refusal;
 	}
-	const template = await cliTemplate(context, cliText(args, 'template'));
+	const notePath = targetNote(context);
+	const template = await cliTemplate(
+		context,
+		cliText(args, 'template'),
+		notePath,
+	);
 	if ('refusal' in template) {
 		return template.refusal;
 	}
@@ -141,10 +174,12 @@ export async function structureTranscriptFromCli(
 	}
 	const outcome = await structurerOf(services).structure({
 		file,
-		notePath: targetNote(context),
+		notePath,
 		templateId: template.id,
 		output: output.value ?? undefined,
 		source,
 	});
-	return outcome.message;
+	return [template.unknown, outcome.message]
+		.filter((sentence) => sentence !== '')
+		.join(' ');
 }

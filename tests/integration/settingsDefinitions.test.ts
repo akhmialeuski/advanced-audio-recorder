@@ -223,6 +223,9 @@ describe('settings definitions', () => {
 		entries: () => profileEntries,
 		visible: () => true,
 		templated: profileTemplated,
+		routes: false,
+		routeTagKey: `${heading}.routeTag`,
+		routeFolderKey: `${heading}.routeFolder`,
 		renderTemplateCheck: renderTemplateCheck as (
 			id: string,
 			setting: Setting,

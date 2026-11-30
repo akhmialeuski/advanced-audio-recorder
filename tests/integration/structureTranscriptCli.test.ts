@@ -18,6 +18,7 @@ import { loadTranscriptLines } from 'src/chapters/transcriptSources';
 import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
 import { modalInstances } from '../mocks/obsidian';
+import { asMockApp } from '../helpers/obsidianMock';
 
 const STANDUP = 'Recordings/standup.webm';
 const MEETING = 'Meetings/standup.md';
@@ -218,6 +219,66 @@ describe('structuring a transcript from the command line', () => {
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
 		);
 	});
+
+	it('applies the template the note names when none is named on the command line', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		sut.settings.profiles = [
+			{ ...PLAIN, id: 'other', name: 'Other' },
+			PLAIN,
+		];
+		const { getFileCache } = asMockApp(sut.app).metadataCache;
+		const cacheOf = getFileCache.getMockImplementation();
+		// The note's cache as the vault builds it, with the property added.
+		getFileCache.mockImplementation((note) => ({
+			...(cacheOf?.(note) as object),
+			...(note.path === MEETING
+				? { frontmatter: { 'note-template': 'plain' } }
+				: {}),
+		}));
+
+		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
+			`Structured standup.webm with "Plain" into ${MEETING}.`,
+		);
+	});
+
+	// With nothing selected, as the plugin ships, the template last applied
+	// is used, and the answer still names it.
+	it.each([
+		['the selected template', 'plain', 'Plain'],
+		['the template last applied', '', 'Other'],
+	])(
+		'applies %s when the note names none, and says so',
+		async (_label, selected, used) => {
+			const sut = createSut(WITH_TRANSCRIPT);
+			const other: Profile = { ...PLAIN, id: 'other', name: 'Other' };
+			sut.settings.profiles = [other, PLAIN];
+			sut.settings.selectedProfileIds.llmTemplate = selected;
+			jest.mocked(
+				sut.services.recordingSidecar.getTranscript,
+			).mockResolvedValue({
+				...emptyTranscriptSection(),
+				appliedTemplate: {
+					profileId: other.id,
+					name: 'Other',
+					appliedAt: 't',
+				},
+			});
+			const { getFileCache } = asMockApp(sut.app).metadataCache;
+			const cacheOf = getFileCache.getMockImplementation();
+			getFileCache.mockImplementation((note) => ({
+				...(cacheOf?.(note) as object),
+				...(note.path === MEETING
+					? { frontmatter: { 'note-template': 'Retro' } }
+					: {}),
+			}));
+
+			await expect(
+				structureTranscriptFromCli(sut.context, {}),
+			).resolves.toBe(
+				`The note's note-template property names "Retro", and no note template is called that, so "${used}" was used. Structured standup.webm with "${used}" into ${MEETING}.`,
+			);
+		},
+	);
 
 	it('falls back to the first template when the sidecar cannot be read', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);

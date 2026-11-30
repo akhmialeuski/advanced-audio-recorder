@@ -215,6 +215,11 @@ export interface ProfileCatalogue {
 	visible(settings: AudioRecorderSettings): boolean;
 	/** Whether a profile's body names facts of the run in double braces. */
 	readonly templated: boolean;
+	/** Whether a profile declares the tag and folder of the notes it is for. */
+	readonly routes: boolean;
+	/** Control keys of a profile's tag and folder rules. */
+	readonly routeTagKey: string;
+	readonly routeFolderKey: string;
 	/**
 	 * Takes a profile's Template variables row as drawn: a click on it lists
 	 * what the body can name, and a check made while typing is written into

@@ -65,7 +65,7 @@ class MockAudioContext {
 
 /** Internals the dialog exposes to no one, driven here to start a run. */
 interface ModalInternals {
-	startRun: () => Promise<void>;
+	startRun: (picked: boolean) => Promise<void>;
 	probeFinished: boolean;
 	durationSeconds: number | null;
 	probedBytes: ArrayBuffer | null;
@@ -152,7 +152,7 @@ describe('the bytes the transcribe dialog shares with its run', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const passed = at(transcriber.transcribe.mock.calls, 0)[0];
 		// The very buffer the dialog read, still holding the file. A detached
@@ -173,7 +173,7 @@ describe('the bytes the transcribe dialog shares with its run', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const passed = at(transcriber.transcribe.mock.calls, 0)[0];
 		expect(decoded).toHaveLength(1);
@@ -210,7 +210,7 @@ describe('a probe the vault cannot serve', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		// No probed bytes to hand over, so the run passes the file and lets the
 		// engine read it.

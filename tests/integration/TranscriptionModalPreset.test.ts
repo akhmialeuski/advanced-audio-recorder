@@ -142,7 +142,9 @@ function shown(sut: Sut): { language: string; engine: string } {
  * @returns The run's settings
  */
 async function runSettings(sut: Sut): Promise<AudioRecorderSettings> {
-	await internalsOf<{ startRun: () => Promise<void> }>(sut.modal).startRun();
+	await internalsOf<{ startRun: (picked: boolean) => Promise<void> }>(
+		sut.modal,
+	).startRun(true);
 	const [request] = at(sut.transcribe.mock.calls as unknown[][], 0) as [
 		RecordingTranscriptionRequest,
 	];

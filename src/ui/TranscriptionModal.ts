@@ -59,7 +59,12 @@ import {
 	type TranscriptFileFormat,
 	type TranscriptionRunOutcome,
 	writesTemplateNote,
+	routedNoteOf,
 } from '../transcription/api';
+import {
+	routeTemplate,
+	type TemplateRoute,
+} from '../templates/templateRouting';
 import { CancellationSource } from '../utils/cancellation';
 import {
 	profilesOfKind,
@@ -208,6 +213,12 @@ export class TranscriptionModal extends PluginModal {
 	 * note even if the active pane changes before it starts.
 	 */
 	private readonly notePath: string;
+	/**
+	 * Which template the note calls for, and why. Routed again on every
+	 * preset pick, since a preset starts the run's options over, and once
+	 * when the run comes to write a template note.
+	 */
+	private route: TemplateRoute | undefined;
 
 	constructor(
 		app: App,
@@ -254,6 +265,39 @@ export class TranscriptionModal extends PluginModal {
 			this.notePath !== '',
 			writesTemplateNote(this.runSettings),
 		);
+		this.route = this.routeTemplate();
+	}
+
+	/**
+	 * Selects for the run the template its note calls for, so the dialog
+	 * shows it before the run and a pick there overrides it.
+	 * @returns What chose it; undefined for a run without a template
+	 */
+	private routeTemplate(): TemplateRoute | undefined {
+		if (!writesTemplateNote(this.runSettings)) {
+			return undefined;
+		}
+		const route = routeTemplate(
+			this.runSettings,
+			routedNoteOf(this.app, this.notePath),
+		);
+		setSelectedProfileId(
+			this.runSettings,
+			ProfileKindId.LlmTemplate,
+			route.templateId,
+		);
+		return route;
+	}
+
+	/**
+	 * Routes the run once it comes to write a template note, after the dialog
+	 * opened on a task that wrote none, and never again after that, so a
+	 * template picked in the dialog is not overwritten by the note's rules.
+	 */
+	private routeOnTemplateTask(): void {
+		if (this.route === undefined) {
+			this.route = this.routeTemplate();
+		}
 	}
 
 	/**
@@ -321,7 +365,7 @@ export class TranscriptionModal extends PluginModal {
 				ref: (button) => {
 					this.runButton = button;
 				},
-				onClick: () => this.startRun(),
+				onClick: () => this.startRun(true),
 			},
 			{
 				text: 'Minimize',
@@ -357,7 +401,9 @@ export class TranscriptionModal extends PluginModal {
 			// Auto-run for the transcribe-on-save hook: the modal still shows
 			// progress and offers cancel, so an automatic run stays visible and
 			// interruptible instead of being a silent background job.
-			void this.startRun();
+			// Nobody saw or chose its template, so the run routes it again
+			// and names it once it is over.
+			void this.startRun(false);
 			// The run is busy from its first synchronous step, so the dialog
 			// closes in the same task it opened in and is never painted.
 			if (this.options.startMinimized) {
@@ -665,7 +711,10 @@ export class TranscriptionModal extends PluginModal {
 			name: 'LLM post-processing',
 			desc: 'Clean up, summarize, or apply a custom instruction with an LLM.',
 			get: () => s.llmPostProcessEnabled,
-			set: (v) => (s.llmPostProcessEnabled = v),
+			set: (v) => {
+				s.llmPostProcessEnabled = v;
+				this.routeOnTemplateTask();
+			},
 			rerender: true,
 		});
 		if (s.llmPostProcessEnabled) {
@@ -676,14 +725,22 @@ export class TranscriptionModal extends PluginModal {
 				name: 'LLM task',
 				options: LLM_TASK_OPTIONS,
 				get: () => s.llmPostProcessTask,
-				set: (v) => (s.llmPostProcessTask = v as LlmTask),
+				set: (v) => {
+					s.llmPostProcessTask = v as LlmTask;
+					this.routeOnTemplateTask();
+				},
 				// Drawn again so the profile row below offers the new task's.
 				rerender: true,
 			});
-			addTaskProfilePicker(advancedCtx, profileText, (kind, id) => {
-				// Affects this run and is remembered as the next one's.
-				void this.options.onProfileSelected?.(kind, id);
-			});
+			addTaskProfilePicker(
+				advancedCtx,
+				profileText,
+				(kind, id) => {
+					// Affects this run and is remembered as the next one's.
+					void this.options.onProfileSelected?.(kind, id);
+				},
+				this.route,
+			);
 		}
 		if (s.transcriptionAutoChaptersEnabled) {
 			addToggle(advancedCtx, {
@@ -977,8 +1034,10 @@ export class TranscriptionModal extends PluginModal {
 
 	/**
 	 * Runs the transcription, updating progress and handling errors.
+	 * @param picked - Whether the user started it from the dialog, which
+	 *   showed the template and let it be changed; an automatic run is not
 	 */
-	private async startRun(): Promise<void> {
+	private async startRun(picked: boolean): Promise<void> {
 		if (this.busy) {
 			return;
 		}
@@ -1004,6 +1063,7 @@ export class TranscriptionModal extends PluginModal {
 				file: this.file,
 				settings,
 				notePath: this.notePath,
+				templatePicked: picked,
 				durationSeconds: () => this.durationSeconds,
 				// Reuse the bytes read for the estimate probe so a manual run
 				// does not read the whole file twice (undefined on an auto-run,
