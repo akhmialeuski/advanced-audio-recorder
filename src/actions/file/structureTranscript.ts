@@ -127,17 +127,16 @@ async function cliTemplate(
 		context.file.path,
 		noteRuleTemplateId(route),
 	);
-	if (id === '') {
+	// The id is '' when there is no template at all; any other is one of
+	// them, so finding it is the one check for both.
+	const used = findProfile(templates, id);
+	if (!used) {
 		return { refusal: 'There is no note template yet.' };
 	}
 	// A property naming no template falls back to the settings' selection,
 	// or past it to the template last applied when nothing is selected, and
 	// the answer names the one used before what the run did.
-	const used = findProfile(templates, id);
-	return {
-		id,
-		unknown: used ? unknownTemplateText(route, used.name) : '',
-	};
+	return { id: used.id, unknown: unknownTemplateText(route, used.name) };
 }
 
 /**
