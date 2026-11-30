@@ -82,6 +82,10 @@ function withTemplate(
 	return settings;
 }
 
+/** Why a run whose calls were all answered unreadably kept the transcript. */
+const UNREADABLE_ANSWER =
+	'The model\'s answer for the note template "Meeting" held no JSON object naming its parts.';
+
 /** Where a prompt profile a part names is kept as a note. */
 const PROMPT_NOTE = 'Prompts/Action items.md';
 
@@ -166,7 +170,7 @@ async function transcribe(
 	});
 	return {
 		markdown: result.markdown,
-		timestamps: result.noteTimestamps,
+		timestamps: result.noteTranscript?.overrides.timestamps,
 		prompts: llm.complete.mock.calls.map(([prompt]) => prompt as LlmPrompt),
 	};
 }
@@ -242,6 +246,36 @@ describe('a run with a note template', () => {
 		expect(prompts).toHaveLength(1);
 	});
 
+	it('uses the text last read from a part profile whose note is gone, with a notice', async () => {
+		const llm = scriptedLlm('{"actions": "A"}');
+
+		const { prompts } = await transcribe(
+			withTemplate('{{part "actions" profile="Action items"}}', [
+				{ ...ACTION_ITEMS, sourcePath: 'Prompts/Gone.md' },
+			]),
+			llm,
+		);
+
+		expect(prompts[0]?.system).toContain('Who does what for Weekly sync.');
+		expect(noticeMessages()).toEqual([
+			expect.stringMatching(
+				/"Action items".*Prompts\/Gone\.md.*so the text last read from it is used\./,
+			),
+		]);
+	});
+
+	it('reads and names no part profile in a run of another task', async () => {
+		const settings = withTemplate(
+			'{{part "actions" profile="Action items"}}',
+			[{ ...ACTION_ITEMS, sourcePath: 'Prompts/Gone.md' }],
+		);
+		settings.llmPostProcessTask = 'cleanup';
+
+		await transcribe(settings, scriptedLlm('Cleaned.'));
+
+		expect(noticeMessages()).toEqual([]);
+	});
+
 	it('writes each format, linking a quote to its moment in the recording', async () => {
 		const llm = scriptedLlm(
 			JSON.stringify({
@@ -259,18 +293,19 @@ describe('a run with a note template', () => {
 			}),
 		);
 
-		const { markdown, prompts } = await transcribe(
-			withTemplate(
-				[
-					'{{#part "actions" format="tasks" style="dataview"}}Actions.{{/part}}',
-					'',
-					'{{#part "said" format="quotes"}}Quotes.{{/part}}',
-					'',
-					'{{#part "owners" format="table" columns="Owner, Task"}}Who.{{/part}}',
-				].join('\n'),
-			),
-			llm,
+		const settings = withTemplate(
+			[
+				'{{#part "actions" format="tasks"}}Actions.{{/part}}',
+				'',
+				'{{#part "said" format="quotes"}}Quotes.{{/part}}',
+				'',
+				'{{#part "owners" format="table" columns="Owner, Task"}}Who.{{/part}}',
+			].join('\n'),
 		);
+		// The tasks part names no style, so it writes the settings' one.
+		settings.llmTemplateTaskStyle = 'dataview';
+
+		const { markdown, prompts } = await transcribe(settings, llm);
 
 		expect(markdown).toBe(
 			[
@@ -280,8 +315,8 @@ describe('a run with a note template', () => {
 				'> - Ben, [[standup.webm#t=42|0:42]]',
 				'',
 				'| Owner | Task |',
-				'| --- | --- |',
-				'| Ben | Deck |',
+				'| ----- | ---- |',
+				'| Ben   | Deck |',
 			].join('\n'),
 		);
 		expect(prompts[0]?.system).toContain(
@@ -298,16 +333,18 @@ describe('a run with a note template', () => {
 
 		const { markdown, prompts } = await transcribe(
 			withTemplate(
-				'## Summary\n\n{{#part "summary"}}Summary.{{/part}}\n\n## Risks\n\n{{#part "risks" separate=true}}Risks.{{/part}}',
+				'## Summary\n\n{{#part "summary"}}Summary.{{/part}}\n\n## Risks\n\n{{#part "risks" separate=true empty="No risks."}}Risks.{{/part}}',
 			),
 			llm,
 		);
 
 		expect(prompts).toHaveLength(2);
+		// A part whose call failed is left out, not written as found empty.
 		expect(markdown).toBe('## Summary\n\nAll good.');
+		expect(markdown).not.toContain('No risks.');
 		expect(noticeMessages()).toEqual(
 			expect.arrayContaining([
-				'The note template "Meeting" was written without "risks": the model could not be reached for it.',
+				'The note template "Meeting" was written without "risks": no answer the plugin could read came back for it.',
 			]),
 		);
 	});
@@ -327,27 +364,44 @@ describe('a run with a note template', () => {
 		expect(noticeMessages()).toEqual(
 			expect.arrayContaining([
 				expect.stringContaining(
-					'without "a", "b": the model could not be reached for them.',
+					'without "a", "b": no answer the plugin could read came back for them.',
 				),
 			]),
 		);
 	});
 
-	it('keeps the transcript when every call failed', async () => {
-		silenceConsole('warn');
+	it.each([
+		['the model cannot be reached', new Error('down'), 'down'],
+		[
+			'the answer holds no JSON',
+			'Sorry, I cannot help with that.',
+			UNREADABLE_ANSWER,
+		],
+		[
+			'the answer names none of the parts',
+			'{"result": {"a": "Deck is late.", "b": "Ben sends it."}}',
+			UNREADABLE_ANSWER,
+		],
+	])(
+		'keeps the transcript, saying why, when %s for every call',
+		async (_title, answer, reason) => {
+			silenceConsole('warn');
 
-		const { markdown } = await transcribe(
-			withTemplate('{{#part "a"}}A{{/part}}'),
-			scriptedLlm(new Error('down')),
-		);
+			const { markdown } = await transcribe(
+				withTemplate(
+					'## Summary\n\n{{#part "a"}}A{{/part}}\n\n## Actions\n\n{{#part "b"}}B{{/part}}',
+				),
+				scriptedLlm(answer),
+			);
 
-		expect(markdown).toBe('Ben sends the deck.');
-		expect(noticeMessages()).toEqual(
-			expect.arrayContaining([
-				'LLM post-processing failed; saving the raw transcript. no part of the note template "Meeting" could be filled',
-			]),
-		);
-	});
+			expect(markdown).toBe('Ben sends the deck.');
+			expect(noticeMessages()).toEqual(
+				expect.arrayContaining([
+					`LLM post-processing failed; saving the raw transcript. ${reason}`,
+				]),
+			);
+		},
+	);
 
 	it('leaves out a part whose profile is gone', async () => {
 		const llm = scriptedLlm('{"a": "A"}');
@@ -644,6 +698,21 @@ describe('the shipped templates', () => {
 
 		expect(markdown).toContain(
 			'## Decisions\n\n> [!success] Decided\n> - **Use SQLite**: One file; Postgres was too much\n\n## Transcript\n\n> [!quote]- Full transcript',
+		);
+	});
+
+	it('writes the terms of an architecture discussion as a glossary table', async () => {
+		// The terms format reads a term given as one "term: meaning" string,
+		// which a generic table cannot split into its two columns.
+		const { markdown } = await transcribe(
+			withTemplate(ARCHITECTURE_TEMPLATE.body),
+			scriptedLlm(
+				JSON.stringify({ terms: ['WAL: The write-ahead log'] }),
+			),
+		);
+
+		expect(markdown).toContain(
+			'## Terms\n\n| Term | Definition          |\n| ---- | ------------------- |\n| WAL  | The write-ahead log |',
 		);
 	});
 });

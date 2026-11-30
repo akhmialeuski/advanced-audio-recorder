@@ -64,6 +64,7 @@ export interface RecordingTranscriberServices {
 		file: TFile,
 		transcript: Transcript,
 		settings: AudioRecorderSettings,
+		notePath: string,
 		signal?: AbortSignal,
 	) => Promise<void>;
 }
@@ -215,7 +216,11 @@ export class RecordingTranscriber {
 			return { status: 'failed', message: errorMessage(error) };
 		}
 		const usd = this.record(result.cost, request);
-		routed.announce();
+		// Only a template that wrote the note is named: the template step
+		// keeps the raw transcript when it fails, and says so itself.
+		if (result.noteTemplate !== undefined) {
+			routed.announce();
+		}
 		// Started on the fresh in-memory transcript and handed back rather
 		// than awaited: the chapters report their own progress and errors
 		// through notices, and the run's cancellation still reaches the paid
@@ -226,6 +231,7 @@ export class RecordingTranscriber {
 					file,
 					result.transcript,
 					settings,
+					request.notePath,
 					request.token?.signal,
 				)
 			: null;

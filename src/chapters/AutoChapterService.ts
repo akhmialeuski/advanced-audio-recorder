@@ -89,6 +89,12 @@ export interface ChapterGenerationOptions {
 	 * chose its guidance there. Omitted, the plugin's settings as they stand.
 	 */
 	readonly runSettings?: AudioRecorderSettings;
+	/**
+	 * Vault path of the note the run wrote to, so guidance that names the
+	 * note or its properties reads them. Absent for chapters generated from a
+	 * recording alone, which then get the recording's facts only.
+	 */
+	readonly notePath?: string | undefined;
 }
 
 /** Timed lines plus the transcript language, when a source carried one. */
@@ -176,6 +182,7 @@ export class AutoChapterService {
 			notify,
 			settings: given,
 		} = this.withDefaults(options);
+		const { notePath } = options;
 		try {
 			// The transcription check: without a transcript (given or found)
 			// there is nothing to derive chapters from, so stop with guidance
@@ -242,11 +249,13 @@ export class AutoChapterService {
 			// The selected chapter profile steers how the recording is split;
 			// an empty selection appends no guidance and keeps the base prompt.
 			// It may name facts of the recording, filled in from what this
-			// generation knows; there is no note it writes to by name here.
+			// generation knows, and of the note the run wrote to, when a run
+			// started it.
 			const guidance = promptExpander({
 				app: this.app,
 				settings,
 				recording: file,
+				notePath,
 				transcript,
 				durationSeconds,
 				language,

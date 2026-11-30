@@ -149,4 +149,34 @@ describe('a template run writing its note apart', () => {
 
 		expect(await read(OWN_NOTE)).toContain('## Summary\n\nShip Friday.');
 	});
+
+	// The transcript destination says where the transcript goes; the note a
+	// template built is not the transcript, and a transcript file would hold
+	// none of the parts its calls were paid for.
+	it.each([
+		[
+			'no note, the transcript in a file',
+			'',
+			{ transcriptDestination: 'file' },
+		],
+		[
+			'a note, a linked file and output separate',
+			MEETING,
+			{ transcriptDestination: 'link', llmTemplateOutput: 'separate' },
+		],
+		[
+			'a note and the transcript in a file',
+			MEETING,
+			{ transcriptDestination: 'file' },
+		],
+	] as const)(
+		'writes it apart with %s',
+		async (_label, notePath, settings) => {
+			const { read } = await run(notePath, settings);
+
+			expect(await read(OWN_NOTE)).toContain(
+				'## Summary\n\nShip Friday.',
+			);
+		},
+	);
 });

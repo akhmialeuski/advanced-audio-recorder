@@ -13,6 +13,7 @@ import type { PlayerMarker } from 'src/markers/markerModel';
 import { EngineLabel } from 'src/providers/providers';
 import type { Profile } from 'src/settings/profiles';
 import { mergeSettings } from 'src/settings/settingsSerialization';
+import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import {
@@ -67,6 +68,7 @@ function build(
 		markers?: PlayerMarker[];
 		answer?: string | Error;
 		body?: string;
+		profiles?: (settings: AudioRecorderSettings) => void;
 	} = {},
 ) {
 	const app = new App();
@@ -83,6 +85,7 @@ function build(
 		...settings.profiles,
 		{ ...TEMPLATE, body: options.body ?? TEMPLATE.body },
 	];
+	options.profiles?.(settings);
 	const answer = options.answer ?? '{"summary": ["Deck moves to Friday"]}';
 	const llm: LlmProvider & { complete: jest.Mock } = {
 		id: LLM_PROVIDER_IDS.GEMINI,
@@ -130,7 +133,7 @@ describe('TranscriptStructurer', () => {
 		const text = await noteText(app);
 		expect(text).toContain('## Meeting');
 		expect(text).toContain(
-			'### Chapters\n\n- [[standup.webm#t=65|1:05]] Deck\n\n### Summary\n\n- Deck moves to Friday',
+			'### Chapters\n\n- 1:05 Deck\n\n### Summary\n\n- Deck moves to Friday',
 		);
 		expect(text).not.toContain('Funny');
 		const prompt = llm.complete.mock.calls[0]?.[0] as LlmPrompt;
@@ -141,6 +144,102 @@ describe('TranscriptStructurer', () => {
 			recording.path,
 			expect.objectContaining({ profileId: 'tpl', name: 'Sync' }),
 		);
+	});
+
+	// The run reads the notes of the template, of the prompt profiles its
+	// parts name and of the dictionary whose terms it sends; one that is gone
+	// leaves the text last read from it, which the run says, as a
+	// transcription run does.
+	it.each([
+		[
+			'the template',
+			(settings: AudioRecorderSettings) => {
+				const template = settings.profiles.find(
+					(profile) => profile.id === 'tpl',
+				);
+				Object.assign(template ?? {}, { sourcePath: 'Gone/Sync.md' });
+			},
+		],
+		[
+			'a prompt profile a part names',
+			(settings: AudioRecorderSettings) => {
+				const template = settings.profiles.find(
+					(profile) => profile.id === 'tpl',
+				);
+				Object.assign(template ?? {}, {
+					body: '{{part "summary" format="bullets" profile="Points"}}',
+				});
+				settings.profiles.push({
+					id: 'points',
+					kind: 'llmCustom',
+					name: 'Points',
+					body: 'The points.',
+					sourcePath: 'Gone/Points.md',
+				});
+			},
+		],
+		[
+			'the dictionary whose terms it sends',
+			(settings: AudioRecorderSettings) => {
+				settings.transcriptionAdvancedSettingsEnabled = true;
+				settings.profiles.push({
+					id: 'terms',
+					kind: 'dictionary',
+					name: 'Terms',
+					body: 'Kubernetes',
+					sourcePath: 'Gone/Terms.md',
+				});
+				settings.selectedProfileIds = {
+					...settings.selectedProfileIds,
+					dictionary: 'terms',
+				};
+			},
+		],
+	])(
+		'says the note of %s is gone, and still writes',
+		async (_case, profiles) => {
+			const { structurer } = build({ profiles });
+
+			const outcome = await structurer.structure({
+				file: recording,
+				notePath: NOTE_PATH,
+				templateId: 'tpl',
+				source: SOURCE,
+			});
+
+			expect(outcome.written).toBe(true);
+			expect(outcome.message).toMatch(
+				new RegExp(
+					`Gone/\\w+\\.md.*text last read from it is used\\. Structured standup\\.webm with "Sync" into ${NOTE_PATH}\\.$`,
+				),
+			);
+		},
+	);
+
+	it('reports the note written when the sidecar refuses the record of the template', async () => {
+		const { app, structurer, sidecar } = build();
+		sidecar.recordAppliedTemplate.mockRejectedValue(new Error('paused'));
+		const warn = jest
+			.spyOn(console, 'warn')
+			.mockImplementation(() => undefined);
+
+		const outcome = await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		expect(outcome).toEqual({
+			written: true,
+			message: `Structured standup.webm with "Sync" into ${NOTE_PATH}.`,
+		});
+		expect(await noteText(app)).toContain('- Deck moves to Friday');
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('Could not record the template applied'),
+			expect.any(Error),
+		);
+		warn.mockRestore();
 	});
 
 	it('writes the transcript under the chapters of the recording when asked', async () => {
@@ -193,7 +292,7 @@ describe('TranscriptStructurer', () => {
 			'a model that cannot be reached',
 			{},
 			{ answer: new Error('timeout') },
-			'Could not structure the transcript: no part of the note template "Sync" could be filled',
+			'Could not structure the transcript: timeout',
 		],
 	])(
 		'says so for %s, and records nothing',

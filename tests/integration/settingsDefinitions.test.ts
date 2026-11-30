@@ -5,7 +5,8 @@
  * @module tests/unit/settingsDefinitions.test
  */
 
-import type { Setting, SettingDefinitionItem, TFile } from 'obsidian';
+import { Setting } from 'obsidian';
+import type { SettingDefinitionItem, TFile } from 'obsidian';
 import {
 	groupOf,
 	listIn,
@@ -97,7 +98,7 @@ describe('settings definitions', () => {
 	let removeProfile: jest.Mock;
 	let reorderProfile: jest.Mock;
 	let openProfileSource: jest.Mock;
-	let showProfileVariables: jest.Mock;
+	let renderTemplateCheck: jest.Mock;
 	let profileTemplated: boolean;
 	let profileSourcePath: string;
 	let profileReadsNote: boolean;
@@ -123,7 +124,7 @@ describe('settings definitions', () => {
 		removeProfile = jest.fn();
 		reorderProfile = jest.fn();
 		openProfileSource = jest.fn();
-		showProfileVariables = jest.fn();
+		renderTemplateCheck = jest.fn(() => jest.fn());
 		profileTemplated = false;
 		profileSourcePath = '';
 		profileReadsNote = false;
@@ -225,7 +226,10 @@ describe('settings definitions', () => {
 		routes: false,
 		routeTagKey: `${heading}.routeTag`,
 		routeFolderKey: `${heading}.routeFolder`,
-		showVariables: showProfileVariables as (id: string) => void,
+		renderTemplateCheck: renderTemplateCheck as (
+			id: string,
+			setting: Setting,
+		) => () => void,
 		add: addProfile as () => void,
 		rename: renameProfile as (id: string) => void,
 		remove: removeProfile as (id: string) => void,
@@ -1570,14 +1574,16 @@ describe('settings definitions', () => {
 			return (group?.visible as () => boolean)();
 		};
 
-		it('offers the template variables of a prompt with what its check found', () => {
+		it('hands the template variables row of a prompt to the tab, with what its check found', () => {
 			const page = profilePageOf('Dictionary profiles', 'Standup');
 			const row = rowIn(page, 'Template variables');
+			const setting = new Setting(createDiv());
 
-			row.action?.(createDiv(), 0);
+			const cleanup = row.render?.(setting);
 
-			expect(row.desc).toBe('No problems found.');
-			expect(showProfileVariables).toHaveBeenCalledWith('a');
+			expect(setting.descEl.textContent).toBe('No problems found.');
+			expect(renderTemplateCheck).toHaveBeenCalledWith('a', setting);
+			expect(typeof cleanup).toBe('function');
 		});
 
 		it('hides the template variables of a kind whose body is a list', () => {

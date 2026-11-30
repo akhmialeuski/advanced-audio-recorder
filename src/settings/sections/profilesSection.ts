@@ -19,7 +19,7 @@ import {
 } from './context';
 import { profileControlKey } from './controlKeys';
 import { listClass, nameFilter } from './rowHelpers';
-import type { SettingGroupItem } from 'obsidian';
+import type { Setting, SettingGroupItem } from 'obsidian';
 
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
@@ -161,7 +161,7 @@ function profilePage(
 						name: 'Apply to notes in folder',
 						desc: 'A folder such as Meetings. A run into a note in it, or in a folder inside it, uses this template; the deepest folder wins. Empty for none.',
 						control: {
-							type: 'text',
+							type: 'folder',
 							key: profileControlKey(
 								catalogue.routeFolderKey,
 								entry.id,
@@ -179,10 +179,16 @@ function profilePage(
 				visible: () => catalogue.templated,
 				items: [
 					{
+						// Drawn by the tab, which keeps the row so a check made
+						// while typing is written into the row on screen.
 						name: 'Template variables',
 						desc: entry.templateCheck,
-						action: (): void => {
-							catalogue.showVariables(entry.id);
+						render: (setting: Setting): (() => void) => {
+							setting.setDesc(entry.templateCheck);
+							return catalogue.renderTemplateCheck(
+								entry.id,
+								setting,
+							);
 						},
 					},
 				],

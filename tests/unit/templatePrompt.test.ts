@@ -117,6 +117,20 @@ describe('buildTemplatePrompt', () => {
 		expect(prompt.system).toContain('in the language of the transcript');
 		expect(prompt.user).toBe('');
 	});
+
+	it.each([new Date(2026, 10, 29, 0, 30), new Date(2026, 10, 29, 23, 30)])(
+		'tells the local date of a recording made at %s',
+		(when) => {
+			const prompt = buildTemplatePrompt({
+				parts: [],
+				facts: { ...facts, recordedAt: when.getTime() },
+				glossary: [],
+				transcript,
+			});
+
+			expect(prompt.system).toContain('Recorded: 2026-11-29');
+		},
+	);
 });
 
 describe('transcriptForModel', () => {
@@ -134,17 +148,40 @@ describe('transcriptForModel', () => {
 });
 
 describe('readTemplateAnswer', () => {
-	it('reads the value of every part the model answered', () => {
-		const answers = readTemplateAnswer(
+	it.each([
+		[
+			'a fenced answer',
 			'```json\n{"summary": "S", "actions": ["a"], "extra": 1}\n```',
-			['summary', 'actions', 'missing'],
-		);
+			'S',
+			['a'],
+		],
+		[
+			'a fenced answer whose value holds a fence',
+			'```json\n{"summary": "Run it:\\n```bash\\nnpm test\\n```", "actions": ["Ben ships"]}\n```',
+			'Run it:\n```bash\nnpm test\n```',
+			['Ben ships'],
+		],
+		[
+			'an answer whose value holds an inline fence',
+			'{"summary": "Use ```npm test``` first.", "actions": ["x"]}',
+			'Use ```npm test``` first.',
+			['x'],
+		],
+	])(
+		'reads the value of every part the model answered in %s',
+		(_title, output, summary, actions) => {
+			const answers = readTemplateAnswer(output, [
+				'summary',
+				'actions',
+				'missing',
+			]);
 
-		expect([...answers]).toEqual([
-			['summary', 'S'],
-			['actions', ['a']],
-		]);
-	});
+			expect([...(answers ?? [])]).toEqual([
+				['summary', summary],
+				['actions', actions],
+			]);
+		},
+	);
 
 	it.each([
 		['plain text', 'Just the summary.', 'Just the summary.'],
@@ -154,13 +191,22 @@ describe('readTemplateAnswer', () => {
 		'reads %s as the answer of a call of one part',
 		(_title, output, value) => {
 			expect(
-				readTemplateAnswer(output, ['summary']).get('summary'),
+				readTemplateAnswer(output, ['summary'])?.get('summary'),
 			).toEqual(value);
 		},
 	);
 
+	it.each([
+		['without a JSON object', 'text'],
+		[
+			'with an object naming none of them',
+			'{"result": {"a": "A", "b": "B"}}',
+		],
+	])('fails a call of several parts answered %s', (_title, output) => {
+		expect(readTemplateAnswer(output, ['a', 'b'])).toBeUndefined();
+	});
+
 	it('reads nothing it cannot place', () => {
-		expect(readTemplateAnswer('text', ['a', 'b']).size).toBe(0);
-		expect(readTemplateAnswer('{"x": 1, "y": 2}', ['a']).size).toBe(0);
+		expect(readTemplateAnswer('{"x": 1, "y": 2}', ['a'])?.size).toBe(0);
 	});
 });

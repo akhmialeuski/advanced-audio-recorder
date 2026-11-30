@@ -15,6 +15,7 @@ import type { ActionServices } from 'src/actions/core/actionServices';
 import type { TranscriptSelectionContext } from 'src/actions/transcript/transcriptContext';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { mergeSettings } from 'src/settings/settingsSerialization';
+import { quoted } from 'src/templates/markdownSafety';
 import {
 	emptyTranscriptSection,
 	type TranscriptSection,
@@ -91,13 +92,23 @@ export const FRAGMENTED: Transcript = {
 export const link = (seconds: number, label: string): string =>
 	`[[rec.m4a#t=${String(Math.floor(seconds))}|${label}]]`;
 
-/** The note as the transcription wrote it. */
-export function renderedNote(transcript: Transcript = TRANSCRIPT): string {
-	return `# Meeting\n\n${formatTranscriptMarkdown(
+/**
+ * The note as the transcription wrote it.
+ * @param transcript - The transcript the note was rendered from
+ * @param inCallout - Whether a note template wrote it in a folded callout
+ */
+export function renderedNote(
+	transcript: Transcript = TRANSCRIPT,
+	inCallout = false,
+): string {
+	const lines = formatTranscriptMarkdown(
 		transcript,
 		DEFAULT_TRANSCRIPT_MARKDOWN_OPTIONS,
 		link,
-	)}\n`;
+	);
+	return `# Meeting\n\n${
+		inCallout ? `> [!quote]- Transcript\n${quoted(lines)}` : lines
+	}\n`;
 }
 
 /** A section recording the note and both transcript files. */
@@ -266,6 +277,8 @@ export interface SutOptions {
 	duration?: Promise<number | null>;
 	/** Text appended to the note after the transcript. */
 	appended?: string;
+	/** Whether a note template wrote the transcript in a callout. */
+	inCallout?: boolean;
 	/** Plugin settings on top of transcription being enabled. */
 	settings?: Partial<AudioRecorderSettings>;
 	/**
@@ -281,7 +294,10 @@ export function createSut(options: SutOptions = {}): Sut {
 	const mock = asMockApp(app);
 	mock.vault.seed([
 		{ path: AUDIO_PATH, data: new ArrayBuffer(8) },
-		{ path: NOTE_PATH, content: renderedNote(transcript) },
+		{
+			path: NOTE_PATH,
+			content: renderedNote(transcript, options.inCallout),
+		},
 		{
 			path: JSON_PATH,
 			content: JSON.stringify(options.json ?? transcript, null, 2),
@@ -291,7 +307,7 @@ export function createSut(options: SutOptions = {}): Sut {
 	const audio = app.vault.getFileByPath(AUDIO_PATH);
 	const note = app.vault.getFileByPath(NOTE_PATH);
 	const editor = new FakeEditor(
-		`${renderedNote(transcript)}${options.appended ?? ''}`,
+		`${renderedNote(transcript, options.inCallout)}${options.appended ?? ''}`,
 	);
 	const seededCache = editor.linkCache();
 	mock.metadataCache.getFileCache.mockImplementation(() =>

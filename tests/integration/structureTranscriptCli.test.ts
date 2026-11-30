@@ -4,6 +4,7 @@
  * @module tests/integration/structureTranscriptCli.test
  */
 
+import type { CachedMetadata } from 'obsidian';
 import type { FileContext } from 'src/actions/file/FileContext';
 import { RecordingOrigin } from 'src/actions/file/RecordingOrigin';
 import {
@@ -13,6 +14,8 @@ import {
 import { StructureTranscriptModal } from 'src/ui/StructureTranscriptModal';
 import type { Profile } from 'src/settings/profiles';
 import { emptyTranscriptSection } from 'src/sidecar/recordingSidecarModel';
+import { loadTranscriptLines } from 'src/chapters/transcriptSources';
+import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
 import { modalInstances } from '../mocks/obsidian';
 import { asMockApp } from '../helpers/obsidianMock';
@@ -127,7 +130,7 @@ describe('structuring a transcript from the command line', () => {
 
 		await expect(
 			structureTranscriptFromCli(sut.context, { output: 'daily' }),
-		).resolves.toBe('output= takes note or separate.');
+		).resolves.toBe('output=daily is not one of: note, separate.');
 	});
 
 	it('names the templates there are when the one typed is not among them', async () => {
@@ -161,7 +164,42 @@ describe('structuring a transcript from the command line', () => {
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
 		);
 		const text = await sut.app.vault.read(sut.file(MEETING));
-		expect(text).toContain('### Structured');
+		// Each line once with its time: the line read from the note is its
+		// text alone, and the note writes the time in front of it.
+		expect(text).toContain('### Structured\n\n0:00 Hello.\n\n1:05 Bye.');
+	});
+
+	// The note holds the transcript already, and the reader takes every line
+	// that links the recording as a transcript line: a turn, a quote or a
+	// chapter written as a link would come back as speech of its own.
+	it('writes no line the next read takes for the transcript', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		sut.settings.profiles = [
+			{
+				...PLAIN,
+				body: '{{#if chapters}}### Chapters\n\n{{chapters}}{{/if}}\n{{#each turns}}{{link}}: {{text}}\n{{/each}}',
+			},
+		];
+		jest.mocked(sut.services.recordingSidecar.getMarkers).mockResolvedValue(
+			[{ id: 'c', time: 65, label: 'Deck', kind: 'chapter' }],
+		);
+
+		await structureTranscriptFromCli(sut.context, {});
+		// Obsidian parses the note again once it is saved.
+		const written = await sut.app.vault.read(sut.file(MEETING));
+		jest.mocked(sut.app.metadataCache.getFileCache).mockReturnValue(
+			noteReferences(written) as CachedMetadata,
+		);
+
+		const found = await loadTranscriptLines(
+			sut.app,
+			sut.file(STANDUP),
+			sut.services.recordingSidecar,
+		);
+		expect(found?.lines).toEqual([
+			{ time: 0, text: 'Hello.' },
+			{ time: 65, text: 'Bye.' },
+		]);
 	});
 
 	it('applies the template the recording was last structured with when none is named', async () => {
@@ -202,6 +240,45 @@ describe('structuring a transcript from the command line', () => {
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
 		);
 	});
+
+	// With nothing selected, as the plugin ships, the template last applied
+	// is used, and the answer still names it.
+	it.each([
+		['the selected template', 'plain', 'Plain'],
+		['the template last applied', '', 'Other'],
+	])(
+		'applies %s when the note names none, and says so',
+		async (_label, selected, used) => {
+			const sut = createSut(WITH_TRANSCRIPT);
+			const other: Profile = { ...PLAIN, id: 'other', name: 'Other' };
+			sut.settings.profiles = [other, PLAIN];
+			sut.settings.selectedProfileIds.llmTemplate = selected;
+			jest.mocked(
+				sut.services.recordingSidecar.getTranscript,
+			).mockResolvedValue({
+				...emptyTranscriptSection(),
+				appliedTemplate: {
+					profileId: other.id,
+					name: 'Other',
+					appliedAt: 't',
+				},
+			});
+			const { getFileCache } = asMockApp(sut.app).metadataCache;
+			const cacheOf = getFileCache.getMockImplementation();
+			getFileCache.mockImplementation((note) => ({
+				...(cacheOf?.(note) as object),
+				...(note.path === MEETING
+					? { frontmatter: { 'note-template': 'Retro' } }
+					: {}),
+			}));
+
+			await expect(
+				structureTranscriptFromCli(sut.context, {}),
+			).resolves.toBe(
+				`The note's note-template property names "Retro", and no note template is called that, so "${used}" was used. Structured standup.webm with "${used}" into ${MEETING}.`,
+			);
+		},
+	);
 
 	it('falls back to the first template when the sidecar cannot be read', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);

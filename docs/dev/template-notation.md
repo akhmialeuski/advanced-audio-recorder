@@ -10,17 +10,17 @@ changed only on purpose.
 Templates are **Handlebars**, the engine `obsidian-citation-extended` already uses
 for the same job, run through one shared `TemplateEngine` (`src/templates/`).
 
-| What a template says           | How it is written                                                        |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| A fact of the run              | `{{title}}`, `{{properties.project}}`                                    |
-| A date in a Moment format      | `{{date format="YYYY-MM-DD"}}`, or the core form `{{date:YYYY-MM-DD}}`   |
-| A condition                    | `{{#if participants}}...{{else}}...{{/if}}`                              |
-| A repeat                       | `{{#each turns}}**{{speaker}}**: {{text}}{{/each}}`                      |
-| A helper                       | `{{join participants ", "}}`, `{{duration durationSeconds}}`             |
-| A part a model fills           | `{{#part "actions" format="tasks" max=5}}instruction{{/part}}`           |
-| A part from a prompt profile   | `{{part "actions" profile="Action items"}}`                              |
-| A part's value elsewhere       | `{{parts.summary}}`, `{{#if parts.actions}}...{{/if}}`                   |
-| Templater commands             | `<% tp.file.title %>`, run on the template before anything else reads it |
+| What a template says         | How it is written                                                        |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| A fact of the run            | `{{title}}`, `{{properties.project}}`                                    |
+| A date in a Moment format    | `{{date format="YYYY-MM-DD"}}`, or the core form `{{date:YYYY-MM-DD}}`   |
+| A condition                  | `{{#if participants}}...{{else}}...{{/if}}`                              |
+| A repeat                     | `{{#each turns}}**{{speaker}}**: {{text}}{{/each}}`                      |
+| A helper                     | `{{join participants ", "}}`, `{{duration durationSeconds}}`             |
+| A part a model fills         | `{{#part "actions" format="tasks" max=5}}instruction{{/part}}`           |
+| A part from a prompt profile | `{{part "actions" profile="Action items"}}`                              |
+| A part's value elsewhere     | `{{parts.summary}}`, `{{#if parts.actions}}...{{/if}}`                   |
+| Templater commands           | `<% tp.file.title %>`, run on the template before anything else reads it |
 
 The part and transcript helpers arrive with the work that needs them. This record
 fixes their shape so that work does not have to.
