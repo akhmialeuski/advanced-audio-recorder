@@ -44,7 +44,7 @@ import { rowSelect, rowToggle, settingRow } from '../helpers/settingRows';
 
 type ModalInternals = {
 	updateCostEstimate: () => void;
-	startRun: () => Promise<void>;
+	startRun: (picked: boolean) => Promise<void>;
 	costEstimateEl: HTMLElement | null;
 	durationSeconds: number | null;
 	probeFinished: boolean;
@@ -73,9 +73,10 @@ function createModal(
 	const settings = { ...DEFAULT_SETTINGS, ...overrides };
 	const readBinary = jest.fn(async () => new ArrayBuffer(8));
 	const app = new App();
-	(app as unknown as { vault: Record<string, unknown> }).vault = {
+	// Over the mock vault, so the dialog still finds no note by its path.
+	Object.assign(app.vault, {
 		readBinary,
-	};
+	});
 	const modal = new TranscriptionModal(
 		app,
 		createAudioFile(),
@@ -450,7 +451,7 @@ describe('TranscriptionModal run accounting', () => {
 			},
 		});
 		modal.onOpen();
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(tracker.totalUsd()).toBeCloseTo(0.05, 10);
 		expect(Notice).toHaveBeenCalledWith(
@@ -480,7 +481,7 @@ describe('TranscriptionModal run accounting', () => {
 		);
 		silenceConsole('warn');
 		modal.onOpen();
-		await internals.startRun();
+		await internals.startRun(true);
 
 		// The already-billed run is counted despite the write failure.
 		expect(tracker.totalUsd()).toBeCloseTo(0.07, 10);
@@ -510,6 +511,7 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 		transcribeMock.mockResolvedValue({
 			transcript: { segments: [], speakers: [] },
 			markdown: '',
+			notePath: 'Meetings/standup.md',
 			missingParts: [{ index: 2 }],
 			cost: {
 				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
@@ -519,7 +521,7 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 		});
 		const { internals, onRunSettled } = createReportingModal();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(onRunSettled).toHaveBeenCalledWith({
 			status: 'done',
@@ -536,7 +538,7 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 		transcribeMock.mockRejectedValue(new TranscriptionCancelledError());
 		const { internals, onRunSettled } = createReportingModal();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(onRunSettled).toHaveBeenCalledWith({ status: 'cancelled' });
 	});
@@ -552,7 +554,7 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 		transcribeMock.mockRejectedValue(thrown);
 		const { internals, onRunSettled } = createReportingModal();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(onRunSettled).toHaveBeenCalledWith({
 			status: 'failed',

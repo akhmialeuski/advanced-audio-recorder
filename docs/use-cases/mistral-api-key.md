@@ -138,7 +138,7 @@ If a transcript appears with clickable timecodes, and with speaker labels when d
 ## Related guides
 
 - [Transcription](../transcription.md) - engines, diarization, output formats, and destinations.
-- [LLM post-processing](../llm-post-processing.md) - clean up, summarize, translate, or apply a custom instruction.
+- [LLM post-processing](../llm-post-processing.md) - clean up, summarize, translate, apply a custom instruction, or build the note from a template.
 - [Deepgram API key](deepgram-api-key.md) - the other whole-file diarizing engine, with per-word timing.
 - [Google Gemini API key](gemini-api-key.md) - another engine whose key is shared with LLM post-processing.
 - [Local whisper.cpp (offline)](local-whisper-cpp.md) - private, offline transcription with no API key.

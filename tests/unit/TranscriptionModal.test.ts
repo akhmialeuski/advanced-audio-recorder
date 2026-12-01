@@ -47,7 +47,7 @@ beforeEach(() => {
 type TranscriptionModalInternals = {
 	setRunning: (running: boolean) => void;
 	updateProgress: (fraction: number, label: string) => void;
-	startRun: () => Promise<void>;
+	startRun: (picked: boolean) => Promise<void>;
 	minimize: () => void;
 	restore: () => void;
 	cancellation: { token: { isCancelled: () => boolean } };
@@ -253,7 +253,7 @@ describe('TranscriptionModal platform gating', () => {
 		const internals = internalsOf<TranscriptionModalInternals>(modal);
 		modal.onOpen();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(internals.busy).toBe(false);
 		expect(notice).toHaveBeenCalledWith(
@@ -267,7 +267,7 @@ describe('TranscriptionModal platform gating', () => {
 		const modal = createLocalWhisperModal({ onRunSettled });
 		modal.onOpen();
 
-		await internalsOf<TranscriptionModalInternals>(modal).startRun();
+		await internalsOf<TranscriptionModalInternals>(modal).startRun(true);
 
 		expect(onRunSettled).toHaveBeenCalledWith({
 			status: 'failed',
@@ -1157,6 +1157,7 @@ describe('TranscriptionModal running the job', () => {
 	function openRunnable(
 		overrides: Partial<AudioRecorderSettings> = {},
 		options: Partial<TranscriptionModalOptions> = {},
+		app = new App(),
 	): {
 		modal: TranscriptionModal;
 		internals: TranscriptionModalInternals;
@@ -1177,7 +1178,7 @@ describe('TranscriptionModal running the job', () => {
 			totalUsd: (): number => 0,
 		};
 		const modal = new TranscriptionModal(
-			new App(),
+			app,
 			createAudioFile(),
 			() => settings,
 			{
@@ -1199,7 +1200,7 @@ describe('TranscriptionModal running the job', () => {
 		const { modal, internals } = openRunnable();
 		const close = jest.spyOn(modal, 'close');
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 		expect(close).toHaveBeenCalledTimes(1);
@@ -1210,7 +1211,7 @@ describe('TranscriptionModal running the job', () => {
 	it('asks for the run the user set up, into the note it was opened on', async () => {
 		const { internals, settings } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const request = at(transcriber.transcribe.mock.calls, 0)[0];
 		expect(request.settings).toEqual(settings);
@@ -1236,10 +1237,33 @@ describe('TranscriptionModal running the job', () => {
 		});
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain(
 			'Transcription cost ~$0.05 (session total ~$0.12).',
+		);
+	});
+
+	// A cancelled run returns no path, and the dialog stays open for the
+	// next one, which must still find the note a command of the first moved.
+	it('runs again after a cancel into the note a command of the first run renamed', async () => {
+		const app = new App();
+		asMockApp(app).vault.seed([{ path: 'Notes/meeting.md', content: '' }]);
+		const renamed = 'Notes/2026-12-01 standup.md';
+		transcriber.transcribe.mockImplementationOnce(async () => {
+			const note = app.vault.getFileByPath('Notes/meeting.md');
+			if (note) {
+				await app.vault.rename(note, renamed);
+			}
+			return { status: 'cancelled' };
+		});
+		const { internals } = openRunnable({}, {}, app);
+
+		await internals.startRun(true);
+		await internals.startRun(true);
+
+		expect(at(transcriber.transcribe.mock.calls, 1)[0].notePath).toBe(
+			renamed,
 		);
 	});
 
@@ -1247,7 +1271,7 @@ describe('TranscriptionModal running the job', () => {
 		transcriber.transcribe.mockResolvedValue({ status: 'cancelled' });
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain('Transcription cancelled.');
 		expect(internals.busy).toBe(false);
@@ -1260,7 +1284,7 @@ describe('TranscriptionModal running the job', () => {
 		});
 		const { internals } = openRunnable();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain(
 			'Transcription failed: the endpoint refused the key',
@@ -1272,7 +1296,7 @@ describe('TranscriptionModal running the job', () => {
 		// second billed job.
 		const { internals } = openRunnable();
 
-		await Promise.all([internals.startRun(), internals.startRun()]);
+		await Promise.all([internals.startRun(true), internals.startRun(true)]);
 
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 	});
@@ -1287,7 +1311,7 @@ describe('TranscriptionModal running the job', () => {
 		const { internals } = openRunnable();
 		internals.minimize();
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		expect(internals.minimized).toBe(false);
 	});
@@ -1317,6 +1341,31 @@ describe('TranscriptionModal running the job', () => {
 		expect(internals.cancellation.token.isCancelled()).toBe(false);
 	});
 
+	// The automatic run of transcribe-on-save starts before anyone saw the
+	// template, so the run routes it again and names it once it is over.
+	it.each([
+		['minimized', true],
+		['in view', false],
+	])(
+		'leaves the template of an automatic run %s unpicked',
+		(_label, startMinimized) => {
+			transcriber.transcribe.mockReturnValue(new Promise(() => {}));
+
+			openRunnable(
+				{},
+				{
+					autoStart: true,
+					startMinimized,
+					backgroundProgress: { show: jest.fn(), clear: jest.fn() },
+				},
+			);
+
+			expect(
+				at(transcriber.transcribe.mock.calls, 0)[0].templatePicked,
+			).toBe(false);
+		},
+	);
+
 	it('counts the elapsed time up while the run is in flight', () => {
 		// Driven by fake timers: on the real clock the counter only ticks in a
 		// test that happens to run longer than a second.
@@ -1326,7 +1375,7 @@ describe('TranscriptionModal running the job', () => {
 			const { modal } = openRunnable();
 			const elapsed = (): string | null | undefined =>
 				maybeEl(modal.contentEl, MODAL.transcribeElapsed)?.textContent;
-			void internalsOf<TranscriptionModalInternals>(modal).startRun();
+			void internalsOf<TranscriptionModalInternals>(modal).startRun(true);
 			expect(elapsed()).toBe('Elapsed 0:00');
 
 			jest.advanceTimersByTime(2000);
@@ -1546,6 +1595,98 @@ describe('TranscriptionModal profile of the post-processing task', () => {
 		await tick();
 
 		expect(rowDescription(row())).not.toContain('Applies');
+	});
+
+	// The dialog may open on a task that writes no template note, and be
+	// switched to one: the note's rules decide then, as they would have had
+	// it opened on that task.
+	describe('switched to a template after it opened', () => {
+		/** Lecture declares the folder of the note; the settings select Sync. */
+		function openedOnSummary(
+			settings: Partial<AudioRecorderSettings>,
+		): TranscriptionModal {
+			const templates = settingsWithTemplates();
+			const app = new App();
+			asMockApp(app).vault.seed([{ path: 'Meetings/a.md', content: '' }]);
+			const modal = new TranscriptionModal(
+				app,
+				createAudioFile(),
+				() => ({
+					...templates,
+					profiles: templates.profiles.map((profile) =>
+						profile.id === 't2'
+							? { ...profile, routeFolder: 'Meetings' }
+							: profile,
+					),
+					...settings,
+				}),
+				{ transcriber, notePath: 'Meetings/a.md' },
+			);
+			modal.onOpen();
+			return modal;
+		}
+
+		it.each([
+			[
+				'the task',
+				{ llmPostProcessTask: 'summary' as const },
+				(modal: TranscriptionModal) => {
+					const task = rowSelect(
+						settingRow(modal.contentEl, 'LLM task'),
+					);
+					task.value = 'template';
+					task.dispatchEvent(new Event('change'));
+				},
+			],
+			[
+				'post-processing',
+				{ llmPostProcessEnabled: false },
+				(modal: TranscriptionModal) => {
+					toggleByName(modal, 'LLM post-processing').click();
+				},
+			],
+		])(
+			'applies the template the note calls for when %s turns to it',
+			async (_label, settings, turn) => {
+				const modal = openedOnSummary(settings);
+
+				turn(modal);
+				await tick();
+				const row = settingRow(
+					modal.contentEl,
+					'Note template profile',
+				);
+
+				expect(rowSelect(row).value).toBe('t2');
+				expect(rowDescription(row)).toContain(
+					'Applies, picked by the folder Meetings.',
+				);
+			},
+		);
+
+		it('keeps a template picked in the dialog when the task turns again', async () => {
+			const modal = openedOnSummary({ llmPostProcessTask: 'summary' });
+			const task = () =>
+				rowSelect(settingRow(modal.contentEl, 'LLM task'));
+			const pick = (value: string) => {
+				task().value = value;
+				task().dispatchEvent(new Event('change'));
+			};
+			pick('template');
+			await tick();
+			const template = () =>
+				rowSelect(settingRow(modal.contentEl, 'Note template profile'));
+			template().value = 't1';
+			template().dispatchEvent(new Event('change'));
+			await tick();
+
+			pick('summary');
+			await tick();
+			pick('template');
+			await tick();
+
+			expect(template().value).toBe('t1');
+		});
 	});
 
 	it('follows the task: a summary offers the summary prompts', async () => {

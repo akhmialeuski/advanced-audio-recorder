@@ -364,10 +364,17 @@ export default class AudioRecorderPlugin extends Plugin {
 			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
 			costs: this.transcriptionCostTracker,
-			generateChapters: async (file, transcript, settings, signal) => {
+			generateChapters: async (
+				file,
+				transcript,
+				settings,
+				notePath,
+				signal,
+			) => {
 				await this.autoChapterService.generate(file, transcript, {
 					signal,
 					runSettings: settings,
+					...(notePath === '' ? {} : { notePath }),
 				});
 			},
 		});

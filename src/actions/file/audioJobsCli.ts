@@ -69,6 +69,7 @@ import {
 	valueParam,
 } from '../../obsidian/cliArgs';
 import type { FileContext } from './FileContext';
+import { HOW_TO_NAME_THE_NOTE } from './recordingTargets';
 import { isRefusal, type Refusable } from '../../utils/refusal';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 
@@ -551,7 +552,7 @@ export async function cleanupFromCli(
 	// linked only into a note the command named: trashing it with no note
 	// would leave every link to it broken and the copy linked nowhere.
 	if (deleteSource.value && !note) {
-		return `source=delete trashes ${file.path} once its copy is linked into its note: name the note with file=<note>, or note=<note> beside path=<recording>.`;
+		return `source=delete trashes ${file.path} once its copy is linked into its note: name the note with ${HOW_TO_NAME_THE_NOTE}.`;
 	}
 	// The copy takes the place of the note's embeds of the recording; a note
 	// that only links it, or links moments of it, has none to take.

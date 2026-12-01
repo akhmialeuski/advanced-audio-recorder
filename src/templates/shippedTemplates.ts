@@ -122,7 +122,7 @@ export const ARCHITECTURE_TEMPLATE: ShippedPrompt = {
 		'',
 		'## Terms',
 		'',
-		'{{#part "terms" format="table" columns="Term, Definition"}}',
+		'{{#part "terms" format="terms" layout="table"}}',
 		'Technical terms, components and acronyms the discussion relies on, each with what it means in this system.',
 		'{{/part}}',
 		'',

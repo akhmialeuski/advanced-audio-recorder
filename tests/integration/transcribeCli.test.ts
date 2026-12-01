@@ -382,6 +382,36 @@ describe('starting a transcription from the command line', () => {
 		expect(sut.saveSettings).toHaveBeenCalledTimes(1);
 	});
 
+	// The note's rules choose the template only when nobody picked one, and
+	// a template typed on the command line is a pick, as the dialog's is. One
+	// a preset states is not, or every preset saved from a template run would
+	// shadow the rules of every note.
+	it.each([
+		['typed', { template: 'Plain' }, true],
+		['typed beside another profile', { participants: 'Team' }, false],
+		['not typed', {}, false],
+		['stated by a preset', { preset: 'Plain run' }, false],
+	])(
+		'tells the run whether its template was picked when one is %s',
+		async (_label, typed: CliData, picked) => {
+			const sut = createSut({ throughNote: true });
+			sut.settings.profiles = [
+				...sut.settings.profiles,
+				{
+					id: 'plain',
+					kind: ProfileKindId.LlmTemplate,
+					name: 'Plain',
+					body: '{{transcript}}',
+				},
+			];
+			savePreset(sut, 'Plain run', 'template: Plain');
+
+			await transcribeFromCli(sut.context, typed);
+
+			expect(runAskedFor(sut).templatePicked).toBe(picked);
+		},
+	);
+
 	it('saves nothing when no profile was picked', async () => {
 		const sut = createSut();
 

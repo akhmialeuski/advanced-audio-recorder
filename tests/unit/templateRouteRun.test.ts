@@ -30,7 +30,7 @@ describe('routedTemplateText', () => {
 				unknownName: 'Retro',
 			}),
 		).toBe(
-			'The note\'s note-template property names "Retro", and no note template is called that, so "Daily" from the settings was used. Structured with "Daily", selected in the settings.',
+			'The note\'s note-template property names "Retro", and no note template is called that, so "Daily" was used. Structured with "Daily", selected in the settings or the run preset.',
 		);
 	});
 

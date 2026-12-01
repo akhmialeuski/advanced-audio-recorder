@@ -63,6 +63,7 @@ function finished(
 		cost: deepgram(0.05, { audioSeconds: 700 }),
 		missingParts: [],
 		sentSeconds: 600,
+		notePath: NOTE,
 		...overrides,
 	};
 }
@@ -124,7 +125,10 @@ function request(
 }
 
 beforeEach(() => {
-	pipeline.mockResolvedValue(finished());
+	// The run's note is where the run was told it is, unless a case moves it.
+	pipeline.mockImplementation((_app, _getSettings, _file, options) =>
+		Promise.resolve(finished({ notePath: options.notePathForLinks })),
+	);
 });
 
 describe('what a finished run reports', () => {
@@ -235,14 +239,22 @@ describe('the note template a run applies', () => {
 		},
 	};
 
+	/** What the pipeline brings back when the template wrote the note. */
+	const structured: Partial<TranscribeRunResult> = {
+		noteTemplate: { name: 'Meeting', properties: {} },
+	};
+
 	/**
 	 * Runs into the meeting note, which lies in the folder a template declares.
 	 * @param run - What differs in the request
+	 * @param result - What the pipeline brings back
 	 */
 	async function runIntoMeeting(
 		run: Partial<RecordingTranscriptionRequest> = {},
+		result: Partial<TranscribeRunResult> = structured,
 	): Promise<string> {
 		const sut = createSut();
+		pipeline.mockResolvedValue(finished(result));
 		asMockApp(sut.app).vault.seed([{ path: NOTE, content: '' }]);
 		await sut.transcriber.transcribe(request(templated, run));
 		const [, getSettings] = at(pipeline.mock.calls, 0);
@@ -253,6 +265,47 @@ describe('the note template a run applies', () => {
 		await expect(runIntoMeeting()).resolves.toBe('meeting');
 		expect(noticeMessages()).toContain(
 			'Structured with "Meeting", picked by the folder Meetings.',
+		);
+	});
+
+	// The template step keeps the raw transcript when its call fails or the
+	// template cannot be rendered, and says so in a notice of its own.
+	it('names no template when none wrote the note', async () => {
+		await runIntoMeeting({}, {});
+
+		expect(noticeMessages().join()).not.toContain('Structured with');
+	});
+
+	// A run preset may state a template other than the settings' selection,
+	// and lays it over the run's settings before routing: with no rule in the
+	// note, the notice names that step without claiming the settings chose.
+	it('names the template the run started with when the note has no rule', async () => {
+		const sut = createSut();
+		pipeline.mockResolvedValue(finished(structured));
+		asMockApp(sut.app).vault.seed([{ path: 'Notes/a.md', content: '' }]);
+		const lectures: Partial<AudioRecorderSettings> = {
+			...templated,
+			profiles: [
+				...(templated.profiles ?? []),
+				{
+					id: 'lecture',
+					kind: 'llmTemplate',
+					name: 'Lecture',
+					body: '',
+				},
+			],
+			selectedProfileIds: {
+				...DEFAULT_SETTINGS.selectedProfileIds,
+				llmTemplate: 'lecture',
+			},
+		};
+
+		await sut.transcriber.transcribe(
+			request(lectures, { notePath: 'Notes/a.md' }),
+		);
+
+		expect(noticeMessages()).toContain(
+			'Structured with "Lecture", selected in the settings or the run preset.',
 		);
 	});
 
@@ -452,7 +505,25 @@ describe('the chapters that follow a run', () => {
 				selectedProfileIds: run.settings.selectedProfileIds,
 				transcriptionAutoChaptersOnTranscribe: true,
 			}),
+			run.notePath,
 			token.signal,
+		);
+	});
+
+	it('reports, and generates the chapters into, the note a Templater command moved', async () => {
+		const moved = 'Meetings/2026-11-30 standup.md';
+		pipeline.mockResolvedValue(finished({ notePath: moved }));
+		const { transcriber, generateChapters } = createSut();
+
+		const outcome = await transcriber.transcribe(request(asksForChapters));
+
+		expect(outcome).toEqual(expect.objectContaining({ notePath: moved }));
+		expect(generateChapters).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.anything(),
+			expect.anything(),
+			moved,
+			undefined,
 		);
 	});
 

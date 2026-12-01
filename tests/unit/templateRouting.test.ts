@@ -104,7 +104,7 @@ describe('routeTemplate', () => {
 			unknownName: 'Retro',
 		});
 		expect(unknownTemplateText(route, 'daily')).toBe(
-			`The note's note-template property names "Retro", and no note template is called that, so "daily" from the settings was used.`,
+			`The note's note-template property names "Retro", and no note template is called that, so "daily" was used.`,
 		);
 	});
 
@@ -179,7 +179,11 @@ describe('routeReasonText', () => {
 			'Meetings',
 			'picked by the folder Meetings',
 		],
-		[TemplateRouteReason.Settings, '', 'selected in the settings'],
+		[
+			TemplateRouteReason.Settings,
+			'',
+			'selected in the settings or the run preset',
+		],
 	])('says what %s chose', (reason, matched, text) => {
 		expect(routeReasonText({ templateId: 'x', reason, matched })).toBe(
 			text,

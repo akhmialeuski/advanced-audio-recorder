@@ -7,21 +7,35 @@
 
 import type { CliData, CliFlags } from 'obsidian';
 import { loadTranscriptLines } from '../../chapters/transcriptSources';
-import { valueParam, cliText } from '../../obsidian/cliArgs';
-import { ProfileKindId, profilesOfKind } from '../../settings/profiles';
-import { TemplateOutput } from '../../transcription/llmPostProcess';
+import {
+	choiceParam,
+	cliChoice,
+	cliText,
+	valueParam,
+} from '../../obsidian/cliArgs';
+import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
+import { isRefusal } from '../../utils/refusal';
+import {
+	ProfileKindId,
+	findProfile,
+	profilesOfKind,
+} from '../../settings/profiles';
 import { routedNoteOf } from '../../transcription/runFacts';
 import {
 	noteRuleTemplateId,
 	routeTemplate,
+	unknownTemplateText,
 } from '../../templates/templateRouting';
 import { TranscriptStructurer } from '../../transcription/TranscriptStructurer';
 import {
 	StructureTranscriptModal,
-	initialTemplateId,
+	openingTemplateId,
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
-import type { FileContext } from './FileContext';
+import { type FileContext, actionNotePath } from './FileContext';
+
+/** The places the note goes, as `output=` takes them. */
+const OUTPUT_VALUES = TEMPLATE_OUTPUT_OPTIONS.map((option) => option.value);
 
 /** The parameters of the structure command, beyond its target. */
 export const STRUCTURE_PARAMS: CliFlags = {
@@ -29,34 +43,11 @@ export const STRUCTURE_PARAMS: CliFlags = {
 		'<template>',
 		'Note template profile, by name. Defaults to the one this recording was last structured with.',
 	),
-	output: valueParam(
-		'<note|separate>',
+	output: choiceParam(
+		OUTPUT_VALUES,
 		"Into the recording's note, or a note of its own next to the recording. Defaults to the setting.",
 	),
 };
-
-/** The values `output=` takes, by what is typed. */
-const CLI_OUTPUTS: ReadonlyMap<string, TemplateOutput> = new Map(
-	Object.values(TemplateOutput).map((output) => [output, output]),
-);
-
-/**
- * Where the note goes, as typed after `output=`.
- * @param typed - What was typed, null for nothing
- * @returns The output, undefined for the setting's, or the answer when what
- *   was typed is not one
- */
-function cliOutput(
-	typed: string | null,
-): { output: TemplateOutput | undefined } | { refusal: string } {
-	if (typed === null) {
-		return { output: undefined };
-	}
-	const output = CLI_OUTPUTS.get(typed.trim().toLowerCase());
-	return output
-		? { output }
-		: { refusal: `output= takes ${[...CLI_OUTPUTS.keys()].join(' or ')}.` };
-}
 
 /**
  * The structurer an action runs, over the services every action shares.
@@ -72,18 +63,14 @@ function structurerOf(services: ActionServices): TranscriptStructurer {
 }
 
 /**
- * The note an action on a recording writes into: the one it was reached
- * through, else the active note, never the recording itself.
+ * The note the structured note goes into: the one the action names, never the
+ * recording itself.
  * @param context - The recording and how it was reached
  * @returns The note's path, '' for none
  */
-function targetNote({ file, origin, services }: FileContext): string {
-	const note = origin.noteForDialog();
-	const path =
-		note === undefined
-			? (services.app.workspace.getActiveFile()?.path ?? '')
-			: (note?.path ?? '');
-	return path === file.path ? '' : path;
+function targetNote(context: FileContext): string {
+	const path = actionNotePath(context);
+	return path === context.file.path ? '' : path;
 }
 
 /**
@@ -105,13 +92,16 @@ export function openStructureTranscript(context: FileContext): void {
  * regard to case, else the dialog's default.
  * @param context - The recording
  * @param name - The name typed, null for none
- * @returns The template's id, or the answer when no template fits
+ * @param notePath - The note whose rules choose the template; '' for none
+ * @returns The template's id with the sentence saying the note's property
+ *   named no template ('' when it did not), or the answer when no template
+ *   fits
  */
 async function cliTemplate(
 	context: FileContext,
 	name: string | null,
 	notePath: string,
-): Promise<{ id: string } | { refusal: string }> {
+): Promise<{ id: string; unknown: string } | { refusal: string }> {
 	const settings = context.services.getSettings();
 	const templates = profilesOfKind(
 		settings.profiles,
@@ -122,24 +112,31 @@ async function cliTemplate(
 			(template) => template.name.toLowerCase() === name.toLowerCase(),
 		);
 		return named
-			? { id: named.id }
+			? { id: named.id, unknown: '' }
 			: {
 					refusal: `No note template is called "${name}". There are: ${templates.map((template) => template.name).join(', ') || 'none'}.`,
 				};
 	}
-	const section = await context.services.recordingSidecar
-		.getTranscript(context.file.path)
-		.catch(() => null);
 	const route = routeTemplate(
 		settings,
 		routedNoteOf(context.services.app, notePath),
 	);
-	const id = initialTemplateId(
+	const id = await openingTemplateId(
 		settings,
-		section?.appliedTemplate?.profileId,
+		context.services.recordingSidecar,
+		context.file.path,
 		noteRuleTemplateId(route),
 	);
-	return id === '' ? { refusal: 'There is no note template yet.' } : { id };
+	// The id is '' when there is no template at all; any other is one of
+	// them, so finding it is the one check for both.
+	const used = findProfile(templates, id);
+	if (!used) {
+		return { refusal: 'There is no note template yet.' };
+	}
+	// A property naming no template falls back to the settings' selection,
+	// or past it to the template last applied when nothing is selected, and
+	// the answer names the one used before what the run did.
+	return { id: used.id, unknown: unknownTemplateText(route, used.name) };
 }
 
 /**
@@ -154,8 +151,8 @@ export async function structureTranscriptFromCli(
 	args: CliData,
 ): Promise<string> {
 	const { file, services } = context;
-	const output = cliOutput(cliText(args, 'output'));
-	if ('refusal' in output) {
+	const output = cliChoice(args, 'output', OUTPUT_VALUES);
+	if (isRefusal(output)) {
 		return output.refusal;
 	}
 	const notePath = targetNote(context);
@@ -179,8 +176,10 @@ export async function structureTranscriptFromCli(
 		file,
 		notePath,
 		templateId: template.id,
-		output: output.output,
+		output: output.value ?? undefined,
 		source,
 	});
-	return outcome.message;
+	return [template.unknown, outcome.message]
+		.filter((sentence) => sentence !== '')
+		.join(' ');
 }

@@ -11,35 +11,55 @@
  */
 
 import type { HelperDelegate, HelperOptions } from 'handlebars';
-import { inCallout } from './partRenderers';
+import { CALLOUT_SETTINGS, inCallout } from './calloutSettings';
+import {
+	type PartSetting,
+	acceptedSettings,
+	booleanSetting,
+	headingLevelSetting,
+} from './partSettings';
 import type { TemplateCatalog } from './templateCatalog';
 import type { TemplateHelper } from './templateHelpers';
 
 /** Name of the helper that writes the transcript. */
 export const TRANSCRIPT_HELPER = 'transcript';
 
-/** Settings `{{transcript}}` accepts. */
-export const TRANSCRIPT_OPTIONS: readonly string[] = [
-	'callout',
-	'title',
-	'folded',
-	'timestamps',
-	'speakers',
-	'chapters',
+/**
+ * Settings `{{transcript}}` takes, with what each holds. The check reports a
+ * value one refuses, and the run reads only the values it accepts, as for the
+ * settings of a part ({@link module:templates/partSettings}).
+ */
+export const TRANSCRIPT_SETTINGS: readonly PartSetting[] = [
+	...CALLOUT_SETTINGS,
+	booleanSetting('timestamps'),
+	booleanSetting('speakers'),
+	headingLevelSetting('chapters'),
 ];
 
 /** Heading level of a chapter when `chapters=true` names none. */
 export const DEFAULT_CHAPTER_HEADING_LEVEL = 3;
 
-/** The deepest heading Markdown has. */
-export const MAX_HEADING_LEVEL = 6;
+/**
+ * The settings of one `{{transcript}}` the run reads: only those it takes,
+ * with values they accept.
+ * @param hash - The helper's settings as the template gave them
+ */
+function transcriptSettings(
+	hash: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+	return acceptedSettings(TRANSCRIPT_SETTINGS, hash);
+}
 
-/** What a template changes about the transcript lines themselves. */
-export interface TranscriptOverrides {
+/** What a template changes about how each transcript line is written. */
+export interface TranscriptLineOverrides {
 	/** Whether each line carries its timestamp; unset keeps the setting. */
 	readonly timestamps?: boolean | undefined;
 	/** Whether each line carries its speaker; unset keeps the setting. */
 	readonly speakers?: boolean | undefined;
+}
+
+/** What a template changes about the transcript it writes. */
+export interface TranscriptOverrides extends TranscriptLineOverrides {
 	/**
 	 * Heading level the recording's chapters split the transcript under;
 	 * unset writes it in one piece, as does a run with no chapters yet.
@@ -54,18 +74,13 @@ export type TranscriptRenderer = (overrides: TranscriptOverrides) => string;
 export const TURN_FIELDS: TemplateCatalog = [
 	{ name: 'speaker', description: 'Who spoke; empty without speakers.' },
 	{ name: 'start', description: 'When the turn starts, in seconds.' },
-	{ name: 'time', description: 'When it starts, as a clock reading.' },
+	{
+		name: 'timecode',
+		description: 'When it starts, as a clock reading, e.g. 1:05.',
+	},
 	{ name: 'link', description: 'A link to that moment of the recording.' },
 	{ name: 'text', description: 'What was said.' },
 ];
-
-/**
- * A setting given as true or false, undefined otherwise.
- * @param value - The setting
- */
-function flag(value: unknown): boolean | undefined {
-	return typeof value === 'boolean' ? value : undefined;
-}
 
 /**
  * What `{{transcript}}` writes with a renderer of the run's transcript.
@@ -82,33 +97,29 @@ export function transcriptHelper(render: TranscriptRenderer): HelperDelegate {
 
 /**
  * The overrides a template's `{{transcript}}` settings make.
- * @param hash - The helper's settings
+ * @param hash - The helper's settings as the template gave them
  */
 export function transcriptOverrides(
 	hash: Readonly<Record<string, unknown>>,
 ): TranscriptOverrides {
+	const settings = transcriptSettings(hash);
 	return {
-		timestamps: flag(hash['timestamps']),
-		speakers: flag(hash['speakers']),
-		chapters: chapterLevel(hash['chapters']),
+		timestamps: settings['timestamps'] as boolean | undefined,
+		speakers: settings['speakers'] as boolean | undefined,
+		chapters: chapterLevel(settings['chapters']),
 	};
 }
 
 /**
- * The heading level `chapters` asks for: true is the default level, a whole
- * number from 1 to 6 is that level, and anything else splits nothing.
- * @param value - The setting as the template gave it
+ * The heading level an accepted `chapters` asks for: true is the default
+ * level, a number is that level, and false or none splits nothing.
+ * @param value - The setting, as its setting accepts it
  */
-export function chapterLevel(value: unknown): number | undefined {
+function chapterLevel(value: unknown): number | undefined {
 	if (value === true) {
 		return DEFAULT_CHAPTER_HEADING_LEVEL;
 	}
-	return typeof value === 'number' &&
-		Number.isInteger(value) &&
-		value >= 1 &&
-		value <= MAX_HEADING_LEVEL
-		? value
-		: undefined;
+	return typeof value === 'number' ? value : undefined;
 }
 
 /**

@@ -1634,6 +1634,13 @@ button.aar-player-marker-row {
     --setting-items-divider-width: 0;
 }
 
+/* A row drawn by hand that runs an action when clicked, such as Template
+   variables on a profile page, reads as clickable the way a row the framework
+   gives an action does. */
+.aar-setting-clickable-row {
+    cursor: pointer;
+}
+
 .aar-settings-section + .aar-settings-section {
     border-top: var(--divider-width) solid var(--background-modifier-border);
     padding-top: var(--size-4-4);

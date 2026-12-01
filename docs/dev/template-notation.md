@@ -10,17 +10,17 @@ changed only on purpose.
 Templates are **Handlebars**, the engine `obsidian-citation-extended` already uses
 for the same job, run through one shared `TemplateEngine` (`src/templates/`).
 
-| What a template says           | How it is written                                                        |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| A fact of the run              | `{{title}}`, `{{properties.project}}`                                    |
-| A date in a Moment format      | `{{date format="YYYY-MM-DD"}}`, or the core form `{{date:YYYY-MM-DD}}`   |
-| A condition                    | `{{#if participants}}...{{else}}...{{/if}}`                              |
-| A repeat                       | `{{#each turns}}**{{speaker}}**: {{text}}{{/each}}`                      |
-| A helper                       | `{{join participants ", "}}`, `{{duration durationSeconds}}`             |
-| A part a model fills           | `{{#part "actions" format="tasks" max=5}}instruction{{/part}}`           |
-| A part from a prompt profile   | `{{part "actions" profile="Action items"}}`                              |
-| A part's value elsewhere       | `{{parts.summary}}`, `{{#if parts.actions}}...{{/if}}`                   |
-| Templater commands             | `<% tp.file.title %>`, run on the template before anything else reads it |
+| What a template says         | How it is written                                                        |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| A fact of the run            | `{{title}}`, `{{properties.project}}`                                    |
+| A date in a Moment format    | `{{date format="YYYY-MM-DD"}}`, or the core form `{{date:YYYY-MM-DD}}`   |
+| A condition                  | `{{#if participants}}...{{else}}...{{/if}}`                              |
+| A repeat                     | `{{#each turns}}**{{speaker}}**: {{text}}{{/each}}`                      |
+| A helper                     | `{{join participants ", "}}`, `{{duration durationSeconds}}`             |
+| A part a model fills         | `{{#part "actions" format="tasks" max=5}}instruction{{/part}}`           |
+| A part from a prompt profile | `{{part "actions" profile="Action items"}}`                              |
+| A part's value elsewhere     | `{{parts.summary}}`, `{{#if parts.actions}}...{{/if}}`                   |
+| Templater commands           | `<% tp.file.title %>`, run on the template before anything else reads it |
 
 The part and transcript helpers arrive with the work that needs them. This record
 fixes their shape so that work does not have to.
@@ -42,8 +42,11 @@ fixes their shape so that work does not have to.
 
 ### Rules the engine enforces
 
-- **Nothing in a template runs code.** Handlebars evaluates only the helpers the
+- **Nothing Handlebars reads runs code.** It evaluates only the helpers the
   plugin registers; partials and decorators are refused with a validation error.
+  Templater commands are the exception: when Templater is enabled, they run as
+  JavaScript before Handlebars reads the template, so a copied template needs the
+  same trust as any Templater template.
 - **The output is Markdown**, so nothing is HTML-escaped (`noEscape`).
 - **An unknown name stays in the output as typed.** A prompt regularly shows a
   model an example such as `{"owner": "{{owner}}"}`, and cutting a piece out of an
@@ -79,7 +82,7 @@ user writes is lost.
 **Templater as the template engine.** Templater evaluates JavaScript from the
 template text. Making it the engine would make a community plugin a hard
 requirement, which the plugin must not have, and would execute code from any
-template shared by copying. It is integrated instead as an optional last step:
+template shared by copying. It is integrated instead as an optional first step:
 when Templater is installed, the template's text is handed to its
 `templater.parse_template(config, text)`, which processes `<% %>` commands in a
 string without creating a file; when it is not, the commands stay in the text
@@ -87,12 +90,20 @@ untouched and a notice says so. That keeps the trust model Templater users alrea
 accept for their own templates, and costs nothing to anyone else.
 
 The commands run on the template, before its parts and variables, and not on the
-assembled note, as first planned. Run on the note, they would also run any
-`<% %>` a model wrote into a part or a speaker said into the transcript: JavaScript
-from text nobody chose to trust. Run on the template, they see only what the user
-wrote, and their output can still write `{{#part}}` blocks or choose which ones the
-note has. `tp.file` is the note the recording is in, or the recording itself when it
-is in none.
+assembled note, as first planned. Run on the note, they would also run any `<% %>` a
+model wrote into a part or a speaker said into the transcript: JavaScript from text
+nobody chose to trust. Run on the template, they see only what the user wrote and
+the notes it includes: `tp.file.include` runs the commands of the included note too,
+so a template must not include a note that holds a transcript or a model's text.
+Their output can still write `{{#part}}` blocks or choose which ones the note has.
+`tp.file` is the note the recording is in. A recording in no note has no note for
+them to run for, so they stay as typed and a notice says so: Templater reads its
+target file whole into `tp.file.content` on every run, and a recording would be
+decoded as text, hundreds of megabytes for an hour of audio. The guarantee is this
+plugin's own: Templater's setting Trigger Templater on new file creation runs the
+commands of every new note, including a transcript file or a template's note the
+plugin creates with the model's text in it, unless the user excludes its folder in
+Templater's settings.
 
 **Configuration of parts outside the template** (named slots in plain Markdown,
 settings per part on a separate page). The text would look exactly like the note

@@ -65,7 +65,7 @@ class MockAudioContext {
 
 /** Internals the dialog exposes to no one, driven here to start a run. */
 interface ModalInternals {
-	startRun: () => Promise<void>;
+	startRun: (picked: boolean) => Promise<void>;
 	probeFinished: boolean;
 	durationSeconds: number | null;
 	probedBytes: ArrayBuffer | null;
@@ -126,10 +126,11 @@ function createModal(readBinary?: () => Promise<ArrayBuffer>): {
 	};
 	const bytes = new Uint8Array(FILE_BYTES).buffer;
 	const app = new App();
-	(app as unknown as { vault: Record<string, unknown> }).vault = {
+	// Over the mock vault, so the dialog still finds no note by its path.
+	Object.assign(app.vault, {
 		readBinary: jest.fn(readBinary ?? (() => Promise.resolve(bytes))),
 		getResourcePath: (file: TFile): string => `app://vault/${file.path}`,
-	};
+	});
 	const file = createFile('Audio/meeting.webm');
 	Object.defineProperty(file, 'name', { value: 'meeting.webm' });
 	// Only the run itself is stood in for; the metadata reader under test is
@@ -152,7 +153,7 @@ describe('the bytes the transcribe dialog shares with its run', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const passed = at(transcriber.transcribe.mock.calls, 0)[0];
 		// The very buffer the dialog read, still holding the file. A detached
@@ -173,7 +174,7 @@ describe('the bytes the transcribe dialog shares with its run', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		const passed = at(transcriber.transcribe.mock.calls, 0)[0];
 		expect(decoded).toHaveLength(1);
@@ -210,7 +211,7 @@ describe('a probe the vault cannot serve', () => {
 		modal.onOpen();
 		await settle(internals);
 
-		await internals.startRun();
+		await internals.startRun(true);
 
 		// No probed bytes to hand over, so the run passes the file and lets the
 		// engine read it.

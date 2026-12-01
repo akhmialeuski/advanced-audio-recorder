@@ -12,6 +12,7 @@ import {
 	partFormat,
 	partFormats,
 } from 'src/templates/partFormats';
+import type { TaskStyle } from 'src/templates/partRenderers';
 
 /**
  * The Markdown a format writes for an answer.
@@ -59,7 +60,7 @@ describe('partFormat', () => {
 describe('prose and lists', () => {
 	it('writes prose as it came back, with links a model wrote shown as text', () => {
 		expect(written('prose', ' See [[Atlas]] and ![[img.png]]. ')).toBe(
-			'See \\[\\[Atlas]] and !\\[\\[img.png]].',
+			'See \\[\\[Atlas\\]\\] and !\\[\\[img.png\\]\\].',
 		);
 		expect(written('prose', ['One.', 3, 'Two.'])).toBe('One.\n\nTwo.');
 		expect(written('prose', { text: 'x' })).toBe('');
@@ -87,6 +88,12 @@ describe('prose and lists', () => {
 		expect(written('bullets', { point: 'only one' })).toBe('- only one');
 		expect(written('bullets', 'text')).toBe('- text');
 		expect(written('bullets', [[1]])).toBe('');
+		expect(
+			written('bullets', [
+				'2.5 hours went into the migration',
+				'-3 degrees at the site',
+			]),
+		).toBe('- 2.5 hours went into the migration\n- -3 degrees at the site');
 	});
 
 	it('writes nothing for a value of the other kind', () => {
@@ -128,6 +135,30 @@ describe('tasks', () => {
 		expect(written('tasks', answer, { options: { style } })).toBe(expected);
 	});
 
+	it.each([
+		['dataview', {}, '- [ ] Send the deck [owner:: Ben]'],
+		['dataview', { style: 'plain' }, '- [ ] Send the deck (Ben)'],
+	])(
+		'writes the %s style of the settings unless the part sets %p',
+		(taskStyle, options, expected) => {
+			expect(
+				written('tasks', [{ text: 'Send the deck', owner: 'Ben' }], {
+					options,
+					taskStyle: taskStyle as TaskStyle,
+				}),
+			).toBe(expected);
+		},
+	);
+
+	it('takes off a list marker a model left inside a field', () => {
+		expect(
+			written('tasks', [{ text: '- [ ] Send the deck', owner: 'Ben' }]),
+		).toBe('- [ ] Send the deck (Ben)');
+		expect(
+			written('outline', [{ title: 'Budget', points: ['- Over by 5%'] }]),
+		).toBe('- **Budget**\n\t- Over by 5%');
+	});
+
 	it('writes an owner without a date and a date without an owner', () => {
 		expect(
 			written('tasks', [
@@ -145,16 +176,6 @@ describe('tasks', () => {
 				options: { style: 'tasks' },
 			}),
 		).toBe('- [ ] b (Ann)');
-	});
-
-	it('accepts only the styles it writes', () => {
-		const check = formatOf('tasks').check;
-
-		expect(check?.({})).toEqual([]);
-		expect(check?.({ style: 'dataview' })).toEqual([]);
-		expect(check?.({ style: 'org' })).toEqual([
-			'needs style to be plain, dataview or tasks.',
-		]);
 	});
 });
 
@@ -186,9 +207,103 @@ describe('records with a lead', () => {
 	});
 });
 
+describe('the three deviations of a list format', () => {
+	const table = { options: { columns: 'Owner, Task' } };
+	/** Each list format with an answer as a string of lines, as strings in place of objects, and as one object in place of a list. */
+	const deviations: readonly (readonly [string, unknown, string])[] = [
+		['bullets', 'a\n- b', '- a\n- b'],
+		['bullets', ['a'], '- a'],
+		['bullets', { point: 'a' }, '- a'],
+		['numbered', '1. a\n2) b', '1. a\n2. b'],
+		['numbered', ['a'], '1. a'],
+		['numbered', { step: 'a' }, '1. a'],
+		[
+			'tasks',
+			'Send the deck\n- [ ] Book a room',
+			'- [ ] Send the deck\n- [ ] Book a room',
+		],
+		['tasks', ['Send the deck', 42], '- [ ] Send the deck'],
+		[
+			'tasks',
+			{ text: 'Send the deck', owner: 'Ben' },
+			'- [ ] Send the deck (Ben)',
+		],
+		[
+			'terms',
+			'OKR: Objectives\nKPI: Indicator',
+			'- **OKR**: Objectives\n- **KPI**: Indicator',
+		],
+		['terms', ['OKR: Objectives'], '- **OKR**: Objectives'],
+		[
+			'terms',
+			{ term: 'OKR', definition: 'Objectives' },
+			'- **OKR**: Objectives',
+		],
+		[
+			'decisions',
+			'Ship Friday: QA is done\nMeet at 10:30',
+			'- **Ship Friday**: QA is done\n- **Meet at 10:30**',
+		],
+		['decisions', ['Ship Friday'], '- **Ship Friday**'],
+		[
+			'decisions',
+			{ decision: 'Ship Friday', reason: 'QA is done' },
+			'- **Ship Friday**: QA is done',
+		],
+		['outline', 'Budget\nHiring', '- **Budget**\n- **Hiring**'],
+		['outline', ['- Budget'], '- **Budget**'],
+		[
+			'outline',
+			{ title: 'Budget', points: '- Over by 5%\n- Freeze hiring' },
+			'- **Budget**\n\t- Over by 5%\n\t- Freeze hiring',
+		],
+		['quotes', 'We ship.\nFine.', '> We ship.\n\n> Fine.'],
+		['quotes', ['We ship.'], '> We ship.'],
+		[
+			'quotes',
+			{ quote: 'We ship.', speaker: 'Anna', time: '[1:05]' },
+			'> We ship.\n> - Anna, 1:05',
+		],
+		[
+			'table',
+			'Ben\nAnna',
+			'| Owner | Task |\n| ----- | ---- |\n| Ben   |      |\n| Anna  |      |',
+		],
+		[
+			'table',
+			['Ben'],
+			'| Owner | Task |\n| ----- | ---- |\n| Ben   |      |',
+		],
+		[
+			'table',
+			{ Owner: 'Ben', Task: 'Deck' },
+			'| Owner | Task |\n| ----- | ---- |\n| Ben   | Deck |',
+		],
+	];
+
+	it('covers every format that asks for a list', () => {
+		const lists = partFormats()
+			.filter((format) =>
+				format
+					.contract({ options: { columns: 'A' } })
+					.includes('array'),
+			)
+			.map((format) => format.id);
+
+		expect([...new Set(deviations.map(([id]) => id))].sort()).toEqual(
+			lists.sort(),
+		);
+	});
+
+	it.each(deviations)('repairs %s from %p', (id, answer, expected) => {
+		expect(written(id, answer, id === 'table' ? table : {})).toBe(expected);
+	});
+});
+
 describe('quotes', () => {
 	const answer = [
 		{ quote: 'We ship Friday.', speaker: 'Anna', time: '1:05' },
+		{ quote: 'Bracketed.', time: '[1:05]' },
 		{ quote: 'Fine.', time: 30 },
 		{ quote: 'Who knows.', speaker: 'Ben', time: 'soon' },
 		{ quote: 'Alone.' },
@@ -202,6 +317,7 @@ describe('quotes', () => {
 		).toBe(
 			[
 				'> We ship Friday.\n> - Anna, [[rec.webm#t=65|x]]',
+				'> Bracketed.\n> - [[rec.webm#t=65|x]]',
 				'> Fine.\n> - [[rec.webm#t=30|x]]',
 				'> Who knows.\n> - Ben',
 				'> Alone.',
@@ -226,11 +342,20 @@ describe('table', () => {
 				[
 					{ owner: 'Ben', task: 'Send a|b\ndeck' },
 					{ Owner: 'Anna', Due: '2026-10-01' },
+					{ owner: '李明', task: 'Ship 📅' },
+					{ Owner: '', Task: 'Book a room', note: 'not a column' },
 				],
 				{ options: columns },
 			),
 		).toBe(
-			'| Owner | Task | Due |\n| --- | --- | --- |\n| Ben | Send a\\|b deck |  |\n| Anna |  | 2026-10-01 |',
+			[
+				'| Owner | Task           | Due        |',
+				'| ----- | -------------- | ---------- |',
+				'| Ben   | Send a\\|b deck |            |',
+				'| Anna  |                | 2026-10-01 |',
+				'| 李明  | Ship 📅        |            |',
+				'|       | Book a room    |            |',
+			].join('\n'),
 		);
 	});
 
@@ -247,6 +372,9 @@ describe('table', () => {
 			'needs its columns, e.g. columns="Owner, Task, Due".',
 		]);
 		expect(formatOf('table').check?.(columns)).toEqual([]);
+		// Given as an expression, the columns are the run's to read.
+		expect(formatOf('table').check?.({ columns: undefined })).toEqual([]);
+		expect(formatOf('table').check?.({ columns: ' , ' })).toHaveLength(1);
 	});
 });
 

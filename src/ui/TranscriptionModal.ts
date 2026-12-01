@@ -210,12 +210,18 @@ export class TranscriptionModal extends PluginModal {
 	/**
 	 * Note the transcript is inserted into and timecode links are built
 	 * against - resolved once at construction so the run targets the right
-	 * note even if the active pane changes before it starts.
+	 * note even if the active pane changes before it starts. Kept as the
+	 * file, which Obsidian carries through a rename: a run's Templater
+	 * commands may rename or move it, and a run started again after a cancel
+	 * must find it where they left it.
 	 */
-	private readonly notePath: string;
+	private readonly note: TFile | null;
+	/** The note's path when the dialog opened; '' for none. */
+	private readonly openedNotePath: string;
 	/**
 	 * Which template the note calls for, and why. Routed again on every
-	 * preset pick, since a preset starts the run's options over.
+	 * preset pick, since a preset starts the run's options over, and once
+	 * when the run comes to write a template note.
 	 */
 	private route: TemplateRoute | undefined;
 
@@ -234,15 +240,24 @@ export class TranscriptionModal extends PluginModal {
 		// pane, as with the command), in-note insertion cannot work, so an
 		// in-note-only destination is downgraded to a file up front instead of
 		// always falling back with a misleading "could not insert" notice.
-		this.notePath =
+		this.openedNotePath =
 			this.options.notePath ??
 			app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ??
 			'';
+		this.note = app.vault.getFileByPath(this.openedNotePath);
 		// The dialog opens on the preset picked last, as it opens on the
 		// profiles picked last.
 		this.pickPreset(
 			selectedProfileId(this.runSettings, ProfileKindId.RunPreset),
 		);
+	}
+
+	/**
+	 * The note's path now, which a run may have renamed or moved; the path
+	 * from when the dialog opened when it named no file.
+	 */
+	private get notePath(): string {
+		return this.note?.path ?? this.openedNotePath;
 	}
 
 	/**
@@ -286,6 +301,17 @@ export class TranscriptionModal extends PluginModal {
 			route.templateId,
 		);
 		return route;
+	}
+
+	/**
+	 * Routes the run once it comes to write a template note, after the dialog
+	 * opened on a task that wrote none, and never again after that, so a
+	 * template picked in the dialog is not overwritten by the note's rules.
+	 */
+	private routeOnTemplateTask(): void {
+		if (this.route === undefined) {
+			this.route = this.routeTemplate();
+		}
 	}
 
 	/**
@@ -353,7 +379,7 @@ export class TranscriptionModal extends PluginModal {
 				ref: (button) => {
 					this.runButton = button;
 				},
-				onClick: () => this.startRun(),
+				onClick: () => this.startRun(true),
 			},
 			{
 				text: 'Minimize',
@@ -389,7 +415,9 @@ export class TranscriptionModal extends PluginModal {
 			// Auto-run for the transcribe-on-save hook: the modal still shows
 			// progress and offers cancel, so an automatic run stays visible and
 			// interruptible instead of being a silent background job.
-			void this.startRun();
+			// Nobody saw or chose its template, so the run routes it again
+			// and names it once it is over.
+			void this.startRun(false);
 			// The run is busy from its first synchronous step, so the dialog
 			// closes in the same task it opened in and is never painted.
 			if (this.options.startMinimized) {
@@ -697,7 +725,10 @@ export class TranscriptionModal extends PluginModal {
 			name: 'LLM post-processing',
 			desc: 'Clean up, summarize, or apply a custom instruction with an LLM.',
 			get: () => s.llmPostProcessEnabled,
-			set: (v) => (s.llmPostProcessEnabled = v),
+			set: (v) => {
+				s.llmPostProcessEnabled = v;
+				this.routeOnTemplateTask();
+			},
 			rerender: true,
 		});
 		if (s.llmPostProcessEnabled) {
@@ -708,7 +739,10 @@ export class TranscriptionModal extends PluginModal {
 				name: 'LLM task',
 				options: LLM_TASK_OPTIONS,
 				get: () => s.llmPostProcessTask,
-				set: (v) => (s.llmPostProcessTask = v as LlmTask),
+				set: (v) => {
+					s.llmPostProcessTask = v as LlmTask;
+					this.routeOnTemplateTask();
+				},
 				// Drawn again so the profile row below offers the new task's.
 				rerender: true,
 			});
@@ -1014,8 +1048,10 @@ export class TranscriptionModal extends PluginModal {
 
 	/**
 	 * Runs the transcription, updating progress and handling errors.
+	 * @param picked - Whether the user started it from the dialog, which
+	 *   showed the template and let it be changed; an automatic run is not
 	 */
-	private async startRun(): Promise<void> {
+	private async startRun(picked: boolean): Promise<void> {
 		if (this.busy) {
 			return;
 		}
@@ -1041,8 +1077,7 @@ export class TranscriptionModal extends PluginModal {
 				file: this.file,
 				settings,
 				notePath: this.notePath,
-				// The dialog showed the template and let it be changed.
-				templatePicked: true,
+				templatePicked: picked,
 				durationSeconds: () => this.durationSeconds,
 				// Reuse the bytes read for the estimate probe so a manual run
 				// does not read the whole file twice (undefined on an auto-run,
