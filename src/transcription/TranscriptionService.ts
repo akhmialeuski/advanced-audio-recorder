@@ -69,6 +69,7 @@ import type {
 } from '../sidecar/recordingSidecarModel';
 import {
 	formatTranscriptMarkdown,
+	type TimecodeLinkBuilder,
 	transcriptMarkdownOptions,
 } from './transcriptFormat';
 import { timecodeLinkBuilder } from '../obsidian/timecodeRefs';
@@ -76,6 +77,7 @@ import {
 	buildPostProcessPrompt,
 	LlmTask,
 	postProcessFailureNotice,
+	type TextLlmTask,
 } from './llmPostProcess';
 import { TranscriptTranslator } from './llm/TranscriptTranslator';
 import { describeDictionaryOmission } from './dictionaryBias';
@@ -106,9 +108,16 @@ import {
 	resolveQuickNotePrompt,
 	resolveRunParticipants,
 } from '../settings/profileResolution';
-import { ProfileKindId, selectedProfileId } from '../settings/profiles';
+import {
+	ProfileKindId,
+	selectedProfile,
+	selectedProfileId,
+} from '../settings/profiles';
 import { ProfileTextSource } from '../settings/ProfileTextSource';
-import { readProfileNotes } from '../settings/ProfileNoteStore';
+import {
+	type ProfileNotesRead,
+	readProfileNotes,
+} from '../settings/ProfileNoteStore';
 import { createLlmProvider, createTranscriptionProvider } from './factories';
 import { sameEngine, vendorMaxTokens } from '../providers/providers';
 import { jobVendorId, LlmJobId } from './llm/vendors';
@@ -127,6 +136,26 @@ import type {
 	TranscriptSegment,
 	TranscriptionUsage,
 } from './TranscriptTypes';
+import {
+	type PromptExpander,
+	type RunFactsSource,
+	promptExpander,
+} from './runFacts';
+import {
+	type NoteRendering,
+	type TemplateNote,
+	type WrittenTranscript,
+	TemplatePass,
+	noteRendering,
+	templatePartProfiles,
+	withTemplateProfileNotes,
+} from './templatePass';
+import {
+	runTemplateCommands,
+	type TemplaterRunSettings,
+} from './templaterStep';
+import type { NoteProperties } from '../templates/partProperties';
+import { TemplateRenderError } from '../templates/TemplateEngine';
 import {
 	costFromUsage,
 	resolveEnginePricing,
@@ -325,6 +354,48 @@ export interface TranscribeRunResult {
 	 * actually says.
 	 */
 	translation?: TranscriptTranslation;
+	/**
+	 * What a note template changed about the transcript lines it wrote, over
+	 * the settings; undefined when no template wrote the note.
+	 */
+	noteTranscript?: WrittenTranscript | undefined;
+	/**
+	 * The template that wrote the note and the properties its parts give it;
+	 * undefined when no template did.
+	 */
+	noteTemplate?: AppliedNoteTemplate | undefined;
+	/**
+	 * The recording's note as the run ends, which a note template's Templater
+	 * commands may have renamed or moved; '' for none.
+	 */
+	notePath: string;
+}
+
+/** What a note template a run applied adds to writing the note. */
+export interface AppliedNoteTemplate {
+	/** Name of the template, for the name of a note written apart. */
+	readonly name: string;
+	/** The properties its parts write to the note. */
+	readonly properties: NoteProperties;
+	/** The terms its glossary parts named, to offer to the dictionary. */
+	readonly terms?: readonly string[] | undefined;
+}
+
+/**
+ * The template a rewrite applied, as writing the note needs it.
+ * @param note - What the rewrite came to
+ * @returns Undefined when no template wrote it
+ */
+function appliedNoteTemplate(
+	note: TemplateNote,
+): AppliedNoteTemplate | undefined {
+	return note.templateName === undefined
+		? undefined
+		: {
+				name: note.templateName,
+				properties: note.properties,
+				terms: note.terms,
+			};
 }
 
 /** A translated transcript and the Markdown rendered from it. */
@@ -559,6 +630,24 @@ function retryWaitMs(error: unknown, attempt: number): number | null {
 }
 
 /**
+ * The prompt of one post-processing task, with the run's facts filled in when
+ * that task is the one that runs. The others are handed over as typed: the
+ * request never sends them, so rendering one could only raise a notice about a
+ * prompt the model never sees.
+ * @param settings - The run's settings
+ * @param task - The task whose prompt this is
+ * @param expandPrompt - Fills the run's facts in
+ */
+function taskPrompt(
+	settings: AudioRecorderSettings,
+	task: LlmTask,
+	expandPrompt: PromptExpander,
+): string {
+	const text = resolveLlmPrompt(settings, task);
+	return task === settings.llmPostProcessTask ? expandPrompt(text) : text;
+}
+
+/**
  * Whether a buffer was transferred away, which leaves it empty for good.
  *
  * Read through the ES2024 `detached` property, typed here because the plugin
@@ -756,10 +845,7 @@ export class TranscriptionService {
 	): Promise<TranscribeRunResult> {
 		// The glossary, the roster, and the prompt a profile keeps in a note are
 		// read now, so the run applies the note as it stands when it starts.
-		const { settings, unread } = await readProfileNotes(
-			this.app,
-			this.getSettings(),
-		);
+		const { settings, unread } = await this.readRunProfiles();
 		// Whatever the provider kept for the run's parts, such as a recording
 		// uploaded once, goes with the run however it ended.
 		await using lent = releasedWithRun(this.createProvider(settings));
@@ -791,20 +877,12 @@ export class TranscriptionService {
 		// The glossary, the roster, and the post-processing prompt of this run
 		// may be read from notes, and a note that went missing or could not be
 		// read leaves its profile on the text last read from it rather than on
-		// nothing. The run names only what it reads, by the gates that decide it
-		// reads it: terms resolved at all, speakers labelled, a pass that runs.
-		const lostSourceNotice = new ProfileTextSource(
-			this.app.vault,
-			unread,
-		).lostNotesNotice(settings, [
-			...(dictionaryTerms.length > 0
-				? ([ProfileKindId.Dictionary] as const)
-				: []),
-			...(diarize ? ([ProfileKindId.Participants] as const) : []),
-			...(postProcessing
-				? [PROMPT_KIND_OF_TASK[settings.llmPostProcessTask]]
-				: []),
-		]);
+		// nothing.
+		const lostSourceNotice = this.lostRunNotesNotice(settings, unread, {
+			dictionary: dictionaryTerms.length > 0,
+			diarize,
+			postProcessing,
+		});
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
@@ -951,21 +1029,32 @@ export class TranscriptionService {
 				)
 			: canonical;
 
+		// A note template's Templater commands run before anything takes the
+		// note's path or the template: they may rename or move the note, and
+		// write parts whose prompts are read only now.
+		const templated = await this.runTemplaterStep(
+			{ settings, unread },
+			options.notePathForLinks,
+			postProcessing && settings.llmPostProcessTask === LlmTask.Template,
+			token,
+		);
+		const { notePath } = templated;
+
 		// Speaker labels are already stripped from the transcript when
 		// diarization is not in effect (see run()), so these options can honor
 		// the user's settings directly: includeSpeakers/mergeConsecutiveSpeaker
 		// simply have nothing to act on when there are no speakers.
 		const markdownOptions = transcriptMarkdownOptions(settings);
-		const links = timecodeLinkBuilder(
-			this.app,
-			file,
-			options.notePathForLinks,
-		);
+		// Each link reads where the note is when it is written: a move a
+		// Templater command left running may finish while the model answers.
+		const links: TimecodeLinkBuilder = (seconds, label) =>
+			timecodeLinkBuilder(this.app, file, notePath())(seconds, label);
 		// Hoisted so a translation renders through exactly the same options
 		// and link builder as the original, and the two documents read alike.
 		const render = (source: Transcript): string =>
 			formatTranscriptMarkdown(source, markdownOptions, links);
-		let markdown = render(transcript);
+		const raw = render(transcript);
+		let markdown = raw;
 
 		// Some parts failed but others succeeded: keep the good parts and warn,
 		// rather than failing the whole run and discarding a transcript the
@@ -976,6 +1065,24 @@ export class TranscriptionService {
 		}
 
 		let translation: TranscriptTranslation | undefined;
+		// What a note template changed about the transcript's lines.
+		let noteTranscript: WrittenTranscript | undefined;
+		// The template that wrote the note, and the properties it gives it.
+		let noteTemplate: AppliedNoteTemplate | undefined;
+		// The facts a prompt can name are the ones this run holds: the note
+		// the result goes to, the recording, and the finished transcript.
+		const factsSource = {
+			app: this.app,
+			settings: templated.settings,
+			recording: file,
+			// Read at each use: a rename a command left running may finish
+			// while the model is asked.
+			get notePath(): string {
+				return notePath();
+			},
+			transcript,
+		};
+		const expandPrompt = promptExpander(factsSource);
 		if (postProcessing) {
 			this.throwIfCancelled(token);
 			const translating =
@@ -998,14 +1105,18 @@ export class TranscriptionService {
 						transcript,
 						token,
 						render,
+						expandPrompt,
 					);
 				} else {
-					markdown = await this.postProcess(
-						settings,
-						transcript,
+					const note = await this.rewrite(
+						factsSource,
 						markdown,
 						token,
+						expandPrompt,
+						noteRendering(transcript, markdownOptions, links),
 					);
+					({ markdown, transcript: noteTranscript } = note);
+					noteTemplate = appliedNoteTemplate(note);
 				}
 			} catch (error) {
 				// The abort of the call in flight arrives as a transport
@@ -1026,6 +1137,11 @@ export class TranscriptionService {
 			}
 		}
 
+		// A body nothing replaced is rendered again, so its links are written
+		// from where the note is now rather than where it was before the pass.
+		if (markdown === raw) {
+			markdown = render(transcript);
+		}
 		// Flag any gap last, so the callout survives an LLM cleanup/custom pass
 		// that would otherwise replace the body and drop it.
 		markdown = (missing?.callout ?? '') + markdown;
@@ -1037,6 +1153,11 @@ export class TranscriptionService {
 			cost: runCost(),
 			missingParts,
 			sentSeconds: sentSeconds(payloads),
+			noteTranscript,
+			noteTemplate,
+			// Read last, once the model calls are done, so a rename still
+			// running after Templater has had all that time to finish.
+			notePath: notePath(),
 			...(translation ? { translation } : {}),
 		};
 	}
@@ -1250,6 +1371,7 @@ export class TranscriptionService {
 	 * @param transcript - The transcript to translate
 	 * @param token - Cancellation token for the run
 	 * @param render - Renders a transcript the way this run renders them
+	 * @param expandPrompt - Fills the run's facts into the translation prompt
 	 * @returns The translated transcript and its Markdown
 	 */
 	private async translate(
@@ -1257,6 +1379,7 @@ export class TranscriptionService {
 		transcript: Transcript,
 		token: CancellationToken,
 		render: (source: Transcript) => string,
+		expandPrompt: PromptExpander,
 	): Promise<TranscriptTranslation> {
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		const { transcript: translated, language } =
@@ -1267,6 +1390,7 @@ export class TranscriptionService {
 				maxTokens: vendorMaxTokens(settings, vendorId),
 				costSink: this.costSink,
 				signal: token.signal,
+				expandPrompt,
 			}).translate();
 		return {
 			transcript: translated,
@@ -2017,31 +2141,37 @@ export class TranscriptionService {
 	/**
 	 * Runs the configured LLM post-processing step and returns the new
 	 * Markdown body (cleanup/custom replace the body; summary is prepended).
-	 * @param settings - The run's settings
+	 * @param settings - The run's settings, with any task but a note template,
+	 *   which runs apart
 	 * @param transcript - The transcript the pass reads
 	 * @param markdown - The rendered body a cleanup or custom pass replaces
 	 * @param token - Cancellation for the run, so a Cancel pressed here ends
 	 *   the request instead of leaving it to its own timeout and the bill
+	 * @param expandPrompt - Fills the run's facts into the selected prompt
 	 */
 	private async postProcess(
-		settings: AudioRecorderSettings,
+		settings: AudioRecorderSettings & { llmPostProcessTask: TextLlmTask },
 		transcript: Transcript,
 		markdown: string,
 		token: CancellationToken,
+		expandPrompt: PromptExpander,
 	): Promise<string> {
+		const task = settings.llmPostProcessTask;
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		const llm = this.createLlm(settings, vendorId);
+		const promptOf = (task: LlmTask): string =>
+			taskPrompt(settings, task, expandPrompt);
 		const prompt = buildPostProcessPrompt(
-			settings.llmPostProcessTask === LlmTask.Summary
-				? plainText(transcript)
-				: markdown,
+			task === LlmTask.Summary ? plainText(transcript) : markdown,
 			{
-				task: settings.llmPostProcessTask,
+				task,
 				language: transcript.language,
 				segmentLanguages: segmentLanguages(transcript.segments),
-				cleanupPrompt: resolveLlmPrompt(settings, LlmTask.Cleanup),
-				summaryPrompt: resolveLlmPrompt(settings, LlmTask.Summary),
-				customInstruction: resolveLlmPrompt(settings, LlmTask.Custom),
+				// A prompt may name facts of the run, filled in here so the
+				// model is told which meeting, when, and with whom.
+				cleanupPrompt: promptOf(LlmTask.Cleanup),
+				summaryPrompt: promptOf(LlmTask.Summary),
+				customInstruction: promptOf(LlmTask.Custom),
 				// The user's Dictionary terms give the cleanup pass the canonical
 				// spellings, so even a single-pass run corrects garbled names and
 				// acronyms.
@@ -2063,10 +2193,199 @@ export class TranscriptionService {
 		if (!output) {
 			return markdown;
 		}
-		if (settings.llmPostProcessTask === LlmTask.Summary) {
+		if (task === LlmTask.Summary) {
 			return `### Summary\n\n${output}\n\n### Transcript\n\n${markdown}`;
 		}
 		return output;
+	}
+
+	/**
+	 * Runs the post-processing task that rewrites the body: a note template,
+	 * or a single prompt over the transcript.
+	 * @param source - The facts of the run, with its settings and transcript
+	 * @param markdown - The transcript as the note writes it
+	 * @param token - Cancellation for the run
+	 * @param expandPrompt - Fills the run's facts into the prompts
+	 * @param rendering - How the transcript is written into a template
+	 * @returns The new body, and what a template changed about the transcript
+	 */
+	private async rewrite(
+		source: RunFactsSource & { readonly transcript: Transcript },
+		markdown: string,
+		token: CancellationToken,
+		expandPrompt: PromptExpander,
+		rendering: NoteRendering,
+	): Promise<TemplateNote> {
+		const { settings } = source;
+		const task = settings.llmPostProcessTask;
+		if (task === LlmTask.Template) {
+			return this.applyNoteTemplate(
+				source,
+				markdown,
+				token,
+				expandPrompt,
+				rendering,
+			);
+		}
+		return {
+			markdown: await this.postProcess(
+				{ ...settings, llmPostProcessTask: task },
+				source.transcript,
+				markdown,
+				token,
+				expandPrompt,
+			),
+			transcript: { overrides: {} },
+			properties: {},
+		};
+	}
+
+	/**
+	 * Builds the note from the selected note template, its parts filled by
+	 * the model, with the transcript where the template writes it.
+	 * @param source - The facts of the run, with its settings and transcript
+	 * @param markdown - The transcript as the note writes it
+	 * @param token - Cancellation for the run
+	 * @param expandPrompt - Fills the run's facts into a profile a part names
+	 * @param rendering - How the transcript is written into the template
+	 * @returns The note, or the transcript unchanged when there is no
+	 *   template or it cannot be rendered
+	 */
+	private async applyNoteTemplate(
+		source: RunFactsSource,
+		markdown: string,
+		token: CancellationToken,
+		expandPrompt: PromptExpander,
+		rendering: NoteRendering,
+	): Promise<TemplateNote> {
+		const unchanged: TemplateNote = {
+			markdown,
+			transcript: { overrides: {} },
+			properties: {},
+		};
+		const { settings } = source;
+		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
+		if (!template || template.body.trim() === '') {
+			// A template its Templater commands left with no text is selected
+			// all the same, and the user is told which happened.
+			new Notice(
+				template
+					? `The note template "${template.name}" came out empty, so the transcript was saved as it is.`
+					: 'No note template is selected, so the transcript was saved as it is.',
+			);
+			return unchanged;
+		}
+		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
+		try {
+			return await new TemplatePass({
+				template: template.body,
+				templateName: template.name,
+				source,
+				transcriptMarkdown: markdown,
+				expandPrompt,
+				glossary: resolveDictionaryTermList(settings),
+				rendering,
+				llm: this.createLlm(settings, vendorId),
+				maxTokens: vendorMaxTokens(settings, vendorId),
+				costSink: this.costSink,
+				signal: token.signal,
+			}).run();
+		} catch (error) {
+			if (!(error instanceof TemplateRenderError)) {
+				throw error;
+			}
+			new Notice(
+				`The note template "${template.name}" could not be rendered (${error.message}); the transcript was saved as it is.`,
+			);
+			return unchanged;
+		}
+	}
+
+	/**
+	 * What a run is told about the notes of the profiles it reads that are gone
+	 * or could not be read. The run names only what it reads, by the gates that
+	 * decide it reads it: terms resolved at all, speakers labelled, a pass that
+	 * runs, and the prompt profiles the parts of a note template name.
+	 * @param settings - The run's settings
+	 * @param unread - Ids of the profiles whose note could not be read
+	 * @param reads - Which of the run's profiles it reads
+	 */
+	private lostRunNotesNotice(
+		settings: AudioRecorderSettings,
+		unread: ReadonlySet<string>,
+		reads: {
+			dictionary: boolean;
+			diarize: boolean;
+			postProcessing: boolean;
+		},
+	): string | null {
+		const kinds: ProfileKindId[] = [];
+		if (reads.dictionary) {
+			kinds.push(ProfileKindId.Dictionary);
+		}
+		if (reads.diarize) {
+			kinds.push(ProfileKindId.Participants);
+		}
+		const source = new ProfileTextSource(this.app.vault, unread);
+		if (!reads.postProcessing) {
+			return source.lostNotesNotice(settings, kinds);
+		}
+		kinds.push(PROMPT_KIND_OF_TASK[settings.llmPostProcessTask]);
+		return source.lostNotesNotice(
+			settings,
+			kinds,
+			settings.llmPostProcessTask === LlmTask.Template
+				? templatePartProfiles(settings)
+				: [],
+		);
+	}
+
+	/**
+	 * The settings a run applies, with the note of every profile it may use
+	 * read now: the selected ones, and for a note template the prompt
+	 * profiles its parts name, which only the template itself says.
+	 */
+	private async readRunProfiles(): Promise<ProfileNotesRead> {
+		const read = await readProfileNotes(this.app, this.getSettings());
+		// Only a run that builds the note from the template reads the
+		// profiles its parts name; the template stays selected for other tasks.
+		return read.settings.llmPostProcessEnabled &&
+			read.settings.llmPostProcessTask === LlmTask.Template
+			? withTemplateProfileNotes(this.app, read)
+			: read;
+	}
+
+	/**
+	 * Runs the Templater commands of the note template a run builds its note
+	 * from, and names the prompt notes that only their output named and that
+	 * could not be read; the run named the rest as it started.
+	 * @param read - The run's settings, with the notes it read as it started
+	 * @param notePath - The recording's note; '' for none
+	 * @param templating - Whether the run builds its note from a template
+	 * @param token - Cancellation for the run, checked once the commands ran,
+	 *   since nothing after them would notice it before a template with no
+	 *   model part is written
+	 * @returns The settings to run on, and where the note is now
+	 */
+	private async runTemplaterStep(
+		read: ProfileNotesRead,
+		notePath: string,
+		templating: boolean,
+		token: CancellationToken,
+	): Promise<TemplaterRunSettings> {
+		if (!templating) {
+			return { ...read, notePath: () => notePath, added: [] };
+		}
+		const run = await runTemplateCommands(this.app, read, notePath);
+		this.throwIfCancelled(token);
+		const lost = new ProfileTextSource(
+			this.app.vault,
+			run.unread,
+		).lostNotesNotice(run.settings, [], run.added);
+		if (lost) {
+			new Notice(lost);
+		}
+		return run;
 	}
 
 	/**

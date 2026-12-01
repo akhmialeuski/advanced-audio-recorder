@@ -198,6 +198,43 @@ describe('parseTranscriptSection normalization', () => {
 		expect(section.noteOutputs[0]?.writtenAt).toBe('');
 	});
 
+	it('skips entries of the lists that are not records', () => {
+		const section = parseTranscriptSection({
+			noteOutputs: [null, 'note.md', 3],
+			fileOutputs: [null, 'rec.srt'],
+			history: [null, 'x', { names: null }, { names: { a: 'A' } }],
+		});
+
+		expect(section.noteOutputs).toEqual([]);
+		expect(section.fileOutputs).toEqual([]);
+		expect(section.history).toEqual([
+			{ at: '', names: expect.objectContaining({ a: 'A' }) },
+		]);
+	});
+
+	it('keeps the speakers a note output recorded, and none an older one lacks', () => {
+		const templates = (includeSpeakers?: unknown) =>
+			parseTranscriptSection({
+				noteOutputs: [
+					{
+						path: 'note.md',
+						templates: {
+							lineFormat: '{text}',
+							speakerFormat: '{speaker}:',
+							...(includeSpeakers === undefined
+								? {}
+								: { includeSpeakers }),
+						},
+					},
+				],
+			}).noteOutputs[0]?.templates;
+
+		expect(templates(false)?.includeSpeakers).toBe(false);
+		expect(templates(true)?.includeSpeakers).toBe(true);
+		expect(templates()).not.toHaveProperty('includeSpeakers');
+		expect(templates('no')).not.toHaveProperty('includeSpeakers');
+	});
+
 	it('keeps the timestamp template a note output recorded', () => {
 		const section = parseTranscriptSection({
 			noteOutputs: [
@@ -746,5 +783,50 @@ describe('the parts a run could not transcribe', () => {
 				failedParts: { recordedAt: AT, parts: [PART] },
 			}),
 		).toBe(false);
+	});
+});
+
+describe('the template a recording was structured with', () => {
+	const applied = {
+		profileId: 'tpl-1',
+		name: 'Daily sync',
+		appliedAt: '2026-11-26T10:00:00Z',
+	};
+
+	it('survives a write and a read', () => {
+		const section = {
+			...emptyTranscriptSection(),
+			appliedTemplate: applied,
+		};
+		const text = serializeRecordingSidecar({
+			markers: [],
+			transcript: section,
+		});
+		const read = parseRecordingSidecar(text);
+		expect(read.transcript.appliedTemplate).toEqual(applied);
+		expect(cloneTranscriptSection(section).appliedTemplate).toEqual(
+			applied,
+		);
+		expect(cloneTranscriptSection(section).appliedTemplate).not.toBe(
+			applied,
+		);
+	});
+
+	it('keeps the sidecar on disk, since it is what the dialog opens on', () => {
+		const section = {
+			...emptyTranscriptSection(),
+			appliedTemplate: applied,
+		};
+		expect(isTranscriptSectionEmpty(section)).toBe(false);
+	});
+
+	it.each([
+		['without a name', { profileId: 'tpl-1', appliedAt: 't' }],
+		['without an id', { name: 'Daily sync', appliedAt: 't' }],
+		['without a time', { profileId: 'tpl-1', name: 'Daily sync' }],
+		['that is not a record', 'Daily sync'],
+	])('drops a record %s', (_label, appliedTemplate) => {
+		const section = parseTranscriptSection({ appliedTemplate });
+		expect(section.appliedTemplate).toBeUndefined();
 	});
 });

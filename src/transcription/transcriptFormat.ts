@@ -8,6 +8,7 @@
  */
 
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
+import { neutralizeWikilinks, quoteMarker } from '../templates/markdownSafety';
 import { escapeRegExp } from '../utils/regex';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
@@ -171,27 +172,6 @@ function applyTemplate(
 }
 
 /**
- * Neutralizes Obsidian wikilink/transclusion syntax in transcript content
- * before it is written into a note. Left raw, a `[[...]]` or `![[...]]` in
- * transcribed text would render as an unintended link or embed; escaping
- * the brackets keeps the literal text without linking.
- * @param text - Raw transcript text or speaker label
- */
-function neutralizeWikilinks(text: string): string {
-	return text.replace(/\[\[/g, '\\[\\[').replace(/\]\]/g, '\\]\\]');
-}
-
-/**
- * Reverses {@link neutralizeWikilinks}: turns text read back from a rendered
- * note line into the transcript text it was rendered from, so a segment
- * rebuilt from the note never carries the escaping twice.
- * @param text - Text as it appears in the note
- */
-export function restoreWikilinks(text: string): string {
-	return text.replace(/\\\[\\\[/g, '[[').replace(/\\\]\\\]/g, ']]');
-}
-
-/**
  * Renders the speaker fragment exactly as {@link formatTranscriptMarkdown}
  * does: the speaker template applied to the wikilink-neutralized label.
  * Exported so the rename flow can locate previously rendered speaker
@@ -249,6 +229,98 @@ export function formatTranscriptMarkdown(
 		});
 	});
 	return lines.join('\n\n');
+}
+
+/** A chapter of the recording, where a transcript split by chapters starts a section. */
+export interface TranscriptChapter {
+	/** When the chapter starts, in seconds. */
+	readonly start: number;
+	/** Its title, written as the section's heading. */
+	readonly title: string;
+}
+
+/**
+ * Renders the transcript in sections, one per chapter: the chapter's title as
+ * a heading of the given level over the lines that start inside it. Lines
+ * before the first chapter come first, without a heading, and a chapter no
+ * line starts in is left out rather than written as an empty section.
+ * @param transcript - Source transcript
+ * @param options - Rendering options
+ * @param linkBuilder - Builds clickable timecode links (when enabled)
+ * @param chapters - The recording's chapters, in any order
+ * @param level - Heading level of a chapter, 1 to 6
+ * @returns Markdown string (lines and headings separated by blank lines)
+ */
+export function formatTranscriptByChapters(
+	transcript: Transcript,
+	options: TranscriptMarkdownOptions,
+	linkBuilder: TimecodeLinkBuilder,
+	chapters: readonly TranscriptChapter[],
+	level: number,
+): string {
+	const ordered = [...chapters].sort((a, b) => a.start - b.start);
+	const linesFrom = (from: number, to: number): string =>
+		formatTranscriptMarkdown(
+			{
+				...transcript,
+				segments: transcript.segments.filter(
+					(segment) => segment.start >= from && segment.start < to,
+				),
+			},
+			options,
+			linkBuilder,
+		);
+	const sections = [
+		linesFrom(Number.NEGATIVE_INFINITY, ordered[0]?.start ?? Infinity),
+		...ordered.map((chapter, index) => {
+			const lines = linesFrom(
+				chapter.start,
+				ordered[index + 1]?.start ?? Infinity,
+			);
+			return lines === ''
+				? ''
+				: `${'#'.repeat(level)} ${neutralizeWikilinks(chapter.title.trim())}\n\n${lines}`;
+		}),
+	];
+	return sections.filter((section) => section !== '').join('\n\n');
+}
+
+/** One speaker turn of a transcript, as a note template repeats it. */
+export interface TranscriptTurn {
+	/** Who spoke, '' without diarization. */
+	readonly speaker: string;
+	/** When the turn starts, in seconds. */
+	readonly start: number;
+	/** When it starts, as a clock reading. */
+	readonly timecode: string;
+	/** A link to that moment of the recording, labelled with the time. */
+	readonly link: string;
+	/** What was said, with wiki links shown as text. */
+	readonly text: string;
+}
+
+/**
+ * The turns of a transcript, grouped the way its lines are: consecutive
+ * segments of one speaker are one turn when the settings merge them.
+ * @param transcript - Source transcript
+ * @param merge - Whether consecutive same-speaker segments are one turn
+ * @param linkBuilder - Builds the timecode link of each turn
+ */
+export function transcriptTurns(
+	transcript: Transcript,
+	merge: boolean,
+	linkBuilder: TimecodeLinkBuilder,
+): TranscriptTurn[] {
+	return toRenderRows(transcript.segments, merge).map((row) => {
+		const timecode = formatTimecode(row.start);
+		return {
+			speaker: neutralizeWikilinks(row.speaker ?? ''),
+			start: row.start,
+			timecode,
+			link: linkBuilder(row.start, timecode),
+			text: neutralizeWikilinks(row.text.trim()),
+		};
+	});
 }
 
 /**
@@ -350,7 +422,7 @@ function delimitsSpeaker(speakerFormat: string): boolean {
  * renderer so the two can never drift apart. Speakers are recognized by the
  * names given (longest first, so "Anna" never shadows "Anna Lee") and, when
  * the speaker template delimits its name, by that shape as well.
- * @param line - One rendered transcript line
+ * @param line - One rendered transcript line, inside a callout or not
  * @param options - The templates the line was written with
  * @param speakers - Speaker names the transcript is known to show
  * @returns The parts, or null when the line does not have the templates' shape
@@ -392,7 +464,12 @@ export function parseTranscriptLine(
 		speaker,
 		text: { first: '(?<text>.*?)', again: '\\k<text>' },
 	});
-	const match = new RegExp(`^[ \\t]*${pattern}[ \\t]*$`, 'd').exec(line);
+	// A line a callout holds opens with its quote marker, which is no part
+	// of the row; the offsets stay those of the whole line.
+	const marker = escapeRegExp(quoteMarker(line));
+	const match = new RegExp(`^${marker}[ \\t]*${pattern}[ \\t]*$`, 'd').exec(
+		line,
+	);
 	const span = match?.indices?.groups?.text;
 	if (!match || !span || span[0] === span[1]) {
 		return null;

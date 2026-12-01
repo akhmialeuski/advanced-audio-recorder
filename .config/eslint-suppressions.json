@@ -15,11 +15,6 @@
 			"count": 3
 		}
 	},
-	"src/actions/file/fileActions.ts": {
-		"complexity": {
-			"count": 1
-		}
-	},
 	"src/actions/file/recordingTargets.ts": {
 		"complexity": {
 			"count": 1
@@ -118,9 +113,6 @@
 	},
 	"src/chapters/chapterGeneration.ts": {
 		"complexity": {
-			"count": 1
-		},
-		"max-lines-per-function": {
 			"count": 1
 		}
 	},
@@ -544,7 +536,7 @@
 	},
 	"src/sidecar/recordingSidecarModel.ts": {
 		"complexity": {
-			"count": 6
+			"count": 5
 		},
 		"max-lines-per-function": {
 			"count": 1
@@ -570,10 +562,10 @@
 	},
 	"src/speakers/speakerRenameFlow.ts": {
 		"complexity": {
-			"count": 2
+			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 3
+			"count": 2
 		}
 	},
 	"src/speakers/transcriptLineEdits.ts": {

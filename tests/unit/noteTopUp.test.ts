@@ -52,6 +52,97 @@ const NOTE = [
 const GAP = { startSeconds: 30, endSeconds: 120 };
 
 describe('spliceTranscriptNote', () => {
+	// A note template can write the transcript in a callout: every row and
+	// the blank line between rows open with the quote marker.
+	it.each([
+		['in the middle', GAP, row(31, 'the middle'), 'the closing'],
+		[
+			'at the end',
+			{ startSeconds: 200, endSeconds: 260 },
+			row(201, 'the end'),
+			null,
+		],
+	])(
+		'keeps a transcript in a callout whole when a row lands %s',
+		(_where, range, recovered, before) => {
+			const quoted = (line: string): string => (line ? `> ${line}` : '>');
+			const lines = [row(0, 'the opening'), '', row(150, 'the closing')];
+			const note = [
+				'# Meeting',
+				'',
+				'> [!quote]- Transcript',
+				...lines.map(quoted),
+				'',
+				'After the callout.',
+			].join('\n');
+
+			const spliced = spliceTranscriptNote(
+				note,
+				secondsOf,
+				'',
+				[{ range, rows: [recovered] }],
+				null,
+			);
+
+			const inside =
+				before === null
+					? [...lines, '', recovered]
+					: [lines[0] ?? '', '', recovered, '', ...lines.slice(2)];
+			expect(spliced).toBe(
+				[
+					'# Meeting',
+					'',
+					'> [!quote]- Transcript',
+					...inside.map(quoted),
+					'',
+					'After the callout.',
+				].join('\n'),
+			);
+		},
+	);
+
+	it('replaces the last row of a note that ends on it', () => {
+		const note = [row(0, 'the opening'), '', row(150, 'stale')].join('\n');
+
+		expect(
+			spliceTranscriptNote(
+				note,
+				secondsOf,
+				'',
+				[
+					{
+						range: { startSeconds: 140, endSeconds: 160 },
+						rows: [row(150, 'the closing')],
+					},
+				],
+				null,
+			),
+		).toBe(
+			[row(0, 'the opening'), '', row(150, 'the closing'), ''].join('\n'),
+		);
+	});
+
+	it('takes the blank quote line after a replaced row in a callout with it', () => {
+		const note = [
+			'> [!quote]- Transcript',
+			`> ${row(0, 'the opening')}`,
+			'>',
+			`> ${row(31, 'stale')}`,
+			'>',
+			`> ${row(150, 'the closing')}`,
+		].join('\n');
+
+		expect(
+			spliceTranscriptNote(
+				note,
+				secondsOf,
+				'',
+				[{ range: GAP, rows: [row(31, 'the middle')] }],
+				null,
+			),
+		).toBe(note.replace('stale', 'the middle'));
+	});
+
 	it('places the recovered lines between the lines around the gap', () => {
 		const spliced = spliceTranscriptNote(
 			NOTE,

@@ -3,6 +3,11 @@
  * @module settings/settingsSchema
  */
 
+import { TaskStyle } from '../templates/partRenderers';
+import {
+	ACTION_ITEMS_PROFILE,
+	SHIPPED_TEMPLATES,
+} from '../templates/shippedTemplates';
 import { ConversionLinkAction, OutputMode } from '../types';
 import {
 	FORMAT_WEBM,
@@ -68,7 +73,7 @@ import {
 	TranscriptDestination,
 	TranscriptFileFormat,
 } from '../transcription/TranscriptTypes';
-import { LlmTask } from '../transcription/llmPostProcess';
+import { LlmTask, TemplateOutput } from '../transcription/llmPostProcess';
 import { noSelectedProfiles, ProfileKindId } from './profiles';
 import type { Profile, SelectedProfileIds } from './profiles';
 import { ChannelMode } from '../audio/downmix';
@@ -702,12 +707,21 @@ export interface AudioRecorderSettings {
 	llmPostProcessEnabled: boolean;
 	/** LLM post-processing task */
 	llmPostProcessTask: LlmTask;
+	/** Where the note a template writes goes: the recording's note or one of its own. */
+	llmTemplateOutput: TemplateOutput;
 	/**
 	 * Language the translation task translates into. Empty means English,
 	 * which is what a plain "translate this" is usually taken to mean and
 	 * what the speech-translation endpoint does.
 	 */
 	llmTranslateTargetLanguage: string;
+	/**
+	 * How a tasks part of a note template writes who and by when, unless the
+	 * part names its own style: plain text, Dataview fields, or the Tasks
+	 * plugin's due date. Plain by default, since the plugin cannot read which
+	 * syntax the Tasks plugin is set to.
+	 */
+	llmTemplateTaskStyle: TaskStyle;
 	/** Engine that runs the post-processing pass */
 	llmProvider: LlmProviderId;
 	/** Engine that divides a transcript into chapters */
@@ -1009,6 +1023,11 @@ export function shippedProfiles(): Profile[] {
 			name: LANGUAGE_LESSON_CLEANUP_PROFILE_NAME,
 			body: LANGUAGE_LESSON_PRESET_BODY,
 		},
+		{ ...ACTION_ITEMS_PROFILE, kind: ProfileKindId.LlmCustom },
+		...SHIPPED_TEMPLATES.map((template) => ({
+			...template,
+			kind: ProfileKindId.LlmTemplate,
+		})),
 	];
 }
 
@@ -1116,7 +1135,9 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	transcriptHeading: '## Transcript',
 	llmPostProcessEnabled: false,
 	llmPostProcessTask: LlmTask.Cleanup,
+	llmTemplateOutput: TemplateOutput.Note,
 	llmTranslateTargetLanguage: '',
+	llmTemplateTaskStyle: TaskStyle.Plain,
 	profiles: seededProfiles(),
 	shippedProfileIds: shippedProfiles().map((profile) => profile.id),
 	selectedProfileIds: {

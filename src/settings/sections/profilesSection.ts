@@ -19,7 +19,7 @@ import {
 } from './context';
 import { profileControlKey } from './controlKeys';
 import { listClass, nameFilter } from './rowHelpers';
-import type { SettingGroupItem } from 'obsidian';
+import type { Setting, SettingGroupItem } from 'obsidian';
 
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
@@ -133,6 +133,62 @@ function profilePage(
 							type: 'textarea',
 							key: profileControlKey(catalogue.bodyKey, entry.id),
 							rows: PROFILE_BODY_ROWS,
+						},
+					},
+				],
+			},
+			{
+				// What a note template is applied to without being picked:
+				// declared here, beside its body, so a rule cannot outlive or
+				// drift from the template it names.
+				type: 'group',
+				cls: SETTINGS_SECTION_CLASS,
+				visible: () => catalogue.routes,
+				items: [
+					{
+						name: 'Apply to notes tagged',
+						desc: 'A tag such as meeting. A run into a note with this tag, or one nested under it such as meeting/weekly, uses this template. Empty for none.',
+						control: {
+							type: 'text',
+							key: profileControlKey(
+								catalogue.routeTagKey,
+								entry.id,
+							),
+							placeholder: 'meeting',
+						},
+					},
+					{
+						name: 'Apply to notes in folder',
+						desc: 'A folder such as Meetings. A run into a note in it, or in a folder inside it, uses this template; the deepest folder wins. Empty for none.',
+						control: {
+							type: 'folder',
+							key: profileControlKey(
+								catalogue.routeFolderKey,
+								entry.id,
+							),
+							placeholder: 'Meetings',
+						},
+					},
+				],
+			},
+			{
+				// A prompt names facts of the run, and the list of them sits
+				// next to the text being written, with what is wrong in it.
+				type: 'group',
+				cls: SETTINGS_SECTION_CLASS,
+				visible: () => catalogue.templated,
+				items: [
+					{
+						// Drawn by the tab, which keeps the row so a check made
+						// while typing is written into the row on screen.
+						name: 'Template variables',
+						desc: entry.templateCheck,
+						render: (setting: Setting): (() => void) => {
+							setting.setDesc(entry.templateCheck);
+							return catalogue.renderTemplateCheck(
+								entry.id,
+								setting,
+							);
 						},
 					},
 				],

@@ -167,6 +167,11 @@ export interface ProfileEntry {
 	 * shown on its page and under the picker while it is the one in use.
 	 */
 	readonly status: string;
+	/**
+	 * What a check of the body as a template found, for a kind whose body
+	 * names facts of the run; '' for a kind whose body is not a template.
+	 */
+	readonly templateCheck: string;
 }
 
 /** One profile catalogue, as the definitions address it. */
@@ -208,6 +213,19 @@ export interface ProfileCatalogue {
 	entries(settings: AudioRecorderSettings): readonly ProfileEntry[];
 	/** Whether this catalogue is on screen at all. */
 	visible(settings: AudioRecorderSettings): boolean;
+	/** Whether a profile's body names facts of the run in double braces. */
+	readonly templated: boolean;
+	/** Whether a profile declares the tag and folder of the notes it is for. */
+	readonly routes: boolean;
+	/** Control keys of a profile's tag and folder rules. */
+	readonly routeTagKey: string;
+	readonly routeFolderKey: string;
+	/**
+	 * Takes a profile's Template variables row as drawn: a click on it lists
+	 * what the body can name, and a check made while typing is written into
+	 * it. Returns the cleanup the framework runs when it drops the row.
+	 */
+	renderTemplateCheck(id: string, setting: Setting): () => void;
 	/** Adds an empty profile under a free name. */
 	add(): void;
 	/** Asks for a new name for a profile and applies it. */

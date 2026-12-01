@@ -168,6 +168,8 @@ function createSut(
 					sourcePath: file.path,
 				},
 				markdown: '',
+				// The queue's runs stand the recording in for a note.
+				notePath: file.path,
 				cost: reported,
 				missingParts: [],
 				sentSeconds: null,
@@ -199,7 +201,13 @@ function createSut(
 					return reported.usd;
 				},
 			}),
-			generateChapters: (file, transcript, _settings, signal) => {
+			generateChapters: (
+				file,
+				transcript,
+				_settings,
+				_notePath,
+				signal,
+			) => {
 				chaptered.push({ path: file.path, transcript });
 				return (
 					options.chapters?.(file.path, signal) ?? Promise.resolve()

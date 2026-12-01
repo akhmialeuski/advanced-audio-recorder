@@ -17,7 +17,7 @@
 
 import type { CliData, CliFlags } from 'obsidian';
 import { transcriptionRefusal } from '../../settings/settingsAttention';
-import { setSelectedProfileId } from '../../settings/profiles';
+import { ProfileKindId, setSelectedProfileId } from '../../settings/profiles';
 import { Notice } from 'obsidian';
 import {
 	runOutcomeNotice,
@@ -29,6 +29,7 @@ import {
 	MODEL_PARAM,
 	PROFILES,
 	SWITCHES,
+	type TranscriptionRun,
 } from '../../transcription/runOptions';
 import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
@@ -127,6 +128,27 @@ export function describeTranscriptionOutcome(
 }
 
 /**
+ * Keeps the profiles typed for a run as the next defaults, as a pick in the
+ * dialog is. The run itself, and the chapters that follow it, read the run's
+ * own copy.
+ * @param context - The recording, for the settings and their saving
+ * @param picks - The profiles typed
+ */
+async function keepPicks(
+	{ services }: FileContext,
+	picks: TranscriptionRun['picks'],
+): Promise<void> {
+	if (picks.length === 0) {
+		return;
+	}
+	const live = services.getSettings();
+	for (const pick of picks) {
+		setSelectedProfileId(live, pick.kind, pick.id);
+	}
+	await services.saveSettings();
+}
+
+/**
  * Starts a transcription from the command line.
  *
  * The note the transcript goes into is the one the command named, never
@@ -154,14 +176,7 @@ export async function transcribeFromCli(
 	if (refusal) {
 		return refusal;
 	}
-	if (run.picks.length > 0) {
-		// Kept as the next defaults, as a pick in the dialog is. The run
-		// itself, and the chapters that follow it, read this run's copy.
-		for (const pick of run.picks) {
-			setSelectedProfileId(live, pick.kind, pick.id);
-		}
-		await services.saveSettings();
-	}
+	await keepPicks(context, run.picks);
 	const settled = JobProgressNotice.around(
 		`Transcribing "${file.name}"`,
 		async (onProgress, token) => {
@@ -169,6 +184,13 @@ export async function transcribeFromCli(
 				file,
 				settings: run.apply(services.getSettings()),
 				notePath: context.origin.note?.path ?? '',
+				// A template typed here is a pick for the run, as the dialog's
+				// is, and wins over the note's rules. One a preset states is
+				// not: a preset saved from a template run states the one the
+				// run had, and would shadow every rule of every note.
+				templatePicked: run.picks.some(
+					(pick) => pick.kind === ProfileKindId.LlmTemplate,
+				),
 				// Nothing measured the recording first, so an engine that
 				// reports no usage leaves the run unpriced rather than guessed.
 				durationSeconds: () => null,

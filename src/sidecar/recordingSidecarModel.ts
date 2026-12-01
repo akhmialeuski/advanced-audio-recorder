@@ -102,6 +102,11 @@ export interface NoteOutputTemplates {
 	timestampFormat?: string;
 	/** Whether a timestamp fragment was written on each line. */
 	includeTimestamps: boolean;
+	/**
+	 * Whether a speaker fragment was written on each line. Absent on outputs
+	 * recorded before it was stored, which then read as the current setting.
+	 */
+	includeSpeakers?: boolean;
 	/** Whether timestamps were written as timecode links. */
 	timestampLinks: boolean;
 	/** Whether consecutive same-speaker lines were merged. */
@@ -146,6 +151,19 @@ export interface TranscriptProvenance {
 	createdAt?: string;
 }
 
+/**
+ * The note template a recording's note was last structured with, so the
+ * command offers it again on the next run.
+ */
+export interface AppliedTemplate {
+	/** Id of the note template profile. */
+	profileId: string;
+	/** Its name when it was applied, for a profile renamed or deleted since. */
+	name: string;
+	/** ISO-8601 timestamp of the apply. */
+	appliedAt: string;
+}
+
 /** One applied name mapping, recorded for undo. */
 export interface RenameHistoryEntry {
 	/** ISO-8601 timestamp of the apply. */
@@ -180,6 +198,8 @@ export interface TranscriptSection {
 	history: RenameHistoryEntry[];
 	/** Provenance of the last run that wrote outputs; absent until recorded. */
 	provenance?: TranscriptProvenance;
+	/** The note template last applied to the recording; absent until one is. */
+	appliedTemplate?: AppliedTemplate;
 }
 
 /**
@@ -261,7 +281,8 @@ export function isTranscriptSectionEmpty(section: TranscriptSection): boolean {
 		section.participants.length === 0 &&
 		section.noteOutputs.length === 0 &&
 		section.fileOutputs.length === 0 &&
-		section.history.length === 0
+		section.history.length === 0 &&
+		section.appliedTemplate === undefined
 	);
 }
 
@@ -405,37 +426,44 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 	return result;
 }
 
+/**
+ * A flag of a stored record, or the fallback when it is missing or is not a
+ * boolean.
+ * @param record - The stored record
+ * @param key - The flag's name
+ * @param fallback - What a missing flag reads as
+ */
+function flag(
+	record: Record<string, unknown>,
+	key: string,
+	fallback: boolean,
+): boolean {
+	const value = record[key];
+	return typeof value === 'boolean' ? value : fallback;
+}
+
 /** Parses one note output's templates, or null when not template-shaped. */
 function parseTemplates(value: unknown): NoteOutputTemplates | null {
 	if (typeof value !== 'object' || value === null) {
 		return null;
 	}
 	const record = value as Record<string, unknown>;
-	const lineFormat = record.lineFormat;
-	const speakerFormat = record.speakerFormat;
+	const { lineFormat, speakerFormat, timestampFormat, includeSpeakers } =
+		record;
 	if (typeof lineFormat !== 'string' || typeof speakerFormat !== 'string') {
 		return null;
 	}
 	// Booleans the plugin always writes; a hand-edited or missing flag falls
 	// back to the shipped defaults rather than invalidating the whole entry.
+	// Fields an older record lacks stay absent, to read as the setting.
 	return {
 		lineFormat,
 		speakerFormat,
-		...(typeof record.timestampFormat === 'string'
-			? { timestampFormat: record.timestampFormat }
-			: {}),
-		includeTimestamps:
-			typeof record.includeTimestamps === 'boolean'
-				? record.includeTimestamps
-				: true,
-		timestampLinks:
-			typeof record.timestampLinks === 'boolean'
-				? record.timestampLinks
-				: true,
-		mergeConsecutiveSpeaker:
-			typeof record.mergeConsecutiveSpeaker === 'boolean'
-				? record.mergeConsecutiveSpeaker
-				: true,
+		...(typeof timestampFormat === 'string' ? { timestampFormat } : {}),
+		includeTimestamps: flag(record, 'includeTimestamps', true),
+		...(typeof includeSpeakers === 'boolean' ? { includeSpeakers } : {}),
+		timestampLinks: flag(record, 'timestampLinks', true),
+		mergeConsecutiveSpeaker: flag(record, 'mergeConsecutiveSpeaker', true),
 	};
 }
 
@@ -541,6 +569,7 @@ export function parseTranscriptSection(value: unknown): TranscriptSection {
 	}
 	const record = value as Record<string, unknown>;
 	const provenance = parseProvenance(record.provenance);
+	const appliedTemplate = parseAppliedTemplate(record.appliedTemplate);
 	const profileId = trimmedString(record.participantProfileId);
 	return {
 		speakers: parseSpeakers(record.speakers),
@@ -552,7 +581,26 @@ export function parseTranscriptSection(value: unknown): TranscriptSection {
 		fileOutputs: parseFileOutputs(record.fileOutputs),
 		history: parseHistory(record.history),
 		...(provenance ? { provenance } : {}),
+		...(appliedTemplate ? { appliedTemplate } : {}),
 	};
+}
+
+/**
+ * Parses the applied template record, or null when any of its fields is
+ * missing: an id alone cannot be shown, and a name alone cannot be found.
+ * @param value - The stored record
+ */
+function parseAppliedTemplate(value: unknown): AppliedTemplate | null {
+	if (typeof value !== 'object' || value === null) {
+		return null;
+	}
+	const record = value as Record<string, unknown>;
+	const profileId = trimmedString(record.profileId);
+	const name = trimmedString(record.name);
+	const appliedAt = trimmedString(record.appliedAt);
+	return profileId && name && appliedAt
+		? { profileId, name, appliedAt }
+		: null;
 }
 
 /** Parses the run provenance, or null when absent or not object-shaped. */
@@ -610,6 +658,9 @@ export function cloneTranscriptSection(
 		})),
 		...(section.provenance
 			? { provenance: { ...section.provenance } }
+			: {}),
+		...(section.appliedTemplate
+			? { appliedTemplate: { ...section.appliedTemplate } }
 			: {}),
 	};
 }
@@ -697,6 +748,13 @@ export function serializeRecordingSidecar(
 			})),
 			...(sidecar.transcript.provenance
 				? { provenance: { ...sidecar.transcript.provenance } }
+				: {}),
+			...(sidecar.transcript.appliedTemplate
+				? {
+						appliedTemplate: {
+							...sidecar.transcript.appliedTemplate,
+						},
+					}
 				: {}),
 		};
 	}

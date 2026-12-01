@@ -4,7 +4,7 @@
  * @module tests/integration/SettingsTab.test
  */
 
-import { App, Notice } from 'obsidian';
+import { App, Notice, Setting } from 'obsidian';
 import {
 	groupOf,
 	listIn,
@@ -635,6 +635,187 @@ describe('AudioRecorderSettingTab', () => {
 			expect(mockSettings.selectedProfileIds.chapterPrompt).toBe('b');
 			expect(mockSettings.profiles[1]?.body).toBe('by chapter');
 			expect(updateSpy).toHaveBeenCalledTimes(1);
+		});
+
+		/**
+		 * The Template variables row the open tab drew for the one profile.
+		 */
+		function templateVariablesRow(): HTMLElement {
+			// Drawn by the real update, then watched again, so a redraw
+			// caused by what the test does still shows.
+			updateSpy.mockRestore();
+			openSettingTab(tab);
+			updateSpy = jest
+				.spyOn(tab, 'update')
+				.mockImplementation(() => undefined);
+			return settingRow(tab.containerEl, 'Template variables');
+		}
+
+		it('checks a prompt as a template on its page and lists its variables', () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [
+				chapterProfile('a', 'Standup', 'Split {{titel}} by speaker'),
+			];
+			const row = templateVariablesRow();
+
+			row.click();
+
+			expect(el(row, SETTING.description).textContent).toBe(
+				'1 problem. Line 1, column 7: Unknown variable "titel".',
+			);
+			expect(
+				at(modalInstances, modalInstances.length - 1).contentEl
+					.textContent,
+			).toContain('Line 1, column 7: Unknown variable "titel".');
+		});
+
+		it('checks a prompt again once typing pauses, in the row that was drawn', async () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
+			const row = templateVariablesRow();
+			// Obsidian draws an open page in an element of its own beside the
+			// tab's, so the row is moved out of the tab's element here: the
+			// check has to reach it without looking it up there.
+			const page = createDiv();
+			page.appendChild(row);
+			const desc = el(row, SETTING.description);
+			jest.useFakeTimers();
+			try {
+				void tab.setControlValue(
+					'profile.chapterPrompt.body#a',
+					'Summarize {{titel}}',
+				);
+
+				expect(desc.textContent).toBe('No problems found.');
+
+				await jest.advanceTimersByTimeAsync(
+					TEXT_SETTING_SAVE_DEBOUNCE_MS,
+				);
+
+				expect(desc.textContent).toBe(
+					'1 problem. Line 1, column 11: Unknown variable "titel".',
+				);
+				// Changed in place: the page is not drawn again, so the text
+				// area being typed in keeps the focus and the caret.
+				expect(updateSpy).not.toHaveBeenCalled();
+			} finally {
+				jest.useRealTimers();
+				page.remove();
+			}
+		});
+
+		it('writes no check into a row the framework has dropped', async () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
+			const desc = el(templateVariablesRow(), SETTING.description);
+			tab.hide();
+			jest.useFakeTimers();
+			try {
+				void tab.setControlValue(
+					'profile.chapterPrompt.body#a',
+					'Summarize {{titel}}',
+				);
+				await jest.advanceTimersByTimeAsync(
+					TEXT_SETTING_SAVE_DEBOUNCE_MS,
+				);
+
+				expect(desc.textContent).toBe('No problems found.');
+			} finally {
+				jest.useRealTimers();
+			}
+		});
+
+		it('checks a note template against the prompt profiles its parts name', () => {
+			mockSettings.transcriptionEnabled = true;
+			mockSettings.llmPostProcessEnabled = true;
+			mockSettings.llmPostProcessTask = 'template';
+			mockSettings.profiles = [
+				profileOf('llmCustom', 'c', 'Action items', 'Who does what.'),
+				profileOf(
+					'llmTemplate',
+					't',
+					'Meeting',
+					'{{part "actions" profile="Action items"}}\n{{part "risks" profile="Risks"}}',
+				),
+			];
+			const row = rowIn(
+				pageOf(tab.getSettingDefinitions(), 'Meeting'),
+				'Template variables',
+			);
+
+			const setting = new Setting(createDiv());
+			row.render?.(setting);
+			setting.settingEl.click();
+
+			expect(row.desc).toBe(
+				'1 problem. Line 2, column 1: Part "risks" names the profile "Risks", which no cleanup, summary or custom prompt profile is called.',
+			);
+			const text = at(modalInstances, modalInstances.length - 1).contentEl
+				.textContent;
+			expect(text).toContain('{{transcript}}');
+			expect(text).toContain('part');
+		});
+
+		it('keeps the tag and the folder a note template is applied to', async () => {
+			mockSettings.profiles = [
+				profileOf('llmTemplate', 't', 'Meeting', ''),
+			];
+			const page = pageOf(tab.getSettingDefinitions(), 'Meeting');
+			const tagKey = rowIn(page, 'Apply to notes tagged').control?.key;
+			const folder = rowIn(page, 'Apply to notes in folder').control;
+			const folderKey = folder?.key;
+			// The vault's own folders are offered, so the rule names one
+			// that exists, in its own case.
+			expect(folder?.type).toBe('folder');
+
+			await tab.setControlValue(tagKey ?? '', 'meeting');
+			await tab.setControlValue(folderKey ?? '', 'Meetings');
+
+			expect(mockSettings.profiles[0]).toMatchObject({
+				routeTag: 'meeting',
+				routeFolder: 'Meetings',
+			});
+			expect(tab.getControlValue(tagKey ?? '')).toBe('meeting');
+		});
+
+		it('offers the rules on a note template page alone', () => {
+			mockSettings.profiles = [
+				profileOf('llmTemplate', 't', 'Meeting', ''),
+				dictionaryProfile('g', 'Legal', ''),
+			];
+			/** Whether the group holding the rules is shown on the page. */
+			const rulesShown = (name: string): unknown => {
+				const group = pageOf(
+					tab.getSettingDefinitions(),
+					name,
+				).items.find(
+					(item): item is GroupDefinition =>
+						'items' in item &&
+						item.items.some(
+							(row) =>
+								'name' in row &&
+								row.name === 'Apply to notes tagged',
+						),
+				);
+				return typeof group?.visible === 'function'
+					? group.visible()
+					: group?.visible;
+			};
+
+			expect(rulesShown('Meeting')).toBe(true);
+			expect(rulesShown('Legal')).toBe(false);
+		});
+
+		it('lists nothing for a profile deleted while its page was open', () => {
+			mockSettings.transcriptionAutoChaptersEnabled = true;
+			mockSettings.profiles = [chapterProfile('a', 'Standup', 'x')];
+			const row = templateVariablesRow();
+			const opened = modalInstances.length;
+			mockSettings.profiles = [];
+
+			row.click();
+
+			expect(modalInstances).toHaveLength(opened);
 		});
 
 		it.each(PROFILE_KINDS.map((kind) => [kind.heading, kind.selectionKey]))(

@@ -32,6 +32,9 @@ import {
 	type TranscribeRunResult,
 } from './TranscriptionService';
 import { effectiveTranscriptDestination } from './transcriptOutput';
+import { writesTemplateNote } from './llmPostProcess';
+import { type RoutedRun, routeRunTemplate } from './templateRouteRun';
+import type { TermsAction } from './termsOffer';
 import type { Transcript, TranscriptDestination } from './TranscriptTypes';
 
 /**
@@ -43,6 +46,11 @@ import type { Transcript, TranscriptDestination } from './TranscriptTypes';
  */
 export interface RecordingTranscriberServices {
 	readonly app: App;
+	/**
+	 * Builds the button a finished run's notice offers for the terms its
+	 * note template collected; without it, none is offered.
+	 */
+	readonly termsAction?: TermsAction | undefined;
 	/** Re-applies stored speaker names and registers what a run wrote. */
 	readonly sidecar: TranscriptOutputSidecar;
 	/**
@@ -62,6 +70,7 @@ export interface RecordingTranscriberServices {
 		file: TFile,
 		transcript: Transcript,
 		settings: AudioRecorderSettings,
+		notePath: string,
 		signal?: AbortSignal,
 	) => Promise<void>;
 }
@@ -90,6 +99,11 @@ export interface RecordingTranscriptionRequest {
 		((fraction: number, label: string) => void) | undefined;
 	/** The run's cost so far, after each part the engine finished. */
 	readonly onCost?: ((cost: TranscribeRunCost) => void) | undefined;
+	/**
+	 * Whether the run's note template was picked for it, as the dialog does,
+	 * rather than left for the note to call for.
+	 */
+	readonly templatePicked?: boolean | undefined;
 }
 
 /** How one run ended. */
@@ -152,11 +166,13 @@ export class RecordingTranscriber {
 		// With no note to insert into, the note alone can only fall back to a
 		// file after an insert that was bound to fail, and the notice would
 		// blame the user for it.
+		const routed = this.routed(request);
 		const settings: AudioRecorderSettings = {
-			...request.settings,
+			...routed.settings,
 			transcriptDestination: effectiveTranscriptDestination(
 				request.settings.transcriptDestination,
 				request.notePath !== '',
+				writesTemplateNote(request.settings),
 			),
 		};
 		const refusal = unavailableEngineRefusal(
@@ -180,6 +196,7 @@ export class RecordingTranscriber {
 					notePathForLinks: request.notePath,
 					token: request.token,
 					sidecar: this.services.sidecar,
+					termsAction: this.services.termsAction,
 					audioBytes: request.audioBytes,
 					onProgress: request.onProgress,
 					onCost: (cost) => {
@@ -206,6 +223,14 @@ export class RecordingTranscriber {
 			return { status: 'failed', message: errorMessage(error) };
 		}
 		const usd = this.record(result.cost, request);
+		// Where the note is now: a note template's Templater commands may
+		// have renamed or moved it.
+		const { notePath } = result;
+		// Only a template that wrote the note is named: the template step
+		// keeps the raw transcript when it fails, and says so itself.
+		if (result.noteTemplate !== undefined) {
+			routed.announce();
+		}
 		// Started on the fresh in-memory transcript and handed back rather
 		// than awaited: the chapters report their own progress and errors
 		// through notices, and the run's cancellation still reaches the paid
@@ -216,18 +241,34 @@ export class RecordingTranscriber {
 					file,
 					result.transcript,
 					settings,
+					notePath,
 					request.token?.signal,
 				)
 			: null;
 		return {
 			status: 'done',
 			destination: settings.transcriptDestination,
-			notePath: request.notePath,
+			notePath,
 			missingParts: result.missingParts.length,
 			usd,
 			sessionTotalUsd: this.services.costs.totalUsd(),
 			chapters,
 		};
+	}
+
+	/**
+	 * The run's settings with the template its note calls for, unless one
+	 * was picked for it.
+	 * @param request - The run
+	 */
+	private routed(request: RecordingTranscriptionRequest): RoutedRun {
+		return request.templatePicked === true
+			? { settings: request.settings, announce: () => undefined }
+			: routeRunTemplate(
+					this.services.app,
+					request.settings,
+					request.notePath,
+				);
 	}
 
 	/**

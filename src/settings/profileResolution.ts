@@ -23,7 +23,7 @@ import {
 	type Profile,
 	ProfileKindId,
 } from './profiles';
-import { parseDictionary } from '../transcription/dictionary';
+import { dedupeTerms, parseDictionary } from '../transcription/dictionary';
 import {
 	formatParticipantBody,
 	mergeParticipantNames,
@@ -36,7 +36,42 @@ export const PROMPT_KIND_OF_TASK: Record<LlmTask, ProfileKindId> = {
 	[LlmTask.Summary]: ProfileKindId.LlmSummary,
 	[LlmTask.Custom]: ProfileKindId.LlmCustom,
 	[LlmTask.Translate]: ProfileKindId.LlmTranslate,
+	[LlmTask.Template]: ProfileKindId.LlmTemplate,
 };
+
+/**
+ * The kinds of prompt profile a part of a note template may name with
+ * `profile="..."`, in the order a name is looked up in: an instruction written
+ * for one part is a custom instruction first, then a summary or cleanup prompt
+ * kept for those tasks.
+ */
+export const PART_PROFILE_KINDS: readonly ProfileKindId[] = [
+	ProfileKindId.LlmCustom,
+	ProfileKindId.LlmSummary,
+	ProfileKindId.LlmCleanup,
+];
+
+/**
+ * The prompt profile a part of a note template names.
+ * @param profiles - Every stored profile
+ * @param name - The name the part gives, matched as typed and trimmed
+ * @returns The first profile of {@link PART_PROFILE_KINDS} by that name
+ */
+export function findPartProfile(
+	profiles: readonly Profile[],
+	name: string,
+): Profile | undefined {
+	const wanted = name.trim();
+	for (const kind of PART_PROFILE_KINDS) {
+		const found = profilesOfKind(profiles, kind).find(
+			(profile) => profile.name === wanted,
+		);
+		if (found) {
+			return found;
+		}
+	}
+	return undefined;
+}
 
 /**
  * The body of the profile a kind applies, or '' when none does. The one guard
@@ -187,4 +222,61 @@ export function addParticipantsToProfile(
 			? { ...profile, body: formatParticipantBody(merged) }
 			: profile,
 	);
+}
+
+/**
+ * The dictionary profile with the terms added after its own, each on a line
+ * of its own, so the text typed for it stays as it was. A term it already
+ * holds in any case, a repeat or a blank adds nothing, and each term is
+ * written on a line that reads back as it ({@link dictionaryLine}).
+ * @param profiles - All stored profiles
+ * @param id - Id of the dictionary profile to extend
+ * @param terms - Terms to add
+ * @returns A new list with that profile's terms extended, or undefined when
+ *   the id names no dictionary profile or every term was already there
+ */
+export function addTermsToProfile(
+	profiles: readonly Profile[],
+	id: string,
+	terms: readonly string[],
+): Profile[] | undefined {
+	const target = findProfile(profiles, id);
+	if (target?.kind !== ProfileKindId.Dictionary) {
+		return undefined;
+	}
+	const fresh = newDictionaryTerms(target.body, terms);
+	if (fresh.length === 0) {
+		return undefined;
+	}
+	const text = target.body.trimEnd();
+	const lines = fresh.map(dictionaryLine).join('\n');
+	const body = `${text}${text === '' ? '' : '\n'}${lines}`;
+	return profiles.map((profile) =>
+		profile.id === id ? { ...profile, body } : profile,
+	);
+}
+
+/**
+ * The terms a dictionary's text does not hold yet, without regard to case.
+ * The terms are plain values, already read: only the dictionary's text is
+ * read as Markdown, so a term is never read a second time and changed.
+ * @param body - The dictionary's text
+ * @param terms - Terms to add, as plain values
+ */
+export function newDictionaryTerms(
+	body: string,
+	terms: readonly string[],
+): string[] {
+	const current = parseDictionary(body);
+	return dedupeTerms([...current, ...terms]).slice(current.length);
+}
+
+/**
+ * The line a dictionary holds a term on: the term itself when that line
+ * reads back as the term, else the term in backticks, so a term such as
+ * `__init__` is not read as emphasis and `# TODO` not as a heading.
+ * @param term - The term, as a plain value
+ */
+export function dictionaryLine(term: string): string {
+	return parseDictionary(term)[0] === term ? term : `\`${term}\``;
 }

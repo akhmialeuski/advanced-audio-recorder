@@ -207,7 +207,54 @@ describe('presetBodyOf', () => {
 		const body = presetBodyOf(EVERYDAY);
 
 		expect(body).toMatch(/^cleanup: /m);
-		expect(body).not.toMatch(/^(summary|translation|instruction): /m);
+		expect(body).not.toMatch(
+			/^(summary|translation|instruction|template): /m,
+		);
+	});
+
+	it('names the note template of a run that builds the note from one, and reads it back', () => {
+		const daily = mergeSettings({
+			...EVERYDAY,
+			llmPostProcessEnabled: true,
+			llmPostProcessTask: 'template',
+			profiles: [
+				{
+					id: 'daily',
+					kind: 'llmTemplate',
+					name: 'Daily sync',
+					body: '',
+				},
+				{ id: 'other', kind: 'llmTemplate', name: 'Retro', body: '' },
+			],
+			selectedProfileIds: { llmTemplate: 'daily' },
+		});
+		const body = presetBodyOf(daily);
+		const retro = mergeSettings({
+			...daily,
+			selectedProfileIds: { llmTemplate: 'other' },
+		});
+
+		const again = valueOrThrow(presetRun(retro, body)).apply(retro);
+
+		expect(body.split('\n')).toContain('template: Daily sync');
+		expect(again.selectedProfileIds.llmTemplate).toBe('daily');
+	});
+
+	// The dialog sets where a template's note goes for one run, and the
+	// save button stores the run as the dialog shows it.
+	it('keeps where a note template writes its note, and reads it back', () => {
+		const apart = mergeSettings({
+			...EVERYDAY,
+			llmPostProcessEnabled: true,
+			llmPostProcessTask: 'template',
+			llmTemplateOutput: 'separate',
+		});
+		const body = presetBodyOf(apart);
+
+		const again = valueOrThrow(presetRun(EVERYDAY, body)).apply(EVERYDAY);
+
+		expect(body.split('\n')).toContain('output: separate');
+		expect(again.llmTemplateOutput).toBe('separate');
 	});
 
 	it('leaves out the model of an engine that has none to choose', () => {

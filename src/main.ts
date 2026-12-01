@@ -64,6 +64,7 @@ import {
 	renderQuickNoteStatusBar,
 } from './ui/StatusBar';
 import { RecordingBanner } from './ui/RecordingBanner';
+import { dictionaryTermsAction } from './ui/DictionaryTermsModal';
 import {
 	ICON_MIC,
 	ICON_QUICK_NOTE,
@@ -360,12 +361,20 @@ export default class AudioRecorderPlugin extends Plugin {
 		);
 		this.recordingTranscriber = new RecordingTranscriber({
 			app: this.app,
+			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
 			costs: this.transcriptionCostTracker,
-			generateChapters: async (file, transcript, settings, signal) => {
+			generateChapters: async (
+				file,
+				transcript,
+				settings,
+				notePath,
+				signal,
+			) => {
 				await this.autoChapterService.generate(file, transcript, {
 					signal,
 					runSettings: settings,
+					...(notePath === '' ? {} : { notePath }),
 				});
 			},
 		});
@@ -884,6 +893,14 @@ export default class AudioRecorderPlugin extends Plugin {
 				);
 			});
 		}
+		this.redrawSettings();
+	}
+
+	/**
+	 * Draws the settings tab again from the live settings, for a change made
+	 * outside it, so an open page shows the values as they now are.
+	 */
+	redrawSettings(): void {
 		this.settingTab?.update();
 	}
 

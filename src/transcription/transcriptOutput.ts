@@ -4,7 +4,8 @@
  * @module transcription/transcriptOutput
  */
 
-import { Notice } from 'obsidian';
+import { ButtonComponent, Notice } from 'obsidian';
+import type { NoticeAction } from './termsOffer';
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { resolveUniquePathInDirectory } from '../audio/RecordingFileManager';
@@ -27,15 +28,23 @@ import {
  * never do anything but fall back to a file, so it is downgraded to `file`
  * up front - the run does what it can without a misleading "could not insert"
  * outcome. `both`, `link`, and `file` already write a file and are unchanged.
+ *
+ * A run whose note a template writes is the exception: what a template writes
+ * is a note, so without one to go into it becomes a note of its own next to
+ * the recording rather than being lost to a transcript file.
  * @param destination - The configured/requested destination
  * @param hasHostNote - Whether an editable host note is available
+ * @param writesOwnNote - Whether a note template writes the run's note
  * @returns The destination to actually use for this run
  */
 export function effectiveTranscriptDestination(
 	destination: TranscriptDestination,
 	hasHostNote: boolean,
+	writesOwnNote = false,
 ): TranscriptDestination {
-	return !hasHostNote && destination === TranscriptDestination.Note
+	return !hasHostNote &&
+		!writesOwnNote &&
+		destination === TranscriptDestination.Note
 		? TranscriptDestination.File
 		: destination;
 }
@@ -296,10 +305,34 @@ export function describeTranscriptOutcome(
 	return 'Transcript ready.';
 }
 
+/** How long a notice offering an action stays, so there is time to press it. */
+const ACTION_NOTICE_MS = 15_000;
+
 /**
- * Notifies the user about where the transcript was written.
+ * Notifies the user about where the transcript was written, with a button
+ * for the action the run offers, if any.
  * @param outcome - What was written and what the user requested
+ * @param action - What the notice offers to do next; none for nothing
  */
-export function notifyTranscriptWritten(outcome: TranscriptWriteOutcome): void {
-	new Notice(describeTranscriptOutcome(outcome));
+export function notifyTranscriptWritten(
+	outcome: TranscriptWriteOutcome,
+	action?: NoticeAction | null,
+): void {
+	const text = describeTranscriptOutcome(outcome);
+	if (!action) {
+		new Notice(text);
+		return;
+	}
+	let notice: Notice | undefined;
+	const actionEl = createSpan();
+	new ButtonComponent(actionEl)
+		.setButtonText(action.label)
+		.setClass('aar-notice-action')
+		.onClick(() => {
+			notice?.hide();
+			action.run();
+		});
+	const fragment = createFragment();
+	fragment.append(createSpan({ text }), ' ', actionEl);
+	notice = new Notice(fragment, ACTION_NOTICE_MS);
 }

@@ -9,8 +9,6 @@
  */
 
 import {
-	LANGUAGE_LESSON_CLEANUP_PROFILE_ID,
-	LANGUAGE_LESSON_PRESET_ID,
 	MODEL_SEED_GENERATION,
 	LLM_PROVIDER_IDS,
 	TRANSCRIPTION_PROVIDER_IDS,
@@ -218,7 +216,9 @@ export function fullyPopulatedSettings(): Omit<
 		transcriptHeading: '# T',
 		llmPostProcessEnabled: true,
 		llmPostProcessTask: 'summary',
+		llmTemplateOutput: 'separate',
 		llmTranslateTargetLanguage: 'Spanish',
+		llmTemplateTaskStyle: 'dataview',
 		profiles: [
 			{ id: 'p1', kind: 'dictionary', name: 'General', body: 'Foo\nBar' },
 			{
@@ -244,8 +244,7 @@ export function fullyPopulatedSettings(): Omit<
 		// one does not ship, so nothing is added back over the list above.
 		shippedProfileIds: [
 			'shipped-retired-profile',
-			LANGUAGE_LESSON_CLEANUP_PROFILE_ID,
-			LANGUAGE_LESSON_PRESET_ID,
+			...shippedProfiles().map((profile) => profile.id),
 		],
 		selectedProfileIds: {
 			participants: '',
@@ -257,6 +256,7 @@ export function fullyPopulatedSettings(): Omit<
 			llmCustom: '',
 			quickNote: 'q1',
 			runPreset: '',
+			llmTemplate: '',
 		},
 		llmProvider: LLM_PROVIDER_IDS.ANTHROPIC,
 		chaptersLlmProvider: LLM_PROVIDER_IDS.ANTHROPIC,

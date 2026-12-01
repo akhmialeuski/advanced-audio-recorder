@@ -1176,8 +1176,10 @@ describe('SpeakerRenameModal', () => {
 		);
 		expect(sidecar.commitRename).toHaveBeenCalledTimes(1);
 		expect(noticeMessages()).toContain(
-			'The new names were not added to profile "Weekly sync": disk full',
+			'The new names are in profile "Weekly sync", but the settings could not be saved: disk full',
 		);
+		// The message and the state say the same: the next dialog suggests it.
+		expect(settings.profiles[0]?.body).toBe('Maria\nIvan');
 	});
 
 	it('renames the speakers when the picked profile is deleted while the dialog is open', async () => {

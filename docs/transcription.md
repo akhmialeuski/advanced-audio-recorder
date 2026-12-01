@@ -409,6 +409,10 @@ Names, abbreviations, and domain jargon are the words an engine mishears most of
 
 ![The Transcribe audio dialog rows for the participant and dictionary profiles, each naming the text it applies](images/transcribe-dialog-dictionary.png)
 
+**Terms a note template collected.** A [note template](llm-post-processing.md#structure-with-a-template) part with `format="terms"` collects the names, acronyms and systems said in the recording. After a transcription run that collected some the dictionary in use does not hold yet, the notice that says where the transcript went gets an **Add new terms to the dictionary** button. It opens a list of those terms, each with a switch, so the common words and names a model also collects stay out; **Add** appends the terms switched on to the dictionary profile the run used, one per line after its own, or to the end of its note when it is read from one, continuing the note's list. Terms already in the profile when the run ends, in any case and including its note and terms added from another run's notice meanwhile, and names in the run's participant profile are not offered. Neither are terms a part's `max` left out of the note. The notice has no button when there is nothing new, when no dictionary profile is selected, or when **Advanced settings** is off. Only a transcription run makes the offer: [Structure transcript with a template](llm-post-processing.md#structuring-a-transcript-you-already-have) writes the terms into the note and offers none. A term that Markdown would read differently, such as `__init__`, is written in backticks so the dictionary reads it as offered.
+
+![The Add terms to the dictionary dialog for dictionary profile Platform, with a switch for each of four collected terms, SLO and canary release switched on, above the Add and Cancel buttons](images/dialog-dictionary-terms.png)
+
 Each engine consumes the list the way its own API supports:
 
 - **Deepgram Nova-3** sends each term as a `keyterm` query parameter, Deepgram's keyterm prompting.
@@ -527,7 +531,7 @@ Every other option sits in a collapsed **More options** block below them; click 
 - **Advanced settings** - a master switch (off by default) that reveals the term-biasing controls for this run; with it off the recording transcribes in one plain pass with no biasing. When on it shows a **Dictionary** picker (choose a named profile to bias this run, or None) and an **Advanced two-pass transcription** toggle (the experimental context-biased two-pass mode, roughly 2x the engine cost plus LLM calls, reusing the Dictionary terms above and leaving its length safeguard in the settings tab).
 - **File format** - shown when the destination is not note-only.
 - **Include timestamps** and **Include speakers** - shown only when the destination renders Markdown into the note (Insert into note / Note and file); **Include speakers** is diarization-gated.
-- **LLM post-processing** - toggle it on, and pick the **LLM task** (Clean up / Summarize / Translate / Custom) for this run.
+- **LLM post-processing** - toggle it on, and pick the **LLM task** (Clean up / Summarize / Translate / Custom / Structure with a template) for this run. Below it, the profile the task uses can be picked for this run: the **Note template profile** for a template, the **Summary prompt profile** for a summary, and so on. The pick is remembered as the default for the next run and for transcribe-on-save. With a template, **Template output** chooses for this run whether its note goes into the recording's note or a note of its own.
 - **Generate chapters** - shown when auto chapters are enabled; asks the LLM for titled chapters after transcribing. Turned on, it adds a **Chapter profile** picker for the guidance this run uses.
 
 The detailed in-note templates (note heading, timestamp/speaker/line format) stay in the **settings tab**, and so does everything about a service itself, since a credential cannot be entered safely in a transient dialog: each engine's endpoint, key, model catalogue, and token ceiling belong on its page under **Engines**. Whatever you set in those template and provider fields is applied as configured.
@@ -536,7 +540,7 @@ Options toggled mid-run do **not** change an in-flight job: the run snapshots it
 
 ![The Transcribe audio dialog with the Preset row set to None and its save button, the Language, Participant profile and Destination rows, and the collapsed More options block below them, above the cost line and the Transcribe, Minimize and Close buttons](images/transcription-dialog.png)
 
-![The same dialog with the More options block open, listing Engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, LLM task and Generate chapters](images/transcription-dialog-advanced.png)
+![The same dialog with the More options block open, listing Engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, LLM task, the Cleanup prompt profile that task uses, and Generate chapters](images/transcription-dialog-advanced.png)
 
 ### Transcription presets
 

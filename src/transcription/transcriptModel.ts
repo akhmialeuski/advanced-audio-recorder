@@ -6,20 +6,13 @@
  * @module transcription/transcriptModel
  */
 
+import { normalizeWhitespace } from '../templates/markdownSafety';
 import {
 	OTHER_SEGMENT_LANGUAGE,
 	type Transcript,
 	type TranscriptSegment,
 	type TranscriptWord,
 } from './TranscriptTypes';
-
-/**
- * Collapses runs of whitespace to single spaces and trims the ends.
- * @param text - Raw text
- */
-export function normalizeWhitespace(text: string): string {
-	return text.replace(/\s+/g, ' ').trim();
-}
 
 /**
  * Returns the distinct speaker labels across the segments, in the order

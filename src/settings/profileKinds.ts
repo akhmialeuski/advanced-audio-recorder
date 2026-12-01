@@ -27,6 +27,20 @@ import { LlmTask } from '../transcription/llmPostProcess';
 import { parseParticipantBody } from '../speakers/participantRoster';
 import { RUN_PARAMS } from '../transcription/runOptions';
 import { presetOptionCount } from '../transcription/runPreset';
+import { findPartProfile } from './profileResolution';
+import { RUN_VARIABLES } from '../templates/runVariables';
+import type { TemplateCatalog } from '../templates/templateCatalog';
+import type { TemplateHelper } from '../templates/templateHelpers';
+import type { TemplateProblem } from '../templates/templateAnalysis';
+import { sharedTemplateEngine } from '../templates/TemplateEngine';
+import {
+	NOTE_TEMPLATE_VARIABLES,
+	noteTemplateEngine,
+} from '../templates/noteTemplate';
+import {
+	checkNoteTemplate,
+	declaredParts,
+} from '../templates/noteTemplateCheck';
 
 /**
  * Which block of the settings a kind's catalogue belongs to. Not stored: the
@@ -83,12 +97,72 @@ export interface ProfileKind {
 	readonly summary: (profile: Profile) => string;
 	/** Whether this kind is on screen at all. */
 	readonly visible: (settings: AudioRecorderSettings) => boolean;
+	/**
+	 * How the body is read as a template, for a kind whose body is filled in
+	 * per run. Absent for a list such as a glossary, whose lines are taken as
+	 * they stand.
+	 */
+	readonly template?: TemplateDialect;
+	/**
+	 * Whether a profile of this kind declares the tag and the folder of the
+	 * notes it is applied to: true for a note template, which is picked by the
+	 * note a run writes into.
+	 */
+	readonly routes?: boolean;
+	/** Control key namespace of a profile's tag rule, per profile. */
+	readonly routeTagKey: string;
+	/** Control key namespace of a profile's folder rule, per profile. */
+	readonly routeFolderKey: string;
 }
+
+/** What a body written as a template may use, and how it is checked. */
+export interface TemplateDialect {
+	/** The names the body may use in double braces. */
+	readonly variables: TemplateCatalog;
+	/** The helpers it may call. */
+	readonly helpers: () => readonly TemplateHelper[];
+	/**
+	 * What is wrong with a body.
+	 * @param body - The body as typed
+	 * @param settings - The settings it is checked against, e.g. for the
+	 *   profiles a note template names
+	 */
+	readonly check: (
+		body: string,
+		settings: AudioRecorderSettings,
+	) => readonly TemplateProblem[];
+}
+
+/** A prompt, which names the facts of a run. */
+const PROMPT_TEMPLATE: TemplateDialect = {
+	variables: RUN_VARIABLES,
+	helpers: () => sharedTemplateEngine().helpers,
+	check: (body) => sharedTemplateEngine().validate(body, RUN_VARIABLES),
+};
+
+/**
+ * A note template, which names the facts of a run, the transcript and the
+ * parts a model fills.
+ */
+const NOTE_TEMPLATE: TemplateDialect = {
+	variables: NOTE_TEMPLATE_VARIABLES,
+	helpers: () => noteTemplateEngine().helpers,
+	check: (body, settings) =>
+		checkNoteTemplate(
+			body,
+			(name) => findPartProfile(settings.profiles, name) !== undefined,
+		),
+};
 
 /** A kind as it is declared: the keys are the id's to give, not the author's. */
 type ProfileKindSpec = Omit<
 	ProfileKind,
-	'selectionKey' | 'choiceKey' | 'bodyKey' | 'noteKey'
+	| 'selectionKey'
+	| 'choiceKey'
+	| 'bodyKey'
+	| 'noteKey'
+	| 'routeTagKey'
+	| 'routeFolderKey'
 >;
 
 /**
@@ -105,6 +179,8 @@ function defineKind(spec: ProfileKindSpec): ProfileKind {
 		choiceKey: `profile.${spec.id}.choice`,
 		bodyKey: `profile.${spec.id}.body`,
 		noteKey: `profile.${spec.id}.note`,
+		routeTagKey: `profile.${spec.id}.routeTag`,
+		routeFolderKey: `profile.${spec.id}.routeFolder`,
 	};
 }
 
@@ -131,6 +207,27 @@ function countSummary(count: number, one: string, many: string): string {
  */
 function promptSummary(profile: Profile): string {
 	return profile.body.trim() === '' ? 'no prompt' : 'prompt set';
+}
+
+/**
+ * What a note template says about itself: how many parts a model fills.
+ * @param profile - The profile being summarized
+ * @returns The entry's summary line
+ */
+function templateSummary(profile: Profile): string {
+	if (profile.body.trim() === '') {
+		return 'no template';
+	}
+	return countSummary(declaredParts(profile.body).length, 'part', 'parts');
+}
+
+/**
+ * The sentence a prompt's body description ends with, naming the facts it can
+ * use and where they are listed.
+ * @param desc - The rest of the description
+ */
+function withVariables(desc: string): string {
+	return `${desc} Facts of the run such as {{title}} or {{participants}} are filled in; Template variables lists them.`;
 }
 
 /** Whether the LLM post-processing pass runs at all, as configured. */
@@ -231,8 +328,10 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionDesc:
 			'Prompt used by default when chapters are generated; None leaves the base behaviour.',
 		bodyName: 'Guidance prompt',
-		bodyDesc:
+		bodyDesc: withVariables(
 			'How to divide the recording into chapters. Appended to the fixed base prompt; blank leaves the base behaviour.',
+		),
+		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
 		// Follows the chapters switch alone: the guidance steers a generation,
 		// and a generation is offered on any recording that already has a
@@ -248,8 +347,10 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionName: 'Cleanup prompt profile',
 		selectionDesc: promptSelectionDesc('the cleanup pass'),
 		bodyName: 'Cleanup prompt',
-		bodyDesc:
+		bodyDesc: withVariables(
 			'System instruction for the cleanup pass. The transcript language, or every language of a transcript that switches language, is appended automatically.',
+		),
+		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
 		visible: (settings) =>
 			postProcessing(settings) &&
@@ -264,8 +365,10 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionName: 'Summary prompt profile',
 		selectionDesc: promptSelectionDesc('the summary pass'),
 		bodyName: 'Summary prompt',
-		bodyDesc:
+		bodyDesc: withVariables(
 			'System instruction for the summary pass. The transcript language is appended automatically.',
+		),
+		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
 		visible: (settings) =>
 			postProcessing(settings) &&
@@ -280,8 +383,10 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionName: 'Translation prompt profile',
 		selectionDesc: promptSelectionDesc('the translation pass'),
 		bodyName: 'Translation prompt',
-		bodyDesc:
+		bodyDesc: withVariables(
 			'System instruction for the translation pass. The target language is appended automatically.',
+		),
+		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
 		visible: (settings) =>
 			postProcessing(settings) &&
@@ -300,12 +405,35 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionDesc:
 			'Instruction used for the custom task; None leaves only a neutral instruction, so the pass does little.',
 		bodyName: 'Custom instruction',
-		bodyDesc:
-			'System instruction applied to the transcript text, sent verbatim: no language clause is added.',
+		bodyDesc: withVariables(
+			'System instruction applied to the transcript text, sent verbatim apart from the facts below: no language clause is added.',
+		),
+		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
 		visible: (settings) =>
 			postProcessing(settings) &&
 			settings.llmPostProcessTask === LlmTask.Custom,
+	}),
+	defineKind({
+		id: ProfileKindId.LlmTemplate,
+		section: ProfileSection.Llm,
+		heading: 'Note template profiles',
+		catalogueDesc:
+			'Named note templates: Markdown with parts a model fills from the transcript, such as a summary, decisions or action items. Keep one per kind of meeting.',
+		selectionName: 'Note template profile',
+		// Not the shared sentence: there is no built-in template to fall back
+		// on, so None leaves the transcript as it is.
+		selectionDesc:
+			'Template the note is built from; None leaves the transcript as it is.',
+		bodyName: 'Note template',
+		bodyDesc:
+			'Markdown written into the note. {{#part "summary" format="bullets" max=3}}instruction{{/part}} marks a part the model fills, profile="Name" takes its instruction from a cleanup, summary or custom prompt profile, {{transcript}} writes the transcript, and facts of the run such as {{title}} are filled in. Template variables lists them all.',
+		template: NOTE_TEMPLATE,
+		routes: true,
+		summary: templateSummary,
+		visible: (settings) =>
+			postProcessing(settings) &&
+			settings.llmPostProcessTask === LlmTask.Template,
 	}),
 	defineKind({
 		id: ProfileKindId.QuickNote,
