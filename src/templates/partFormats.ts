@@ -21,6 +21,7 @@ import {
 	type PartShape,
 	TERM_LAYOUTS,
 	TaskStyle,
+	limited,
 	listOf,
 	renderCallout,
 	renderDecisions,
@@ -31,6 +32,7 @@ import {
 	renderTerms,
 	tableColumns,
 } from './partRenderers';
+import { normalizeWhitespace } from './markdownSafety';
 
 import {
 	type PartSetting,
@@ -84,6 +86,9 @@ export const DEFAULT_PART_FORMAT = 'prose';
 
 /** The format that writes its paragraphs in a callout of its own. */
 export const CALLOUT_FORMAT = 'callout';
+
+/** The format of a glossary, whose terms a run can offer to the dictionary. */
+export const TERMS_FORMAT = 'terms';
 
 /**
  * A value as text, '' for a list.
@@ -208,7 +213,7 @@ const FORMATS: readonly PartFormat[] = [
 		write: renderDecisions,
 	}),
 	recordFormat({
-		id: 'terms',
+		id: TERMS_FORMAT,
 		fields: [
 			['term', 'a name, term or acronym used in the recording'],
 			['definition', 'what it means there, in one sentence'],
@@ -303,4 +308,27 @@ export function formatOf(id: string): PartFormat {
 /** Every format, in the order the list of formats shows them. */
 export function partFormats(): readonly PartFormat[] {
 	return FORMATS;
+}
+
+/**
+ * The terms a glossary part's answer names, as the note writes them: read
+ * with the part's settings, cut at its `max` as the note is, and each on
+ * one line.
+ * @param format - The part's format
+ * @param answer - What the model answered for the part
+ * @param shape - The part's settings
+ * @returns The terms; none for a part in another format
+ */
+export function answerTerms(
+	format: string,
+	answer: unknown,
+	shape: PartShape,
+): string[] {
+	if (format !== TERMS_FORMAT || answer === undefined || answer === null) {
+		return [];
+	}
+	const records = asRecords(formatOf(format).read(answer, shape));
+	return limited(records, shape)
+		.map((record) => normalizeWhitespace(record.term ?? ''))
+		.filter(Boolean);
 }

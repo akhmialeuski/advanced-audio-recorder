@@ -35,6 +35,7 @@ import { TemplateOutput } from './llmPostProcess';
 import { writeTemplateNote } from './templateNoteOutput';
 import { withTranscriptOverrides } from './templatePass';
 import { transcriptMarkdownOptions } from './transcriptFormat';
+import type { NoticeAction, TermsAction } from './termsOffer';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name
@@ -224,6 +225,27 @@ export interface TranscribeFileOptions {
 	 * re-applied nor renamable later, and no output record is kept.
 	 */
 	sidecar?: TranscriptOutputSidecar | undefined;
+	/**
+	 * Builds the button the final notice offers for the terms a note
+	 * template's glossary collected; without it, no terms are offered.
+	 */
+	termsAction?: TermsAction | undefined;
+}
+
+/**
+ * The button offering the run's new terms to its dictionary, or null when
+ * there are none or nothing builds the button.
+ * @param settings - The run's settings
+ * @param result - What the run came to
+ * @param action - Builds the button from the dictionary as it is now
+ */
+async function termsActionOf(
+	settings: AudioRecorderSettings,
+	result: TranscribeRunResult,
+	action: TermsAction | undefined,
+): Promise<NoticeAction | null> {
+	const terms = result.noteTemplate?.terms ?? [];
+	return action && terms.length > 0 ? action(settings, terms) : null;
 }
 
 /**
@@ -372,13 +394,16 @@ export async function transcribeFile(
 			);
 		}
 	}
-	notifyTranscriptWritten({
-		inserted,
-		filePath: transcriptFile?.path ?? null,
-		noteRequested: wantsNote,
-		savedAsFallback,
-		linkRequested: wantsLink,
-		linkInserted,
-	});
+	notifyTranscriptWritten(
+		{
+			inserted,
+			filePath: transcriptFile?.path ?? null,
+			noteRequested: wantsNote,
+			savedAsFallback,
+			linkRequested: wantsLink,
+			linkInserted,
+		},
+		await termsActionOf(settings, result, options.termsAction),
+	);
 	return result;
 }

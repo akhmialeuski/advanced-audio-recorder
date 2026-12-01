@@ -35,7 +35,12 @@ import {
 	noteTemplateEngine,
 } from '../templates/noteTemplate';
 import { inCallout } from '../templates/calloutSettings';
-import { type PartShape, formatOf } from '../templates/partFormats';
+import {
+	answerTerms,
+	type PartShape,
+	formatOf,
+} from '../templates/partFormats';
+import { dedupeTerms } from './dictionary';
 import {
 	PROPERTIES_ROOT,
 	type RunFacts,
@@ -279,6 +284,11 @@ export interface TemplateNote {
 	/** Name of the template that wrote it; undefined for a plain task. */
 	readonly templateName?: string | undefined;
 	readonly transcript: WrittenTranscript;
+	/**
+	 * The terms its glossary parts named, for the run to offer to the
+	 * dictionary; none for a template without one.
+	 */
+	readonly terms?: readonly string[] | undefined;
 }
 
 /** Marks where the transcript starts in the note, until it is found. */
@@ -333,6 +343,9 @@ export function renderPart(
 
 /** Runs one template over one transcript. */
 export class TemplatePass {
+	/** The terms the glossary parts named so far. */
+	private readonly terms: string[] = [];
+
 	/**
 	 * Why the last call that failed did, thrown when every call did so the
 	 * notice says why: the vendor's answer, or the advice of an answer cut at
@@ -371,6 +384,7 @@ export class TemplatePass {
 			...this.assemble(context, filled),
 			properties: noteProperties(specs, filled.results),
 			templateName: this.request.templateName,
+			terms: dedupeTerms(this.terms),
 		};
 	}
 
@@ -406,12 +420,19 @@ export class TemplatePass {
 				continue;
 			}
 			for (const { spec } of group) {
+				const answer = answers.get(spec.name);
 				results.set(
 					spec.name,
-					renderPart(spec, answers.get(spec.name), {
+					renderPart(spec, answer, {
 						links,
 						taskStyle:
 							this.request.source.settings.llmTemplateTaskStyle,
+					}),
+				);
+				this.terms.push(
+					...answerTerms(spec.format, answer, {
+						max: spec.max,
+						options: spec.options,
 					}),
 				);
 			}

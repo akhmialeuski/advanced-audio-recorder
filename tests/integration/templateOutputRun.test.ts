@@ -11,6 +11,7 @@ import type { Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { noticeMessages } from '../mocks/obsidian';
 import { transcribeFile } from 'src/transcription/runTranscription';
+import { dictionaryTermsAction } from 'src/ui/DictionaryTermsModal';
 import {
 	type CancellationToken,
 	CancellationSource,
@@ -30,6 +31,7 @@ import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 
 const STANDUP = 'Recordings/standup.webm';
 const MEETING = 'Meetings/standup.md';
+const GLOSSARY_NOTE = 'Glossaries/Platform.md';
 const OWN_NOTE = 'Recordings/standup - Sync.md';
 
 /**
@@ -57,28 +59,38 @@ const SYNC: Profile = {
  * Runs a transcription of the recording into the meeting note, or into none.
  * @param notePath - The recording's note; '' for none
  * @param settings - Settings over the template run's
- * @param templater - The run's template body, a Templater stand-in that
+ * @param options - The run's template body, a Templater stand-in that
  *   processes it, the run's cancellation, more profiles and notes, what
- *   the model waits for before it answers, and links that name their note
+ *   the model waits for before it answers, given the plugin's live
+ *   settings, links that name their note, the model's answer, whether the
+ *   notice offers the terms collected, and the terms of the dictionary in
+ *   use, typed or in the note it is read from
  */
 async function run(
 	notePath: string,
 	settings: Partial<AudioRecorderSettings> = {},
-	templater: {
+	options: {
 		body?: string;
 		parse?: TemplaterStandIn;
 		token?: CancellationToken;
 		profiles?: Profile[];
 		notes?: Record<string, string>;
-		beforeAnswer?: () => Promise<void>;
+		beforeAnswer?: (live: AudioRecorderSettings) => Promise<void>;
 		links?: boolean;
+		answer?: string;
+		offerTerms?: boolean;
+		dictionary?: string;
+		dictionaryNote?: string;
 	} = {},
 ) {
 	const vault = recordingVault({
 		recordings: [STANDUP],
 		notes: {
 			[MEETING]: '---\nstatus: draft\n---\n![[standup.webm]]',
-			...templater.notes,
+			...options.notes,
+			...(options.dictionaryNote === undefined
+				? {}
+				: { [GLOSSARY_NOTE]: options.dictionaryNote }),
 		},
 		settings: {
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
@@ -90,21 +102,36 @@ async function run(
 			...settings,
 		},
 	});
+	const dictionary: Profile = {
+		id: 'glossary',
+		kind: 'dictionary',
+		name: 'Platform',
+		body: options.dictionary ?? '',
+		...(options.dictionaryNote === undefined
+			? {}
+			: { sourcePath: GLOSSARY_NOTE }),
+	};
 	vault.settings.profiles = [
 		...vault.settings.profiles,
-		{ ...SYNC, body: templater.body ?? SYNC.body },
-		...(templater.profiles ?? []),
+		{ ...SYNC, body: options.body ?? SYNC.body },
+		...(options.profiles ?? []),
+		dictionary,
 	];
-	if (templater.parse) {
-		enableTemplater(vault.app, templater.parse);
+	if (options.dictionary !== undefined) {
+		vault.settings.selectedProfileIds.dictionary = dictionary.id;
 	}
-	if (templater.links) {
+	if (options.parse) {
+		enableTemplater(vault.app, options.parse);
+	}
+	if (options.links) {
 		linksFromTheirNote(vault.app);
 	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
 	const complete = jest.fn(async () => {
-		await templater.beforeAnswer?.();
-		return completed('{"summary": "Ship Friday.", "decision": "Go."}');
+		await options.beforeAnswer?.(vault.settings);
+		return completed(
+			options.answer ?? '{"summary": "Ship Friday.", "decision": "Go."}',
+		);
 	});
 	const sidecar = {
 		...vault.services.recordingSidecar,
@@ -114,14 +141,25 @@ async function run(
 		recordProvenance: jest.fn().mockResolvedValue(undefined),
 		setFailedParts: jest.fn().mockResolvedValue(undefined),
 	};
+	// A run holds a shallow copy of the settings taken as it starts, as
+	// RecordingTranscriber hands it one.
+	const taken = { ...vault.settings };
 	await transcribeFile(
 		vault.app,
-		() => vault.settings,
+		() => taken,
 		vault.file(STANDUP),
 		{
 			notePathForLinks: notePath,
 			sidecar: sidecar as never,
-			token: templater.token,
+			token: options.token,
+			termsAction: options.offerTerms
+				? dictionaryTermsAction({
+						app: vault.app,
+						settings: vault.settings,
+						saveSettings: () => Promise.resolve(),
+						redrawSettings: () => undefined,
+					})
+				: undefined,
 		},
 		{
 			createProvider: () =>
@@ -358,4 +396,80 @@ describe('a template run whose Templater commands touch the note', () => {
 			).toBe(sourcePath === 'Gone/Points.md');
 		},
 	);
+});
+
+describe('the terms a template run collected', () => {
+	const GLOSSARY_PART =
+		'## Glossary\n\n{{#part "terms" format="terms"}}The terms.{{/part}}';
+	const ANSWER =
+		'{"terms": [{"term": "Argo CD", "definition": "Deploys."}, {"term": "Helm", "definition": "Packages."}]}';
+
+	/** Whether the notice of the run offered terms, and how many. */
+	const offered = (): string | undefined =>
+		noticeMessages()
+			.join('\n')
+			.match(/Add new terms to the dictionary \((\d+)\)/)?.[1];
+
+	/**
+	 * Runs a template with a glossary part, with a dictionary in use.
+	 * @param over - The dictionary, the template and what happens meanwhile
+	 */
+	async function runWithGlossary(
+		over: Parameters<typeof run>[2],
+	): Promise<void> {
+		await run(
+			MEETING,
+			{ transcriptionAdvancedSettingsEnabled: true },
+			{
+				body: GLOSSARY_PART,
+				answer: ANSWER,
+				offerTerms: true,
+				dictionary: 'Helm',
+				...over,
+			},
+		);
+	}
+
+	it('offers the terms the dictionary lacks on the notice of the run', async () => {
+		await runWithGlossary({});
+
+		expect(offered()).toBe('1');
+	});
+
+	it.each([
+		['the dictionary holds every term', { dictionary: 'Helm\nargo cd' }],
+		[
+			'the dictionary grew while the run was in flight',
+			{
+				beforeAnswer: (live: AudioRecorderSettings) => {
+					// As adding terms from another run's notice does: the
+					// profiles are replaced, and the run's copy keeps the old.
+					live.profiles = live.profiles.map((profile) =>
+						profile.id === 'glossary'
+							? { ...profile, body: 'Helm\nArgo CD' }
+							: profile,
+					);
+					return Promise.resolve();
+				},
+			},
+		],
+		[
+			'the note of the dictionary holds a term its stored text lacks',
+			{ dictionaryNote: '- Helm\n- Argo CD\n' },
+		],
+	])('offers nothing when %s', async (_label, over) => {
+		await runWithGlossary(over);
+
+		expect(offered()).toBeUndefined();
+	});
+
+	// The note writes no more terms than max, so the button counts no more.
+	it('offers only the terms the note writes when max cuts the answer', async () => {
+		await runWithGlossary({
+			body: '## Glossary\n\n{{#part "terms" format="terms" max=1}}The terms.{{/part}}',
+			answer: '{"terms": [{"term": "Argo CD", "definition": "Deploys."}, {"term": "Kafka", "definition": "Queues."}]}',
+		});
+
+		expect(offered()).toBe('1');
+	});
 });

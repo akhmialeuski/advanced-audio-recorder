@@ -5,6 +5,7 @@
  */
 
 import {
+	answerTerms,
 	DEFAULT_PART_FORMAT,
 	type PartShape,
 	formatOf,
@@ -392,5 +393,45 @@ describe('callout', () => {
 
 	it('writes nothing for nothing found', () => {
 		expect(written('callout', '')).toBe('');
+	});
+});
+
+describe('answerTerms', () => {
+	it('reads the terms of a glossary answer, as spelled', () => {
+		expect(
+			answerTerms(
+				'terms',
+				[
+					{ term: 'Argo CD', definition: 'Deploys the services.' },
+					{ term: '', definition: 'Nothing.' },
+					{ definition: 'No term.' },
+					{ term: 'SLO' },
+				],
+				{ options: {} },
+			),
+		).toEqual(['Argo CD', 'SLO']);
+	});
+
+	// The note writes no more than max terms, so the offer counts no more.
+	it('offers only the terms the note writes when max cuts the answer', () => {
+		const answer = [{ term: 'A1' }, { term: 'B2' }, { term: 'C3' }];
+		const shape = { max: 1, options: {} };
+
+		expect(written('terms', answer, shape)).toBe('- **A1**');
+		expect(answerTerms('terms', answer, shape)).toEqual(['A1']);
+	});
+
+	it('writes a term broken over lines on one line, as the note does', () => {
+		expect(
+			answerTerms('terms', [{ term: 'Argo\n  CD' }], { options: {} }),
+		).toEqual(['Argo CD']);
+	});
+
+	it.each([
+		['another format', 'bullets', ['Argo CD']],
+		['no answer', 'terms', undefined],
+		['a null answer', 'terms', null],
+	])('reads none from %s', (_label, format, answer) => {
+		expect(answerTerms(format, answer, { options: {} })).toEqual([]);
 	});
 });
