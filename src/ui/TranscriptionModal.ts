@@ -210,9 +210,14 @@ export class TranscriptionModal extends PluginModal {
 	/**
 	 * Note the transcript is inserted into and timecode links are built
 	 * against - resolved once at construction so the run targets the right
-	 * note even if the active pane changes before it starts.
+	 * note even if the active pane changes before it starts. Kept as the
+	 * file, which Obsidian carries through a rename: a run's Templater
+	 * commands may rename or move it, and a run started again after a cancel
+	 * must find it where they left it.
 	 */
-	private readonly notePath: string;
+	private readonly note: TFile | null;
+	/** The note's path when the dialog opened; '' for none. */
+	private readonly openedNotePath: string;
 	/**
 	 * Which template the note calls for, and why. Routed again on every
 	 * preset pick, since a preset starts the run's options over, and once
@@ -235,15 +240,24 @@ export class TranscriptionModal extends PluginModal {
 		// pane, as with the command), in-note insertion cannot work, so an
 		// in-note-only destination is downgraded to a file up front instead of
 		// always falling back with a misleading "could not insert" notice.
-		this.notePath =
+		this.openedNotePath =
 			this.options.notePath ??
 			app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ??
 			'';
+		this.note = app.vault.getFileByPath(this.openedNotePath);
 		// The dialog opens on the preset picked last, as it opens on the
 		// profiles picked last.
 		this.pickPreset(
 			selectedProfileId(this.runSettings, ProfileKindId.RunPreset),
 		);
+	}
+
+	/**
+	 * The note's path now, which a run may have renamed or moved; the path
+	 * from when the dialog opened when it named no file.
+	 */
+	private get notePath(): string {
+		return this.note?.path ?? this.openedNotePath;
 	}
 
 	/**

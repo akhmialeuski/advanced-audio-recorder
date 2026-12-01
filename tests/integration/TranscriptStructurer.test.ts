@@ -6,7 +6,7 @@
  * @module tests/integration/TranscriptStructurer.test
  */
 
-import { App, type TFile } from 'obsidian';
+import { App } from 'obsidian';
 import type { TranscriptLinesSource } from 'src/chapters/transcriptSources';
 import { LLM_PROVIDER_IDS } from 'src/constants';
 import type { PlayerMarker } from 'src/markers/markerModel';
@@ -22,6 +22,7 @@ import {
 } from 'src/transcription/TranscriptStructurer';
 import { completed } from '../helpers/llmDoubles';
 import { asMockVault, fileAt } from '../helpers/obsidianMock';
+import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
 
 const recording = fileAt('Meetings/standup.webm');
 
@@ -58,35 +59,6 @@ const MARKERS: PlayerMarker[] = [
 	{ id: 'c1', time: 65, label: 'Deck', kind: 'chapter' },
 	{ id: 'b1', time: 10, label: 'Funny', kind: 'bookmark' },
 ];
-
-/** A Templater stand-in: what it does with the template, for its note. */
-type TemplaterStandIn = (
-	app: App,
-	target: TFile,
-	text: string,
-) => Promise<string>;
-
-/**
- * Enables a Templater stand-in in the app.
- * @param app - The app the run reads plugins from
- * @param parse - What Templater does with the template's text
- */
-function enableTemplater(app: App, parse: TemplaterStandIn): void {
-	Object.assign(app, {
-		plugins: {
-			getPlugin: () => ({
-				templater: {
-					create_running_config: (
-						_template: unknown,
-						target: TFile,
-					) => target,
-					parse_template: (target: TFile, text: string) =>
-						parse(app, target, text),
-				},
-			}),
-		},
-	});
-}
 
 /**
  * A structurer over a vault holding the recording and the note.
@@ -468,6 +440,29 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			'### Summary\n\n- Deck moves to Friday',
 		);
 		expect(llm.complete).toHaveBeenCalledTimes(1);
+	});
+
+	it('writes nothing, and records nothing, for a template its commands leave empty', async () => {
+		const { app, structurer, sidecar, llm } = build({
+			body: '<%* if (false) { %>## Commitments<%* } %>',
+			templater: () => Promise.resolve(''),
+		});
+
+		const outcome = await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		expect(outcome).toEqual({
+			written: false,
+			message:
+				'The note template "Sync" came out empty, so nothing was written.',
+		});
+		expect(await noteText(app)).toBe('Notes');
+		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
+		expect(llm.complete).not.toHaveBeenCalled();
 	});
 
 	it('sends the prompt note of a part only the commands wrote', async () => {

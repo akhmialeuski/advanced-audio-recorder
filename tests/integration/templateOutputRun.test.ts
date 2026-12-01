@@ -9,7 +9,6 @@ import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { EngineLabel } from 'src/providers/providers';
 import type { Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
-import type { App, TFile } from 'obsidian';
 import { noticeMessages } from '../mocks/obsidian';
 import { transcribeFile } from 'src/transcription/runTranscription';
 import {
@@ -18,6 +17,7 @@ import {
 } from 'src/utils/cancellation';
 import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
 import { recordingVault } from '../helpers/recordingVault';
+import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
 import { completed } from '../helpers/llmDoubles';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 
@@ -45,13 +45,6 @@ const SYNC: Profile = {
 		'{{#part "meeting" property="meeting" model=false}}{{title}}{{/part}}',
 	].join('\n'),
 };
-
-/** A Templater stand-in: what it does with the template, for its note. */
-type TemplaterStandIn = (
-	app: App,
-	target: TFile,
-	text: string,
-) => Promise<string>;
 
 /**
  * Runs a transcription of the recording into the meeting note, or into none.
@@ -92,20 +85,8 @@ async function run(
 		{ ...SYNC, body: templater.body ?? SYNC.body },
 		...(templater.profiles ?? []),
 	];
-	const { parse } = templater;
-	if (parse) {
-		Object.assign(vault.app, {
-			plugins: {
-				getPlugin: () => ({
-					templater: {
-						create_running_config: (_t: unknown, target: TFile) =>
-							target,
-						parse_template: (target: TFile, text: string) =>
-							parse(vault.app, target, text),
-					},
-				}),
-			},
-		});
+	if (templater.parse) {
+		enableTemplater(vault.app, templater.parse);
 	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
 	const complete = jest
@@ -280,7 +261,7 @@ describe('a template run whose Templater commands touch the note', () => {
 
 	it.each([
 		[
-			'reads its note as the run starts',
+			'reads its note once the commands ran',
 			{ 'Prompts/Points.md': 'The prompt as the note has it.' },
 			'The prompt as the note has it.',
 		],

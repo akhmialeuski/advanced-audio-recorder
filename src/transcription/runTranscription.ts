@@ -257,7 +257,7 @@ export async function transcribeFile(
 
 	// The recording's note as the run left it: a note template's Templater
 	// commands may have renamed or moved it.
-	const recordingNote = result.notePath ?? options.notePathForLinks;
+	const recordingNote = result.notePath;
 	const destination = settings.transcriptDestination;
 	const wantsFile =
 		destination === TranscriptDestination.File ||

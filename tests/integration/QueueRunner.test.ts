@@ -168,6 +168,8 @@ function createSut(
 					sourcePath: file.path,
 				},
 				markdown: '',
+				// The queue's runs stand the recording in for a note.
+				notePath: file.path,
 				cost: reported,
 				missingParts: [],
 				sentSeconds: null,

@@ -22,6 +22,7 @@ import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
 import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { CancellationSource } from 'src/utils/cancellation';
 import { partial, silenceConsole } from '../helpers/doubles';
+import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 import { completed } from '../helpers/llmDoubles';
 import { asMockVault } from '../helpers/obsidianMock';
@@ -89,19 +90,19 @@ const UNREADABLE_ANSWER =
 /** Where a prompt profile a part names is kept as a note. */
 const PROMPT_NOTE = 'Prompts/Action items.md';
 
-/** The plugins the next run's app has enabled, by id; none by default. */
-let enabledPlugins: Record<string, unknown> = {};
+/** The Templater the next run's app has enabled; none by default. */
+let templater: TemplaterStandIn | undefined;
 
 beforeEach(() => {
-	enabledPlugins = {};
+	templater = undefined;
 });
 
 /** An app whose vault holds the recording, the note and a prompt note. */
 function vault(): App {
 	const app = new App();
-	Object.assign(app, {
-		plugins: { getPlugin: (id: string): unknown => enabledPlugins[id] },
-	});
+	if (templater) {
+		enableTemplater(app, templater);
+	}
 	asMockVault(app.vault).seed([
 		{ path: recording.path, data: new ArrayBuffer(8) },
 		{ path: NOTE_PATH, content: 'Notes' },
@@ -495,27 +496,25 @@ describe('Templater commands in a note template', () => {
 	].join('\n');
 
 	/**
-	 * A Templater that writes the title of the file it is run for, as
-	 * `tp.file.title` does, and nothing else.
+	 * Enables a Templater that writes the title of the file it is run for,
+	 * as `tp.file.title` does, and nothing else.
+	 * @returns The stand-in, to check what it was run on
 	 */
-	function templater(): { parse_template: jest.Mock } {
-		const api = {
-			create_running_config: (
-				_template: TFile | undefined,
-				target: TFile,
-			): TFile => target,
-			parse_template: jest.fn((target: TFile, text: string) =>
-				Promise.resolve(
-					text.replaceAll('<% tp.file.title %>', target.basename),
-				),
+	function titleTemplater(): jest.MockedFunction<TemplaterStandIn> {
+		const parse = jest.fn<
+			ReturnType<TemplaterStandIn>,
+			Parameters<TemplaterStandIn>
+		>((_app, target, text) =>
+			Promise.resolve(
+				text.replaceAll('<% tp.file.title %>', target.basename),
 			),
-		};
-		enabledPlugins['templater-obsidian'] = { templater: api };
-		return api;
+		);
+		templater = parse;
+		return parse;
 	}
 
 	it('runs them on the template, for the note, and never on what the model wrote', async () => {
-		const { parse_template } = templater();
+		const parse = titleTemplater();
 		const llm = scriptedLlm(
 			'{"summary": "Run <% tp.file.title %> later."}',
 		);
@@ -525,8 +524,9 @@ describe('Templater commands in a note template', () => {
 		expect(markdown).toBe(
 			'# Weekly sync\n\n## Summary\n\nRun <% tp.file.title %> later.',
 		);
-		expect(parse_template).toHaveBeenCalledTimes(1);
-		expect(parse_template).toHaveBeenCalledWith(
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(parse).toHaveBeenCalledWith(
+			expect.anything(),
 			expect.objectContaining({ path: NOTE_PATH }),
 			TEMPLATE,
 		);
@@ -545,9 +545,7 @@ describe('Templater commands in a note template', () => {
 
 	it('leaves them as typed, and says why, when Templater fails on them', async () => {
 		silenceConsole('warn');
-		templater().parse_template.mockRejectedValue(
-			new Error('tp.x is not defined'),
-		);
+		titleTemplater().mockRejectedValue(new Error('tp.x is not defined'));
 		const llm = scriptedLlm('{"summary": "Ship."}');
 
 		const { markdown } = await transcribe(withTemplate(TEMPLATE), llm);
@@ -555,6 +553,18 @@ describe('Templater commands in a note template', () => {
 		expect(markdown).toContain('# <% tp.file.title %>');
 		expect(noticeMessages()).toContain(
 			'Templater could not run the commands of the note template "Meeting" (tp.x is not defined), so they were left as they are.',
+		);
+	});
+	it('keeps the transcript, and says the template came out empty, when the commands leave no text', async () => {
+		templater = () => Promise.resolve('');
+		const llm = scriptedLlm();
+
+		const { markdown } = await transcribe(withTemplate(TEMPLATE), llm);
+
+		expect(markdown).toBe('Ben sends the deck.');
+		expect(llm.complete).toHaveBeenCalledTimes(0);
+		expect(noticeMessages()).toContain(
+			'The note template "Meeting" came out empty, so the transcript was saved as it is.',
 		);
 	});
 });

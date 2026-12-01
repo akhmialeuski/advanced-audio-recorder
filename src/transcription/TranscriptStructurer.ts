@@ -203,6 +203,14 @@ export class TranscriptStructurer {
 				};
 			}
 			const { run, settings, unread, template } = prepared;
+			// Its Templater commands may leave a template with no text, which
+			// would insert an empty heading and record a template as applied.
+			if (template.body.trim() === '') {
+				return {
+					written: false,
+					message: `The note template "${template.name}" came out empty, so nothing was written.`,
+				};
+			}
 			const note = await this.buildNote(run, settings, template);
 			const outcome = await this.insert(run, settings, note, template);
 			const lost = this.lostNotesNotice(settings, unread);

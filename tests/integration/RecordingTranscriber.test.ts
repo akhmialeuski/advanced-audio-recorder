@@ -63,6 +63,7 @@ function finished(
 		cost: deepgram(0.05, { audioSeconds: 700 }),
 		missingParts: [],
 		sentSeconds: 600,
+		notePath: NOTE,
 		...overrides,
 	};
 }
@@ -124,7 +125,10 @@ function request(
 }
 
 beforeEach(() => {
-	pipeline.mockResolvedValue(finished());
+	// The run's note is where the run was told it is, unless a case moves it.
+	pipeline.mockImplementation((_app, _getSettings, _file, options) =>
+		Promise.resolve(finished({ notePath: options.notePathForLinks })),
+	);
 });
 
 describe('what a finished run reports', () => {

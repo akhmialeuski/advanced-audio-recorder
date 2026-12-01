@@ -365,10 +365,9 @@ export interface TranscribeRunResult {
 	noteTemplate?: AppliedNoteTemplate | undefined;
 	/**
 	 * The recording's note as the run ends, which a note template's Templater
-	 * commands may have renamed or moved; undefined when the run did not say,
-	 * so the note is where the run was told it is.
+	 * commands may have renamed or moved; '' for none.
 	 */
-	notePath?: string | undefined;
+	notePath: string;
 }
 
 /** What a note template a run applied adds to writing the note. */
@@ -2245,8 +2244,12 @@ export class TranscriptionService {
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
 		if (!template || template.body.trim() === '') {
+			// A template its Templater commands left with no text is selected
+			// all the same, and the user is told which happened.
 			new Notice(
-				'No note template is selected, so the transcript was saved as it is.',
+				template
+					? `The note template "${template.name}" came out empty, so the transcript was saved as it is.`
+					: 'No note template is selected, so the transcript was saved as it is.',
 			);
 			return unchanged;
 		}

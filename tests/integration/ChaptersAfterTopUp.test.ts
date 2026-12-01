@@ -100,6 +100,8 @@ function engineAnswer(
 		},
 		missingParts,
 		sentSeconds: 90,
+		// The recording is in no note.
+		notePath: '',
 	};
 }
 

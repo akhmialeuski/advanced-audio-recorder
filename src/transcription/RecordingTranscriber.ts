@@ -139,19 +139,6 @@ export type TranscriptionRunOutcome =
 	  };
 
 /**
- * Where the run's note is once the run ended: a note template's Templater
- * commands may have renamed or moved it.
- * @param result - What the run brought back
- * @param request - The run
- */
-function noteAfterRun(
-	result: TranscribeRunResult,
-	request: RecordingTranscriptionRequest,
-): string {
-	return result.notePath ?? request.notePath;
-}
-
-/**
  * Runs a recording's transcription with the plugin's services.
  */
 export class RecordingTranscriber {
@@ -229,7 +216,9 @@ export class RecordingTranscriber {
 			return { status: 'failed', message: errorMessage(error) };
 		}
 		const usd = this.record(result.cost, request);
-		const notePath = noteAfterRun(result, request);
+		// Where the note is now: a note template's Templater commands may
+		// have renamed or moved it.
+		const { notePath } = result;
 		// Only a template that wrote the note is named: the template step
 		// keeps the raw transcript when it fails, and says so itself.
 		if (result.noteTemplate !== undefined) {
