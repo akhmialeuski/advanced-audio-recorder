@@ -22,6 +22,7 @@ import {
 	enableTemplater,
 	renamingFirst,
 	renamingWhileFailing,
+	linksFromTheirNote,
 	type TemplaterStandIn,
 } from '../helpers/templater';
 import { completed } from '../helpers/llmDoubles';
@@ -57,8 +58,8 @@ const SYNC: Profile = {
  * @param notePath - The recording's note; '' for none
  * @param settings - Settings over the template run's
  * @param templater - The run's template body, a Templater stand-in that
- *   processes it, the run's cancellation, more profiles and notes, and what
- *   the model waits for before it answers
+ *   processes it, the run's cancellation, more profiles and notes, what
+ *   the model waits for before it answers, and links that name their note
  */
 async function run(
 	notePath: string,
@@ -70,6 +71,7 @@ async function run(
 		profiles?: Profile[];
 		notes?: Record<string, string>;
 		beforeAnswer?: () => Promise<void>;
+		links?: boolean;
 	} = {},
 ) {
 	const vault = recordingVault({
@@ -95,6 +97,9 @@ async function run(
 	];
 	if (templater.parse) {
 		enableTemplater(vault.app, templater.parse);
+	}
+	if (templater.links) {
+		linksFromTheirNote(vault.app);
 	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
 	const complete = jest.fn(async () => {
@@ -264,6 +269,35 @@ describe('a template run whose Templater commands touch the note', () => {
 			expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
 		},
 	);
+
+	it('writes its links from the folder a move left running took the note to', async () => {
+		const moved = 'Clients/Acme/standup.md';
+		const { read } = await run(
+			MEETING,
+			{},
+			{
+				body: [
+					'<%* tp.file.move("Clients/Acme/standup") %>From {{recordingLink}}',
+					'',
+					'{{#part "summary"}}The points.{{/part}}',
+					'',
+					'{{#each turns}}{{link}} {{text}}{{/each}}',
+				].join('\n'),
+				parse: renamingWhileFailing(moved, (rename) => {
+					renaming = rename;
+				}),
+				beforeAnswer: () => renaming,
+				links: true,
+			},
+		);
+
+		const note = await read(moved);
+		expect(note).toContain(`From [standup.webm](${moved} -> ${STANDUP})`);
+		expect(note).toContain(
+			`[0:00](${moved} -> ${STANDUP}#t=0) We ship Friday.`,
+		);
+		expect(note).not.toContain(`${MEETING} ->`);
+	});
 
 	it('writes nothing when cancelled while Templater works', async () => {
 		const cancel = new CancellationSource();

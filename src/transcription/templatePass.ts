@@ -240,11 +240,15 @@ export function noteRendering(
 					)
 				: formatTranscriptMarkdown(transcript, lines, links);
 		},
-		turns: transcriptTurns(
-			transcript,
-			options.mergeConsecutiveSpeaker,
-			links,
-		),
+		// Built on each read, so the links in them are written from where the
+		// note is when the note is assembled.
+		get turns() {
+			return transcriptTurns(
+				transcript,
+				options.mergeConsecutiveSpeaker,
+				links,
+			);
+		},
 	};
 }
 
@@ -458,10 +462,21 @@ export class TemplatePass {
 					}),
 				}
 			: {};
-		const marked = assembleNote(template, context, results, {
-			failed,
-			helpers,
-		});
+		// The links the note writes are built now, after the model answered,
+		// from where the note is now: a move a Templater command left running
+		// may have finished meanwhile. The other facts keep the values the
+		// parts were asked with, so a condition on them decides the same.
+		const current = {
+			turns: rendering?.turns ?? [],
+			recordingLink: collectRunFacts(this.request.source, new Set())
+				.recordingLink,
+		};
+		const marked = assembleNote(
+			template,
+			{ ...context, ...current },
+			results,
+			{ failed, helpers },
+		);
 		const at = marked.indexOf(TRANSCRIPT_MARK);
 		return {
 			markdown: marked.split(TRANSCRIPT_MARK).join(''),

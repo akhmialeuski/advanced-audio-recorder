@@ -69,6 +69,7 @@ import type {
 } from '../sidecar/recordingSidecarModel';
 import {
 	formatTranscriptMarkdown,
+	type TimecodeLinkBuilder,
 	transcriptMarkdownOptions,
 } from './transcriptFormat';
 import { timecodeLinkBuilder } from '../obsidian/timecodeRefs';
@@ -1038,12 +1039,16 @@ export class TranscriptionService {
 		// the user's settings directly: includeSpeakers/mergeConsecutiveSpeaker
 		// simply have nothing to act on when there are no speakers.
 		const markdownOptions = transcriptMarkdownOptions(settings);
-		const links = timecodeLinkBuilder(this.app, file, notePath());
+		// Each link reads where the note is when it is written: a move a
+		// Templater command left running may finish while the model answers.
+		const links: TimecodeLinkBuilder = (seconds, label) =>
+			timecodeLinkBuilder(this.app, file, notePath())(seconds, label);
 		// Hoisted so a translation renders through exactly the same options
 		// and link builder as the original, and the two documents read alike.
 		const render = (source: Transcript): string =>
 			formatTranscriptMarkdown(source, markdownOptions, links);
-		let markdown = render(transcript);
+		const raw = render(transcript);
+		let markdown = raw;
 
 		// Some parts failed but others succeeded: keep the good parts and warn,
 		// rather than failing the whole run and discarding a transcript the
@@ -1126,6 +1131,11 @@ export class TranscriptionService {
 			}
 		}
 
+		// A body nothing replaced is rendered again, so its links are written
+		// from where the note is now rather than where it was before the pass.
+		if (markdown === raw) {
+			markdown = render(transcript);
+		}
 		// Flag any gap last, so the callout survives an LLM cleanup/custom pass
 		// that would otherwise replace the body and drop it.
 		markdown = (missing?.callout ?? '') + markdown;

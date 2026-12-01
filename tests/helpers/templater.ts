@@ -80,3 +80,21 @@ export function renamingWhileFailing(
 		return Promise.reject(new Error('tp.user.missing is not a function'));
 	};
 }
+
+/**
+ * Makes the app write every link with the note it is written from, as a
+ * relative link depends on it, so a test can tell a link written for the
+ * note's old place from one written for where a command moved it.
+ * @param app - The app the run writes links through
+ */
+export function linksFromTheirNote(app: App): void {
+	Object.assign(app.fileManager, {
+		generateMarkdownLink: (
+			file: TFile,
+			sourcePath: string,
+			subpath = '',
+			alias?: string,
+		): string =>
+			`[${alias ?? file.name}](${sourcePath} -> ${file.path}${subpath})`,
+	});
+}

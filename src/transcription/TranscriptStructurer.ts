@@ -246,7 +246,7 @@ export class TranscriptStructurer {
 				message: `The note template "${template.name}" came out empty, so nothing was written.`,
 			};
 		}
-		const note = await this.buildNote(run, settings, template);
+		const note = await this.buildNote(run, notePath, settings, template);
 		// Read again: a rename a command left running may have finished while
 		// the model answered.
 		return this.insert(
@@ -336,15 +336,18 @@ export class TranscriptStructurer {
 	/**
 	 * The note the template writes from the transcript.
 	 * @param request - The structuring
+	 * @param notePath - The note's path at each read, which a move a
+	 *   Templater command left running may change while the model answers
 	 * @param settings - The run's settings
 	 * @param template - The template to apply
 	 */
 	private async buildNote(
 		request: StructureRequest,
+		notePath: NotePathNow,
 		settings: AudioRecorderSettings,
 		template: { readonly name: string; readonly body: string },
 	): Promise<TemplateNote> {
-		const { file, notePath, source, signal } = request;
+		const { file, source, signal } = request;
 		const transcript = transcriptFromLines(source);
 		// No timecode written here is a link: the note usually holds the
 		// transcript already, and the reader takes every line that links the
@@ -357,7 +360,9 @@ export class TranscriptStructurer {
 			app: this.app,
 			settings,
 			recording: file,
-			notePath,
+			get notePath(): string {
+				return notePath();
+			},
 			transcript,
 		};
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);

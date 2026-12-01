@@ -27,6 +27,7 @@ import {
 	enableTemplater,
 	renamingFirst,
 	renamingWhileFailing,
+	linksFromTheirNote,
 	type TemplaterStandIn,
 } from '../helpers/templater';
 
@@ -465,6 +466,35 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			expect(llm.complete).toHaveBeenCalledTimes(1);
 		},
 	);
+
+	it('writes the recording link from the folder a move left running took the note to', async () => {
+		silenceConsole('warn');
+		const moved = 'Clients/Acme/Weekly sync.md';
+		const { app, structurer, llm } = build({
+			body: `<%* tp.file.move("Clients/Acme/Weekly sync") %>From {{recordingLink}}\n\n${TEMPLATE.body}`,
+			templater: renamingWhileFailing(moved, (rename) => {
+				renaming = rename;
+			}),
+		});
+		linksFromTheirNote(app);
+		const answer = llm.complete.getMockImplementation();
+		llm.complete.mockImplementation(async (...args: unknown[]) => {
+			await renaming;
+			return answer?.(...args);
+		});
+
+		await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		const note = app.vault.getFileByPath(moved);
+		expect(note && (await app.vault.read(note))).toContain(
+			`From [standup.webm](${moved} -> ${recording.path})`,
+		);
+	});
 
 	it('writes nothing, and records nothing, for a template its commands leave empty', async () => {
 		const { app, structurer, sidecar, llm } = build({

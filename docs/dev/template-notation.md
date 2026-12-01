@@ -42,8 +42,11 @@ fixes their shape so that work does not have to.
 
 ### Rules the engine enforces
 
-- **Nothing in a template runs code.** Handlebars evaluates only the helpers the
+- **Nothing Handlebars reads runs code.** It evaluates only the helpers the
   plugin registers; partials and decorators are refused with a validation error.
+  Templater commands are the exception: when Templater is enabled, they run as
+  JavaScript before Handlebars reads the template, so a copied template needs the
+  same trust as any Templater template.
 - **The output is Markdown**, so nothing is HTML-escaped (`noEscape`).
 - **An unknown name stays in the output as typed.** A prompt regularly shows a
   model an example such as `{"owner": "{{owner}}"}`, and cutting a piece out of an
@@ -87,13 +90,15 @@ untouched and a notice says so. That keeps the trust model Templater users alrea
 accept for their own templates, and costs nothing to anyone else.
 
 The commands run on the template, before its parts and variables, and not on the
-assembled note, as first planned. Run on the note, they would also run any
-`<% %>` a model wrote into a part or a speaker said into the transcript: JavaScript
-from text nobody chose to trust. Run on the template, they see only what the user
-wrote, and their output can still write `{{#part}}` blocks or choose which ones the
-note has. `tp.file` is the note the recording is in. A recording in no note has no
-note for them to run for, so they stay as typed and a notice says so: Templater reads
-its target file whole into `tp.file.content` on every run, and a recording would be
+assembled note, as first planned. Run on the note, they would also run any `<% %>` a
+model wrote into a part or a speaker said into the transcript: JavaScript from text
+nobody chose to trust. Run on the template, they see only what the user wrote and
+the notes it includes: `tp.file.include` runs the commands of the included note too,
+so a template must not include a note that holds a transcript or a model's text.
+Their output can still write `{{#part}}` blocks or choose which ones the note has.
+`tp.file` is the note the recording is in. A recording in no note has no note for
+them to run for, so they stay as typed and a notice says so: Templater reads its
+target file whole into `tp.file.content` on every run, and a recording would be
 decoded as text, hundreds of megabytes for an hour of audio. The guarantee is this
 plugin's own: Templater's setting Trigger Templater on new file creation runs the
 commands of every new note, including a transcript file or a template's note the
