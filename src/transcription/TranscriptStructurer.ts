@@ -28,6 +28,7 @@ import { ProfileTextSource } from '../settings/ProfileTextSource';
 import { resolveDictionaryTermList } from '../settings/profileResolution';
 import {
 	findProfile,
+	type Profile,
 	ProfileKindId,
 	setSelectedProfileId,
 } from '../settings/profiles';
@@ -58,6 +59,7 @@ import {
 	templatePartProfiles,
 	withTemplateProfileNotes,
 } from './templatePass';
+import { type NotePathNow, runTemplateCommands } from './templaterStep';
 
 /** The sidecar this service reads chapters from and records the apply in. */
 export interface StructurerSidecar {
@@ -161,6 +163,20 @@ export function transcriptChapters(
 	}));
 }
 
+/** A structuring once its template's Templater commands ran. */
+interface PreparedRun {
+	/** The structuring, with the note where the commands left it so far. */
+	readonly run: StructureRequest;
+	/** The note's path at each read, which a running rename may change. */
+	readonly notePath: NotePathNow;
+	/** The run's settings, with its template as the commands left it. */
+	readonly settings: AudioRecorderSettings;
+	/** Ids of the profiles whose note could not be read. */
+	readonly unread: ReadonlySet<string>;
+	/** The template to apply. */
+	readonly template: Profile;
+}
+
 /** Applies note templates to transcripts a recording already has. */
 export class TranscriptStructurer {
 	private readonly createLlm: (
@@ -192,30 +208,93 @@ export class TranscriptStructurer {
 	 * @param request - The recording, the note, the template and the lines
 	 */
 	async structure(request: StructureRequest): Promise<StructureOutcome> {
-		const { templateId } = request;
 		try {
-			const { settings, unread } = await this.runSettings(templateId);
-			const template = findProfile(settings.profiles, templateId);
-			if (template?.kind !== ProfileKindId.LlmTemplate) {
+			const prepared = await this.prepare(request);
+			if (!prepared) {
 				return {
 					written: false,
 					message: 'That note template no longer exists.',
 				};
 			}
-			const note = await this.buildNote(request, settings, template);
-			const outcome = await this.insert(
-				request,
-				settings,
-				note,
-				template,
+			const outcome = await this.apply(prepared);
+			// Every outcome of a run that read the notes names the lost ones,
+			// since a lost note may be why the template came out as it did.
+			const lost = this.lostNotesNotice(
+				prepared.settings,
+				prepared.unread,
 			);
-			const lost = this.lostNotesNotice(settings, unread);
 			return lost
 				? { ...outcome, message: `${lost} ${outcome.message}` }
 				: outcome;
 		} catch (error) {
 			return this.failure(request, error);
 		}
+	}
+
+	/**
+	 * Builds the note from the template and inserts it, unless the template
+	 * came out empty.
+	 * @param prepared - The run once the template's commands ran
+	 */
+	private async apply(prepared: PreparedRun): Promise<StructureOutcome> {
+		const { run, notePath, settings, template } = prepared;
+		// Its Templater commands may leave a template with no text, which
+		// would insert an empty heading and record a template as applied.
+		if (template.body.trim() === '') {
+			return {
+				written: false,
+				message: `The note template "${template.name}" came out empty, so nothing was written.`,
+			};
+		}
+		const note = await this.buildNote(run, notePath, settings, template);
+		// Read again: a rename a command left running may have finished while
+		// the model answered.
+		return this.insert(
+			{ ...run, notePath: notePath() },
+			settings,
+			note,
+			template,
+		);
+	}
+
+	/**
+	 * The run as it goes ahead once the template's Templater commands ran:
+	 * the note where they left it, the template as they left it, and the
+	 * settings with the notes of every profile the run uses read.
+	 * @param request - The structuring
+	 * @returns The run, or null when the template no longer exists
+	 * @throws The signal's reason when the run was cancelled meanwhile
+	 */
+	private async prepare(
+		request: StructureRequest,
+	): Promise<PreparedRun | null> {
+		const { templateId, signal } = request;
+		const read = await this.runSettings(templateId);
+		if (
+			findProfile(read.settings.profiles, templateId)?.kind !==
+			ProfileKindId.LlmTemplate
+		) {
+			return null;
+		}
+		const commands = await runTemplateCommands(
+			this.app,
+			read,
+			request.notePath,
+		);
+		// The commands may have taken a while, and nothing after them would
+		// notice a cancel before a template with no model part is written.
+		signal?.throwIfAborted();
+		const { settings, unread, notePath } = commands;
+		const template = findProfile(settings.profiles, templateId);
+		return template
+			? {
+					run: { ...request, notePath: notePath() },
+					notePath,
+					settings,
+					unread,
+					template,
+				}
+			: null;
 	}
 
 	/**
@@ -257,15 +336,18 @@ export class TranscriptStructurer {
 	/**
 	 * The note the template writes from the transcript.
 	 * @param request - The structuring
+	 * @param notePath - The note's path at each read, which a move a
+	 *   Templater command left running may change while the model answers
 	 * @param settings - The run's settings
 	 * @param template - The template to apply
 	 */
 	private async buildNote(
 		request: StructureRequest,
+		notePath: NotePathNow,
 		settings: AudioRecorderSettings,
 		template: { readonly name: string; readonly body: string },
 	): Promise<TemplateNote> {
-		const { file, notePath, source, signal } = request;
+		const { file, source, signal } = request;
 		const transcript = transcriptFromLines(source);
 		// No timecode written here is a link: the note usually holds the
 		// transcript already, and the reader takes every line that links the
@@ -278,7 +360,9 @@ export class TranscriptStructurer {
 			app: this.app,
 			settings,
 			recording: file,
-			notePath,
+			get notePath(): string {
+				return notePath();
+			},
 			transcript,
 		};
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);

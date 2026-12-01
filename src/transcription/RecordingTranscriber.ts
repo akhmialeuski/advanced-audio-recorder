@@ -216,6 +216,9 @@ export class RecordingTranscriber {
 			return { status: 'failed', message: errorMessage(error) };
 		}
 		const usd = this.record(result.cost, request);
+		// Where the note is now: a note template's Templater commands may
+		// have renamed or moved it.
+		const { notePath } = result;
 		// Only a template that wrote the note is named: the template step
 		// keeps the raw transcript when it fails, and says so itself.
 		if (result.noteTemplate !== undefined) {
@@ -231,14 +234,14 @@ export class RecordingTranscriber {
 					file,
 					result.transcript,
 					settings,
-					request.notePath,
+					notePath,
 					request.token?.signal,
 				)
 			: null;
 		return {
 			status: 'done',
 			destination: settings.transcriptDestination,
-			notePath: request.notePath,
+			notePath,
 			missingParts: result.missingParts.length,
 			usd,
 			sessionTotalUsd: this.services.costs.totalUsd(),

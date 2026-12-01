@@ -126,10 +126,11 @@ function createModal(readBinary?: () => Promise<ArrayBuffer>): {
 	};
 	const bytes = new Uint8Array(FILE_BYTES).buffer;
 	const app = new App();
-	(app as unknown as { vault: Record<string, unknown> }).vault = {
+	// Over the mock vault, so the dialog still finds no note by its path.
+	Object.assign(app.vault, {
 		readBinary: jest.fn(readBinary ?? (() => Promise.resolve(bytes))),
 		getResourcePath: (file: TFile): string => `app://vault/${file.path}`,
-	};
+	});
 	const file = createFile('Audio/meeting.webm');
 	Object.defineProperty(file, 'name', { value: 'meeting.webm' });
 	// Only the run itself is stood in for; the metadata reader under test is

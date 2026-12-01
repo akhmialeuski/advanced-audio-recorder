@@ -73,9 +73,10 @@ function createModal(
 	const settings = { ...DEFAULT_SETTINGS, ...overrides };
 	const readBinary = jest.fn(async () => new ArrayBuffer(8));
 	const app = new App();
-	(app as unknown as { vault: Record<string, unknown> }).vault = {
+	// Over the mock vault, so the dialog still finds no note by its path.
+	Object.assign(app.vault, {
 		readBinary,
-	};
+	});
 	const modal = new TranscriptionModal(
 		app,
 		createAudioFile(),
@@ -510,6 +511,7 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 		transcribeMock.mockResolvedValue({
 			transcript: { segments: [], speakers: [] },
 			markdown: '',
+			notePath: 'Meetings/standup.md',
 			missingParts: [{ index: 2 }],
 			cost: {
 				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,

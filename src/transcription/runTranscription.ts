@@ -255,6 +255,9 @@ export async function transcribeFile(
 		sidecar: options.sidecar,
 	});
 
+	// The recording's note as the run left it: a note template's Templater
+	// commands may have renamed or moved it.
+	const recordingNote = result.notePath;
 	const destination = settings.transcriptDestination;
 	const wantsFile =
 		destination === TranscriptDestination.File ||
@@ -292,7 +295,7 @@ export async function transcribeFile(
 		app,
 		settings,
 		file,
-		options.notePathForLinks,
+		recordingNote,
 		result,
 	);
 	const inserted = notePath !== null;
@@ -300,7 +303,7 @@ export async function transcribeFile(
 	if (wantsLink && transcriptFile) {
 		linkInserted = await insertTranscriptFileLink(
 			app,
-			options.notePathForLinks,
+			recordingNote,
 			transcriptFile,
 			settings.transcriptHeading,
 			file,
@@ -353,7 +356,7 @@ export async function transcribeFile(
 				await options.sidecar.recordNoteOutput(
 					file.path,
 					noteOutputRecord(settings, result, {
-						path: notePath ?? options.notePathForLinks,
+						path: notePath ?? recordingNote,
 						writtenAt,
 					}),
 				);

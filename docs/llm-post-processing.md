@@ -417,6 +417,42 @@ Reading a property sends its value to the model, and writing one sends nothing a
 
 A run with no note to go into, such as **Transcribe audio** on the recording itself, writes the template's note as a note of its own instead of a transcript file, since what a template writes is a note. So does a run whose **Transcript destination** keeps the transcript out of the note (**File** or **Link**): the transcript goes where the destination says, and the template's note is written as a note of its own beside it, since the transcript file holds none of the parts.
 
+#### Templater commands
+
+With the [Templater](https://github.com/SilentVoid13/Templater) plugin installed and enabled, a note template can hold its commands, such as `<% tp.file.title %>`, `<% tp.date.now("YYYY-MM-DD") %>` or a `<%* %>` block with JavaScript. They run on the template before its parts and variables are read, so a command can also decide which parts the note has:
+
+<!-- prettier-ignore -->
+```handlebars
+# <% tp.file.title %>
+
+<%* if (tp.file.folder(true).startsWith("Clients")) { %>
+## Commitments to the client
+
+{{#part "commitments" format="bullets"}}What we promised the client.{{/part}}
+<%* } %>
+```
+
+A template's commands run as code on your device. Before you use a template from someone else, read its commands, as you would for any other Templater template.
+
+The plugin runs the commands only on the template's own text, never on what the model wrote or on the transcript, so a `<% %>` that a speaker said or a model returned stays text. Templater itself can still run commands from other text in two cases:
+
+- Templater also runs the commands of a note brought in with `tp.file.include`, whoever wrote them. Include only notes you wrote yourself, never one that holds a transcript or a model's text.
+- When Templater's own setting **Trigger Templater on new file creation** is on, it runs the commands of every new note. That includes a transcript file in Markdown and a template's note written as a note of its own, so add the folder of your recordings to Templater's **Excluded folders**.
+
+`tp.file` is the note the recording is in. A recording in no note, such as one transcribed with **Transcribe audio** on the recording itself, has no note for the commands to run for, so they stay in the template's note as typed and a notice says so.
+
+A command may rename or move the note, such as `<%* await tp.file.rename(tp.date.now("YYYY-MM-DD") + " sync") %>`. The run writes into the note where the command left it, even when the rename finishes while the model is answering.
+
+A part typed in the template reads its prompt profile's note as the run starts. A part that only a command writes, such as one a shared block brings in with `tp.file.include`, reads it once the commands have run, which in a transcription is after the audio is transcribed.
+
+Two functions work only when Templater inserts the template itself. `tp.file.cursor` stays in the note as text, and a function passed to `tp.hooks.on_all_templates_executed` does not run until Templater next finishes a template of its own.
+
+A template the commands leave with no text writes no note. A transcription saves the transcript as it is, **Structure transcript** writes nothing, and a notice says the template came out empty.
+
+Without Templater the commands stay in the note as typed, and a notice says so. When one command fails, all of the template's commands stay as typed, with Templater's error in the notice, and anything a command had already done, such as a rename, is not undone.
+
+Whenever the commands stay as typed, including for a recording in no note, a condition written in them does not apply, so the model is asked for the parts inside it. The cost estimate and the check on the template's page read the template as typed, before Templater runs.
+
 #### Which template a run applies
 
 A note can say which template it wants, so a daily sync is not structured as a lecture because the pick in the dialog was not changed back. When a run writes into a note, the template is chosen by the first of these that decides:

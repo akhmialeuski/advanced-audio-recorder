@@ -1157,6 +1157,7 @@ describe('TranscriptionModal running the job', () => {
 	function openRunnable(
 		overrides: Partial<AudioRecorderSettings> = {},
 		options: Partial<TranscriptionModalOptions> = {},
+		app = new App(),
 	): {
 		modal: TranscriptionModal;
 		internals: TranscriptionModalInternals;
@@ -1177,7 +1178,7 @@ describe('TranscriptionModal running the job', () => {
 			totalUsd: (): number => 0,
 		};
 		const modal = new TranscriptionModal(
-			new App(),
+			app,
 			createAudioFile(),
 			() => settings,
 			{
@@ -1240,6 +1241,29 @@ describe('TranscriptionModal running the job', () => {
 
 		expect(noticeMessages()).toContain(
 			'Transcription cost ~$0.05 (session total ~$0.12).',
+		);
+	});
+
+	// A cancelled run returns no path, and the dialog stays open for the
+	// next one, which must still find the note a command of the first moved.
+	it('runs again after a cancel into the note a command of the first run renamed', async () => {
+		const app = new App();
+		asMockApp(app).vault.seed([{ path: 'Notes/meeting.md', content: '' }]);
+		const renamed = 'Notes/2026-12-01 standup.md';
+		transcriber.transcribe.mockImplementationOnce(async () => {
+			const note = app.vault.getFileByPath('Notes/meeting.md');
+			if (note) {
+				await app.vault.rename(note, renamed);
+			}
+			return { status: 'cancelled' };
+		});
+		const { internals } = openRunnable({}, {}, app);
+
+		await internals.startRun(true);
+		await internals.startRun(true);
+
+		expect(at(transcriber.transcribe.mock.calls, 1)[0].notePath).toBe(
+			renamed,
 		);
 	});
 

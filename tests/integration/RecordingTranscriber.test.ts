@@ -63,6 +63,7 @@ function finished(
 		cost: deepgram(0.05, { audioSeconds: 700 }),
 		missingParts: [],
 		sentSeconds: 600,
+		notePath: NOTE,
 		...overrides,
 	};
 }
@@ -124,7 +125,10 @@ function request(
 }
 
 beforeEach(() => {
-	pipeline.mockResolvedValue(finished());
+	// The run's note is where the run was told it is, unless a case moves it.
+	pipeline.mockImplementation((_app, _getSettings, _file, options) =>
+		Promise.resolve(finished({ notePath: options.notePathForLinks })),
+	);
 });
 
 describe('what a finished run reports', () => {
@@ -503,6 +507,23 @@ describe('the chapters that follow a run', () => {
 			}),
 			run.notePath,
 			token.signal,
+		);
+	});
+
+	it('reports, and generates the chapters into, the note a Templater command moved', async () => {
+		const moved = 'Meetings/2026-11-30 standup.md';
+		pipeline.mockResolvedValue(finished({ notePath: moved }));
+		const { transcriber, generateChapters } = createSut();
+
+		const outcome = await transcriber.transcribe(request(asksForChapters));
+
+		expect(outcome).toEqual(expect.objectContaining({ notePath: moved }));
+		expect(generateChapters).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.anything(),
+			expect.anything(),
+			moved,
+			undefined,
 		);
 	});
 
