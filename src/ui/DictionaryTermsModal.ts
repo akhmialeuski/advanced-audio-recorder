@@ -14,7 +14,12 @@ import {
 	addTermsToDictionary,
 	type DictionaryStore,
 } from '../settings/dictionaryGrowth';
-import type { TermsAction, TermsOffer } from '../transcription/termsOffer';
+import { readProfileNotes } from '../settings/ProfileNoteStore';
+import {
+	termsOfferOf,
+	type TermsAction,
+	type TermsOffer,
+} from '../transcription/termsOffer';
 import { PluginModal } from './PluginModal';
 
 /** Picks terms of an offer and adds them to its dictionary profile. */
@@ -38,6 +43,9 @@ export class DictionaryTermsModal extends PluginModal {
 
 	override onOpen(): void {
 		this.setDialogTitle('Add terms to the dictionary');
+		// One row per term, and nothing bounds how many a run collects: the
+		// list scrolls under the title and the action row, which stay put.
+		this.makeBodyScrollable();
 		this.contentEl.createEl('p', {
 			text: `Pick the terms the next recording should be recognized with. They go into dictionary profile "${this.offer.profile.name}".`,
 		});
@@ -81,16 +89,29 @@ export class DictionaryTermsModal extends PluginModal {
 
 /**
  * The notice button offering a run's new terms to its dictionary profile.
+ * The offer is built when the run ends, from the plugin's profiles as they
+ * are then, with their notes read, and the run's choice of profiles: a term
+ * added to the dictionary while the run was in flight, or held only in the
+ * dictionary's note, is not offered again.
  * @param store - The plugin's settings and vault
- * @returns What builds the button for an offer
+ * @returns What builds the button for the terms a run collected
  */
 export function dictionaryTermsAction(store: DictionaryStore): TermsAction {
-	return (offer) => ({
-		label: `Add new terms to the dictionary (${offer.terms.length})`,
-		run: () => {
-			new DictionaryTermsModal(store.app, offer, (terms) =>
-				addTermsToDictionary(store, offer.profile.id, terms),
-			).open();
-		},
-	});
+	return async (run, terms) => {
+		const { settings } = await readProfileNotes(store.app, {
+			...run,
+			profiles: store.settings.profiles,
+		});
+		const offer = termsOfferOf(settings, terms);
+		return (
+			offer && {
+				label: `Add new terms to the dictionary (${offer.terms.length})`,
+				run: () => {
+					new DictionaryTermsModal(store.app, offer, (picked) =>
+						addTermsToDictionary(store, offer.profile.id, picked),
+					).open();
+				},
+			}
+		);
+	};
 }

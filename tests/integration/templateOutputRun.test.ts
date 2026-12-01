@@ -11,7 +11,7 @@ import type { Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { noticeMessages } from '../mocks/obsidian';
 import { transcribeFile } from 'src/transcription/runTranscription';
-import type { TermsAction } from 'src/transcription/termsOffer';
+import { dictionaryTermsAction } from 'src/ui/DictionaryTermsModal';
 import {
 	type CancellationToken,
 	CancellationSource,
@@ -31,6 +31,7 @@ import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 
 const STANDUP = 'Recordings/standup.webm';
 const MEETING = 'Meetings/standup.md';
+const GLOSSARY_NOTE = 'Glossaries/Platform.md';
 const OWN_NOTE = 'Recordings/standup - Sync.md';
 
 /**
@@ -60,9 +61,10 @@ const SYNC: Profile = {
  * @param settings - Settings over the template run's
  * @param options - The run's template body, a Templater stand-in that
  *   processes it, the run's cancellation, more profiles and notes, what
- *   the model waits for before it answers, links that name their note, the
- *   model's answer, what builds the notice's terms button, and the terms of
- *   the dictionary in use
+ *   the model waits for before it answers, given the plugin's live
+ *   settings, links that name their note, the model's answer, whether the
+ *   notice offers the terms collected, and the terms of the dictionary in
+ *   use, typed or in the note it is read from
  */
 async function run(
 	notePath: string,
@@ -73,11 +75,12 @@ async function run(
 		token?: CancellationToken;
 		profiles?: Profile[];
 		notes?: Record<string, string>;
-		beforeAnswer?: () => Promise<void>;
+		beforeAnswer?: (live: AudioRecorderSettings) => Promise<void>;
 		links?: boolean;
 		answer?: string;
-		termsAction?: TermsAction;
+		offerTerms?: boolean;
 		dictionary?: string;
+		dictionaryNote?: string;
 	} = {},
 ) {
 	const vault = recordingVault({
@@ -85,6 +88,9 @@ async function run(
 		notes: {
 			[MEETING]: '---\nstatus: draft\n---\n![[standup.webm]]',
 			...options.notes,
+			...(options.dictionaryNote === undefined
+				? {}
+				: { [GLOSSARY_NOTE]: options.dictionaryNote }),
 		},
 		settings: {
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
@@ -101,6 +107,9 @@ async function run(
 		kind: 'dictionary',
 		name: 'Platform',
 		body: options.dictionary ?? '',
+		...(options.dictionaryNote === undefined
+			? {}
+			: { sourcePath: GLOSSARY_NOTE }),
 	};
 	vault.settings.profiles = [
 		...vault.settings.profiles,
@@ -119,7 +128,7 @@ async function run(
 	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
 	const complete = jest.fn(async () => {
-		await options.beforeAnswer?.();
+		await options.beforeAnswer?.(vault.settings);
 		return completed(
 			options.answer ?? '{"summary": "Ship Friday.", "decision": "Go."}',
 		);
@@ -132,15 +141,24 @@ async function run(
 		recordProvenance: jest.fn().mockResolvedValue(undefined),
 		setFailedParts: jest.fn().mockResolvedValue(undefined),
 	};
+	// A run holds a shallow copy of the settings taken as it starts, as
+	// RecordingTranscriber hands it one.
+	const taken = { ...vault.settings };
 	await transcribeFile(
 		vault.app,
-		() => vault.settings,
+		() => taken,
 		vault.file(STANDUP),
 		{
 			notePathForLinks: notePath,
 			sidecar: sidecar as never,
 			token: options.token,
-			termsAction: options.termsAction,
+			termsAction: options.offerTerms
+				? dictionaryTermsAction({
+						app: vault.app,
+						settings: vault.settings,
+						saveSettings: () => Promise.resolve(),
+					})
+				: undefined,
 		},
 		{
 			createProvider: () =>
@@ -380,41 +398,77 @@ describe('a template run whose Templater commands touch the note', () => {
 });
 
 describe('the terms a template run collected', () => {
+	const GLOSSARY_PART =
+		'## Glossary\n\n{{#part "terms" format="terms"}}The terms.{{/part}}';
+	const ANSWER =
+		'{"terms": [{"term": "Argo CD", "definition": "Deploys."}, {"term": "Helm", "definition": "Packages."}]}';
+
+	/** Whether the notice of the run offered terms, and how many. */
+	const offered = (): string | undefined =>
+		noticeMessages()
+			.join('\n')
+			.match(/Add new terms to the dictionary \((\d+)\)/)?.[1];
+
 	/**
-	 * Runs a template with a glossary part, the dictionary in use holding
-	 * the given terms.
-	 * @param dictionary - The dictionary profile's terms
+	 * Runs a template with a glossary part, with a dictionary in use.
+	 * @param over - The dictionary, the template and what happens meanwhile
 	 */
-	async function runWithGlossary(dictionary: string): Promise<jest.Mock> {
-		const termsAction = jest.fn(() => ({
-			label: 'Add terms',
-			run: jest.fn(),
-		}));
+	async function runWithGlossary(
+		over: Parameters<typeof run>[2],
+	): Promise<void> {
 		await run(
 			MEETING,
 			{ transcriptionAdvancedSettingsEnabled: true },
 			{
-				body: '## Glossary\n\n{{#part "terms" format="terms"}}The terms.{{/part}}',
-				answer: '{"terms": [{"term": "Argo CD", "definition": "Deploys."}, {"term": "Helm", "definition": "Packages."}]}',
-				termsAction,
-				dictionary,
+				body: GLOSSARY_PART,
+				answer: ANSWER,
+				offerTerms: true,
+				dictionary: 'Helm',
+				...over,
 			},
 		);
-		return termsAction;
 	}
 
 	it('offers the terms the dictionary lacks on the notice of the run', async () => {
-		const termsAction = await runWithGlossary('Helm');
+		await runWithGlossary({});
 
-		expect(termsAction).toHaveBeenCalledWith(
-			expect.objectContaining({ terms: ['Argo CD'] }),
-		);
-		expect(noticeMessages().join('\n')).toContain('Add terms');
+		expect(offered()).toBe('1');
 	});
 
-	it('offers nothing when the dictionary holds every term', async () => {
-		const termsAction = await runWithGlossary('Helm\nargo cd');
+	it.each([
+		['the dictionary holds every term', { dictionary: 'Helm\nargo cd' }],
+		[
+			'the dictionary grew while the run was in flight',
+			{
+				beforeAnswer: (live: AudioRecorderSettings) => {
+					// As adding terms from another run's notice does: the
+					// profiles are replaced, and the run's copy keeps the old.
+					live.profiles = live.profiles.map((profile) =>
+						profile.id === 'glossary'
+							? { ...profile, body: 'Helm\nArgo CD' }
+							: profile,
+					);
+					return Promise.resolve();
+				},
+			},
+		],
+		[
+			'the note of the dictionary holds a term its stored text lacks',
+			{ dictionaryNote: '- Helm\n- Argo CD\n' },
+		],
+	])('offers nothing when %s', async (_label, over) => {
+		await runWithGlossary(over);
 
-		expect(termsAction).not.toHaveBeenCalled();
+		expect(offered()).toBeUndefined();
+	});
+
+	// The note writes no more terms than max, so the button counts no more.
+	it('offers only the terms the note writes when max cuts the answer', async () => {
+		await runWithGlossary({
+			body: '## Glossary\n\n{{#part "terms" format="terms" max=1}}The terms.{{/part}}',
+			answer: '{"terms": [{"term": "Argo CD", "definition": "Deploys."}, {"term": "Kafka", "definition": "Queues."}]}',
+		});
+
+		expect(offered()).toBe('1');
 	});
 });

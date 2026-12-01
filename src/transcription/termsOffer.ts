@@ -21,6 +21,7 @@ import {
 	type Profile,
 } from '../settings/profiles';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
+import { parseDictionary } from './dictionary';
 
 /** The terms a run can add, and the dictionary profile they go to. */
 export interface TermsOffer {
@@ -36,8 +37,19 @@ export interface NoticeAction {
 	readonly run: () => void;
 }
 
-/** Builds the notice's action for an offer. */
-export type TermsAction = (offer: TermsOffer) => NoticeAction;
+/**
+ * Builds the notice's action for the terms a run collected, or null when
+ * there is nothing to offer. It is called when the run ends, so the offer is
+ * compared with the dictionary as it is then, with its note read: a run in
+ * flight holds a copy taken when it started, which misses a term added to
+ * the dictionary meanwhile, and its profiles' notes unread.
+ * @param run - The run's settings, for its choice of profiles
+ * @param terms - The terms the run's glossary parts named
+ */
+export type TermsAction = (
+	run: AudioRecorderSettings,
+	terms: readonly string[],
+) => Promise<NoticeAction | null>;
 
 /**
  * The terms of a run its dictionary does not hold, or null when there is
@@ -60,7 +72,10 @@ export function termsOfferOf(
 	const people = new Set(
 		resolveRunParticipants(settings).map((name) => name.toLowerCase()),
 	);
-	const fresh = newDictionaryTerms(profile.body, terms).filter(
+	// The model's terms are read as Markdown once, here, as the dictionary
+	// reads its own lines; from here on they are plain values.
+	const read = terms.flatMap((term) => parseDictionary(term));
+	const fresh = newDictionaryTerms(profile.body, read).filter(
 		(term) => !people.has(term.toLowerCase()),
 	);
 	return fresh.length === 0 ? null : { profile, terms: fresh };

@@ -23,7 +23,7 @@ import {
 	type Profile,
 	ProfileKindId,
 } from './profiles';
-import { parseDictionary } from '../transcription/dictionary';
+import { dedupeTerms, parseDictionary } from '../transcription/dictionary';
 import {
 	formatParticipantBody,
 	mergeParticipantNames,
@@ -226,9 +226,9 @@ export function addParticipantsToProfile(
 
 /**
  * The dictionary profile with the terms added after its own, each on a line
- * of its own, so the text typed for it stays as it was. The terms go through
- * {@link parseDictionary} with the profile's own, so a term it already holds
- * in any case, a repeat or a blank adds nothing.
+ * of its own, so the text typed for it stays as it was. A term it already
+ * holds in any case, a repeat or a blank adds nothing, and each term is
+ * written on a line that reads back as it ({@link dictionaryLine}).
  * @param profiles - All stored profiles
  * @param id - Id of the dictionary profile to extend
  * @param terms - Terms to add
@@ -249,7 +249,8 @@ export function addTermsToProfile(
 		return undefined;
 	}
 	const text = target.body.trimEnd();
-	const body = `${text}${text === '' ? '' : '\n'}${fresh.join('\n')}`;
+	const lines = fresh.map(dictionaryLine).join('\n');
+	const body = `${text}${text === '' ? '' : '\n'}${lines}`;
 	return profiles.map((profile) =>
 		profile.id === id ? { ...profile, body } : profile,
 	);
@@ -257,13 +258,25 @@ export function addTermsToProfile(
 
 /**
  * The terms a dictionary's text does not hold yet, without regard to case.
+ * The terms are plain values, already read: only the dictionary's text is
+ * read as Markdown, so a term is never read a second time and changed.
  * @param body - The dictionary's text
- * @param terms - Terms to add
+ * @param terms - Terms to add, as plain values
  */
 export function newDictionaryTerms(
 	body: string,
 	terms: readonly string[],
 ): string[] {
 	const current = parseDictionary(body);
-	return parseDictionary([body, ...terms].join('\n')).slice(current.length);
+	return dedupeTerms([...current, ...terms]).slice(current.length);
+}
+
+/**
+ * The line a dictionary holds a term on: the term itself when that line
+ * reads back as the term, else the term in backticks, so a term such as
+ * `__init__` is not read as emphasis and `# TODO` not as a heading.
+ * @param term - The term, as a plain value
+ */
+export function dictionaryLine(term: string): string {
+	return parseDictionary(term)[0] === term ? term : `\`${term}\``;
 }

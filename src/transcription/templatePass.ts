@@ -429,7 +429,12 @@ export class TemplatePass {
 							this.request.source.settings.llmTemplateTaskStyle,
 					}),
 				);
-				this.terms.push(...answerTerms(spec.format, answer));
+				this.terms.push(
+					...answerTerms(spec.format, answer, {
+						max: spec.max,
+						options: spec.options,
+					}),
+				);
 			}
 		}
 		this.reportFailures(groups, failed);

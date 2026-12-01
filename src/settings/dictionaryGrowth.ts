@@ -14,7 +14,7 @@ import { errorMessage } from '../errors';
 import { appendTermsToNote } from './ProfileNoteStore';
 import { ProfileTextSource } from './ProfileTextSource';
 import { addTermsToProfile, newDictionaryTerms } from './profileResolution';
-import { findProfile, ProfileKindId } from './profiles';
+import { findProfile, ProfileKindId, type Profile } from './profiles';
 import type { AudioRecorderSettings } from './settingsSchema';
 
 /**
@@ -55,23 +55,54 @@ export async function addTermsToDictionary(
 	if (target?.kind !== ProfileKindId.Dictionary) {
 		return 'That dictionary profile no longer exists, so no term was added.';
 	}
+	if (target.sourcePath !== undefined) {
+		return addTermsToNote(store, target, target.sourcePath, terms);
+	}
+	const grown = addTermsToProfile(settings.profiles, profileId, terms);
+	if (!grown) {
+		return addedText(0, target.name);
+	}
+	// The live settings hold the terms from here on: the next run uses them,
+	// and the next save of any setting stores them. A failed save is reported
+	// as that, never as terms that were not added.
+	settings.profiles = grown;
 	try {
-		if (target.sourcePath !== undefined) {
-			const profileText = new ProfileTextSource(store.app.vault);
-			const note = profileText.note(target);
-			if (!note) {
-				return `${profileText.missingNote(target.name, target.sourcePath)}, so no term was added.`;
-			}
-			const added = await appendTermsToNote(store.app.vault, note, terms);
-			return addedText(added, target.name);
-		}
-		const grown = addTermsToProfile(settings.profiles, profileId, terms);
-		if (grown) {
-			settings.profiles = grown;
-			await store.saveSettings();
-		}
+		await store.saveSettings();
+	} catch (error) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Failed to save profile ${target.name}:`,
+			error,
+		);
+		return `The terms are in dictionary profile "${target.name}", but the settings could not be saved: ${errorMessage(error)}`;
+	}
+	return addedText(
+		newDictionaryTerms(target.body, terms).length,
+		target.name,
+	);
+}
+
+/**
+ * Adds the terms to the note a dictionary profile is read from.
+ * @param store - The settings and the vault
+ * @param target - The dictionary profile
+ * @param sourcePath - The note it is read from
+ * @param terms - Terms to add
+ * @returns What to tell the user
+ */
+async function addTermsToNote(
+	store: DictionaryStore,
+	target: Profile,
+	sourcePath: string,
+	terms: readonly string[],
+): Promise<string> {
+	const profileText = new ProfileTextSource(store.app.vault);
+	const note = profileText.note(target);
+	if (!note) {
+		return `${profileText.missingNote(target.name, sourcePath)}, so no term was added.`;
+	}
+	try {
 		return addedText(
-			newDictionaryTerms(target.body, terms).length,
+			await appendTermsToNote(store.app.vault, note, terms),
 			target.name,
 		);
 	} catch (error) {

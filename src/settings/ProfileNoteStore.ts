@@ -25,7 +25,7 @@ import {
 	parseParticipantBody,
 } from '../speakers/participantRoster';
 import { nextEntryPrefix } from '../utils/listLines';
-import { newDictionaryTerms } from './profileResolution';
+import { dictionaryLine, newDictionaryTerms } from './profileResolution';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 
@@ -310,8 +310,9 @@ export async function appendParticipantsToNote(
 /**
  * Appends terms to the note a dictionary profile is read from, each on a
  * line of its own that continues the list the note's last line belongs to,
- * as {@link appendParticipantsToNote} does for names. The terms already in
- * the note are read inside the same atomic write.
+ * as {@link appendParticipantsToNote} does for names, on a line that reads
+ * back as the term ({@link dictionaryLine}). The terms already in the note
+ * are read inside the same atomic write.
  * @param vault - The vault holding the note
  * @param file - The note the dictionary is read from
  * @param terms - Terms to add
@@ -329,7 +330,7 @@ export async function appendTermsToNote(
 		if (fresh.length === 0) {
 			return content;
 		}
-		return withEntriesAppended(content, fresh);
+		return withEntriesAppended(content, fresh.map(dictionaryLine));
 	});
 	return added;
 }

@@ -35,11 +35,7 @@ import { TemplateOutput } from './llmPostProcess';
 import { writeTemplateNote } from './templateNoteOutput';
 import { withTranscriptOverrides } from './templatePass';
 import { transcriptMarkdownOptions } from './transcriptFormat';
-import {
-	termsOfferOf,
-	type NoticeAction,
-	type TermsAction,
-} from './termsOffer';
+import type { NoticeAction, TermsAction } from './termsOffer';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name
@@ -241,18 +237,15 @@ export interface TranscribeFileOptions {
  * there are none or nothing builds the button.
  * @param settings - The run's settings
  * @param result - What the run came to
- * @param action - Builds the button
+ * @param action - Builds the button from the dictionary as it is now
  */
-function termsActionOf(
+async function termsActionOf(
 	settings: AudioRecorderSettings,
 	result: TranscribeRunResult,
 	action: TermsAction | undefined,
-): NoticeAction | null {
-	if (!action) {
-		return null;
-	}
-	const offer = termsOfferOf(settings, result.noteTemplate?.terms ?? []);
-	return offer ? action(offer) : null;
+): Promise<NoticeAction | null> {
+	const terms = result.noteTemplate?.terms ?? [];
+	return action && terms.length > 0 ? action(settings, terms) : null;
 }
 
 /**
@@ -410,7 +403,7 @@ export async function transcribeFile(
 			linkRequested: wantsLink,
 			linkInserted,
 		},
-		termsActionOf(settings, result, options.termsAction),
+		await termsActionOf(settings, result, options.termsAction),
 	);
 	return result;
 }
