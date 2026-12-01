@@ -1,6 +1,6 @@
 /**
- * Unit tests for making text safe to write into a note: links shown as typed
- * and the width text takes on screen.
+ * Unit tests for making text safe to write into a note: links shown as typed,
+ * table cells kept whole and the width text takes on screen.
  * @module tests/unit/markdownSafety.test
  */
 
@@ -10,6 +10,7 @@ import {
 	quoteMarker,
 	quoted,
 	restoreWikilinks,
+	tableCell,
 } from 'src/templates/markdownSafety';
 
 describe('displayWidth', () => {
@@ -31,6 +32,18 @@ describe('wiki links', () => {
 
 		expect(escaped).toBe('See !\\[\\[a.png\\]\\] and \\[\\[B\\]\\].');
 		expect(restoreWikilinks(escaped)).toBe('See ![[a.png]] and [[B]].');
+	});
+});
+
+describe('tableCell', () => {
+	it.each([
+		['a|b', 'a\\|b'],
+		['a\\|b', 'a\\\\\\|b'],
+		['C:\\notes', 'C:\\notes'],
+		['\\[\\[Atlas\\]\\]', '\\[\\[Atlas\\]\\]'],
+		['one\n\ntwo', 'one two'],
+	])('writes %p as %p', (text, cell) => {
+		expect(tableCell(text)).toBe(cell);
 	});
 });
 

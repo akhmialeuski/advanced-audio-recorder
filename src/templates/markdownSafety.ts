@@ -41,11 +41,13 @@ export function normalizeWhitespace(text: string): string {
 
 /**
  * Text for one table cell: on one line, with a pipe escaped so it does not
- * end the cell.
- * @param text - Text a model wrote
+ * end the cell. Backslashes right before a pipe are doubled, or they would
+ * escape the pipe's own escape. The others stay, since they may be escapes
+ * already, as {@link neutralizeWikilinks} writes them.
+ * @param text - Text to write into the cell
  */
 export function tableCell(text: string): string {
-	return normalizeWhitespace(text).replace(/\|/g, '\\|');
+	return normalizeWhitespace(text).replace(/(\\*)\|/g, '$1$1\\|');
 }
 
 /** The blockquote markers a line opens with, nested ones included. */
