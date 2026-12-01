@@ -1038,7 +1038,7 @@ export class TranscriptionService {
 		// the user's settings directly: includeSpeakers/mergeConsecutiveSpeaker
 		// simply have nothing to act on when there are no speakers.
 		const markdownOptions = transcriptMarkdownOptions(settings);
-		const links = timecodeLinkBuilder(this.app, file, notePath);
+		const links = timecodeLinkBuilder(this.app, file, notePath());
 		// Hoisted so a translation renders through exactly the same options
 		// and link builder as the original, and the two documents read alike.
 		const render = (source: Transcript): string =>
@@ -1064,7 +1064,11 @@ export class TranscriptionService {
 			app: this.app,
 			settings: templated.settings,
 			recording: file,
-			notePath,
+			// Read at each use: a rename a command left running may finish
+			// while the model is asked.
+			get notePath(): string {
+				return notePath();
+			},
 			transcript,
 		};
 		const expandPrompt = promptExpander(factsSource);
@@ -1135,7 +1139,9 @@ export class TranscriptionService {
 			sentSeconds: sentSeconds(payloads),
 			noteTranscript,
 			noteTemplate,
-			notePath,
+			// Read last, once the model calls are done, so a rename still
+			// running after Templater has had all that time to finish.
+			notePath: notePath(),
 			...(translation ? { translation } : {}),
 		};
 	}
@@ -2352,7 +2358,7 @@ export class TranscriptionService {
 		token: CancellationToken,
 	): Promise<TemplaterRunSettings> {
 		if (!templating) {
-			return { ...read, notePath, added: [] };
+			return { ...read, notePath: () => notePath, added: [] };
 		}
 		const run = await runTemplateCommands(this.app, read, notePath);
 		this.throwIfCancelled(token);

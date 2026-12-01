@@ -21,8 +21,14 @@ import {
 	transcriptFromLines,
 } from 'src/transcription/TranscriptStructurer';
 import { completed } from '../helpers/llmDoubles';
+import { silenceConsole } from '../helpers/doubles';
 import { asMockVault, fileAt } from '../helpers/obsidianMock';
-import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
+import {
+	enableTemplater,
+	renamingFirst,
+	renamingWhileFailing,
+	type TemplaterStandIn,
+} from '../helpers/templater';
 
 const recording = fileAt('Meetings/standup.webm');
 
@@ -415,32 +421,50 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 	/** Where the rename command of the template moves the note. */
 	const RENAMED = 'Meetings/2026-11-30 sync.md';
 
-	it('writes into the note a command renamed, and calls the model once', async () => {
-		const { app, structurer, llm } = build({
-			body: `<% tp.file.rename("2026-11-30 sync") %>${TEMPLATE.body}`,
-			templater: async (app, target, text) => {
-				await app.vault.rename(target, RENAMED);
-				return text.replace(/<%.*?%>/, '');
-			},
-		});
+	/** A rename that is still running when Templater settles. */
+	let renaming: Promise<void> = Promise.resolve();
 
-		const outcome = await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+	it.each([
+		['before Templater settled', renamingFirst(RENAMED)],
+		// The model answers once the rename left running is done.
+		[
+			'while a later command failed',
+			renamingWhileFailing(RENAMED, (rename) => {
+				renaming = rename;
+			}),
+		],
+	])(
+		'writes into the note a command renamed %s, and calls the model once',
+		async (_label, templater) => {
+			silenceConsole('warn');
+			const { app, structurer, llm } = build({
+				body: `<% tp.file.rename("2026-11-30 sync") %>${TEMPLATE.body}`,
+				templater,
+			});
+			const answer = llm.complete.getMockImplementation();
+			llm.complete.mockImplementation(async (...args: unknown[]) => {
+				await renaming;
+				return answer?.(...args);
+			});
 
-		expect(outcome).toEqual({
-			written: true,
-			message: `Structured standup.webm with "Sync" into ${RENAMED}.`,
-		});
-		const note = app.vault.getFileByPath(RENAMED);
-		expect(note && (await app.vault.read(note))).toContain(
-			'### Summary\n\n- Deck moves to Friday',
-		);
-		expect(llm.complete).toHaveBeenCalledTimes(1);
-	});
+			const outcome = await structurer.structure({
+				file: recording,
+				notePath: NOTE_PATH,
+				templateId: 'tpl',
+				source: SOURCE,
+			});
+
+			expect(outcome).toEqual({
+				written: true,
+				message: `Structured standup.webm with "Sync" into ${RENAMED}.`,
+			});
+			const note = app.vault.getFileByPath(RENAMED);
+			expect(note && (await app.vault.read(note))).toContain(
+				'### Summary\n\n- Deck moves to Friday',
+			);
+			expect(llm.complete).toHaveBeenCalledTimes(1);
+		},
+	);
 
 	it('writes nothing, and records nothing, for a template its commands leave empty', async () => {
 		const { app, structurer, sidecar, llm } = build({
@@ -463,6 +487,31 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 		expect(await noteText(app)).toBe('Notes');
 		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
 		expect(llm.complete).not.toHaveBeenCalled();
+	});
+
+	it('names a missing template note when the template came out empty', async () => {
+		const { app, structurer } = build({
+			body: '',
+			profiles: (settings) => {
+				const template = settings.profiles.find(
+					(profile) => profile.id === 'tpl',
+				);
+				Object.assign(template ?? {}, { sourcePath: 'Gone/Sync.md' });
+			},
+		});
+
+		const outcome = await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		expect(outcome.written).toBe(false);
+		expect(outcome.message).toMatch(
+			/Gone\/Sync\.md.*text last read from it is used\. The note template "Sync" came out empty, so nothing was written\.$/,
+		);
+		expect(await noteText(app)).toBe('Notes');
 	});
 
 	it('sends the prompt note of a part only the commands wrote', async () => {

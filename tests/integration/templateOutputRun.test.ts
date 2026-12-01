@@ -16,8 +16,14 @@ import {
 	CancellationSource,
 } from 'src/utils/cancellation';
 import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
+import { silenceConsole } from '../helpers/doubles';
 import { recordingVault } from '../helpers/recordingVault';
-import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
+import {
+	enableTemplater,
+	renamingFirst,
+	renamingWhileFailing,
+	type TemplaterStandIn,
+} from '../helpers/templater';
 import { completed } from '../helpers/llmDoubles';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 
@@ -51,7 +57,8 @@ const SYNC: Profile = {
  * @param notePath - The recording's note; '' for none
  * @param settings - Settings over the template run's
  * @param templater - The run's template body, a Templater stand-in that
- *   processes it, the run's cancellation, and more profiles and notes
+ *   processes it, the run's cancellation, more profiles and notes, and what
+ *   the model waits for before it answers
  */
 async function run(
 	notePath: string,
@@ -62,6 +69,7 @@ async function run(
 		token?: CancellationToken;
 		profiles?: Profile[];
 		notes?: Record<string, string>;
+		beforeAnswer?: () => Promise<void>;
 	} = {},
 ) {
 	const vault = recordingVault({
@@ -89,11 +97,10 @@ async function run(
 		enableTemplater(vault.app, templater.parse);
 	}
 	vault.settings.selectedProfileIds.llmTemplate = SYNC.id;
-	const complete = jest
-		.fn()
-		.mockResolvedValue(
-			completed('{"summary": "Ship Friday.", "decision": "Go."}'),
-		);
+	const complete = jest.fn(async () => {
+		await templater.beforeAnswer?.();
+		return completed('{"summary": "Ship Friday.", "decision": "Go."}');
+	});
 	const sidecar = {
 		...vault.services.recordingSidecar,
 		getSpeakers: jest.fn().mockResolvedValue([]),
@@ -215,29 +222,48 @@ describe('a template run whose Templater commands touch the note', () => {
 	/** Where the template's rename command moves the meeting note. */
 	const RENAMED = 'Meetings/2026-11-30 standup.md';
 
-	it('writes into the note a command renamed, and records it there', async () => {
-		const { read, sidecar, complete } = await run(
-			MEETING,
-			{},
-			{
-				body: `<% tp.file.rename("2026-11-30 standup") %>${SYNC.body}`,
-				parse: async (app, target, text) => {
-					await app.vault.rename(target, RENAMED);
-					return text.replace(/<%.*?%>/, '');
-				},
-			},
-		);
+	/** A rename that is still running when Templater settles. */
+	let renaming: Promise<void> = Promise.resolve();
 
-		const note = await read(RENAMED);
-		expect(note).toMatch(/decision: "Go\."\nmeeting: "2026-11-30 standup"/);
-		expect(note).toContain('## Notes\n\n## Summary\n\nShip Friday.');
-		expect(complete).toHaveBeenCalledTimes(1);
-		expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
-			STANDUP,
-			expect.objectContaining({ path: RENAMED }),
-		);
-		expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
-	});
+	it.each([
+		[
+			'before Templater settled',
+			renamingFirst(RENAMED),
+			/meeting: "2026-11-30 standup"/,
+		],
+		// The model answers once the rename left running is done.
+		[
+			'while a later command failed',
+			renamingWhileFailing(RENAMED, (rename) => {
+				renaming = rename;
+			}),
+			/decision: "Go\."/,
+		],
+	])(
+		'writes into the note a command renamed %s, and records it there',
+		async (_label, parse, property) => {
+			silenceConsole('warn');
+			const { read, sidecar, complete } = await run(
+				MEETING,
+				{},
+				{
+					body: `<% tp.file.rename("2026-11-30 standup") %>${SYNC.body}`,
+					parse,
+					beforeAnswer: () => renaming,
+				},
+			);
+
+			const note = await read(RENAMED);
+			expect(note).toMatch(property);
+			expect(note).toContain('## Summary\n\nShip Friday.');
+			expect(complete).toHaveBeenCalledTimes(1);
+			expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
+				STANDUP,
+				expect.objectContaining({ path: RENAMED }),
+			);
+			expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
+		},
+	);
 
 	it('writes nothing when cancelled while Templater works', async () => {
 		const cancel = new CancellationSource();

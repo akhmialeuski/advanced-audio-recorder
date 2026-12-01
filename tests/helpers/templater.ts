@@ -47,3 +47,36 @@ export function enableTemplater(app: App, parse: TemplaterStandIn): void {
 		},
 	});
 }
+
+/**
+ * A stand-in whose rename of the note is done before Templater settles,
+ * the rename command then gone from the text as Templater leaves it.
+ * @param to - Where the note is renamed to
+ */
+export function renamingFirst(to: string): TemplaterStandIn {
+	return async (app, target, text) => {
+		await app.vault.rename(target, to);
+		return text.replace(/<%.*?%>/, '');
+	};
+}
+
+/**
+ * A stand-in that starts a rename of the note and fails before it is done.
+ * Templater starts every command and awaits them together, so a later
+ * command that fails leaves the rename running.
+ * @param to - Where the note is renamed to
+ * @param running - Receives the rename, which settles once it is done
+ */
+export function renamingWhileFailing(
+	to: string,
+	running: (rename: Promise<void>) => void,
+): TemplaterStandIn {
+	return (app, target) => {
+		running(
+			new Promise<void>((resolve) => {
+				setTimeout(resolve, 5);
+			}).then(() => app.vault.rename(target, to)),
+		);
+		return Promise.reject(new Error('tp.user.missing is not a function'));
+	};
+}

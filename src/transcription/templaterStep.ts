@@ -46,15 +46,25 @@ const LEFT_AS_TYPED: Partial<
 		`Templater could not run the commands of the note template "${templateName}" (${error ?? 'unknown error'}), so they were left as they are.`,
 };
 
-/** A template after its Templater commands ran, and where its note is now. */
+/**
+ * The path of the recording's note at the moment it is read; '' for a
+ * recording in no note.
+ *
+ * A function rather than a path, because the commands may still be moving
+ * the note when Templater settles: Templater starts every command and awaits
+ * them together, so one that fails leaves a rename running, and a `<%* %>`
+ * command that does not await its rename leaves it running too. Obsidian
+ * changes the file's path only once the rename is done, so each use reads
+ * it again.
+ */
+export type NotePathNow = () => string;
+
+/** A template after its Templater commands ran, and where its note is. */
 export interface TemplaterCommandsRun {
 	/** The template's text, its commands run or left as typed. */
 	readonly template: string;
-	/**
-	 * The path of the recording's note after the commands, which may have
-	 * renamed or moved it; '' for a recording in no note.
-	 */
-	readonly notePath: string;
+	/** The recording's note, which the commands may rename or move. */
+	readonly notePath: NotePathNow;
 }
 
 /**
@@ -65,7 +75,7 @@ export interface TemplaterCommandsRun {
  * @param app - Obsidian App
  * @param notePath - The recording's note; '' for none
  * @param template - The template's text and name
- * @returns The text, and the note's path once the commands ran
+ * @returns The text, and the note's path wherever the commands move it
  */
 export async function withTemplaterCommandsRun(
 	app: App,
@@ -85,15 +95,15 @@ export async function withTemplaterCommandsRun(
 		new Notice(leftAsTyped(template.name, result.error));
 	}
 	// Obsidian keeps the same file through a rename or a move, so its path
-	// now is where the note went, even when a command moved it and a later
-	// one failed.
-	return { template: result.text, notePath: note?.path ?? notePath };
+	// is where the note is at each read, including after a rename that was
+	// still running when Templater settled.
+	return { template: result.text, notePath: () => note?.path ?? notePath };
 }
 
 /** A run's settings after its template's Templater commands ran. */
 export interface TemplaterRunSettings extends ProfileNotesRead {
-	/** The recording's note, where the commands left it; '' for none. */
-	readonly notePath: string;
+	/** The recording's note, which the commands may rename or move. */
+	readonly notePath: NotePathNow;
 	/**
 	 * The prompt profiles that only the commands' output names, whose notes
 	 * were read after the commands ran.
@@ -139,7 +149,7 @@ export async function runTemplateCommands(
 ): Promise<TemplaterRunSettings> {
 	const template = selectedProfile(read.settings, ProfileKindId.LlmTemplate);
 	if (!template) {
-		return { ...read, notePath, added: [] };
+		return { ...read, notePath: () => notePath, added: [] };
 	}
 	const run = await withTemplaterCommandsRun(app, notePath, template);
 	const settings = withTemplateBody(read.settings, template.id, run.template);

@@ -59,7 +59,7 @@ import {
 	templatePartProfiles,
 	withTemplateProfileNotes,
 } from './templatePass';
-import { runTemplateCommands } from './templaterStep';
+import { type NotePathNow, runTemplateCommands } from './templaterStep';
 
 /** The sidecar this service reads chapters from and records the apply in. */
 export interface StructurerSidecar {
@@ -163,6 +163,20 @@ export function transcriptChapters(
 	}));
 }
 
+/** A structuring once its template's Templater commands ran. */
+interface PreparedRun {
+	/** The structuring, with the note where the commands left it so far. */
+	readonly run: StructureRequest;
+	/** The note's path at each read, which a running rename may change. */
+	readonly notePath: NotePathNow;
+	/** The run's settings, with its template as the commands left it. */
+	readonly settings: AudioRecorderSettings;
+	/** Ids of the profiles whose note could not be read. */
+	readonly unread: ReadonlySet<string>;
+	/** The template to apply. */
+	readonly template: Profile;
+}
+
 /** Applies note templates to transcripts a recording already has. */
 export class TranscriptStructurer {
 	private readonly createLlm: (
@@ -202,24 +216,45 @@ export class TranscriptStructurer {
 					message: 'That note template no longer exists.',
 				};
 			}
-			const { run, settings, unread, template } = prepared;
-			// Its Templater commands may leave a template with no text, which
-			// would insert an empty heading and record a template as applied.
-			if (template.body.trim() === '') {
-				return {
-					written: false,
-					message: `The note template "${template.name}" came out empty, so nothing was written.`,
-				};
-			}
-			const note = await this.buildNote(run, settings, template);
-			const outcome = await this.insert(run, settings, note, template);
-			const lost = this.lostNotesNotice(settings, unread);
+			const outcome = await this.apply(prepared);
+			// Every outcome of a run that read the notes names the lost ones,
+			// since a lost note may be why the template came out as it did.
+			const lost = this.lostNotesNotice(
+				prepared.settings,
+				prepared.unread,
+			);
 			return lost
 				? { ...outcome, message: `${lost} ${outcome.message}` }
 				: outcome;
 		} catch (error) {
 			return this.failure(request, error);
 		}
+	}
+
+	/**
+	 * Builds the note from the template and inserts it, unless the template
+	 * came out empty.
+	 * @param prepared - The run once the template's commands ran
+	 */
+	private async apply(prepared: PreparedRun): Promise<StructureOutcome> {
+		const { run, notePath, settings, template } = prepared;
+		// Its Templater commands may leave a template with no text, which
+		// would insert an empty heading and record a template as applied.
+		if (template.body.trim() === '') {
+			return {
+				written: false,
+				message: `The note template "${template.name}" came out empty, so nothing was written.`,
+			};
+		}
+		const note = await this.buildNote(run, settings, template);
+		// Read again: a rename a command left running may have finished while
+		// the model answered.
+		return this.insert(
+			{ ...run, notePath: notePath() },
+			settings,
+			note,
+			template,
+		);
 	}
 
 	/**
@@ -230,12 +265,9 @@ export class TranscriptStructurer {
 	 * @returns The run, or null when the template no longer exists
 	 * @throws The signal's reason when the run was cancelled meanwhile
 	 */
-	private async prepare(request: StructureRequest): Promise<{
-		readonly run: StructureRequest;
-		readonly settings: AudioRecorderSettings;
-		readonly unread: ReadonlySet<string>;
-		readonly template: Profile;
-	} | null> {
+	private async prepare(
+		request: StructureRequest,
+	): Promise<PreparedRun | null> {
 		const { templateId, signal } = request;
 		const read = await this.runSettings(templateId);
 		if (
@@ -255,7 +287,13 @@ export class TranscriptStructurer {
 		const { settings, unread, notePath } = commands;
 		const template = findProfile(settings.profiles, templateId);
 		return template
-			? { run: { ...request, notePath }, settings, unread, template }
+			? {
+					run: { ...request, notePath: notePath() },
+					notePath,
+					settings,
+					unread,
+					template,
+				}
 			: null;
 	}
 

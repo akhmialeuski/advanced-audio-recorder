@@ -152,33 +152,58 @@ describe('withTemplaterCommandsRun', () => {
 	it('runs the commands for the note the recording is in', async () => {
 		const { app } = appWithTemplater();
 
-		await expect(
-			withTemplaterCommandsRun(app, target.path, PLAIN),
-		).resolves.toEqual({
-			template: 'From Meetings/standup.md',
-			notePath: 'Meetings/standup.md',
-		});
+		const run = await withTemplaterCommandsRun(app, target.path, PLAIN);
+
+		expect(run.template).toBe('From Meetings/standup.md');
+		expect(run.notePath()).toBe('Meetings/standup.md');
 	});
 
+	/** Where the template's rename command moves the note. */
+	const RENAMED = 'Meetings/2026-11-30 sync.md';
+
 	it.each([
-		['processed them', () => Promise.resolve('# Sync')],
-		['failed after it', () => Promise.reject(new Error('tp.x'))],
+		['processed them', () => Promise.resolve('# Sync'), false],
+		['failed after it', () => Promise.reject(new Error('tp.x')), false],
+		// Templater awaits its commands together, so one that fails, or a
+		// `<%* %>` that does not await, leaves the rename running.
+		[
+			'failed while it was still running',
+			() => Promise.reject(new Error('tp.x')),
+			true,
+		],
+		[
+			'settled while it was still running',
+			() => Promise.resolve('# Sync'),
+			true,
+		],
 	])(
 		'gives the path a command renamed the note to, when Templater %s',
-		async (_label, after) => {
+		async (_label, after, running) => {
 			silenceConsole('warn');
 			const note = Object.assign(new TFile(), {
 				path: 'Meetings/standup.md',
 				extension: 'md',
 			});
+			let renamed = Promise.resolve();
 			const app = {
 				plugins: {
 					getPlugin: () => ({
 						templater: {
 							create_running_config: () => 'config',
 							parse_template: () => {
-								// Obsidian renames the file object in place.
-								note.path = 'Meetings/2026-11-30 sync.md';
+								// Obsidian renames the file object in place,
+								// once the rename on disk is done.
+								renamed = new Promise((resolve) => {
+									const rename = (): void => {
+										note.path = RENAMED;
+										resolve();
+									};
+									if (running) {
+										setTimeout(rename, 0);
+									} else {
+										rename();
+									}
+								});
 								return after();
 							},
 						},
@@ -191,17 +216,19 @@ describe('withTemplaterCommandsRun', () => {
 				name: 'Sync',
 				body: '<% tp.file.rename("2026-11-30 sync") %># Sync',
 			});
+			await renamed;
 
-			expect(run.notePath).toBe('Meetings/2026-11-30 sync.md');
+			expect(run.notePath()).toBe(RENAMED);
 		},
 	);
 
 	it('leaves them as typed, and says why, for a recording in no note', async () => {
 		const { app, parse_template } = appWithTemplater();
 
-		await expect(withTemplaterCommandsRun(app, '', PLAIN)).resolves.toEqual(
-			{ template: 'From <% tp.file.path %>', notePath: '' },
-		);
+		const run = await withTemplaterCommandsRun(app, '', PLAIN);
+
+		expect(run.template).toBe('From <% tp.file.path %>');
+		expect(run.notePath()).toBe('');
 		expect(parse_template).not.toHaveBeenCalled();
 		expect(noticeMessages()).toContain(
 			'The note template "Plain" has Templater commands, and they run only for a recording in a note, so they were left as they are.',
