@@ -117,4 +117,22 @@ describe('variablesMarkdown', () => {
 			'| `join` | Joins a list | `{{join a "\\|"}}` |',
 		);
 	});
+
+	it('keeps an example of several lines in its row', () => {
+		const markdown = variablesMarkdown(
+			viewWith({
+				variables: [
+					{
+						name: 'chapters',
+						description: 'Chapters',
+						example: '## Chapters\n\n{{chapters}}',
+					},
+				],
+			}),
+		);
+
+		expect(markdown).toContain(
+			'| `{{chapters}}` | Chapters | `## Chapters {{chapters}}` |',
+		);
+	});
 });

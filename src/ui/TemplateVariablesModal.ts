@@ -10,6 +10,7 @@
  */
 
 import { type App, Setting } from 'obsidian';
+import { tableCell } from '../templates/markdownSafety';
 import type { TemplateProblem } from '../templates/templateAnalysis';
 import { describeProblem } from '../templates/templateAnalysis';
 import type { TemplateCatalog } from '../templates/templateCatalog';
@@ -77,7 +78,7 @@ export function variablesMarkdown(view: TemplateVariablesView): string {
 			'| --- | --- | --- |',
 			...rows.map(
 				(row) =>
-					`| \`${row.name}\` | ${row.description} | \`${row.example.replace(/\|/g, '\\|')}\` |`,
+					`| \`${row.name}\` | ${row.description} | \`${tableCell(row.example)}\` |`,
 			),
 		].join('\n');
 	return [
