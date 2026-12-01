@@ -25,6 +25,12 @@ export interface DictionaryStore {
 	readonly app: App;
 	readonly settings: AudioRecorderSettings;
 	saveSettings(): Promise<void>;
+	/**
+	 * Draws the settings tab again, so a profile's page that is open shows
+	 * the grown text: its text area stores its whole value on every
+	 * keystroke, and one still holding the old text would erase the terms.
+	 */
+	redrawSettings(): void;
 }
 
 /**
@@ -64,8 +70,10 @@ export async function addTermsToDictionary(
 	}
 	// The live settings hold the terms from here on: the next run uses them,
 	// and the next save of any setting stores them. A failed save is reported
-	// as that, never as terms that were not added.
+	// as that, never as terms that were not added. The tab is drawn again
+	// before the save, so a failed save cannot leave the old text on screen.
 	settings.profiles = grown;
+	store.redrawSettings();
 	try {
 		await store.saveSettings();
 	} catch (error) {

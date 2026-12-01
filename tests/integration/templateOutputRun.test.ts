@@ -157,6 +157,7 @@ async function run(
 						app: vault.app,
 						settings: vault.settings,
 						saveSettings: () => Promise.resolve(),
+						redrawSettings: () => undefined,
 					})
 				: undefined,
 		},

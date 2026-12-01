@@ -6,6 +6,10 @@
  */
 
 import { App } from 'obsidian';
+import {
+	AudioRecorderSettingTab,
+	type AudioRecorderPluginInterface,
+} from 'src/settings/SettingsTab';
 import { addTermsToDictionary } from 'src/settings/dictionaryGrowth';
 import { newDictionaryTerms } from 'src/settings/profileResolution';
 import type { Profile } from 'src/settings/profiles';
@@ -21,7 +25,8 @@ import { asMockVault } from '../helpers/obsidianMock';
 import { flushMicrotasks } from '../helpers/async';
 import { allEls, el, maybeEl } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
-import { silenceConsole } from '../helpers/doubles';
+import { partial, silenceConsole } from '../helpers/doubles';
+import { openSettingTab } from '../helpers/declarativeSettings';
 import { rowToggle, settingRow } from '../helpers/settingRows';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 
@@ -47,7 +52,8 @@ function createSut(profiles: Profile[] = [TYPED]) {
 	]);
 	const settings: AudioRecorderSettings = mergeSettings({ profiles });
 	const saveSettings = jest.fn().mockResolvedValue(undefined);
-	const store = { app, settings, saveSettings };
+	const redrawSettings = jest.fn();
+	const store = { app, settings, saveSettings, redrawSettings };
 	return { app, settings, saveSettings, store };
 }
 
@@ -270,4 +276,45 @@ describe('a term offered and added', () => {
 			}
 		},
 	);
+});
+
+// The notice's button can be pressed while the settings are open, since
+// Obsidian draws notices above dialogs, and a profile's text area stores its
+// whole value on every keystroke.
+describe('a typed dictionary open in the settings while terms are added', () => {
+	/**
+	 * The text area of the profile's page, as the open tab now draws it.
+	 * @param tab - The open settings tab
+	 */
+	const textArea = (tab: AudioRecorderSettingTab): HTMLTextAreaElement =>
+		allEls<HTMLTextAreaElement>(tab.containerEl, 'textarea').find((area) =>
+			area.value.startsWith('Helm'),
+		)!;
+
+	it('keeps the terms added when the text area is typed in afterwards', async () => {
+		const sut = createSut();
+		const tab = new AudioRecorderSettingTab(
+			sut.app,
+			partial<AudioRecorderPluginInterface>({
+				settings: sut.settings,
+				saveSettings: sut.saveSettings,
+				manifest: {
+					id: 'advanced-audio-recorder',
+					name: 'Advanced Audio Recorder',
+				},
+			}),
+		);
+		sut.store.redrawSettings.mockImplementation(() => {
+			tab.update();
+		});
+		openSettingTab(tab);
+		expect(textArea(tab).value).toBe('Helm');
+
+		await addTermsToDictionary(sut.store, 'd', ['Argo CD']);
+		const area = textArea(tab);
+		area.value = `${area.value}\nKafka`;
+		area.dispatchEvent(new Event('input'));
+
+		expect(sut.settings.profiles[0]?.body).toBe('Helm\nArgo CD\nKafka');
+	});
 });

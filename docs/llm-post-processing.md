@@ -482,10 +482,11 @@ The dialogs open on the template the note calls for and say under it what chose 
 
 The dialog finds the transcript the way [Generate chapters from transcript](transcription.md#auto-chapters) does, from the outputs recorded in the recording's sidecar first and then from transcript files and notes next to it. It opens on the template the note calls for (see [Which template a run applies](#which-template-a-run-applies)), else the one this recording was last structured with, else the selected one, shows the estimated cost of the template's calls for this transcript, and writes the note where **Template output** sends it: into the note the recording was reached through, under your **Transcript heading**, or as a note of its own, which the dialog lets you pick for this run. A recording reached without a note gets a note of its own. It stays open with a **Cancel** while the model works, and closing it cancels the run. Without a transcript or without any note template, it says which is missing instead.
 
-Two things differ from a template applied during a run:
+Three things differ from a template applied during a run:
 
 - **`{{transcript}}` and `turns` are written from the lines that were found**, and the speakers stay in the text of each line. Every timecode in the note, of a line, a turn, a quote or a chapter, is plain text rather than a link, because the note it goes into usually holds the transcript it was read from, and a line that links the recording is read back as a transcript line.
 - **`{{chapters}}` is the recording's chapters**, as a list with their timecodes, or nothing for a recording without any. A run cannot offer it, since its chapters are made after the note.
+- **The terms of a `terms` part are not offered to the dictionary.** Only a transcription run [offers them](transcription.md#biasing-recognition-toward-your-own-terms).
 
 Which template was applied, and when, is kept in the recording's sidecar, so the dialog opens on it the next time.
 

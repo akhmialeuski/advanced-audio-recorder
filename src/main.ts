@@ -893,6 +893,14 @@ export default class AudioRecorderPlugin extends Plugin {
 				);
 			});
 		}
+		this.redrawSettings();
+	}
+
+	/**
+	 * Draws the settings tab again from the live settings, for a change made
+	 * outside it, so an open page shows the values as they now are.
+	 */
+	redrawSettings(): void {
 		this.settingTab?.update();
 	}
 
