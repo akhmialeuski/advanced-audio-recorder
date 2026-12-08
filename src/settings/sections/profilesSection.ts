@@ -17,9 +17,19 @@ import {
 	type SettingsDefinitionContext,
 	STACKED_TEXT_CLASS,
 } from './context';
-import { profileControlKey } from './controlKeys';
+import { optionControlKey, profileControlKey } from './controlKeys';
+import {
+	PresetControl,
+	type PresetField,
+	type PresetFieldGroup,
+} from '../presetForm';
 import { listClass, nameFilter } from './rowHelpers';
-import type { Setting, SettingGroupItem } from 'obsidian';
+import type {
+	Setting,
+	SettingControl,
+	SettingDefinitionItem,
+	SettingGroupItem,
+} from 'obsidian';
 
 /** Visible lines a profile body field opens with. */
 const PROFILE_BODY_ROWS = 8;
@@ -33,6 +43,58 @@ const PROFILE_NOTE_DESC =
  * picked, which is the very confusion the Source row exists to end.
  */
 const PROFILE_NOTE_PLACEHOLDER = 'Pick a note';
+
+/**
+ * The control of one row of a profile's form, bound to its option.
+ * @param field - The option, as a row
+ * @param key - The control key the row reads and writes through
+ */
+function formControl(field: PresetField, key: string): SettingControl {
+	switch (field.control) {
+		case PresetControl.Toggle:
+			return { type: 'toggle', key };
+		case PresetControl.Dropdown:
+			return { type: 'dropdown', key, options: { ...field.options } };
+		case PresetControl.Number:
+			return {
+				type: 'number',
+				key,
+				min: field.min,
+				max: field.max,
+				step: field.step,
+			};
+		default:
+			return { type: 'text', key, placeholder: field.placeholder };
+	}
+}
+
+/**
+ * A profile's body as a form: a block per group of options, a row per option.
+ * @param catalogue - The profile kind being declared
+ * @param id - The profile the form belongs to
+ * @param groups - The options, grouped
+ */
+function formGroups(
+	catalogue: ProfileCatalogue,
+	id: string,
+	groups: readonly PresetFieldGroup[],
+): SettingDefinitionItem[] {
+	return groups.map((group): SettingDefinitionItem => ({
+		type: 'group',
+		cls: SETTINGS_SECTION_CLASS,
+		heading: group.heading,
+		items: group.fields
+			.filter((field) => field.shown)
+			.map((field) => ({
+				name: field.name,
+				desc: field.desc,
+				control: formControl(
+					field,
+					optionControlKey(catalogue.optionKey, field.param, id),
+				),
+			})),
+	}));
+}
 
 /**
  * One saved profile, as a page of its own.
@@ -52,6 +114,7 @@ function profilePage(
 	catalogue: ProfileCatalogue,
 	entry: ProfileEntry,
 ): SettingGroupItem {
+	const form = catalogue.form(entry.id);
 	return {
 		type: 'page',
 		name: entry.name,
@@ -124,11 +187,18 @@ function profilePage(
 				// as the page is set to one.
 				type: 'group',
 				cls: `${SETTINGS_SECTION_CLASS} ${STACKED_TEXT_CLASS}`,
-				visible: () => !catalogue.readsNote(entry.id),
+				// A body shown as a form is edited there, and the text steps
+				// aside for it too; it comes back when the text does not read,
+				// with what is wrong in it, so it can be mended.
+				visible: () =>
+					!catalogue.readsNote(entry.id) && form.length === 0,
 				items: [
 					{
 						name: catalogue.bodyName,
-						desc: catalogue.bodyDesc,
+						desc: ProfileTextSource.withStatus(
+							catalogue.bodyDesc,
+							catalogue.problem(entry.id),
+						),
 						control: {
 							type: 'textarea',
 							key: profileControlKey(catalogue.bodyKey, entry.id),
@@ -137,6 +207,7 @@ function profilePage(
 					},
 				],
 			},
+			...formGroups(catalogue, entry.id, form),
 			{
 				// What a note template is applied to without being picked:
 				// declared here, beside its body, so a rule cannot outlive or
@@ -205,6 +276,14 @@ function profilePage(
 						},
 					},
 					{
+						name: 'Duplicate profile',
+						desc: 'Adds a copy of this profile under a new name and returns to the list.',
+						visible: () => catalogue.duplicable,
+						action: (): void => {
+							catalogue.duplicate(entry.id);
+						},
+					},
+					{
 						name: 'Delete profile',
 						desc: 'Removes this profile and returns to the list.',
 						action: (): void => {
@@ -258,7 +337,7 @@ function profileGroups(
 			key: catalogue.selectionKey,
 			// None is a real answer: a run then applies no profile of this kind.
 			options: {
-				'': 'None',
+				'': catalogue.noneLabel,
 				...Object.fromEntries(
 					entries.map((entry) => [entry.id, entry.name]),
 				),
@@ -272,7 +351,7 @@ function profileGroups(
 			name: catalogue.heading,
 			desc: catalogue.selectorDesc,
 			displayValue: () =>
-				inUse(catalogue.entries(settings))?.name ?? 'None',
+				inUse(catalogue.entries(settings))?.name ?? catalogue.noneLabel,
 			visible,
 			items: [
 				{

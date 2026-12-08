@@ -43,6 +43,20 @@ export function cliText(args: CliData, name: string): string | null {
 }
 
 /**
+ * The value of a parameter that may be stated empty, trimmed. The command
+ * line cannot state one empty - a parameter typed without its value arrives
+ * as a bare flag - so only a list of arguments read from saved text, where an
+ * empty value is written as such, answers '' here.
+ * @param args - The arguments as typed
+ * @param name - Parameter name
+ * @returns The value, '' when stated empty, or null when it was not given
+ */
+export function cliStatedText(args: CliData, name: string): string | null {
+	const raw = args[name];
+	return raw === undefined || raw === BARE ? null : raw.trim();
+}
+
+/**
  * Whether a bare-word flag was typed. `name=off` (or `false`, `no`, `0`) reads
  * as not typed, so a script can pass the flag's state rather than branch on it.
  * @param args - The arguments as typed

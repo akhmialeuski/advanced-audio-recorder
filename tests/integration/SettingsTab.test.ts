@@ -2568,6 +2568,11 @@ describe('AudioRecorderSettingTab', () => {
 
 		beforeEach(() => {
 			mockSettings.transcriptionEnabled = true;
+			// A preset's page has a row of the same name for the preset's own
+			// choice; these tests read the row of the settings.
+			mockSettings.profiles = mockSettings.profiles.filter(
+				(profile) => profile.kind !== 'runPreset',
+			);
 		});
 
 		it('shows the switch on for an engine that always returns the words', () => {
@@ -2921,6 +2926,199 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 		await tick();
 
 		expect(mockSettings.selectedProfileIds.dictionary).toBe('b');
+	});
+
+	describe('a transcription preset', () => {
+		/** The row key of one option of the preset under test. */
+		const optionKey = (param: string, id = 'p'): string =>
+			`profile.runPreset.option.${param}#${id}`;
+
+		/** The preset under test, as stored. */
+		const lesson = (): StoredProfile =>
+			at(
+				mockSettings.profiles.filter(
+					(profile) => profile.kind === 'runPreset',
+				),
+				0,
+			);
+
+		/** The names of the rows on a profile's page. */
+		const rowNames = (profileName: string): unknown[] => {
+			const page = everyItem(tab.getSettingDefinitions()).find(
+				(item) => item['name'] === profileName && 'items' in item,
+			);
+			return everyItem((page?.['items'] ?? []) as unknown[]).map(
+				(item) => item['name'],
+			);
+		};
+
+		beforeEach(() => {
+			mockSettings.transcriptionEnabled = true;
+			mockSettings.profiles = [
+				...mockSettings.profiles,
+				profileOf('llmCleanup', 'c', 'Lessons', 'Clean it.'),
+				profileOf(
+					'runPreset',
+					'p',
+					'Lesson',
+					'engine: gemini\ndictionary: Legal\ncleanup: Lessons',
+				),
+			];
+		});
+
+		it('shows the options as rows on its page, and its text no longer', () => {
+			expect(rowNames('Lesson')).toEqual(
+				expect.arrayContaining([
+					'Engine',
+					'Model',
+					'Language',
+					'Speaker diarization',
+					'Post-processing engine',
+					'Chapter guidance profile',
+				]),
+			);
+		});
+
+		it('keeps the pages of the other kinds as they were', () => {
+			expect(rowNames('Legal')).not.toContain('Engine');
+		});
+
+		it('reads an option through its row, as the control shows it', () => {
+			expect(tab.getControlValue(optionKey('engine'))).toBe('gemini');
+			expect(tab.getControlValue(optionKey('dictionary'))).toBe('Legal');
+			expect(tab.getControlValue(optionKey('diarize'))).toBe(false);
+		});
+
+		it('reads the row of a preset that is gone as the settings have it', () => {
+			expect(tab.getControlValue(optionKey('engine', 'gone'))).toBe(
+				mockSettings.transcriptionProvider,
+			);
+			expect(tab.getControlValue(optionKey('diarize', 'gone'))).toBe(
+				false,
+			);
+		});
+
+		it('writes a switch into the text of the preset and saves', async () => {
+			await tab.setControlValue(optionKey('diarize'), true);
+
+			expect(lesson().body.split('\n')).toContain('diarize: on');
+			expect(saveSettings).toHaveBeenCalledTimes(1);
+		});
+
+		it('takes the model of an engine picked on its row', async () => {
+			mockSettings.deepgramModel = 'nova-x';
+
+			await tab.setControlValue(optionKey('engine'), 'deepgram');
+
+			expect(lesson().body.split('\n')).toEqual(
+				expect.arrayContaining(['engine: deepgram', 'model: nova-x']),
+			);
+		});
+
+		it('keeps typed text at once and leaves the write to disk for later', () => {
+			void tab.setControlValue(optionKey('language'), 'pl, uk');
+
+			expect(lesson().body.split('\n')).toContain('language: pl, uk');
+			expect(saveSettings).not.toHaveBeenCalled();
+		});
+
+		it('saves nothing new into a preset that is gone', async () => {
+			const before = lesson().body;
+
+			await tab.setControlValue(optionKey('diarize', 'gone'), true);
+
+			expect(lesson().body).toBe(before);
+		});
+
+		// A preset names a profile by its name: renamed under it, the
+		// profile left the preset unable to run.
+		it('follows a profile it names to the name the profile is given', async () => {
+			profileAction('Legal', 'Rename profile')();
+			lastPrompt().onSubmit('Contracts');
+			await tick();
+
+			expect(lesson().body.split('\n')).toContain(
+				'dictionary: Contracts',
+			);
+			expect(tab.getControlValue(optionKey('dictionary'))).toBe(
+				'Contracts',
+			);
+		});
+
+		it('names none once a profile it names is deleted', async () => {
+			profileAction('Legal', 'Delete profile')();
+			await tick();
+
+			expect(lesson().body.split('\n')).toContain('dictionary: none');
+			expect(tab.getControlValue(optionKey('engine'))).toBe('gemini');
+		});
+
+		it('copies itself under a free name and leaves its page', async () => {
+			profileAction('Lesson', 'Duplicate profile')();
+			await tick();
+
+			const presets = mockSettings.profiles.filter(
+				(profile) => profile.kind === 'runPreset',
+			);
+			expect(presets.map((profile) => profile.name)).toEqual([
+				'Lesson',
+				'Lesson copy',
+			]);
+			expect(at(presets, 1).body).toBe(lesson().body);
+			expect(at(presets, 1).id).not.toBe('p');
+			expect(jest.mocked(closeSettingsPage)).toHaveBeenCalledTimes(1);
+		});
+
+		it('offers no copy of a profile of another kind', () => {
+			const page = everyItem(tab.getSettingDefinitions()).find(
+				(item) => item['name'] === 'Legal' && 'items' in item,
+			);
+			const row = everyItem((page?.['items'] ?? []) as unknown[]).find(
+				(item) => item['name'] === 'Duplicate profile',
+			);
+
+			expect((row?.['visible'] as () => boolean)()).toBe(false);
+		});
+
+		it('starts a new preset as the whole run the settings make', async () => {
+			mockSettings.transcriptionLanguage = 'de';
+			const page = everyItem(tab.getSettingDefinitions()).find(
+				(item) =>
+					item['name'] === 'Transcription presets' && 'items' in item,
+			);
+			const list = everyItem((page?.['items'] ?? []) as unknown[]).find(
+				(item) => item['type'] === 'list',
+			);
+
+			(list?.['addItem'] as { action: () => void }).action();
+			await tick();
+
+			const added = at(
+				mockSettings.profiles.filter(
+					(profile) => profile.kind === 'runPreset',
+				),
+				1,
+			);
+			expect(added.body.split('\n')).toEqual(
+				expect.arrayContaining([
+					'language: de',
+					`engine: ${mockSettings.transcriptionProvider}`,
+					'diarize: off',
+					'dictionary: Legal',
+				]),
+			);
+		});
+
+		it('calls picking no preset the default of the general settings', () => {
+			const picker = everyItem(tab.getSettingDefinitions()).find(
+				(item) => item['name'] === 'Default preset',
+			);
+
+			expect(
+				(picker?.['control'] as { options: Record<string, string> })
+					.options[''],
+			).toBe('Default (general settings)');
+		});
 	});
 
 	/**

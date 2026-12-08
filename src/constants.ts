@@ -1286,8 +1286,8 @@ export const LANGUAGE_LESSON_PRESET_ID = 'shipped-run-preset-language-lesson';
  * What the shipped language lesson preset sets: the one engine that reads a
  * list of languages, speaker labels to tell the tutor from the student, and
  * the cleanup profile written for lessons. It names no language, which is the
- * lesson's own: the user adds a `language` line, or saves the dialog's
- * options as a preset of their own.
+ * lesson's own: the options it leaves out are stated as the settings have
+ * them when it is first loaded, and the user sets the language on its page.
  */
 export const LANGUAGE_LESSON_PRESET_BODY = [
 	'engine: gemini',

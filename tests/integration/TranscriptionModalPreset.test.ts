@@ -2,8 +2,9 @@
  * Tests the Preset row of the Transcribe dialog on the real dialog: a preset
  * picked sets the engine, the language and the switches the rows below show
  * and the run starts with, a second pick starts over from the settings, the
- * pick is remembered, a preset that cannot be read says why, and the options
- * as they stand are saved under a name.
+ * pick is remembered, a preset that cannot be read says why, the options
+ * changed since the pick are named and kept in the preset on request, and the
+ * options as they stand are saved under a name.
  * @module tests/integration/TranscriptionModalPreset.test
  */
 
@@ -60,6 +61,8 @@ interface Sut {
 	settings: AudioRecorderSettings;
 	remembered: jest.Mock;
 	saved: jest.Mock;
+	updated: jest.Mock;
+	edit: jest.Mock;
 	transcribe: jest.Mock;
 }
 
@@ -91,6 +94,13 @@ function open(overrides: Partial<AudioRecorderSettings> = {}): Sut {
 		settings.profiles = [...settings.profiles, preset];
 		return Promise.resolve(preset.id);
 	});
+	const updated = jest.fn((id: string, body: string) => {
+		settings.profiles = settings.profiles.map((profile) =>
+			profile.id === id ? { ...profile, body } : profile,
+		);
+		return Promise.resolve();
+	});
+	const edit = jest.fn();
 	const transcribe = jest.fn(() =>
 		Promise.resolve({ status: 'cancelled' as const }),
 	);
@@ -98,6 +108,8 @@ function open(overrides: Partial<AudioRecorderSettings> = {}): Sut {
 		transcriber: { transcribe },
 		onProfileSelected: remembered,
 		onPresetSaved: saved,
+		onPresetUpdated: updated,
+		onEditPresets: edit,
 	};
 	const modal = new TranscriptionModal(
 		new App(),
@@ -106,13 +118,29 @@ function open(overrides: Partial<AudioRecorderSettings> = {}): Sut {
 		options,
 	);
 	modal.onOpen();
-	return { modal, settings, remembered, saved, transcribe };
+	return { modal, settings, remembered, saved, updated, edit, transcribe };
+}
+
+/** What picking no preset is called. */
+const NO_PRESET = 'Default (general settings)';
+
+/**
+ * A button of the Preset row, by the icon it shows.
+ * @param sut - The dialog
+ * @param icon - save to update the preset, copy-plus to save a new one,
+ *   settings to edit the presets
+ */
+function presetButton(sut: Sut, icon: string): HTMLElement {
+	return el(
+		settingRow(sut.modal.contentEl, 'Preset'),
+		`${SETTING.extraButton}[data-icon="${icon}"]`,
+	);
 }
 
 /**
  * Picks a preset in the dialog's Preset row, by its name.
  * @param sut - The dialog
- * @param name - The option to pick, None for no preset
+ * @param name - The option to pick, {@link NO_PRESET} for no preset
  */
 function pick(sut: Sut, name: string): void {
 	const select = rowSelect(settingRow(sut.modal.contentEl, 'Preset'));
@@ -152,12 +180,12 @@ async function runSettings(sut: Sut): Promise<AudioRecorderSettings> {
 }
 
 describe('the Preset row of the Transcribe dialog', () => {
-	it('offers None and every preset, and opens on None', () => {
+	it('offers the default and every preset, and opens on the default', () => {
 		const sut = open();
 		const row = settingRow(sut.modal.contentEl, 'Preset');
 
 		expect(rowOptions(row)).toEqual([
-			'None',
+			NO_PRESET,
 			'Language lesson',
 			'Polish lesson',
 			'German',
@@ -196,11 +224,11 @@ describe('the Preset row of the Transcribe dialog', () => {
 		expect(shown(sut)).toEqual({ language: 'de', engine: 'deepgram' });
 	});
 
-	it('goes back to the settings as they stand with None', () => {
+	it('goes back to the settings as they stand with the default', () => {
 		const sut = open();
 		pick(sut, 'Polish lesson');
 
-		pick(sut, 'None');
+		pick(sut, NO_PRESET);
 
 		expect(shown(sut)).toEqual({ language: 'auto', engine: 'deepgram' });
 	});
@@ -275,6 +303,158 @@ describe('the Preset row of the Transcribe dialog', () => {
 	});
 });
 
+// A change made in the dialog is for one run. What was changed is named on
+// the row, and kept in the preset only when asked.
+describe('the options changed in the dialog since a preset was picked', () => {
+	/**
+	 * Types a language into the dialog's Language row.
+	 * @param sut - The dialog
+	 * @param value - The language
+	 */
+	function typeLanguage(sut: Sut, value: string): void {
+		const language = rowInput(settingRow(sut.modal.contentEl, 'Language'));
+		language.value = value;
+		language.dispatchEvent(new Event('input'));
+	}
+
+	/** What the Preset row says under its label. */
+	const desc = (sut: Sut): string =>
+		rowDescription(settingRow(sut.modal.contentEl, 'Preset')) ?? '';
+
+	/** Whether the button that keeps the changes in the preset is off. */
+	const updateOff = (sut: Sut): boolean =>
+		presetButton(sut, 'save').classList.contains('is-disabled');
+
+	it('names none right after the pick, and has nothing to keep', () => {
+		const sut = open();
+
+		pick(sut, 'Polish lesson');
+
+		expect(desc(sut)).toContain('Sets every option below at once');
+		expect(updateOff(sut)).toBe(true);
+	});
+
+	it('names an option as soon as it is changed, without a redraw', () => {
+		const sut = open();
+		pick(sut, 'Polish lesson');
+
+		typeLanguage(sut, 'pl, be');
+
+		expect(desc(sut)).toBe(
+			'Changed for this run: language. Update preset keeps them in the preset.',
+		);
+		expect(updateOff(sut)).toBe(false);
+	});
+
+	it('names it no longer once it is changed back', () => {
+		const sut = open();
+		pick(sut, 'Polish lesson');
+		typeLanguage(sut, 'pl, be');
+
+		typeLanguage(sut, 'pl, uk');
+
+		expect(desc(sut)).toContain('Sets every option below at once');
+		expect(updateOff(sut)).toBe(true);
+	});
+
+	it('keeps only the changed options in the preset, and counts from there', async () => {
+		const sut = open();
+		pick(sut, 'Polish lesson');
+		typeLanguage(sut, 'pl, be');
+
+		presetButton(sut, 'save').click();
+		await tick();
+
+		// The lines the preset had stay as they were, remark for remark; the
+		// options it left to the settings are not written into it.
+		expect(sut.updated).toHaveBeenCalledWith(
+			LESSON.id,
+			'engine: gemini\nlanguage: pl, be\ndiarize: on',
+		);
+		expect(desc(sut)).toContain('Sets every option below at once');
+		expect(updateOff(sut)).toBe(true);
+		expect(shown(sut)).toEqual({ language: 'pl, be', engine: 'gemini' });
+	});
+
+	it('picks the updated preset up again as it was updated', async () => {
+		const sut = open();
+		pick(sut, 'Polish lesson');
+		typeLanguage(sut, 'pl, be');
+		presetButton(sut, 'save').click();
+		await tick();
+
+		pick(sut, 'German');
+		pick(sut, 'Polish lesson');
+
+		expect(shown(sut)).toEqual({ language: 'pl, be', engine: 'gemini' });
+	});
+
+	it('has no preset to keep a change in on the default', () => {
+		const sut = open();
+
+		typeLanguage(sut, 'de');
+		presetButton(sut, 'save').click();
+
+		expect(desc(sut)).toBe(
+			'Changed for this run: language. Save as a new preset to keep them.',
+		);
+		expect(updateOff(sut)).toBe(true);
+		expect(sut.updated).not.toHaveBeenCalled();
+	});
+
+	it('leaves a preset read from a note to the note', () => {
+		const sut = open();
+		sut.settings.profiles = sut.settings.profiles.map((profile) =>
+			profile.id === LESSON.id
+				? { ...profile, sourcePath: 'Presets/Lesson.md' }
+				: profile,
+		);
+		pick(sut, 'Polish lesson');
+
+		typeLanguage(sut, 'pl, be');
+
+		expect(updateOff(sut)).toBe(true);
+		expect(desc(sut)).toContain('Save as a new preset to keep them');
+	});
+
+	it('leaves a preset that could not be applied alone', () => {
+		const sut = open();
+		pick(sut, 'Lectures');
+
+		typeLanguage(sut, 'de');
+
+		expect(updateOff(sut)).toBe(true);
+		expect(desc(sut)).toContain('No profile named "Lectures"');
+	});
+
+	// With no note at hand the dialog writes a file instead of into a note.
+	// That is its own fitting of the run, not a choice to keep in a preset.
+	it('does not count what the dialog itself fitted to the note at hand', async () => {
+		const sut = open({ transcriptDestination: 'note' });
+		pick(sut, 'Polish lesson');
+
+		expect(desc(sut)).toContain('Sets every option below at once');
+
+		typeLanguage(sut, 'pl, be');
+		await internalsOf<{ savePreset: (name: string) => Promise<void> }>(
+			sut.modal,
+		).savePreset('Tuesday lesson');
+
+		const [, body] = at(sut.saved.mock.calls as [string, string][], 0);
+		expect(body.split('\n')).toEqual(
+			expect.arrayContaining(['destination: note', 'language: pl, be']),
+		);
+	});
+
+	it('opens the presets where they are edited', () => {
+		const sut = open();
+
+		presetButton(sut, 'settings').click();
+
+		expect(sut.edit).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('saving the options of the dialog as a preset', () => {
 	/**
 	 * Saves the dialog's options under a name, as confirming the name does.
@@ -290,20 +470,14 @@ describe('saving the options of the dialog as a preset', () => {
 	it('saves nothing on the button alone, before a name is confirmed', () => {
 		const sut = open();
 
-		el(
-			settingRow(sut.modal.contentEl, 'Preset'),
-			SETTING.extraButton,
-		).click();
+		presetButton(sut, 'copy-plus').click();
 
 		expect(sut.saved).not.toHaveBeenCalled();
 	});
 
 	it('saves under the name confirmed in the name dialog', async () => {
 		const sut = open();
-		el(
-			settingRow(sut.modal.contentEl, 'Preset'),
-			SETTING.extraButton,
-		).click();
+		presetButton(sut, 'copy-plus').click();
 		const naming = defined(modalInstances.at(-1), 'the name dialog');
 		naming.onOpen();
 

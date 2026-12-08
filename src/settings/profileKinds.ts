@@ -26,7 +26,7 @@ import { parseDictionary } from '../transcription/dictionary';
 import { LlmTask } from '../transcription/llmPostProcess';
 import { parseParticipantBody } from '../speakers/participantRoster';
 import { RUN_PARAMS } from '../transcription/runOptions';
-import { presetOptionCount } from '../transcription/runPreset';
+import { presetDigest } from '../transcription/presetEdit';
 import { findPartProfile } from './profileResolution';
 import { RUN_VARIABLES } from '../templates/runVariables';
 import type { TemplateCatalog } from '../templates/templateCatalog';
@@ -95,6 +95,11 @@ export interface ProfileKind {
 	 * another part of its catalogue entry.
 	 */
 	readonly summary: (profile: Profile) => string;
+	/**
+	 * What the picker calls picking no profile of this kind. Absent for the
+	 * kinds where that is plainly None.
+	 */
+	readonly noneLabel?: string;
 	/** Whether this kind is on screen at all. */
 	readonly visible: (settings: AudioRecorderSettings) => boolean;
 	/**
@@ -113,6 +118,11 @@ export interface ProfileKind {
 	readonly routeTagKey: string;
 	/** Control key namespace of a profile's folder rule, per profile. */
 	readonly routeFolderKey: string;
+	/**
+	 * Control key namespace of the rows of a profile whose body is shown as a
+	 * form, one row per option: a preset's. Each row adds its option's name.
+	 */
+	readonly optionKey: string;
 }
 
 /** What a body written as a template may use, and how it is checked. */
@@ -163,6 +173,7 @@ type ProfileKindSpec = Omit<
 	| 'noteKey'
 	| 'routeTagKey'
 	| 'routeFolderKey'
+	| 'optionKey'
 >;
 
 /**
@@ -181,6 +192,7 @@ function defineKind(spec: ProfileKindSpec): ProfileKind {
 		noteKey: `profile.${spec.id}.note`,
 		routeTagKey: `profile.${spec.id}.routeTag`,
 		routeFolderKey: `profile.${spec.id}.routeFolder`,
+		optionKey: `profile.${spec.id}.option`,
 	};
 }
 
@@ -252,10 +264,11 @@ function promptSelectionDesc(what: string): string {
  * @returns The number of options it sets, or that its text does not read
  */
 function presetSummary(profile: Profile): string {
-	const count = presetOptionCount(profile.body);
-	return count === null
-		? 'an option that cannot be read'
-		: countSummary(count, 'option', 'options');
+	const digest = presetDigest(profile.body);
+	if (digest === null) {
+		return 'an option that cannot be read';
+	}
+	return digest === '' ? 'no options' : digest;
 }
 
 /**
@@ -270,12 +283,13 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		section: ProfileSection.Transcription,
 		heading: 'Transcription presets',
 		catalogueDesc:
-			'Named sets of run options: the engine, its model, the language, the switches and the profiles. Pick one in the Transcribe dialog to set them all at once.',
-		selectionName: 'Preset',
+			'Named sets of every option of a run: the engines and their models, the language, the switches and the profiles. Pick one in the Transcribe dialog to set them all at once.',
+		selectionName: 'Default preset',
 		selectionDesc:
-			'Preset the Transcribe dialog opens with; None opens it with the settings as they stand.',
+			'Preset the Transcribe dialog opens with, also after a recording; Default opens it with the settings as they stand.',
+		noneLabel: 'Default (general settings)',
 		bodyName: 'Options',
-		bodyDesc: `One option per line as name: value. An option left out stays as the settings have it. The names are those of the transcribe command: ${RUN_PARAMS.join(', ')}.`,
+		bodyDesc: `One option per line as name: value. The names are those of the transcribe command: ${RUN_PARAMS.join(', ')}.`,
 		summary: presetSummary,
 		visible: (settings) => settings.transcriptionEnabled,
 	}),

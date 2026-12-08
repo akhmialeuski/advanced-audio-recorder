@@ -84,3 +84,33 @@ export function parseProfileControlKey(
 		id: key.slice(separator + 1),
 	};
 }
+
+/**
+ * Control key for one option of one profile whose body is shown as a form.
+ * @param base - Key namespace of the kind's options
+ * @param param - The option the row edits
+ * @param id - Id of the profile the row belongs to
+ */
+export const optionControlKey = (
+	base: string,
+	param: string,
+	id: string,
+): string => profileControlKey(`${base}.${param}`, id);
+
+/**
+ * Reads an option control key back into the option and the profile.
+ * @param key - A key produced by {@link optionControlKey}
+ * @param base - Key namespace of the kind's options
+ * @returns The option and the profile id, or undefined for any other key
+ */
+export function parseOptionControlKey(
+	key: string,
+	base: string,
+): { param: string; id: string } | undefined {
+	const parsed = parseProfileControlKey(key);
+	const prefix = `${base}.`;
+	if (!parsed?.base.startsWith(prefix)) {
+		return undefined;
+	}
+	return { param: parsed.base.slice(prefix.length), id: parsed.id };
+}

@@ -406,7 +406,7 @@
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 5
+			"count": 4
 		}
 	},
 	"src/settings/apiKeySecrets.ts": {

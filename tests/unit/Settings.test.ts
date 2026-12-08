@@ -304,7 +304,91 @@ describe('Settings', () => {
 	describe('mergeSettings', () => {
 		it('returns default settings when given empty object', () => {
 			const result = mergeSettings({});
-			expect(result).toEqual(DEFAULT_SETTINGS);
+			// The shipped preset is completed on load, so its text is the
+			// one field that grows; everything else is the defaults.
+			expect({
+				...result,
+				profiles: result.profiles.map((profile) => ({
+					...profile,
+					body: profile.kind === 'runPreset' ? '' : profile.body,
+				})),
+			}).toEqual({
+				...DEFAULT_SETTINGS,
+				profiles: DEFAULT_SETTINGS.profiles.map((profile) => ({
+					...profile,
+					body: profile.kind === 'runPreset' ? '' : profile.body,
+				})),
+			});
+		});
+
+		// A preset states its whole run. One stored before an option existed
+		// left that option to the settings, so the run it made changed when
+		// they did; on load it is given the option as its run has it today.
+		describe('a preset stored before it stated every option', () => {
+			const stored = {
+				transcriptionEnabled: true,
+				transcriptionProvider: 'deepgram' as const,
+				transcriptionLanguage: 'de',
+				transcriptDestination: 'both' as const,
+				profiles: [
+					{
+						id: 'old',
+						kind: 'runPreset' as const,
+						name: 'Old',
+						body: '# lessons\nengine: gemini\ndiarize: on',
+					},
+					{
+						id: 'noted',
+						kind: 'runPreset' as const,
+						name: 'Noted',
+						body: 'engine: gemini',
+						sourcePath: 'Presets/Noted.md',
+					},
+				],
+			};
+			const bodyOf = (id: string): string =>
+				mergeSettings(stored).profiles.find(
+					(profile) => profile.id === id,
+				)?.body ?? '';
+
+			it('keeps its lines and states the rest as the settings have it', () => {
+				const lines = bodyOf('old').split('\n');
+
+				expect(lines.slice(0, 3)).toEqual([
+					'# lessons',
+					'engine: gemini',
+					'diarize: on',
+				]);
+				expect(lines).toEqual(
+					expect.arrayContaining([
+						'language: de',
+						'destination: both',
+						`model: ${DEFAULT_SETTINGS.geminiModel}`,
+						'words: off',
+						'heading: ## Transcript',
+					]),
+				);
+			});
+
+			it('is completed the same way each time it loads', () => {
+				const once = mergeSettings(stored);
+
+				expect(mergeSettings(once).profiles).toEqual(once.profiles);
+			});
+
+			it('leaves a preset read from a note to the note', () => {
+				expect(bodyOf('noted')).toBe('engine: gemini');
+			});
+
+			it('does not write into the profiles the defaults hold', () => {
+				mergeSettings({});
+
+				expect(
+					DEFAULT_SETTINGS.profiles.find(
+						(profile) => profile.kind === 'runPreset',
+					)?.body,
+				).not.toContain('language:');
+			});
 		});
 
 		it('overrides specific settings while keeping defaults', () => {

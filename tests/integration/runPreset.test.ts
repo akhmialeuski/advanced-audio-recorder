@@ -2,17 +2,19 @@
  * Tests a transcription preset: its text read into the choices of a run, the
  * words a wrong line is refused in, the settings it leaves alone, and the text
  * that saves a run's choices so that reading it back makes the same run.
- * @module tests/unit/runPreset.test
+ * @module tests/integration/runPreset.test
  */
 
 import {
 	argsWithPreset,
 	presetArgs,
+	completePresetBody,
 	presetBodyOf,
-	presetOptionCount,
 	presetRun,
 	runWithPreset,
+	withPresetOption,
 } from 'src/transcription/runPreset';
+import { currentRunOptions, RUN_PARAMS } from 'src/transcription/runOptions';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { LANGUAGE_LESSON_CLEANUP_PROFILE_ID } from 'src/constants';
 import { valueOrThrow } from 'src/utils/refusal';
@@ -173,16 +175,6 @@ describe('argsWithPreset', () => {
 	});
 });
 
-describe('presetOptionCount', () => {
-	it('counts the options a preset sets', () => {
-		expect(presetOptionCount(LESSON)).toBe(7);
-	});
-
-	it('answers null for text that does not read as a preset', () => {
-		expect(presetOptionCount('just some words')).toBeNull();
-	});
-});
-
 describe('presetBodyOf', () => {
 	it('states the engine, its model, the language and the switches of a run', () => {
 		const lesson = valueOrThrow(presetRun(EVERYDAY, LESSON)).apply(
@@ -203,13 +195,26 @@ describe('presetBodyOf', () => {
 		);
 	});
 
-	it('names the prompt profile of the task the run uses and of no other', () => {
+	// A preset holds the whole run, so the task can be changed for one run in
+	// the dialog and still find the profile the preset keeps for it.
+	it('names the prompt profile of every task, not only of the one in use', () => {
 		const body = presetBodyOf(EVERYDAY);
 
-		expect(body).toMatch(/^cleanup: /m);
-		expect(body).not.toMatch(
-			/^(summary|translation|instruction|template): /m,
-		);
+		for (const param of [
+			'cleanup',
+			'summary',
+			'translation',
+			'instruction',
+			'template',
+		]) {
+			expect(body).toMatch(new RegExp(`^${param}: `, 'm'));
+		}
+	});
+
+	it('states every option of a run, so nothing is left to the settings', () => {
+		const stated = valueOrThrow(presetArgs(presetBodyOf(EVERYDAY)));
+
+		expect(Object.keys(stated).sort()).toEqual([...RUN_PARAMS].sort());
 	});
 
 	it('names the note template of a run that builds the note from one, and reads it back', () => {
@@ -286,7 +291,7 @@ describe('a preset saved with the language setting left empty', () => {
 		const body = presetBodyOf({ ...EVERYDAY, transcriptionLanguage: '' });
 
 		expect(body.split('\n')).toContain('language: auto');
-		expect(presetOptionCount(body)).not.toBeNull();
+		expect(valueOrThrow(presetArgs(body)).language).toBe('auto');
 	});
 });
 
@@ -338,5 +343,260 @@ describe('a saved preset named beside an engine on the command line', () => {
 		).apply(withSaved);
 
 		expect(run.deepgramModel).toBe('nova-2');
+	});
+});
+
+/** Settings that differ from the defaults in every option a run has. */
+const UNUSUAL = mergeSettings({
+	transcriptionEnabled: true,
+	transcriptionProvider: 'gemini',
+	geminiModel: 'gemini-4-hydrogen',
+	transcriptionLanguage: 'pl, uk',
+	transcriptionTranslateToEnglish: true,
+	transcriptionDiarize: true,
+	transcriptionWordTimestamps: true,
+	transcriptionAdvancedSettingsEnabled: true,
+	transcriptionAdvancedEnabled: true,
+	advancedSecondPassMinRatio: 0.85,
+	advancedLlmProvider: 'anthropic',
+	transcriptDestination: 'both',
+	transcriptFileFormat: 'srt',
+	transcriptHeading: '',
+	transcriptIncludeTimestamps: false,
+	transcriptTimestampLinks: false,
+	transcriptIncludeSpeakers: false,
+	transcriptMergeConsecutiveSpeaker: false,
+	llmPostProcessEnabled: true,
+	llmProvider: 'mistral',
+	llmPostProcessTask: 'translate',
+	llmTranslateTargetLanguage: 'Polish',
+	llmTemplateOutput: 'separate',
+	llmTemplateTaskStyle: 'tasks',
+	transcriptionAutoChaptersOnTranscribe: true,
+	chaptersLlmProvider: 'deepseek',
+});
+
+// The class of defect this guards against is an option a run reads that a
+// preset does not carry: every option is checked, not the ones known today.
+describe('a preset saved from settings unlike the defaults in every option', () => {
+	const PLAIN = mergeSettings({ transcriptionEnabled: true });
+
+	it('differs from the defaults in every option, so none is checked by accident', () => {
+		const plain = new Map(currentRunOptions(PLAIN));
+		// A profile is named by its name, and the two settings hold the same
+		// profiles, so those are told apart by the tests of the pickers.
+		const same = currentRunOptions(UNUSUAL)
+			.filter(([param, value]) => plain.get(param) === value)
+			.map(([param]) => param);
+
+		expect(same).toEqual([
+			'participants',
+			'dictionary',
+			'guidance',
+			'cleanup',
+			'summary',
+			'translation',
+			'instruction',
+			'template',
+		]);
+	});
+
+	it('makes the same run when read back over the defaults', () => {
+		const again = valueOrThrow(
+			presetRun(PLAIN, presetBodyOf(UNUSUAL)),
+		).apply(PLAIN);
+
+		expect(currentRunOptions(again)).toEqual(currentRunOptions(UNUSUAL));
+	});
+
+	it('keeps a line of text that is empty, rather than leaving it to the settings', () => {
+		const body = presetBodyOf(UNUSUAL);
+
+		expect(body.split('\n')).toContain('heading:');
+		expect(valueOrThrow(presetRun(PLAIN, body)).apply(PLAIN)).toMatchObject(
+			{ transcriptHeading: '' },
+		);
+	});
+});
+
+describe('the models of a run', () => {
+	it('sets the model of the engine each job calls', () => {
+		const run = valueOrThrow(
+			presetRun(
+				EVERYDAY,
+				[
+					'llm: anthropic',
+					'llmmodel: claude-a',
+					'chaptersllm: mistral',
+					'chaptersmodel: mistral-b',
+					'agentsllm: deepseek',
+					'agentsmodel: deepseek-c',
+				].join('\n'),
+			),
+		).apply(EVERYDAY);
+
+		expect(run).toMatchObject({
+			llmProvider: 'anthropic',
+			llmAnthropicModel: 'claude-a',
+			chaptersLlmProvider: 'mistral',
+			llmMistralModel: 'mistral-b',
+			advancedLlmProvider: 'deepseek',
+			llmDeepSeekModel: 'deepseek-c',
+		});
+	});
+
+	it('takes one model for two jobs on the same engine', () => {
+		const run = valueOrThrow(
+			presetRun(
+				EVERYDAY,
+				'llm: anthropic\nllmmodel: claude-a\nchaptersllm: anthropic\nchaptersmodel: claude-a',
+			),
+		).apply(EVERYDAY);
+
+		expect(run.llmAnthropicModel).toBe('claude-a');
+	});
+
+	it('refuses two models for one engine, which keeps one', () => {
+		expect(
+			presetRun(
+				EVERYDAY,
+				'llm: anthropic\nllmmodel: claude-a\nchaptersllm: anthropic\nchaptersmodel: claude-b',
+			),
+		).toEqual({
+			refusal:
+				'chaptersmodel=claude-b and llmmodel=claude-a name two models of the anthropic engine, which keeps one.',
+		});
+	});
+
+	it('refuses a number outside its bounds', () => {
+		expect(presetRun(EVERYDAY, 'safeguard: 2')).toEqual({
+			refusal: expect.stringContaining('safeguard=2'),
+		});
+	});
+
+	it('lets a model typed for an engine replace the one a preset states for it under another job', () => {
+		const withShared = {
+			...EVERYDAY,
+			profiles: [
+				...EVERYDAY.profiles,
+				{
+					id: 'preset-shared',
+					kind: 'runPreset' as const,
+					name: 'Shared',
+					body: 'engine: gemini\nmodel: gemini-a\nllm: gemini\nllmmodel: gemini-a',
+				},
+			],
+		};
+
+		const run = valueOrThrow(
+			runWithPreset(withShared, { preset: 'Shared', model: 'gemini-b' }),
+		).apply(withShared);
+
+		expect(run.geminiModel).toBe('gemini-b');
+	});
+});
+
+describe('withPresetOption', () => {
+	it('rewrites the line that stated the option, keeping remarks and order', () => {
+		expect(withPresetOption(LESSON, 'language', 'de').split('\n')).toEqual(
+			LESSON.replace('language: pl, uk', 'language: de').split('\n'),
+		);
+	});
+
+	it('adds a line for an option the text did not state', () => {
+		expect(withPresetOption('engine: gemini', 'words', 'on')).toBe(
+			'engine: gemini\nwords: on',
+		);
+	});
+
+	it('starts an empty text with the option', () => {
+		expect(withPresetOption('', 'words', 'on')).toBe('words: on');
+	});
+
+	it('leaves one line for an option stated twice', () => {
+		expect(
+			withPresetOption(
+				'words: on\nengine: gemini\nwords: off',
+				'words',
+				'on',
+			),
+		).toBe('words: on\nengine: gemini');
+	});
+
+	it('drops the line of an option stated no longer', () => {
+		expect(
+			withPresetOption('engine: gemini\nmodel: gemini-a', 'model', null),
+		).toBe('engine: gemini');
+	});
+
+	it('writes an empty value as a line that reads back as empty', () => {
+		const body = withPresetOption('', 'heading', '');
+
+		expect(body).toBe('heading:');
+		expect(presetArgs(body)).toEqual({ value: { heading: '' } });
+	});
+});
+
+// A preset stored before an option existed left that option to the settings.
+// Completed, it makes the same run, and goes on making it when they change.
+describe('completePresetBody', () => {
+	it('makes the same run as before over the settings it was completed over', () => {
+		const before = valueOrThrow(presetRun(EVERYDAY, LESSON)).apply(
+			EVERYDAY,
+		);
+
+		const completed = completePresetBody(EVERYDAY, LESSON);
+
+		expect(
+			currentRunOptions(
+				valueOrThrow(presetRun(EVERYDAY, completed)).apply(EVERYDAY),
+			),
+		).toEqual(currentRunOptions(before));
+	});
+
+	it('states every option, keeping the lines and remarks it had', () => {
+		const completed = completePresetBody(EVERYDAY, LESSON);
+
+		expect(completed.startsWith(LESSON)).toBe(true);
+		expect(Object.keys(valueOrThrow(presetArgs(completed))).sort()).toEqual(
+			[...RUN_PARAMS].sort(),
+		);
+	});
+
+	it('no longer follows the settings in what it used to leave out', () => {
+		const completed = completePresetBody(EVERYDAY, LESSON);
+		const later = { ...EVERYDAY, transcriptionWordTimestamps: true };
+
+		expect(
+			valueOrThrow(presetRun(later, completed)).apply(later)
+				.transcriptionWordTimestamps,
+		).toBe(false);
+		// The text as it was written follows them, which is what completing
+		// it ends.
+		expect(
+			valueOrThrow(presetRun(later, LESSON)).apply(later)
+				.transcriptionWordTimestamps,
+		).toBe(true);
+	});
+
+	it('takes the model of the engine the preset names, not of the one the settings do', () => {
+		const completed = completePresetBody(EVERYDAY, 'engine: gemini');
+
+		expect(valueOrThrow(presetArgs(completed)).model).toBe(
+			EVERYDAY.geminiModel,
+		);
+	});
+
+	it('changes nothing in a preset that is complete', () => {
+		const completed = completePresetBody(EVERYDAY, LESSON);
+
+		expect(completePresetBody(EVERYDAY, completed)).toBe(completed);
+	});
+
+	it('leaves text that does not read for the user to mend', () => {
+		expect(completePresetBody(EVERYDAY, 'speed: fast')).toBe('speed: fast');
+		expect(completePresetBody(EVERYDAY, 'cleanup: Lectures')).toBe(
+			'cleanup: Lectures',
+		);
 	});
 });

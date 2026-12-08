@@ -26,9 +26,11 @@ import {
 } from '../../transcription/api';
 import {
 	CHOICES,
-	MODEL_PARAM,
+	MODELS,
+	NUMBERS,
 	PROFILES,
 	SWITCHES,
+	TEXTS,
 	type TranscriptionRun,
 } from '../../transcription/runOptions';
 import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
@@ -49,7 +51,12 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 		'<codes>',
 		'Language code, several separated by commas, or auto.',
 	),
-	[MODEL_PARAM]: valueParam('<id>', 'Model of the engine the run uses.'),
+	...Object.fromEntries(
+		MODELS.map((option) => [
+			option.param,
+			valueParam('<id>', option.description),
+		]),
+	),
 	[PRESET_PARAM]: valueParam(
 		'<preset>',
 		'Transcription preset the run starts from, by name. Other parameters override it.',
@@ -64,6 +71,21 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 		SWITCHES.map((option) => [
 			option.param,
 			choiceParam(['on', 'off'], option.description),
+		]),
+	),
+	...Object.fromEntries(
+		TEXTS.map((option) => [
+			option.param,
+			valueParam('<text>', option.description),
+		]),
+	),
+	...Object.fromEntries(
+		NUMBERS.map((option) => [
+			option.param,
+			valueParam(
+				`<${String(option.min)}-${String(option.max)}>`,
+				option.description,
+			),
 		]),
 	),
 	...Object.fromEntries(

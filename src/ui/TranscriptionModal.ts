@@ -75,7 +75,11 @@ import {
 } from '../settings/profiles';
 import type { SaveProgress } from '../types';
 import { presetBodyOf, settingsWithPreset } from '../transcription/runPreset';
-import { renderPresetRow } from './presetRow';
+import { type PresetRow, renderPresetRow } from './presetRow';
+import {
+	changedRunOptions,
+	withPresetOptions,
+} from '../transcription/presetEdit';
 import { focusPlace, restoreFocus } from './focusAcrossRender';
 import { createProgressBar, type ProgressBar } from './progressBar';
 import { addTaskProfilePicker } from './taskProfilePicker';
@@ -120,6 +124,13 @@ export type TranscriptionModalOptions = {
 	 * button then saves nothing.
 	 */
 	onPresetSaved?: (name: string, body: string) => Promise<string>;
+	/**
+	 * Keeps the options changed in the dialog in the preset picked there, as
+	 * its new text. Absent where nothing can keep one.
+	 */
+	onPresetUpdated?: (id: string, body: string) => Promise<void>;
+	/** Opens the presets where they are edited. */
+	onEditPresets?: () => void;
 	/**
 	 * Runs the transcription with the plugin's services: the sidecar store,
 	 * the session total and the chapters that follow a run. The dialog only
@@ -208,6 +219,16 @@ export class TranscriptionModal extends PluginModal {
 	/** Why the picked preset could not be applied, shown on its row. */
 	private presetProblem: string | null = null;
 	/**
+	 * The run as the picked preset left it, which a change in the dialog is
+	 * told from; and that preset's whole run as text, before the dialog
+	 * fitted it to the note at hand, which is what a preset saved from here
+	 * starts from.
+	 */
+	private pickedSettings: AudioRecorderSettings;
+	private pickedBody = '';
+	/** The Preset row, refreshed when an option below it changes. */
+	private presetRow: PresetRow | null = null;
+	/**
 	 * Note the transcript is inserted into and timecode links are built
 	 * against - resolved once at construction so the run targets the right
 	 * note even if the active pane changes before it starts. Kept as the
@@ -234,6 +255,7 @@ export class TranscriptionModal extends PluginModal {
 		super(app);
 		// Shallow copy is enough: every option edited here is a primitive.
 		this.runSettings = { ...getSettings() };
+		this.pickedSettings = this.runSettings;
 		// Prefer an explicit note (transcribe-on-save passes the note the
 		// recording embed was inserted into); otherwise the active Markdown
 		// note. When neither exists (e.g. the audio file itself is the active
@@ -273,6 +295,7 @@ export class TranscriptionModal extends PluginModal {
 			presetId,
 		);
 		this.presetProblem = problem;
+		this.pickedBody = presetBodyOf(settings);
 		Object.assign(this.runSettings, settings);
 		this.runSettings.transcriptDestination = effectiveTranscriptDestination(
 			this.runSettings.transcriptDestination,
@@ -280,6 +303,53 @@ export class TranscriptionModal extends PluginModal {
 			writesTemplateNote(this.runSettings),
 		);
 		this.route = this.routeTemplate();
+		this.pickedSettings = { ...this.runSettings };
+	}
+
+	/**
+	 * The options changed in the dialog since the preset was picked, each
+	 * with the value it has now.
+	 */
+	private changedOptions(): [param: string, value: string][] {
+		return changedRunOptions(this.pickedSettings, this.runSettings);
+	}
+
+	/**
+	 * The picked preset's run with the dialog's changes over it, as text.
+	 * What the dialog itself fitted to the note at hand - a destination that
+	 * needs a note, the template the note calls for - is no change of the
+	 * user's and stays out of it.
+	 */
+	private presetBodyNow(): string {
+		return withPresetOptions(
+			this.getSettings(),
+			this.pickedBody,
+			this.changedOptions(),
+		);
+	}
+
+	/**
+	 * Keeps the dialog's changes in the picked preset, and counts changes
+	 * from there on. The changes are laid over the preset's own text, so its
+	 * remarks and the order of its lines stay as they were written.
+	 */
+	private async updatePreset(): Promise<void> {
+		const live = this.getSettings();
+		const preset = selectedProfile(
+			this.runSettings,
+			ProfileKindId.RunPreset,
+		);
+		if (!preset) {
+			return;
+		}
+		await this.options.onPresetUpdated?.(
+			preset.id,
+			withPresetOptions(live, preset.body, this.changedOptions()),
+		);
+		this.runSettings.profiles = this.getSettings().profiles;
+		this.pickedBody = this.presetBodyNow();
+		this.pickedSettings = { ...this.runSettings };
+		this.renderConfig();
 	}
 
 	/**
@@ -311,6 +381,15 @@ export class TranscriptionModal extends PluginModal {
 	private routeOnTemplateTask(): void {
 		if (this.route === undefined) {
 			this.route = this.routeTemplate();
+			// The note's template is the dialog's fitting, not a change of
+			// the user's, so it is no difference from the preset picked.
+			this.pickedSettings.selectedProfileIds = {
+				...this.pickedSettings.selectedProfileIds,
+				[ProfileKindId.LlmTemplate]: selectedProfileId(
+					this.runSettings,
+					ProfileKindId.LlmTemplate,
+				),
+			};
 		}
 	}
 
@@ -319,15 +398,15 @@ export class TranscriptionModal extends PluginModal {
 	 * @param name - The name the user gave it
 	 */
 	private async savePreset(name: string): Promise<void> {
-		const id = await this.options.onPresetSaved?.(
-			name,
-			presetBodyOf(this.runSettings),
-		);
+		const body = this.presetBodyNow();
+		const id = await this.options.onPresetSaved?.(name, body);
 		if (id === undefined) {
 			return;
 		}
 		this.runSettings.profiles = this.getSettings().profiles;
 		setSelectedProfileId(this.runSettings, ProfileKindId.RunPreset, id);
+		this.pickedBody = body;
+		this.pickedSettings = { ...this.runSettings };
 		this.renderConfig();
 	}
 
@@ -458,6 +537,7 @@ export class TranscriptionModal extends PluginModal {
 			// remember - which the LLM task and the two-pass toggle did not.
 			onValueChanged: () => {
 				this.updateCostEstimate();
+				this.presetRow?.refresh();
 			},
 		};
 
@@ -472,10 +552,17 @@ export class TranscriptionModal extends PluginModal {
 			s.transcriptionDiarize,
 			s,
 		);
-		renderPresetRow(container, {
+		this.presetRow = renderPresetRow(container, {
 			app: this.app,
 			settings: s,
 			problem: this.presetProblem,
+			changed: () => this.changedOptions().map(([param]) => param),
+			onUpdate: () => {
+				void this.updatePreset();
+			},
+			onEdit: () => {
+				this.options.onEditPresets?.();
+			},
 			onPick: (id) => {
 				this.pickPreset(id);
 				void this.options.onProfileSelected?.(

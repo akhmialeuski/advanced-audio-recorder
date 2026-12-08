@@ -102,6 +102,10 @@ describe('settings definitions', () => {
 	let profileTemplated: boolean;
 	let profileSourcePath: string;
 	let profileReadsNote: boolean;
+	let profileForm: ReturnType<ProfileCatalogue['form']>;
+	let profileProblem: string;
+	let profileDuplicable: boolean;
+	let duplicateProfile: jest.Mock;
 	let profileEntries: ReturnType<ProfileCatalogue['entries']>;
 	let selectedProfileId: string;
 	let removeModel: jest.Mock;
@@ -128,6 +132,10 @@ describe('settings definitions', () => {
 		profileTemplated = false;
 		profileSourcePath = '';
 		profileReadsNote = false;
+		profileForm = [];
+		profileProblem = '';
+		profileDuplicable = false;
+		duplicateProfile = jest.fn();
 		profileEntries = [
 			{
 				id: 'a',
@@ -230,6 +238,12 @@ describe('settings definitions', () => {
 			id: string,
 			setting: Setting,
 		) => () => void,
+		noneLabel: 'None',
+		optionKey: `${heading}.option`,
+		form: () => profileForm,
+		problem: () => profileProblem,
+		duplicable: profileDuplicable,
+		duplicate: duplicateProfile as (id: string) => void,
 		add: addProfile as () => void,
 		rename: renameProfile as (id: string) => void,
 		remove: removeProfile as (id: string) => void,
@@ -1477,6 +1491,186 @@ describe('settings definitions', () => {
 					key: 'Dictionary profiles id#a',
 				}),
 			);
+		});
+
+		describe('a profile whose body is shown as a form', () => {
+			/** One field of each kind of control a form has. */
+			const FORM: ReturnType<ProfileCatalogue['form']> = [
+				{
+					heading: 'Recognition',
+					fields: [
+						{
+							param: 'engine',
+							name: 'Engine',
+							desc: '',
+							control: 'dropdown',
+							options: { gemini: 'Google Gemini' },
+							placeholder: '',
+							min: 0,
+							max: 0,
+							step: 0,
+							shown: true,
+						},
+						{
+							param: 'model',
+							name: 'Model',
+							desc: '',
+							control: 'dropdown',
+							options: {},
+							placeholder: '',
+							min: 0,
+							max: 0,
+							step: 0,
+							shown: false,
+						},
+						{
+							param: 'language',
+							name: 'Language',
+							desc: 'Codes.',
+							control: 'text',
+							options: {},
+							placeholder: 'auto',
+							min: 0,
+							max: 0,
+							step: 0,
+							shown: true,
+						},
+					],
+				},
+				{
+					heading: 'Advanced',
+					fields: [
+						{
+							param: 'twopass',
+							name: 'Two-pass',
+							desc: '',
+							control: 'toggle',
+							options: {},
+							placeholder: '',
+							min: 0,
+							max: 0,
+							step: 0,
+							shown: true,
+						},
+						{
+							param: 'safeguard',
+							name: 'Safeguard',
+							desc: '',
+							control: 'number',
+							options: {},
+							placeholder: '',
+							min: 0.5,
+							max: 1,
+							step: 0.05,
+							shown: true,
+						},
+					],
+				},
+			];
+
+			/** The block of the page under a heading. */
+			const blockOf = (heading: string): GroupDefinition =>
+				at(
+					(
+						profilePageOf('Dictionary profiles', 'Standup')
+							.items as GroupDefinition[]
+					).filter((item) => item.heading === heading),
+					0,
+				);
+
+			it('gives every option a row bound to that option of that profile', () => {
+				profileForm = FORM;
+
+				expect(
+					blockOf('Recognition').items.map((item) => [
+						(item as RowDefinition).name,
+						(item as RowDefinition).control,
+					]),
+				).toEqual([
+					[
+						'Engine',
+						{
+							type: 'dropdown',
+							key: 'Dictionary profiles.option.engine#a',
+							options: { gemini: 'Google Gemini' },
+						},
+					],
+					[
+						'Language',
+						{
+							type: 'text',
+							key: 'Dictionary profiles.option.language#a',
+							placeholder: 'auto',
+						},
+					],
+				]);
+				expect(
+					blockOf('Advanced').items.map(
+						(item) => (item as RowDefinition).control,
+					),
+				).toEqual([
+					{
+						type: 'toggle',
+						key: 'Dictionary profiles.option.twopass#a',
+					},
+					{
+						type: 'number',
+						key: 'Dictionary profiles.option.safeguard#a',
+						min: 0.5,
+						max: 1,
+						step: 0.05,
+					},
+				]);
+			});
+
+			it('hides the text of the body while the form stands for it', () => {
+				const bodyShown = (): boolean => {
+					const stacked = (
+						profilePageOf('Dictionary profiles', 'Standup')
+							.items as GroupDefinition[]
+					).find((item) =>
+						(item.cls ?? '')
+							.split(' ')
+							.includes(STACKED_TEXT_CLASS),
+					);
+					return (stacked?.visible as () => boolean)();
+				};
+
+				expect(bodyShown()).toBe(true);
+
+				profileForm = FORM;
+
+				expect(bodyShown()).toBe(false);
+			});
+
+			it('says under the text what is wrong with a body that has no form', () => {
+				profileProblem = '"speed: fast" is not an option of a run.';
+
+				const desc = rowIn(
+					profilePageOf('Dictionary profiles', 'Standup'),
+					'Terms',
+				).desc as DocumentFragment;
+
+				expect(desc.lastChild?.textContent).toBe(
+					'"speed: fast" is not an option of a run.',
+				);
+			});
+
+			it('offers a copy only for a kind that can be copied', () => {
+				const duplicate = (): RowDefinition =>
+					rowIn(
+						profilePageOf('Dictionary profiles', 'Standup'),
+						'Duplicate profile',
+					);
+
+				expect((duplicate().visible as () => boolean)()).toBe(false);
+
+				profileDuplicable = true;
+				duplicate().action?.(createDiv(), 0);
+
+				expect((duplicate().visible as () => boolean)()).toBe(true);
+				expect(duplicateProfile).toHaveBeenCalledWith('a');
+			});
 		});
 
 		it('lays the body out under its name across the row', () => {

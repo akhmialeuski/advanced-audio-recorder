@@ -518,7 +518,7 @@ How the templates compose: each line takes its **timestamp** (wrapped by **Times
 
 When you run **Transcribe audio** from the context menu or the command palette, the dialog lets you override the global defaults **for that run only** - your saved settings are never changed. The dialog shows the source file name, four rows up front, and the estimated cost above the **Transcribe** button:
 
-- **Preset** - sets the options of the run at once from a named set. See [Transcription presets](#transcription-presets).
+- **Preset** - sets every option of the run at once from a named set, the ones under **More options** included. See [Transcription presets](#transcription-presets).
 - **Language** - `auto`, an ISO code, or several codes separated by commas.
 - **Participant profile** - shown only when the run will actually produce speaker labels. Picks the roster of names stored with this recording, so **Rename speakers** suggests the right people afterwards. The last pick is remembered and also applies to transcribe-on-save; profiles are created in the rename dialog. See [Naming speakers](#naming-speakers). It follows **Speaker diarization** under **More options**.
 - **Destination** - Insert into note / Save to file / Note and file / Save to file and link it in the note.
@@ -544,21 +544,28 @@ Options toggled mid-run do **not** change an in-flight job: the run snapshots it
 
 ### Transcription presets
 
-A preset keeps the options of one kind of recording under a name: the engine, its model, the language, the switches and the profiles. Picking it in the **Preset** row sets all of them at once, which replaces changing the engine, the language and the cleanup profile by hand before a lesson and back after it.
+A preset keeps every option of one kind of recording under a name: the engine and its model, the language, speaker labels and the participant profile, the dictionary and the two-pass mode, where the transcript goes and how it is laid out, the post-processing engine, its task and a prompt profile for each task, the note template, and the chapters with their engine and guidance. A language lesson, a daily sync of one team and a weekly meeting of another can each have one, and picking it in the **Preset** row sets all of it at once.
 
 ![The Transcribe audio dialog with the Polish lesson preset picked in the Preset row and the Language row below it holding pl, uk](images/transcription-dialog-preset.png)
 
 The row behaves as follows:
 
-- Picking a preset starts the options over from your saved settings with the preset laid over them, so a second pick keeps nothing of the first, and **None** goes back to the settings as they stand.
-- An option the preset does not name stays as your settings have it.
-- A row changed after the pick applies to that run only. The preset and your saved settings stay as they were.
+- Picking a preset sets every row of the dialog to what the preset holds, the ones under **More options** included. A second pick keeps nothing of the first, and **Default (general settings)** goes back to the settings as they stand.
+- A row changed after the pick applies to that run only, and the Preset row names what was changed. **Update preset** (the save icon) keeps those changes in the preset, and leaves its other lines as they were.
+- **Save as a new preset** (the copy icon) stores the options as the dialog shows them under a name you give. That is the quickest way to make a preset: set the dialog up once for a lesson, and save it.
+- **Edit presets** (the gear icon) opens the settings, where the presets are kept.
 - The pick is remembered. The dialog opens on it next time, which includes the transcription a recording starts on its own.
-- A preset that cannot be applied, for example one naming a profile that was deleted, says why on the row and changes nothing.
+- A preset that cannot be applied, for example one naming a profile that was deleted by hand in its text, says why on the row and changes nothing.
 
-The save button beside the dropdown stores the options as the dialog shows them under a name you give. That is the quickest way to make a preset: set the dialog up once for a lesson, and save it.
+What the dialog fits to the note at hand is not counted as a change: a run with no note open writes a file instead of into a note, and a note's tag, folder or `note-template` property picks its template, as [Which template a run applies](llm-post-processing.md#which-template-a-run-applies) describes.
 
-Presets are profiles, kept under **Settings > Advanced Audio Recorder > Transcription > Transcription presets**, where each has a page of its own. Its **Options** field holds one option per line as `name: value`, with the names the [transcribe command](command-line.md) takes, and a line starting with `#` is a remark:
+Presets are kept under **Settings > Advanced Audio Recorder > Transcription > Transcription presets**. **Default preset** above that entry is the preset the dialog opens with. The list shows each preset with its engine, language, speaker labels, task and chapters, and **Add profile** creates a new one holding the settings as they stand. Each preset has a page of its own with a row for every option, grouped as the settings group them: **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine on that page gives the preset the model the settings have for that engine, and the model rows offer the models listed for each engine under **Engines**. A page also has **Duplicate profile**, which copies the preset under a new name, as well as rename and delete.
+
+Renaming a participant, dictionary, prompt or chapter profile renames it in every preset naming it, and deleting one leaves those presets with none of that kind, so a preset never names a profile that is gone.
+
+A preset holds every option, so a change to the general settings does not change what a preset does. A preset saved by an earlier version, which named only some options, is given the rest when the plugin loads, as the run it made had them then.
+
+The preset is kept as text, one option per line as `name: value`, with the names the [transcribe command](command-line.md) takes; a line starting with `#` is a remark. A preset can take that text from a note, as [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms) describes for a glossary; its page then shows the note rather than the rows, and the dialog leaves it to the note. Text that does not read as a preset is shown on the page as text, with what is wrong in it, until it is mended:
 
 ```text
 engine: gemini
@@ -572,7 +579,7 @@ cleanup: Language lesson
 
 ![The page of the Polish lesson preset with its Preset switch on, the Source row set to typed text, and the Options field holding one option per line](images/settings-preset-page.png)
 
-The plugin ships a **Language lesson** preset that picks Google Gemini, speaker labels and the Language lesson cleanup profile. It names no language, so add a `language` line to it, or save a preset of your own from the dialog. Like any profile, a preset can take its text from a note, as [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms) describes for a glossary.
+The plugin ships a **Language lesson** preset that picks Google Gemini, speaker labels and the Language lesson cleanup profile. Set its **Language** row to the languages of your own lessons.
 
 ---
 
