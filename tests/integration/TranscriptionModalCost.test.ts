@@ -40,7 +40,7 @@ import {
 import { createFile } from '../helpers/createApp';
 import { tick } from '../helpers/async';
 import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
-import { rowSelect, rowToggle, settingRow } from '../helpers/settingRows';
+import { pickInRow, rowToggle, settingRow } from '../helpers/settingRows';
 
 type ModalInternals = {
 	updateCostEstimate: () => void;
@@ -387,9 +387,7 @@ describe('TranscriptionModal cost reactivity', () => {
 		expect(before).toContain('Post-processing (Clean up)');
 		expect(before).toContain('Estimated total for this run: ~$0.09');
 
-		const task = rowSelect(settingRow(modal.contentEl, 'LLM task'));
-		task.value = 'summary';
-		task.dispatchEvent(new Event('change'));
+		pickInRow(modal.contentEl, 'Post-processing task', 'summary');
 		await tick();
 
 		const text = internals.costEstimateEl?.textContent ?? '';

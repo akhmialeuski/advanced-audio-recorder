@@ -14,7 +14,11 @@ import {
 	runWithPreset,
 	withPresetOption,
 } from 'src/transcription/runPreset';
-import { currentRunOptions, RUN_PARAMS } from 'src/transcription/runOptions';
+import {
+	currentRunOptions,
+	transcriptionRun,
+} from 'src/transcription/runOptions';
+import { LANGUAGE, RUN_PARAMS, TEXTS } from 'src/transcription/runOptionTables';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { LANGUAGE_LESSON_CLEANUP_PROFILE_ID } from 'src/constants';
 import { valueOrThrow } from 'src/utils/refusal';
@@ -114,6 +118,28 @@ describe('presetRun', () => {
 			refusal: expect.stringContaining('is not an option of a run'),
 		});
 	});
+
+	// The settings row refused a language it could not use, while a preset
+	// and the command line took any text and sent it to the engine.
+	it.each([LANGUAGE, ...TEXTS].filter((option) => option.reject))(
+		'refuses a $param the settings row refuses',
+		(option) => {
+			for (const typed of ['polish', 'pl uk']) {
+				expect(option.reject?.(typed)).toEqual(expect.any(String));
+				expect(
+					presetRun(EVERYDAY, `${option.param}: ${typed}`),
+				).toEqual({
+					refusal: `${option.param}=${typed} is not accepted. ${String(option.reject?.(typed))}`,
+				});
+				expect(
+					transcriptionRun(EVERYDAY, { [option.param]: typed }),
+				).toEqual({ refusal: expect.stringContaining(typed) });
+			}
+			expect(presetRun(EVERYDAY, `${option.param}: pl, uk`)).toEqual({
+				value: expect.anything(),
+			});
+		},
+	);
 
 	it('refuses a profile that no longer exists by the name the preset gives', () => {
 		expect(presetRun(EVERYDAY, 'cleanup: Lectures')).toEqual({

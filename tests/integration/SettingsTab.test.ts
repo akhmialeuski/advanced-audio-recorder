@@ -31,7 +31,16 @@ import {
 	LLM_PROVIDER_IDS,
 	TRANSCRIPTION_PROVIDER_IDS,
 } from 'src/constants';
-import { PROFILE_KINDS } from 'src/settings/profileKinds';
+import { PROFILE_KINDS, profileKind } from 'src/settings/profileKinds';
+import {
+	CHOICES,
+	LANGUAGE,
+	LANGUAGE_PARAM,
+	NUMBERS,
+	PROFILES,
+	SWITCHES,
+	TEXTS,
+} from 'src/transcription/runOptionTables';
 import type { AudioRecorderPluginInterface } from 'src/settings/SettingsTab';
 import { at } from '../helpers/assertions';
 import { asMockVault } from '../helpers/obsidianMock';
@@ -2969,8 +2978,8 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 		it('shows the options as rows on its page, and its text no longer', () => {
 			expect(rowNames('Lesson')).toEqual(
 				expect.arrayContaining([
-					'Engine',
-					'Model',
+					'Transcription engine',
+					'Transcription model',
 					'Language',
 					'Speaker diarization',
 					'Post-processing engine',
@@ -2979,8 +2988,97 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			);
 		});
 
+		/** Every row of the tree with a control, by its control key. */
+		const namesByKey = (): Map<string, string[]> => {
+			const names = new Map<string, string[]>();
+			for (const item of everyItem(tab.getSettingDefinitions())) {
+				const control = item['control'] as { key?: string } | undefined;
+				if (control?.key !== undefined) {
+					names.set(control.key, [
+						...(names.get(control.key) ?? []),
+						String(item['name']),
+					]);
+				}
+			}
+			return names;
+		};
+
+		// The option tables are the one place an option is declared, its
+		// name included: a row that retyped it drifted, so the preset page
+		// called a switch one thing and the settings page another.
+		it('names every option as the settings rows that set the same setting', () => {
+			const names = namesByKey();
+			const options = [
+				LANGUAGE,
+				...CHOICES,
+				...SWITCHES,
+				...TEXTS,
+				...NUMBERS,
+			];
+			const named = options.map((option) => ({
+				param: option.param,
+				names: [
+					...new Set([
+						...(names.get(option.setting) ?? []),
+						...(names.get(optionKey(option.param)) ?? []),
+					]),
+				],
+			}));
+
+			expect(named).toEqual(
+				options.map((option) => ({
+					param: option.param,
+					names: [option.label],
+				})),
+			);
+		});
+
+		it('names every profile picker as the settings name the profile it picks', () => {
+			const names = namesByKey();
+			const named = PROFILES.map((option) => ({
+				param: option.param,
+				names: [
+					...new Set([
+						...(names.get(profileKind(option.kind).selectionKey) ??
+							[]),
+						...(names.get(optionKey(option.param)) ?? []),
+					]),
+				],
+			}));
+
+			expect(named).toEqual(
+				PROFILES.map((option) => ({
+					param: option.param,
+					names: [profileKind(option.kind).selectionName],
+				})),
+			);
+		});
+
+		it('refuses on its Language row what the settings Language row refuses', () => {
+			const validators = everyItem(tab.getSettingDefinitions())
+				.map(
+					(item) =>
+						item['control'] as { key?: string; validate?: unknown },
+				)
+				.filter(
+					(control) =>
+						control?.key === LANGUAGE.setting ||
+						control?.key === optionKey(LANGUAGE_PARAM),
+				)
+				.map(
+					(control) => control.validate as (value: string) => unknown,
+				);
+
+			expect(validators).toHaveLength(2);
+			for (const validate of validators) {
+				expect(validate('polish')).toEqual(expect.any(String));
+				expect(validate('pl uk')).toEqual(expect.any(String));
+				expect(validate('pl, uk')).toBeUndefined();
+			}
+		});
+
 		it('keeps the pages of the other kinds as they were', () => {
-			expect(rowNames('Legal')).not.toContain('Engine');
+			expect(rowNames('Legal')).not.toContain('Transcription engine');
 		});
 
 		it('reads an option through its row, as the control shows it', () => {

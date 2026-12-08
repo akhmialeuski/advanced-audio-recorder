@@ -530,6 +530,25 @@ const LANGUAGE_LIST_SEPARATOR = ',';
 export const AUTO_LANGUAGE = 'auto';
 
 /**
+ * Accepted shape of the language field: empty, "auto", one ISO code, or
+ * several separated by commas for a recording that switches language.
+ */
+const LANGUAGE_CODE_PATTERN =
+	/^(auto|[a-z]{2,3}(-[a-z0-9]{2,8})?(\s*,\s*[a-z]{2,3}(-[a-z0-9]{2,8})?)*)?$/i;
+
+/**
+ * The language field's rule for what it accepts, wherever a language is
+ * stated: the settings row, a preset, the dialog and the command line.
+ * @param value - The language as typed
+ * @returns What to type instead, or undefined when it is accepted
+ */
+export function languageRejection(value: string): string | undefined {
+	return LANGUAGE_CODE_PATTERN.test(value.trim())
+		? undefined
+		: `Use "${AUTO_LANGUAGE}", an ISO code such as en, or several codes separated by commas, such as pl, uk.`;
+}
+
+/**
  * Whether the engine can be told every language a recording switches between.
  * @param id - Selected transcription engine id
  * @returns True when the engine reads a list of languages

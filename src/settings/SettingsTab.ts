@@ -1051,7 +1051,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			routeFolderKey: kind.routeFolderKey,
 			renderTemplateCheck: (id, setting) =>
 				this.renderTemplateCheck(kind, id, setting),
-			noneLabel: kind.noneLabel ?? 'None',
+			noneLabel: kind.noneLabel,
 			optionKey: kind.optionKey,
 			form: (id) => {
 				const profile = findProfile(ofKind(), id);

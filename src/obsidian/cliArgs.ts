@@ -21,11 +21,30 @@ import type { Refusable } from '../utils/refusal';
 /** The string Obsidian passes for a bare flag or a parameter left empty. */
 const BARE = 'true';
 
+/** The word a switch is written on with, and the one of its words help lists. */
+export const SWITCH_ON = 'on';
+
+/** The word a switch is written off with, and the one of its words help lists. */
+export const SWITCH_OFF = 'off';
+
 /** Values a switch accepts as off, matched without regard to case. */
-const OFF_WORDS: ReadonlySet<string> = new Set(['off', 'false', 'no', '0']);
+const OFF_WORDS: ReadonlySet<string> = new Set([
+	SWITCH_OFF,
+	'false',
+	'no',
+	'0',
+]);
 
 /** Values a switch accepts as on, matched without regard to case. */
-const ON_WORDS: ReadonlySet<string> = new Set(['on', 'true', 'yes', '1']);
+const ON_WORDS: ReadonlySet<string> = new Set([SWITCH_ON, 'true', 'yes', '1']);
+
+/**
+ * The word a switch is written with.
+ * @param on - Whether it is on
+ */
+export function switchWord(on: boolean): string {
+	return on ? SWITCH_ON : SWITCH_OFF;
+}
 
 /**
  * The value of a `name=value` parameter, trimmed.
@@ -115,7 +134,7 @@ export function cliSwitch(
 	if (OFF_WORDS.has(word)) {
 		return { value: false };
 	}
-	return { refusal: `${name}=${raw} is not on or off.` };
+	return { refusal: `${name}=${raw} is not ${SWITCH_ON} or ${SWITCH_OFF}.` };
 }
 
 /** Bounds a numeric parameter must lie within. */

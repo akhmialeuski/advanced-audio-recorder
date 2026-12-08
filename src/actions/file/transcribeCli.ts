@@ -24,6 +24,7 @@ import {
 	TranscriptDestination,
 	type TranscriptionRunOutcome,
 } from '../../transcription/api';
+import type { TranscriptionRun } from '../../transcription/runOptions';
 import {
 	CHOICES,
 	MODELS,
@@ -31,14 +32,15 @@ import {
 	PROFILES,
 	SWITCHES,
 	TEXTS,
-	type TranscriptionRun,
-} from '../../transcription/runOptions';
+} from '../../transcription/runOptionTables';
 import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 import {
 	choiceParam,
 	cliFlag,
 	flagParam,
+	SWITCH_OFF,
+	SWITCH_ON,
 	valueParam,
 	WAIT_FLAG,
 } from '../../obsidian/cliArgs';
@@ -70,7 +72,7 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 	...Object.fromEntries(
 		SWITCHES.map((option) => [
 			option.param,
-			choiceParam(['on', 'off'], option.description),
+			choiceParam([SWITCH_ON, SWITCH_OFF], option.description),
 		]),
 	),
 	...Object.fromEntries(

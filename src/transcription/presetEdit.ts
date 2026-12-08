@@ -27,13 +27,14 @@ import {
 } from '../settings/labels';
 import type { LlmTask } from './llmPostProcess';
 import { isRefusal } from '../utils/refusal';
+import { cliSwitch } from '../obsidian/cliArgs';
+import { currentRunOptions } from './runOptions';
 import {
-	currentRunOptions,
 	MODELS,
 	type ModelOption,
 	PROFILES,
 	statedEngine,
-} from './runOptions';
+} from './runOptionTables';
 import {
 	completePresetBody,
 	presetArgs,
@@ -303,6 +304,17 @@ function labelOf(
 }
 
 /**
+ * Whether a preset states a switch, and how, read as a run reads it.
+ * @param args - What the preset states
+ * @param param - The switch
+ * @returns True or false, or null when it is not stated or not a switch word
+ */
+function switchStated(args: CliData, param: string): boolean | null {
+	const read = cliSwitch(args, param);
+	return isRefusal(read) ? null : read.value;
+}
+
+/**
  * The prompt profile a preset names for a task, or the word for none.
  * @param args - What the preset states
  * @param task - The task
@@ -320,10 +332,11 @@ function taskProfile(args: CliData, task: string): string {
  * @param args - What the preset states
  */
 function postProcessDigest(args: CliData): string[] {
-	if (args.postprocess === undefined) {
+	const postprocess = switchStated(args, 'postprocess');
+	if (postprocess === null) {
 		return [];
 	}
-	if (args.postprocess !== 'on') {
+	if (!postprocess) {
 		return ['no post-processing'];
 	}
 	const task = args.task ?? '';
@@ -352,8 +365,8 @@ export function presetDigest(body: string): string | null {
 			? []
 			: [labelOf(TRANSCRIPTION_PROVIDER_LABELS, args.engine)]),
 		...(args.language === undefined ? [] : [args.language]),
-		...(args.diarize === 'on' ? ['speakers'] : []),
+		...(switchStated(args, 'diarize') === true ? ['speakers'] : []),
 		...postProcessDigest(args),
-		...(args.chapters === 'on' ? ['chapters'] : []),
+		...(switchStated(args, 'chapters') === true ? ['chapters'] : []),
 	].join(DIGEST_SEPARATOR);
 }

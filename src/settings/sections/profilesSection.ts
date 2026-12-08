@@ -64,7 +64,12 @@ function formControl(field: PresetField, key: string): SettingControl {
 				step: field.step,
 			};
 		default:
-			return { type: 'text', key, placeholder: field.placeholder };
+			return {
+				type: 'text',
+				key,
+				placeholder: field.placeholder,
+				...(field.validate ? { validate: field.validate } : {}),
+			};
 	}
 }
 

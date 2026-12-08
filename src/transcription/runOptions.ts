@@ -25,12 +25,14 @@ import {
 	cliStatedText,
 	cliSwitch,
 	cliText,
+	switchWord,
 } from '../obsidian/cliArgs';
 import { AUTO_LANGUAGE } from './providers/capabilities';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
 	CHOICES,
 	engineChoice,
+	LANGUAGE,
 	LANGUAGE_PARAM,
 	type ModelOption,
 	MODELS,
@@ -39,9 +41,8 @@ import {
 	statedEngine,
 	SWITCHES,
 	TEXTS,
+	type TextOption,
 } from './runOptionTables';
-
-export * from './runOptionTables';
 
 /** A profile choice the run makes, kept as the default the way the dialog keeps it. */
 export interface ProfilePick {
@@ -88,19 +89,47 @@ function changesOnly(changes: readonly Change[]): Refusable<Reading> {
 	return { value: { changes, picks: [] } };
 }
 
-/** Reads the language, which takes any text. */
-const readLanguage: Reader = (_live, args) => {
-	const language = cliText(args, LANGUAGE_PARAM);
-	return changesOnly(
-		language === null
-			? []
-			: [
-					(run) => {
-						run.transcriptionLanguage = language;
-					},
-				],
-	);
-};
+/**
+ * The change a line of text makes, once the option has taken it.
+ * @param option - The option stated
+ * @param text - What it was stated with
+ * @returns The change, or the refusal saying what to type instead
+ */
+function textChange(option: TextOption, text: string): Refusable<Change> {
+	const rejected = option.reject?.(text);
+	return rejected === undefined
+		? {
+				value: (run) => {
+					option.apply(run, text);
+				},
+			}
+		: { refusal: `${option.param}=${text} is not accepted. ${rejected}` };
+}
+
+/**
+ * Reads lines of text into their changes, each checked by its option.
+ * @param stated - Each option with what was stated for it, null for nothing
+ */
+function readLines(
+	stated: readonly [TextOption, string | null][],
+): Refusable<Reading> {
+	const changes: Change[] = [];
+	for (const [option, text] of stated) {
+		if (text === null) {
+			continue;
+		}
+		const change = textChange(option, text);
+		if (isRefusal(change)) {
+			return change;
+		}
+		changes.push(change.value);
+	}
+	return changesOnly(changes);
+}
+
+/** Reads the language, which is never stated empty. */
+const readLanguage: Reader = (_live, args) =>
+	readLines([[LANGUAGE, cliText(args, LANGUAGE_PARAM)]]);
 
 /** Reads the dropdowns. */
 const readChoices: Reader = (_live, args) => {
@@ -159,17 +188,11 @@ const readProfiles: Reader = (live, args) => {
 
 /** Reads the lines of text, each of which may be stated empty. */
 const readTexts: Reader = (_live, args) =>
-	changesOnly(
-		TEXTS.flatMap((option): Change[] => {
-			const text = cliStatedText(args, option.param);
-			return text === null
-				? []
-				: [
-						(run) => {
-							option.apply(run, text);
-						},
-					];
-		}),
+	readLines(
+		TEXTS.map((option): [TextOption, string | null] => [
+			option,
+			cliStatedText(args, option.param),
+		]),
 	);
 
 /** Reads the numbers, each within its bounds. */
@@ -349,7 +372,7 @@ export function currentRunOptions(
 		...currentModels(settings),
 		...SWITCHES.map((option): [string, string] => [
 			option.param,
-			option.current(settings) ? 'on' : 'off',
+			switchWord(option.current(settings)),
 		]),
 		...TEXTS.map((option): [string, string] => [
 			option.param,

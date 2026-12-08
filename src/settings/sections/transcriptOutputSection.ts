@@ -12,6 +12,7 @@ import type { AudioRecorderSettings } from '../settingsSchema';
 import { SETTINGS_SECTION_CLASS } from './context';
 import { TranscriptDestination } from '../../transcription/TranscriptTypes';
 import type { SettingDefinition, SettingDefinitionItem } from 'obsidian';
+import { optionLabel } from '../../transcription/runOptionTables';
 
 /**
  * Where a finished transcript goes and how it is written. The speaker-related
@@ -53,7 +54,7 @@ export function transcriptOutputGroup(
 		visible: (): boolean => settings.transcriptionEnabled,
 		items: [
 			{
-				name: 'Destination',
+				name: optionLabel('destination'),
 				desc: 'Insert into the note, save as a sidecar file, both, or save a file and link it.',
 				control: {
 					type: 'dropdown',
@@ -62,7 +63,7 @@ export function transcriptOutputGroup(
 				},
 			},
 			{
-				name: 'File format',
+				name: optionLabel('format'),
 				desc: 'Format for the transcript sidecar file.',
 				visible: (): boolean =>
 					settings.transcriptDestination !==
@@ -74,24 +75,24 @@ export function transcriptOutputGroup(
 				},
 			},
 			{
-				name: 'Note heading',
+				name: optionLabel('heading'),
 				desc: 'Heading inserted above the transcript (empty for none).',
 				control: { type: 'text', key: 'transcriptHeading' },
 			},
 			{
-				name: 'Include timestamps',
+				name: optionLabel('timestamps'),
 				control: {
 					type: 'toggle',
 					key: 'transcriptIncludeTimestamps',
 				},
 			},
 			{
-				name: 'Timestamps as player links',
+				name: optionLabel('links'),
 				desc: 'Render each timestamp as a #t= link that jumps the enhanced player.',
 				control: { type: 'toggle', key: 'transcriptTimestampLinks' },
 			},
 			{
-				name: 'Include speakers',
+				name: optionLabel('speakers'),
 				desc: speakerHint,
 				control: {
 					type: 'toggle',
@@ -100,7 +101,7 @@ export function transcriptOutputGroup(
 				},
 			},
 			{
-				name: 'Merge speaker turns',
+				name: optionLabel('merge'),
 				desc: 'Combine consecutive segments from the same speaker into one line.',
 				control: {
 					type: 'toggle',

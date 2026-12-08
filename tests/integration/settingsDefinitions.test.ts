@@ -1966,7 +1966,7 @@ describe('settings definitions', () => {
 			);
 			// The engine is picked here; how much it may write is its own.
 			expect(childNamesOf('LLM post-processing').slice(0, 2)).toEqual([
-				'Enable LLM post-processing',
+				'LLM post-processing',
 				'Post-processing engine',
 			]);
 			expect(childNamesOf('LLM post-processing')).not.toContain(
@@ -2113,11 +2113,11 @@ describe('settings definitions', () => {
 				// Generating after each transcription needs a transcription.
 				expect(
 					shows(
-						'Generate after transcription',
+						'Generate chapters after transcription',
 						rowOf(
 							build(),
 							'Auto chapters',
-							'Generate after transcription',
+							'Generate chapters after transcription',
 						).visible,
 					),
 				).toBe(false);
@@ -2857,7 +2857,7 @@ describe('settings definitions', () => {
 			},
 			{
 				heading: 'LLM post-processing',
-				name: 'Task',
+				name: 'Post-processing task',
 				labels: LLM_TASK_LABELS,
 			},
 		];

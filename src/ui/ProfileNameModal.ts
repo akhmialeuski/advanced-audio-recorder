@@ -19,6 +19,7 @@
 import { Setting } from 'obsidian';
 import type { App, ButtonComponent } from 'obsidian';
 import { PluginModal } from './PluginModal';
+import { INPUT_INVALID_CLASS } from '../settings/settingControls';
 
 /** What the dialog asks for and what it does with the answer. */
 export interface ProfileNamePrompt {
@@ -114,7 +115,7 @@ export class ProfileNameModal extends PluginModal {
 	private showRejection(inputEl: HTMLInputElement): void {
 		const rejection = this.rejection();
 		this.confirmButton?.setDisabled(rejection !== undefined);
-		inputEl.toggleClass('aar-input-invalid', rejection !== undefined);
+		inputEl.toggleClass(INPUT_INVALID_CLASS, rejection !== undefined);
 		this.errorEl?.setText(rejection ?? '');
 	}
 }

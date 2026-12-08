@@ -16,6 +16,7 @@ import { PROFILE_KINDS } from '../settings/profileKinds';
 import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../settings/labels';
 import type { TemplateOutput } from '../transcription/llmPostProcess';
+import { optionLabel } from '../transcription/runOptionTables';
 import {
 	routeReasonText,
 	type TemplateRoute,
@@ -87,7 +88,7 @@ export function addTaskProfilePicker(
 		name: kind.selectionName,
 		desc: pickerDescription(ctx, profileText, kindId, route),
 		options: [
-			{ value: '', label: 'None' },
+			{ value: '', label: kind.noneLabel },
 			...profilesOfKind(s.profiles, kindId).map((profile) => ({
 				value: profile.id,
 				label: profile.name,
@@ -105,7 +106,7 @@ export function addTaskProfilePicker(
 	if (kindId === ProfileKindId.LlmTemplate) {
 		// For this run only, as the destination row above is.
 		addDropdown(ctx, {
-			name: 'Template output',
+			name: optionLabel('output'),
 			options: TEMPLATE_OUTPUT_OPTIONS,
 			get: () => s.llmTemplateOutput,
 			set: (value) => (s.llmTemplateOutput = value as TemplateOutput),

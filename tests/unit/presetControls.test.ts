@@ -14,6 +14,13 @@ import {
 } from 'src/settings/presetControls';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Profile } from 'src/settings/profiles';
+import { SWITCHES } from 'src/transcription/runOptionTables';
+
+/** Spellings a run reads a switch on with, in any case. */
+const ON_SPELLINGS = ['on', 'On', 'yes', 'TRUE', '1'];
+
+/** Spellings a run reads a switch off with, in any case. */
+const OFF_SPELLINGS = ['off', 'No', 'false', '0'];
 
 const SETTINGS = mergeSettings({
 	transcriptionEnabled: true,
@@ -63,6 +70,25 @@ describe('readPresetControl', () => {
 	it('reads an option nothing is known of as empty', () => {
 		expect(readPresetControl(SETTINGS, BODY, 'speed')).toBe('');
 	});
+
+	// The form compared a switch with the word on, while a run reads yes,
+	// true and 1 as on too: a preset typed that way ran with the switch on
+	// and showed it off.
+	it.each(SWITCHES.map((option) => option.param))(
+		'reads %s as a run reads it, in every word a run takes',
+		(param) => {
+			for (const word of ON_SPELLINGS) {
+				expect(
+					readPresetControl(SETTINGS, `${param}: ${word}`, param),
+				).toBe(true);
+			}
+			for (const word of OFF_SPELLINGS) {
+				expect(
+					readPresetControl(SETTINGS, `${param}: ${word}`, param),
+				).toBe(false);
+			}
+		},
+	);
 });
 
 describe('writePresetControl', () => {

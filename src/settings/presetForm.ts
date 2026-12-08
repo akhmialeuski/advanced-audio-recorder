@@ -2,12 +2,14 @@
  * A transcription preset as the form its page shows.
  *
  * A preset is a list of the options of a run, and the tables in
- * {@link module:transcription/runOptions} say what each option is: a switch, a
- * choice among values, a profile by name, a model of an engine, a line of
- * text, a number. This module turns those tables into the rows of a page - one
- * per option, under the heading its block of the settings has - so the form
- * offers exactly what a run reads, and an option added to a table is a row
- * here once it is given a place in {@link LAYOUT}.
+ * {@link module:transcription/runOptionTables} say what each option is: a
+ * switch, a choice among values, a profile by name, a model of an engine, a
+ * line of text, a number, and what every row of it is called. This module
+ * turns those tables into the rows of a page - one per option, under the
+ * heading its block of the settings has - so the form offers exactly what a
+ * run reads, under the names the settings and the dialog give the same
+ * options, and an option added to a table is a row here once it is given a
+ * place in {@link LAYOUT}.
  *
  * Nothing here draws a row or stores a value. A row is described, with the
  * value the preset has for it, and the settings tab binds it to the preset's
@@ -17,18 +19,21 @@
 
 import type { AudioRecorderSettings } from './settingsSchema';
 import { NO_PROFILE_NAME, profilesOfKind } from './profiles';
+import { profileKind } from './profileKinds';
 import { ADVANCED_SECOND_PASS_RATIO_STEP } from '../constants';
 import {
 	CHOICES,
+	LANGUAGE,
 	LANGUAGE_PARAM,
 	MODELS,
 	type ModelOption,
 	NUMBERS,
+	optionLabel,
 	PROFILES,
 	statedEngine,
 	SWITCHES,
 	TEXTS,
-} from '../transcription/runOptions';
+} from '../transcription/runOptionTables';
 import { isRefusal } from '../utils/refusal';
 
 /** How a row of the form is edited. */
@@ -55,6 +60,11 @@ export interface PresetField {
 	readonly options: Readonly<Record<string, string>>;
 	/** What a text field shows while empty. */
 	readonly placeholder: string;
+	/**
+	 * What to type instead of a text the option does not take, or undefined
+	 * when it takes it. Absent for a row that takes anything it can show.
+	 */
+	readonly validate?: (value: string) => string | undefined;
 	/** A number's bounds and step. */
 	readonly min: number;
 	readonly max: number;
@@ -72,10 +82,12 @@ export interface PresetFieldGroup {
 	readonly fields: readonly PresetField[];
 }
 
-/** Where an option stands in the form: its label and what it says. */
+/**
+ * Where an option stands in the form, and what its row says beyond its name.
+ * The name is the option's own, read where the option is declared.
+ */
 interface Placement {
 	readonly param: string;
-	readonly name: string;
 	readonly desc?: string;
 }
 
@@ -86,28 +98,23 @@ interface LayoutGroup {
 }
 
 /**
- * Every option of a run, placed. The headings and labels are those the same
- * settings carry on their own pages, so a preset reads as those pages do.
+ * Every option of a run, placed. The headings are those the same settings
+ * carry on their own pages, so a preset reads as those pages do.
  */
 export const LAYOUT: readonly LayoutGroup[] = [
 	{
 		heading: 'Recognition',
 		rows: [
-			{ param: 'engine', name: 'Engine' },
+			{ param: 'engine' },
 			{
 				param: 'model',
-				name: 'Model',
 				desc: 'One of the models listed for this engine under Engines.',
 			},
-			{
-				param: LANGUAGE_PARAM,
-				name: 'Language',
-				desc: 'auto to detect it, an ISO code such as en, or several codes separated by commas, such as pl, uk.',
-			},
-			{ param: 'toenglish', name: 'Translate speech to English' },
-			{ param: 'diarize', name: 'Speaker diarization' },
-			{ param: 'participants', name: 'Participant profile' },
-			{ param: 'words', name: 'Word-level timestamps' },
+			{ param: LANGUAGE_PARAM },
+			{ param: 'toenglish' },
+			{ param: 'diarize' },
+			{ param: 'participants' },
+			{ param: 'words' },
 		],
 	},
 	{
@@ -115,51 +122,48 @@ export const LAYOUT: readonly LayoutGroup[] = [
 		rows: [
 			{
 				param: 'advanced',
-				name: 'Advanced settings',
 				desc: 'The dictionary and the two-pass mode apply only while this is on.',
 			},
-			{ param: 'dictionary', name: 'Dictionary' },
-			{ param: 'twopass', name: 'Advanced two-pass transcription' },
-			{ param: 'agentsllm', name: 'Context agents engine' },
-			{ param: 'agentsmodel', name: 'Context agents model' },
-			{ param: 'safeguard', name: 'Second-pass length safeguard' },
+			{ param: 'dictionary' },
+			{ param: 'twopass' },
+			{ param: 'agentsllm' },
+			{ param: 'agentsmodel' },
+			{ param: 'safeguard' },
 		],
 	},
 	{
 		heading: 'Transcript output',
 		rows: [
-			{ param: 'destination', name: 'Destination' },
-			{ param: 'format', name: 'File format' },
-			{ param: 'heading', name: 'Note heading' },
-			{ param: 'timestamps', name: 'Include timestamps' },
-			{ param: 'links', name: 'Timestamps as player links' },
-			{ param: 'speakers', name: 'Include speakers' },
-			{ param: 'merge', name: 'Merge speaker turns' },
+			{ param: 'destination' },
+			{ param: 'format' },
+			{ param: 'heading' },
+			{ param: 'timestamps' },
+			{ param: 'links' },
+			{ param: 'speakers' },
+			{ param: 'merge' },
 		],
 	},
 	{
 		heading: 'LLM post-processing',
 		rows: [
-			{ param: 'postprocess', name: 'LLM post-processing' },
-			{ param: 'llm', name: 'Post-processing engine' },
-			{ param: 'llmmodel', name: 'Post-processing model' },
-			{ param: 'task', name: 'Task' },
+			{ param: 'postprocess' },
+			{ param: 'llm' },
+			{ param: 'llmmodel' },
+			{ param: 'task' },
 			{
 				param: 'cleanup',
-				name: 'Cleanup prompt profile',
 				desc: 'Each task keeps its own profile, so the task can be changed for one run in the dialog.',
 			},
-			{ param: 'summary', name: 'Summary prompt profile' },
-			{ param: 'translation', name: 'Translation prompt profile' },
-			{ param: 'target', name: 'Translate into' },
-			{ param: 'instruction', name: 'Custom instruction profile' },
+			{ param: 'summary' },
+			{ param: 'translation' },
+			{ param: 'target' },
+			{ param: 'instruction' },
 			{
 				param: 'template',
-				name: 'Note template',
 				desc: "Used when the note's own property, tag or folder names no template.",
 			},
-			{ param: 'output', name: 'Template output' },
-			{ param: 'taskstyle', name: 'Task style' },
+			{ param: 'output' },
+			{ param: 'taskstyle' },
 		],
 	},
 	{
@@ -167,12 +171,11 @@ export const LAYOUT: readonly LayoutGroup[] = [
 		rows: [
 			{
 				param: 'chapters',
-				name: 'Generate chapters after transcription',
 				desc: 'Applies while Auto chapters is on in the settings.',
 			},
-			{ param: 'chaptersllm', name: 'Chapters engine' },
-			{ param: 'chaptersmodel', name: 'Chapters model' },
-			{ param: 'guidance', name: 'Chapter guidance profile' },
+			{ param: 'chaptersllm' },
+			{ param: 'chaptersmodel' },
+			{ param: 'guidance' },
 		],
 	},
 ];
@@ -256,7 +259,7 @@ function profileShape(
 		(profile) => profile.name,
 	);
 	const listed = {
-		[NO_PROFILE_NAME]: 'None',
+		[NO_PROFILE_NAME]: profileKind(option.kind).noneLabel,
 		...Object.fromEntries(names.map((name) => [name, name])),
 	};
 	return {
@@ -285,12 +288,13 @@ function plainShape(param: string): FieldShape | undefined {
 			),
 		};
 	}
-	const text = TEXTS.find((option) => option.param === param);
-	if (text || param === LANGUAGE_PARAM) {
+	const text = [LANGUAGE, ...TEXTS].find((option) => option.param === param);
+	if (text) {
 		return {
 			...BLANK,
 			control: PresetControl.Text,
-			placeholder: text?.placeholder ?? 'auto',
+			placeholder: text.placeholder,
+			...(text.reject ? { validate: text.reject } : {}),
 		};
 	}
 	const number = NUMBERS.find((option) => option.param === param);
@@ -327,6 +331,17 @@ function fieldShape(
 }
 
 /**
+ * The name of every row that sets an option of a run. A profile picker is
+ * named for its kind of profile; any other option declares its own.
+ * @param param - The option's parameter
+ * @throws When no option of a run is called that, which is a typo in the code
+ */
+export function runOptionName(param: string): string {
+	const picker = PROFILES.find((option) => option.param === param);
+	return picker ? profileKind(picker.kind).selectionName : optionLabel(param);
+}
+
+/**
  * The form of a preset: every option of a run as a row, grouped as the
  * settings group them.
  * @param settings - The plugin's settings, which hold the profiles and the
@@ -342,7 +357,7 @@ export function presetFieldGroups(
 		heading: group.heading,
 		fields: group.rows.map((row) => ({
 			param: row.param,
-			name: row.name,
+			name: runOptionName(row.param),
 			desc: row.desc ?? '',
 			...fieldShape(settings, row.param, values),
 		})),

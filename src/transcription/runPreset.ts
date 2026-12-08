@@ -37,14 +37,16 @@ import { cliText } from '../obsidian/cliArgs';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
 	currentRunOptions,
+	transcriptionRun,
+	type TranscriptionRun,
+} from './runOptions';
+import {
 	EMPTY_PARAMS,
 	MODELS,
 	PROFILES,
 	RUN_PARAMS,
 	statedEngine,
-	transcriptionRun,
-	type TranscriptionRun,
-} from './runOptions';
+} from './runOptionTables';
 
 /** What separates a parameter from its value on a line. */
 const SEPARATOR = ':';

@@ -94,8 +94,8 @@ Mistral is also one of the five [LLM post-processing](../llm-post-processing.md)
 To enable it:
 
 1. In the **Transcription** section, open the **LLM post-processing** subsection.
-2. Turn on **Enable LLM post-processing**.
-3. Pick a **Task**: Clean up (default), Summarize, Translate, or Custom.
+2. Turn on **LLM post-processing**.
+3. Pick a **Post-processing task**: Clean up (default), Summarize, Translate, or Custom.
 4. Set **Post-processing engine** to **Mistral**.
 5. Open **Engines** and then **Mistral** to pick a **Model** (default `mistral-medium-latest`, with `mistral-small-latest` and `mistral-large-latest` seeded) and adjust **Max output tokens** if needed (default 4096, range 512-200000, with the model's own maximum as the real limit).
 

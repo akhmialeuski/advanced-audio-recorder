@@ -24,7 +24,7 @@
 
 ## What it does and when it runs
 
-When **Enable LLM post-processing** is on, the plugin runs the LLM pass at the very end of a [transcription](transcription.md):
+When **LLM post-processing** is on, the plugin runs the LLM pass at the very end of a [transcription](transcription.md):
 
 1. The speech-to-text **engine** transcribes the audio into a transcript (segments, timestamps, and - when [diarization](transcription.md#speakers-and-diarization) is in effect - speaker labels).
 2. The transcript is rendered to Markdown using your [transcript output](transcription.md#output-where-the-transcript-goes) settings.
@@ -44,7 +44,7 @@ LLM post-processing has a block of its own in the transcription settings, below 
 1. Open **Settings > Advanced Audio Recorder**.
 2. Turn on **Enable transcription** (the whole **Transcription** section only appears when it is on).
 3. Scroll to the **LLM post-processing** heading.
-4. Turn on **Enable LLM post-processing**. The task, its prompt profiles, provider, key, model, and token controls appear below it.
+4. Turn on **LLM post-processing**. The task, its prompt profiles, provider, key, model, and token controls appear below it.
 
 If transcription itself is off, there is nothing for this step to process, so the option is hidden.
 
@@ -52,7 +52,7 @@ If transcription itself is off, there is nothing for this step to process, so th
 
 ## The five tasks
 
-Pick what the LLM should do with the transcript from the **Task** dropdown.
+Pick what the LLM should do with the transcript from the **Post-processing task** dropdown.
 
 | Task                          | What it does                                                                                                                                                 | What it preserves                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -387,7 +387,7 @@ A template is applied as best it can be:
 - **A template that cannot be rendered**, such as one with two parts of the same name, keeps the plain transcript, with a notice naming the problem.
 - **With no template selected**, the transcript is kept as it is, with a notice.
 
-Which template a run uses can also be picked in the **Transcribe** dialog, under the **LLM task**, so a daily sync and a lecture each get their own without a trip to the settings.
+Which template a run uses can also be picked in the **Transcribe** dialog, under the **Post-processing task**, so a daily sync and a lecture each get their own without a trip to the settings.
 
 The **Template variables** row on a template's page checks it as you type: a part without a name or an instruction, an unknown format or setting, a setting given a value it does not take (a quoted `max="5"` or `folded="true"`, which the run would ignore), a part inside a repeat, a profile no prompt profile is called, `{{parts.name}}` naming no part, and a transcript written twice or with a setting it does not take. The cost estimate before a run counts the calls the selected template makes.
 
@@ -494,7 +494,7 @@ Which template was applied, and when, is kept in the recording's sidecar, so the
 
 ## Prompt profiles
 
-Each task has its own catalogue of named prompts, shown below the **Task** dropdown. The catalogue that appears is the one belonging to the selected task:
+Each task has its own catalogue of named prompts, shown below the **Post-processing task** dropdown. The catalogue that appears is the one belonging to the selected task:
 
 | Task                          | Catalogue shown                 | Language handling                                                                                                                                            |
 | ----------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -797,8 +797,8 @@ All controls live under **Settings > Advanced Audio Recorder > Transcription > L
 
 | Setting                         | Description                                                                                                                                                                 | Default         |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **Enable LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
-| **Task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
+| **LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
+| **Post-processing task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
 | **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                                             | empty           |
 | **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                                                | Default profile |
 | **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                                              | Default profile |

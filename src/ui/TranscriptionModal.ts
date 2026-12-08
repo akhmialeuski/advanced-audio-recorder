@@ -35,6 +35,7 @@ import { ProfileTextSource } from '../settings/ProfileTextSource';
 import { formatTimecode } from '../utils/TimeUtils';
 import { readAudioMetadata } from '../utils/AudioFileAnalyzer';
 import {
+	AUTO_LANGUAGE,
 	buildCostEstimate,
 	costEstimateNeedsDuration,
 	diarizationUnavailableNote,
@@ -83,6 +84,13 @@ import {
 import { focusPlace, restoreFocus } from './focusAcrossRender';
 import { createProgressBar, type ProgressBar } from './progressBar';
 import { addTaskProfilePicker } from './taskProfilePicker';
+import {
+	ENGINE_PARAM,
+	LANGUAGE,
+	optionLabel,
+} from '../transcription/runOptionTables';
+import { profileKind } from '../settings/profileKinds';
+import { runOptionName } from '../settings/presetForm';
 
 /** Default status label shown before the engine reports a finer-grained stage. */
 const DEFAULT_TRANSCRIBE_LABEL = 'Transcribing...';
@@ -576,14 +584,17 @@ export class TranscriptionModal extends PluginModal {
 			},
 		});
 		addText(ctx, {
-			name: 'Language',
+			name: LANGUAGE.label,
 			// The same sentence the settings tab shows, so one engine cannot be
 			// described two ways: on an engine that detects the language itself
 			// it says the request drops the code and that auto chapters still
 			// read it, which is also why the row is not disabled there.
 			desc: languageNote(s.transcriptionProvider),
 			get: () => s.transcriptionLanguage,
-			set: (v) => (s.transcriptionLanguage = v.trim() || 'auto'),
+			set: (v) => (s.transcriptionLanguage = v.trim() || AUTO_LANGUAGE),
+			// Refused as the settings refuse it, rather than sent to the
+			// engine for this run.
+			validate: LANGUAGE.reject,
 		});
 		if (diarizes) {
 			// Only meaningful with diarization: the roster this profile fills is
@@ -599,13 +610,17 @@ export class TranscriptionModal extends PluginModal {
 				ProfileKindId.Participants,
 			);
 			addDropdown(ctx, {
-				name: 'Participant profile',
+				name: runOptionName('participants'),
 				desc: profileText.describe(
 					'Names saved with this recording, so the Rename speakers dialog suggests them. Profiles are created there.',
 					selectedProfile(s, ProfileKindId.Participants),
 				),
 				options: [
-					{ value: '', label: 'None' },
+					{
+						value: '',
+						label: profileKind(ProfileKindId.Participants)
+							.noneLabel,
+					},
 					...speakerProfiles.map((profile) => ({
 						value: profile.id,
 						label: profile.name,
@@ -627,7 +642,7 @@ export class TranscriptionModal extends PluginModal {
 			});
 		}
 		addDropdown(ctx, {
-			name: 'Destination',
+			name: optionLabel('destination'),
 			options: TRANSCRIPT_DESTINATION_OPTIONS,
 			get: () => s.transcriptDestination,
 			set: (v) => (s.transcriptDestination = v as TranscriptDestination),
@@ -657,7 +672,7 @@ export class TranscriptionModal extends PluginModal {
 			containerEl: advancedEl,
 		};
 		addDropdown(advancedCtx, {
-			name: 'Engine',
+			name: optionLabel(ENGINE_PARAM),
 			// Explain the blocked run when the stored engine cannot execute
 			// here (a local whisper.cpp selection synced to mobile), so the
 			// disabled Transcribe button below is self-evident.
@@ -678,7 +693,7 @@ export class TranscriptionModal extends PluginModal {
 			rerender: true,
 		});
 		addToggle(advancedCtx, {
-			name: 'Speaker diarization',
+			name: optionLabel('diarize'),
 			desc: canDiarize
 				? 'Request speaker labels (providers detect the speaker count automatically).'
 				: diarizationUnavailableNote(s.transcriptionProvider),
@@ -697,7 +712,7 @@ export class TranscriptionModal extends PluginModal {
 			rerender: true,
 		});
 		addToggle(advancedCtx, {
-			name: 'Word-level timestamps',
+			name: optionLabel('words'),
 			desc: wordTimestampsNote(s.transcriptionProvider),
 			// Reflect what this run will produce: a stored "off" reads as on
 			// for an engine that returns the words anyway, and a stored "on"
@@ -716,7 +731,7 @@ export class TranscriptionModal extends PluginModal {
 		// a single plain pass with no biasing. Defaults from the saved setting
 		// and, like every dialog control, never persists to plugin data.
 		addToggle(advancedCtx, {
-			name: 'Advanced settings',
+			name: optionLabel('advanced'),
 			desc: 'Reveal the dictionary and the experimental two-pass mode for this run. Off keeps a single plain pass with no term biasing.',
 			get: () => s.transcriptionAdvancedSettingsEnabled,
 			set: (v) => (s.transcriptionAdvancedSettingsEnabled = v),
@@ -734,7 +749,7 @@ export class TranscriptionModal extends PluginModal {
 				ProfileKindId.Dictionary,
 			);
 			addDropdown(advancedCtx, {
-				name: 'Dictionary',
+				name: runOptionName('dictionary'),
 				desc: profileText.describe(
 					providerSupportsDictionary(s.transcriptionProvider)
 						? 'Bias recognition toward a named glossary, or None.'
@@ -742,7 +757,10 @@ export class TranscriptionModal extends PluginModal {
 					selectedProfile(s, ProfileKindId.Dictionary),
 				),
 				options: [
-					{ value: '', label: 'None' },
+					{
+						value: '',
+						label: profileKind(ProfileKindId.Dictionary).noneLabel,
+					},
 					...profiles.map((profile) => ({
 						value: profile.id,
 						label: profile.name,
@@ -769,7 +787,7 @@ export class TranscriptionModal extends PluginModal {
 			// Dictionary terms picked above; the length safeguard stays in the
 			// settings tab, so only the on/off decision is per-run here.
 			addToggle(advancedCtx, {
-				name: 'Advanced two-pass transcription',
+				name: optionLabel('twopass'),
 				desc: 'Transcribe twice and bias the second pass with LLM-generated context (names, jargon, English acronyms), reusing the Dictionary terms above. Roughly 2x the engine cost plus LLM calls. The length safeguard stays in settings.',
 				get: () => s.transcriptionAdvancedEnabled,
 				set: (v) => (s.transcriptionAdvancedEnabled = v),
@@ -778,7 +796,7 @@ export class TranscriptionModal extends PluginModal {
 
 		if (s.transcriptDestination !== TranscriptDestination.Note) {
 			addDropdown(advancedCtx, {
-				name: 'File format',
+				name: optionLabel('format'),
 				options: TRANSCRIPT_FILE_FORMAT_OPTIONS,
 				get: () => s.transcriptFileFormat,
 				set: (v) =>
@@ -793,12 +811,12 @@ export class TranscriptionModal extends PluginModal {
 			s.transcriptDestination === TranscriptDestination.Both
 		) {
 			addToggle(advancedCtx, {
-				name: 'Include timestamps',
+				name: optionLabel('timestamps'),
 				get: () => s.transcriptIncludeTimestamps,
 				set: (v) => (s.transcriptIncludeTimestamps = v),
 			});
 			addToggle(advancedCtx, {
-				name: 'Include speakers',
+				name: optionLabel('speakers'),
 				desc: diarizes
 					? undefined
 					: 'Available only with speaker diarization.',
@@ -809,7 +827,7 @@ export class TranscriptionModal extends PluginModal {
 		}
 
 		addToggle(advancedCtx, {
-			name: 'LLM post-processing',
+			name: optionLabel('postprocess'),
 			desc: 'Clean up, summarize, or apply a custom instruction with an LLM.',
 			get: () => s.llmPostProcessEnabled,
 			set: (v) => {
@@ -823,7 +841,7 @@ export class TranscriptionModal extends PluginModal {
 			// and model stay in settings (a key cannot be entered safely in a
 			// transient dialog), so switching providers belongs in the tab.
 			addDropdown(advancedCtx, {
-				name: 'LLM task',
+				name: optionLabel('task'),
 				options: LLM_TASK_OPTIONS,
 				get: () => s.llmPostProcessTask,
 				set: (v) => {
@@ -845,7 +863,7 @@ export class TranscriptionModal extends PluginModal {
 		}
 		if (s.transcriptionAutoChaptersEnabled) {
 			addToggle(advancedCtx, {
-				name: 'Generate chapters',
+				name: optionLabel('chapters'),
 				desc: 'After transcribing, ask the LLM to add titled chapters to the enhanced player.',
 				get: () => s.transcriptionAutoChaptersOnTranscribe,
 				set: (v) => (s.transcriptionAutoChaptersOnTranscribe = v),
@@ -866,7 +884,7 @@ export class TranscriptionModal extends PluginModal {
 				// Compact picker whose only description is the line naming the
 				// picked guidance's text, so the section does not grow tall.
 				addDropdown(advancedCtx, {
-					name: 'Chapter profile',
+					name: runOptionName('guidance'),
 					desc: profileText.status(
 						selectedProfile(s, ProfileKindId.ChapterPrompt),
 					),

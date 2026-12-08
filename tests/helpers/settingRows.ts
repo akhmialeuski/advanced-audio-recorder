@@ -55,6 +55,22 @@ export function rowSelect(row: ParentNode): HTMLSelectElement {
 	return el<HTMLSelectElement>(row, 'select');
 }
 
+/**
+ * Picks a value in the dropdown of a named row, as the user does.
+ * @param container - Where the row is
+ * @param name - The row's name
+ * @param value - The value to pick
+ */
+export function pickInRow(
+	container: ParentNode,
+	name: string,
+	value: string,
+): void {
+	const select = rowSelect(settingRow(container, name));
+	select.value = value;
+	select.dispatchEvent(new Event('change'));
+}
+
 /** The options the row's dropdown offers, as the user reads them. */
 export function rowOptions(row: ParentNode): string[] {
 	return textsOf(row, 'option');

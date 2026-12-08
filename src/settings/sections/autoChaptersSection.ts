@@ -12,6 +12,7 @@ import {
 import { profileCatalogues } from './profilesSection';
 import { engineChoiceRow, transcriptionPageActive } from './rowHelpers';
 import type { SettingDefinitionItem } from 'obsidian';
+import { optionLabel } from '../../transcription/runOptionTables';
 
 /**
  * LLM-generated chapters, and the guidance profiles they use.
@@ -43,13 +44,13 @@ export function autoChaptersGroup(
 				},
 			},
 			engineChoiceRow(
-				'Chapters engine',
+				optionLabel('chaptersllm'),
 				'Which engine divides a transcript into chapters. Set it up under Engines.',
 				LLM_JOBS.autoChapters.key,
 				enabled,
 			),
 			{
-				name: 'Generate after transcription',
+				name: optionLabel('chapters'),
 				// The one row here that does need transcription: there is no
 				// run for it to follow when nothing transcribes.
 				desc: 'Generate chapters each time a recording is transcribed.',

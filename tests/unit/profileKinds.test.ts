@@ -7,7 +7,7 @@
  * @module tests/unit/profileKinds.test
  */
 
-import { PROFILE_KINDS } from 'src/settings/profileKinds';
+import { PROFILE_KINDS, profileKind } from 'src/settings/profileKinds';
 import {
 	createProfile,
 	freeProfileName,
@@ -27,6 +27,11 @@ describe.each(PROFILE_KINDS.map((kind) => [kind.heading, kind] as const))(
 			expect(kind.bodyName).not.toBe('');
 			expect(kind.bodyDesc).not.toBe('');
 			expect(kind.catalogueDesc).not.toBe('');
+		});
+
+		it('is the kind its id looks up, and names its none', () => {
+			expect(profileKind(kind.id)).toBe(kind);
+			expect(kind.noneLabel).not.toBe('');
 		});
 
 		it('derives its control keys from its id, so two kinds cannot collide', () => {
@@ -136,5 +141,13 @@ describe('the profile kinds together', () => {
 			'llmCustom',
 			'llmTemplate',
 		]);
+	});
+});
+
+describe('profileKind', () => {
+	it('refuses an id no kind is declared with', () => {
+		expect(() => profileKind('nothing' as ProfileKindId)).toThrow(
+			'No profile kind "nothing" is declared',
+		);
 	});
 });

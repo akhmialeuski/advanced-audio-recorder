@@ -20,7 +20,14 @@ import {
 	presetBodyOf,
 	presetRun,
 } from 'src/transcription/runPreset';
-import { RUN_PARAMS } from 'src/transcription/runOptions';
+import { RUN_PARAMS } from 'src/transcription/runOptionTables';
+import { cliSwitch } from 'src/obsidian/cliArgs';
+
+/** Spellings a run reads a switch on with, in any case. */
+const ON_SPELLINGS = ['on', 'On', 'yes', 'TRUE', '1'];
+
+/** Spellings a run reads a switch off with, in any case. */
+const OFF_SPELLINGS = ['off', 'No', 'false', '0'];
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Profile } from 'src/settings/profiles';
 import { valueOrThrow } from 'src/utils/refusal';
@@ -319,4 +326,33 @@ describe('presetDigest', () => {
 		expect(presetDigest('words: on')).toBe('');
 		expect(presetDigest('speed: fast')).toBeNull();
 	});
+
+	// The digest compared each switch with the word on, while the run reads
+	// it through cliSwitch: a preset saying yes ran with post-processing and
+	// was listed as having none.
+	it.each(ON_SPELLINGS)(
+		'reads switches stated %s as the run does',
+		(word) => {
+			const body = `diarize: ${word}\npostprocess: ${word}\nchapters: ${word}`;
+
+			expect(cliSwitch({ diarize: word }, 'diarize')).toEqual({
+				value: true,
+			});
+			expect(presetDigest(body)).toBe(
+				'speakers · post-processing · chapters',
+			);
+		},
+	);
+
+	it.each(OFF_SPELLINGS)(
+		'reads switches stated %s as the run does',
+		(word) => {
+			const body = `diarize: ${word}\npostprocess: ${word}\nchapters: ${word}`;
+
+			expect(cliSwitch({ diarize: word }, 'diarize')).toEqual({
+				value: false,
+			});
+			expect(presetDigest(body)).toBe('no post-processing');
+		},
+	);
 });

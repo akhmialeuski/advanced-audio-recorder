@@ -12,7 +12,8 @@ import {
 	presetFieldGroups,
 	type PresetField,
 } from 'src/settings/presetForm';
-import { currentRunOptions, RUN_PARAMS } from 'src/transcription/runOptions';
+import { currentRunOptions } from 'src/transcription/runOptions';
+import { RUN_PARAMS } from 'src/transcription/runOptionTables';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 
 const SETTINGS = mergeSettings({

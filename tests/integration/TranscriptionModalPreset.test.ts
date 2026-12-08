@@ -28,8 +28,12 @@ import {
 	rowButton,
 	rowOptions,
 	rowSelect,
+	rowToggle,
+	settingNames,
 	settingRow,
 } from '../helpers/settingRows';
+import { runOptionName } from 'src/settings/presetForm';
+import { RUN_PARAMS } from 'src/transcription/runOptionTables';
 
 /** A lesson: Gemini, two languages, speaker labels. */
 const LESSON: Profile = {
@@ -160,7 +164,7 @@ function shown(sut: Sut): { language: string; engine: string } {
 	const root = sut.modal.contentEl;
 	return {
 		language: rowInput(settingRow(root, 'Language')).value,
-		engine: rowSelect(settingRow(root, 'Engine')).value,
+		engine: rowSelect(settingRow(root, 'Transcription engine')).value,
 	};
 }
 
@@ -341,7 +345,7 @@ describe('the options changed in the dialog since a preset was picked', () => {
 		typeLanguage(sut, 'pl, be');
 
 		expect(desc(sut)).toBe(
-			'Changed for this run: language. Update preset keeps them in the preset.',
+			'Changed for this run: Language. Update preset keeps them in the preset.',
 		);
 		expect(updateOff(sut)).toBe(false);
 	});
@@ -396,10 +400,54 @@ describe('the options changed in the dialog since a preset was picked', () => {
 		presetButton(sut, 'save').click();
 
 		expect(desc(sut)).toBe(
-			'Changed for this run: language. Save as a new preset to keep them.',
+			'Changed for this run: Language. Save as a new preset to keep them.',
 		);
 		expect(updateOff(sut)).toBe(true);
 		expect(sut.updated).not.toHaveBeenCalled();
+	});
+
+	// The row names the options by the labels the rows carry, not by the
+	// parameters a preset line or the command line states them with.
+	it('names each changed option as its row is named', () => {
+		const sut = open({ transcriptionAdvancedSettingsEnabled: false });
+		pick(sut, 'Polish lesson');
+
+		typeLanguage(sut, 'pl, be');
+		rowToggle(settingRow(sut.modal.contentEl, 'Advanced settings')).click();
+		rowToggle(
+			settingRow(sut.modal.contentEl, 'LLM post-processing'),
+		).click();
+
+		expect(desc(sut)).toBe(
+			'Changed for this run: Language, Advanced settings, LLM post-processing. Update preset keeps them in the preset.',
+		);
+	});
+
+	it('has a name of its own for every option a run states', () => {
+		const names = new Set(RUN_PARAMS.map((param) => runOptionName(param)));
+		for (const param of RUN_PARAMS) {
+			expect(runOptionName(param)).not.toBe(param);
+		}
+		expect(names.size).toBe(RUN_PARAMS.length);
+	});
+
+	// A language the settings refuse used to go to the engine when it was
+	// typed here: the dialog had no rule of its own and borrowed none.
+	it('refuses a language the settings refuse, and keeps the last one taken', async () => {
+		const sut = open();
+		const row = (): HTMLElement =>
+			settingRow(sut.modal.contentEl, 'Language');
+
+		typeLanguage(sut, 'pl, uk');
+		typeLanguage(sut, 'polish');
+
+		expect(rowDescription(row())).toBe(
+			'Use "auto", an ISO code such as en, or several codes separated by commas, such as pl, uk.',
+		);
+		expect(rowInput(row()).classList.contains('aar-input-invalid')).toBe(
+			true,
+		);
+		expect((await runSettings(sut)).transcriptionLanguage).toBe('pl, uk');
 	});
 
 	it('leaves a preset read from a note to the note', () => {
@@ -534,5 +582,31 @@ describe('saving the options of the dialog as a preset', () => {
 		expect(rowOptions(settingRow(bare.contentEl, 'Preset'))).not.toContain(
 			'Tuesday lesson',
 		);
+	});
+});
+
+describe('the rows of the Transcribe dialog', () => {
+	// The dialog named the engine Engine, the task LLM task and the chapter
+	// switch Generate chapters, while the settings and the preset page
+	// called the same options otherwise; each row now reads its option's
+	// name where the option is declared.
+	it('are each named as the preset page names the same option', () => {
+		const sut = open({
+			transcriptDestination: 'both',
+			transcriptionDiarize: true,
+			transcriptionAdvancedSettingsEnabled: true,
+			llmPostProcessEnabled: true,
+			llmPostProcessTask: 'template',
+			transcriptionAutoChaptersEnabled: true,
+			transcriptionAutoChaptersOnTranscribe: true,
+		});
+		const known = new Set(RUN_PARAMS.map((param) => runOptionName(param)));
+
+		const names = settingNames(sut.modal.contentEl).filter(
+			(name) => name !== 'Preset',
+		);
+
+		expect(names.length).toBeGreaterThan(10);
+		expect(names.filter((name) => !known.has(name))).toEqual([]);
 	});
 });

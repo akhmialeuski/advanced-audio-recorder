@@ -25,7 +25,7 @@ import { type Profile, ProfileKindId } from './profiles';
 import { parseDictionary } from '../transcription/dictionary';
 import { LlmTask } from '../transcription/llmPostProcess';
 import { parseParticipantBody } from '../speakers/participantRoster';
-import { RUN_PARAMS } from '../transcription/runOptions';
+import { RUN_PARAMS } from '../transcription/runOptionTables';
 import { presetDigest } from '../transcription/presetEdit';
 import { findPartProfile } from './profileResolution';
 import { RUN_VARIABLES } from '../templates/runVariables';
@@ -96,10 +96,10 @@ export interface ProfileKind {
 	 */
 	readonly summary: (profile: Profile) => string;
 	/**
-	 * What the picker calls picking no profile of this kind. Absent for the
-	 * kinds where that is plainly None.
+	 * What every picker of this kind calls picking no profile: plainly None,
+	 * unless the kind declares otherwise.
 	 */
-	readonly noneLabel?: string;
+	readonly noneLabel: string;
 	/** Whether this kind is on screen at all. */
 	readonly visible: (settings: AudioRecorderSettings) => boolean;
 	/**
@@ -164,7 +164,10 @@ const NOTE_TEMPLATE: TemplateDialect = {
 		),
 };
 
-/** A kind as it is declared: the keys are the id's to give, not the author's. */
+/**
+ * A kind as it is declared: the keys are the id's to give, not the author's,
+ * and a kind whose none is plainly None need not say so.
+ */
 type ProfileKindSpec = Omit<
 	ProfileKind,
 	| 'selectionKey'
@@ -174,7 +177,11 @@ type ProfileKindSpec = Omit<
 	| 'routeTagKey'
 	| 'routeFolderKey'
 	| 'optionKey'
->;
+	| 'noneLabel'
+> & { readonly noneLabel?: string };
+
+/** What a picker calls picking no profile, for a kind that says nothing else. */
+const NO_PROFILE_LABEL = 'None';
 
 /**
  * Completes a declared kind with the control keys its rows bind to. The keys
@@ -186,6 +193,7 @@ type ProfileKindSpec = Omit<
 function defineKind(spec: ProfileKindSpec): ProfileKind {
 	return {
 		...spec,
+		noneLabel: spec.noneLabel ?? NO_PROFILE_LABEL,
 		selectionKey: `profile.${spec.id}.selection`,
 		choiceKey: `profile.${spec.id}.choice`,
 		bodyKey: `profile.${spec.id}.body`,
@@ -467,3 +475,16 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		visible: quickNotesAvailable,
 	}),
 ];
+
+/**
+ * One kind of profile, as declared.
+ * @param id - The kind
+ * @throws When the kind is declared nowhere, which no id of the enum is
+ */
+export function profileKind(id: ProfileKindId): ProfileKind {
+	const kind = PROFILE_KINDS.find((item) => item.id === id);
+	if (!kind) {
+		throw new Error(`No profile kind "${id}" is declared`);
+	}
+	return kind;
+}

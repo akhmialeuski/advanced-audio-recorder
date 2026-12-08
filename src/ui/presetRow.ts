@@ -17,6 +17,8 @@ import {
 	profilesOfKind,
 	selectedProfile,
 } from '../settings/profiles';
+import { profileKind } from '../settings/profileKinds';
+import { runOptionName } from '../settings/presetForm';
 import { ProfileNameModal } from './ProfileNameModal';
 
 /** What the row says when no preset has gone wrong. */
@@ -24,7 +26,7 @@ const PRESET_DESC =
 	'Sets every option below at once, More options included. A change made after picking applies to this run only.';
 
 /** What picking no preset is called: the run the settings make. */
-const NO_PRESET_LABEL = 'Default (general settings)';
+const NO_PRESET_LABEL = profileKind(ProfileKindId.RunPreset).noneLabel;
 
 /** Name offered for a preset saved from the dialog. */
 const NEW_PRESET_NAME = 'New preset';
@@ -37,8 +39,8 @@ export interface PresetRowHost {
 	/** Why the picked preset could not be applied, or null. */
 	readonly problem: string | null;
 	/**
-	 * The options changed since the preset was picked, by name, read each
-	 * time the row is refreshed.
+	 * The options changed since the preset was picked, by parameter, read
+	 * each time the row is refreshed.
 	 */
 	changed(): readonly string[];
 	/**
@@ -79,7 +81,8 @@ function presetDesc(host: PresetRowHost, updatable: boolean): string {
 	const kept = updatable
 		? 'Update preset keeps them in the preset'
 		: 'Save as a new preset to keep them';
-	return `Changed for this run: ${changed.join(', ')}. ${kept}.`;
+	const names = changed.map((param) => runOptionName(param));
+	return `Changed for this run: ${names.join(', ')}. ${kept}.`;
 }
 
 /**

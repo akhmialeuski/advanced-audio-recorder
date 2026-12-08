@@ -50,6 +50,9 @@ export const SETTING_DISABLED_CLASS = 'aar-setting-disabled';
  */
 export const NUMBER_INPUT_CLASS = 'aar-number-input';
 
+/** Class applied to a text input while the value typed into it is refused. */
+export const INPUT_INVALID_CLASS = 'aar-input-invalid';
+
 /** Class applied to a "learn more" link appended to a setting description. */
 const SETTING_DOC_LINK_CLASS = 'aar-doc-link';
 
@@ -120,6 +123,30 @@ export interface TextControlConfig {
 	 * editable but inert.
 	 */
 	disabled?: boolean;
+	/**
+	 * What to type instead of a value the field does not take, or undefined
+	 * when it takes it. A refused value is not set: the row says why in place
+	 * of its description until the value is one the field takes.
+	 */
+	validate?: ((value: string) => string | undefined) | undefined;
+}
+
+/**
+ * Shows whether a text row's value is refused: the input is marked and the
+ * reason takes the place of the description while it stands.
+ * @param setting - The row
+ * @param text - Its input
+ * @param desc - Its description, shown again once the value is taken
+ * @param rejection - Why the value is refused, or undefined
+ */
+function showTextRejection(
+	setting: Setting,
+	text: TextComponent,
+	desc: string | undefined,
+	rejection: string | undefined,
+): void {
+	text.inputEl.toggleClass(INPUT_INVALID_CLASS, rejection !== undefined);
+	setting.setDesc(rejection ?? desc ?? '');
 }
 
 /** Adds a text input bound to a getter/setter with a debounced save. */
@@ -136,6 +163,11 @@ export function addText(
 	}
 	setting.addText((text) => {
 		text.setValue(config.get()).onChange((value) => {
+			const rejection = config.validate?.(value);
+			showTextRejection(setting, text, config.desc, rejection);
+			if (rejection !== undefined) {
+				return;
+			}
 			config.set(value);
 			ctx.onValueChanged?.();
 			ctx.saveDebounced();

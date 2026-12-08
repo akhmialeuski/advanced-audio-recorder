@@ -3,11 +3,13 @@
  *
  * Each option a run can be stated with is one entry of a table here: the
  * dropdowns, the switches, the profile pickers, the lines of text, the numbers
- * and the models of the run's engines. An entry names its parameter, says what
- * it is for, and knows the setting it reads and writes. Everything that states
- * a run in words is built from these tables - the command line's parameters,
- * a preset's lines, the rows of a preset's form - so an option added here
- * reaches all of them, and none of them can offer what a run does not read.
+ * and the models of the run's engines. An entry names its parameter, gives the
+ * label every row of it carries, says what it is for, and knows the setting it
+ * reads and writes. Everything that states a run is built from these tables -
+ * the command line's parameters, a preset's lines, the rows of a preset's
+ * form, the rows of the settings and of the dialog that set the same thing -
+ * so an option added here reaches all of them, none of them can offer what a
+ * run does not read, and no two of them can call one option two names.
  * @module transcription/runOptionTables
  */
 
@@ -39,6 +41,23 @@ import {
 	MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 } from '../constants';
 import { isRefusal, type Refusable } from '../utils/refusal';
+import { AUTO_LANGUAGE, languageRejection } from './providers/capabilities';
+
+/** What every option of a run declares, whatever its kind. */
+export interface RunOption {
+	/** The parameter it is stated with on the command line and in a preset. */
+	readonly param: string;
+	/** The name of every row that sets it: settings, dialog, preset form. */
+	readonly label: string;
+	/** One line for the help output. */
+	readonly description: string;
+}
+
+/** An option of a run that is one setting of the plugin's. */
+export interface SettingOption extends RunOption {
+	/** The setting a run's value goes into. */
+	readonly setting: keyof AudioRecorderSettings;
+}
 
 /** The settings a dropdown of the dialog sets for one run. */
 type ChoiceSetting =
@@ -53,12 +72,10 @@ type ChoiceSetting =
 	| 'advancedLlmProvider';
 
 /** A dropdown of the dialog, as a parameter. */
-export interface ChoiceOption {
-	readonly param: string;
+export interface ChoiceOption extends SettingOption {
 	readonly values: readonly string[];
 	/** Each value with the label a dropdown shows for it. */
 	readonly options: readonly LabeledOption[];
-	readonly description: string;
 	/**
 	 * Reads the parameter and, when it was given, sets the run to it.
 	 * @returns The change to make, null when not given, or the refusal
@@ -73,23 +90,22 @@ export interface ChoiceOption {
 /**
  * A dropdown of the dialog as a parameter, typed by the setting it sets, so
  * a value the command line accepts is one the setting can hold.
- * @param param - The parameter name
+ * @param option - The parameter, its label and its line of help
  * @param setting - The setting it sets for the run
  * @param options - The dropdown's options
- * @param description - One line for the help output
  */
 function choice<K extends ChoiceSetting>(
-	param: string,
+	option: RunOption,
 	setting: K,
 	options: readonly LabeledOption<AudioRecorderSettings[K]>[],
-	description: string,
 ): ChoiceOption {
-	const values = options.map((option) => option.value);
+	const { param } = option;
+	const values = options.map((item) => item.value);
 	return {
-		param,
+		...option,
+		setting,
 		values,
 		options,
-		description,
 		current: (settings) => settings[setting],
 		read: (args) => {
 			const read = cliChoice(args, param, values);
@@ -109,16 +125,40 @@ function choice<K extends ChoiceSetting>(
 	};
 }
 
+/** The settings a switch of the dialog sets for one run. */
+type SwitchSetting = {
+	[K in keyof AudioRecorderSettings]: AudioRecorderSettings[K] extends boolean
+		? K
+		: never;
+}[keyof AudioRecorderSettings];
+
 /** A switch of the dialog, as a parameter. */
-export interface SwitchOption {
-	readonly param: string;
-	readonly description: string;
+export interface SwitchOption extends SettingOption {
 	readonly apply: (run: AudioRecorderSettings, on: boolean) => void;
 	/** Whether the settings have it on. */
 	readonly current: (settings: AudioRecorderSettings) => boolean;
 }
 
-/** A profile picker of the dialog, as a parameter. */
+/**
+ * A switch of the dialog as a parameter, typed by the setting it sets.
+ * @param option - The parameter, its label and its line of help
+ * @param setting - The setting it sets for the run
+ */
+function toggle(option: RunOption, setting: SwitchSetting): SwitchOption {
+	return {
+		...option,
+		setting,
+		apply: (run, on) => {
+			run[setting] = on;
+		},
+		current: (settings) => settings[setting],
+	};
+}
+
+/**
+ * A profile picker of the dialog, as a parameter. Its label is not declared
+ * here: a picker is named for its kind of profile, wherever it is drawn.
+ */
 export interface ProfileOption {
 	readonly param: string;
 	readonly kind: ProfileKindId;
@@ -143,151 +183,181 @@ export const AGENTS_ENGINE_PARAM = 'agentsllm';
 /** The dialog's dropdowns. */
 export const CHOICES: readonly ChoiceOption[] = [
 	choice(
-		ENGINE_PARAM,
+		{
+			param: ENGINE_PARAM,
+			label: 'Transcription engine',
+			description: 'Transcription engine for this run.',
+		},
 		'transcriptionProvider',
 		TRANSCRIPTION_PROVIDER_OPTIONS,
-		'Transcription engine for this run.',
 	),
 	choice(
-		'destination',
+		{
+			param: 'destination',
+			label: 'Destination',
+			description: 'Where the transcript goes.',
+		},
 		'transcriptDestination',
 		TRANSCRIPT_DESTINATION_OPTIONS,
-		'Where the transcript goes.',
 	),
 	choice(
-		'format',
+		{
+			param: 'format',
+			label: 'File format',
+			description: 'Format of the transcript file.',
+		},
 		'transcriptFileFormat',
 		TRANSCRIPT_FILE_FORMAT_OPTIONS,
-		'Format of the transcript file.',
 	),
 	choice(
-		'task',
+		{
+			param: 'task',
+			label: 'Post-processing task',
+			description: 'LLM post-processing task.',
+		},
 		'llmPostProcessTask',
 		LLM_TASK_OPTIONS,
-		'LLM post-processing task.',
 	),
 	choice(
-		'output',
+		{
+			param: 'output',
+			label: 'Template output',
+			description: "Where a note template's note goes.",
+		},
 		'llmTemplateOutput',
 		TEMPLATE_OUTPUT_OPTIONS,
-		"Where a note template's note goes.",
 	),
 	choice(
-		'taskstyle',
+		{
+			param: 'taskstyle',
+			label: 'Task style',
+			description:
+				'How a tasks part of a note template writes who does it and by when.',
+		},
 		'llmTemplateTaskStyle',
 		TASK_STYLE_OPTIONS,
-		'How a tasks part of a note template writes who does it and by when.',
 	),
 	choice(
-		LLM_ENGINE_PARAM,
+		{
+			param: LLM_ENGINE_PARAM,
+			label: 'Post-processing engine',
+			description: 'Engine that writes the post-processed transcript.',
+		},
 		'llmProvider',
 		LLM_PROVIDER_OPTIONS,
-		'Engine that writes the post-processed transcript.',
 	),
 	choice(
-		CHAPTERS_ENGINE_PARAM,
+		{
+			param: CHAPTERS_ENGINE_PARAM,
+			label: 'Chapters engine',
+			description: 'Engine that divides the transcript into chapters.',
+		},
 		'chaptersLlmProvider',
 		LLM_PROVIDER_OPTIONS,
-		'Engine that divides the transcript into chapters.',
 	),
 	choice(
-		AGENTS_ENGINE_PARAM,
+		{
+			param: AGENTS_ENGINE_PARAM,
+			label: 'Context agents engine',
+			description: 'Engine the context agents of a two-pass run call.',
+		},
 		'advancedLlmProvider',
 		LLM_PROVIDER_OPTIONS,
-		'Engine the context agents of a two-pass run call.',
 	),
 ];
 
 /** The dialog's switches. */
 export const SWITCHES: readonly SwitchOption[] = [
-	{
-		param: 'diarize',
-		description: 'Speaker diarization.',
-		apply: (run, on) => {
-			run.transcriptionDiarize = on;
+	toggle(
+		{
+			param: 'diarize',
+			label: 'Speaker diarization',
+			description: 'Speaker diarization.',
 		},
-		current: (settings) => settings.transcriptionDiarize,
-	},
-	{
-		param: 'toenglish',
-		description: 'Translate the speech into English while transcribing.',
-		apply: (run, on) => {
-			run.transcriptionTranslateToEnglish = on;
+		'transcriptionDiarize',
+	),
+	toggle(
+		{
+			param: 'toenglish',
+			label: 'Translate speech to English',
+			description:
+				'Translate the speech into English while transcribing.',
 		},
-		current: (settings) => settings.transcriptionTranslateToEnglish,
-	},
-	{
-		param: 'words',
-		description: 'Word-level timestamps.',
-		apply: (run, on) => {
-			run.transcriptionWordTimestamps = on;
+		'transcriptionTranslateToEnglish',
+	),
+	toggle(
+		{
+			param: 'words',
+			label: 'Word-level timestamps',
+			description: 'Word-level timestamps.',
 		},
-		current: (settings) => settings.transcriptionWordTimestamps,
-	},
-	{
-		param: 'advanced',
-		description: 'Advanced settings: the dictionary and two-pass mode.',
-		apply: (run, on) => {
-			run.transcriptionAdvancedSettingsEnabled = on;
+		'transcriptionWordTimestamps',
+	),
+	toggle(
+		{
+			param: 'advanced',
+			label: 'Advanced settings',
+			description: 'Advanced settings: the dictionary and two-pass mode.',
 		},
-		current: (settings) => settings.transcriptionAdvancedSettingsEnabled,
-	},
-	{
-		param: 'twopass',
-		description: 'Advanced two-pass transcription.',
-		apply: (run, on) => {
-			run.transcriptionAdvancedEnabled = on;
+		'transcriptionAdvancedSettingsEnabled',
+	),
+	toggle(
+		{
+			param: 'twopass',
+			label: 'Advanced two-pass transcription',
+			description: 'Advanced two-pass transcription.',
 		},
-		current: (settings) => settings.transcriptionAdvancedEnabled,
-	},
-	{
-		param: 'timestamps',
-		description: 'Timestamps in the transcript written into the note.',
-		apply: (run, on) => {
-			run.transcriptIncludeTimestamps = on;
+		'transcriptionAdvancedEnabled',
+	),
+	toggle(
+		{
+			param: 'timestamps',
+			label: 'Include timestamps',
+			description: 'Timestamps in the transcript written into the note.',
 		},
-		current: (settings) => settings.transcriptIncludeTimestamps,
-	},
-	{
-		param: 'links',
-		description: 'Timestamps written as links that move the player.',
-		apply: (run, on) => {
-			run.transcriptTimestampLinks = on;
+		'transcriptIncludeTimestamps',
+	),
+	toggle(
+		{
+			param: 'links',
+			label: 'Timestamps as player links',
+			description: 'Timestamps written as links that move the player.',
 		},
-		current: (settings) => settings.transcriptTimestampLinks,
-	},
-	{
-		param: 'speakers',
-		description: 'Speaker names in the transcript written into the note.',
-		apply: (run, on) => {
-			run.transcriptIncludeSpeakers = on;
+		'transcriptTimestampLinks',
+	),
+	toggle(
+		{
+			param: 'speakers',
+			label: 'Include speakers',
+			description:
+				'Speaker names in the transcript written into the note.',
 		},
-		current: (settings) => settings.transcriptIncludeSpeakers,
-	},
-	{
-		param: 'merge',
-		description: 'Consecutive turns of one speaker merged into one.',
-		apply: (run, on) => {
-			run.transcriptMergeConsecutiveSpeaker = on;
+		'transcriptIncludeSpeakers',
+	),
+	toggle(
+		{
+			param: 'merge',
+			label: 'Merge speaker turns',
+			description: 'Consecutive turns of one speaker merged into one.',
 		},
-		current: (settings) => settings.transcriptMergeConsecutiveSpeaker,
-	},
-	{
-		param: 'postprocess',
-		description: 'LLM post-processing.',
-		apply: (run, on) => {
-			run.llmPostProcessEnabled = on;
+		'transcriptMergeConsecutiveSpeaker',
+	),
+	toggle(
+		{
+			param: 'postprocess',
+			label: 'LLM post-processing',
+			description: 'LLM post-processing.',
 		},
-		current: (settings) => settings.llmPostProcessEnabled,
-	},
-	{
-		param: 'chapters',
-		description: 'Generate chapters after transcribing.',
-		apply: (run, on) => {
-			run.transcriptionAutoChaptersOnTranscribe = on;
+		'llmPostProcessEnabled',
+	),
+	toggle(
+		{
+			param: 'chapters',
+			label: 'Generate chapters after transcription',
+			description: 'Generate chapters after transcribing.',
 		},
-		current: (settings) => settings.transcriptionAutoChaptersOnTranscribe,
-	},
+		'transcriptionAutoChaptersOnTranscribe',
+	),
 ];
 
 /** The dialog's profile pickers. */
@@ -337,42 +407,81 @@ export const PROFILES: readonly ProfileOption[] = [
 /** Parameter that names the model of the run's engine. */
 export const MODEL_PARAM = 'model';
 
-/** A line of text the settings hold, as a parameter. It may be empty. */
-export interface TextOption {
-	readonly param: string;
-	readonly description: string;
+/** The settings a line of text sets for one run. */
+type TextSetting =
+	| 'transcriptionLanguage'
+	| 'transcriptHeading'
+	| 'llmTranslateTargetLanguage';
+
+/** A line of text the settings hold, as a parameter. */
+export interface TextOption extends SettingOption {
 	/** What the field shows while it is empty. */
 	readonly placeholder: string;
+	/**
+	 * What to type instead of a value the option does not take, or undefined
+	 * when it takes it. Absent for an option that takes any text.
+	 */
+	readonly reject?: (text: string) => string | undefined;
 	readonly apply: (run: AudioRecorderSettings, text: string) => void;
 	readonly current: (settings: AudioRecorderSettings) => string;
 }
 
-/** The lines of text a run may state. */
+/**
+ * A line of text as a parameter, typed by the setting it sets.
+ * @param option - The parameter, its label, its help and what it takes
+ * @param setting - The setting it sets for the run
+ */
+function textOption(
+	option: Omit<TextOption, 'setting' | 'apply' | 'current'>,
+	setting: TextSetting,
+): TextOption {
+	return {
+		...option,
+		setting,
+		apply: (run, text) => {
+			run[setting] = text;
+		},
+		current: (settings) => settings[setting],
+	};
+}
+
+/** The language, or the languages, of the run. Never stated empty. */
+export const LANGUAGE: TextOption = textOption(
+	{
+		param: LANGUAGE_PARAM,
+		label: 'Language',
+		description: 'Language of the recording, or auto.',
+		placeholder: AUTO_LANGUAGE,
+		reject: languageRejection,
+	},
+	'transcriptionLanguage',
+);
+
+/** The lines of text a run may state, each of them possibly empty. */
 export const TEXTS: readonly TextOption[] = [
-	{
-		param: 'heading',
-		description: 'Heading the transcript is inserted under in the note.',
-		placeholder: '',
-		apply: (run, text) => {
-			run.transcriptHeading = text;
+	textOption(
+		{
+			param: 'heading',
+			label: 'Note heading',
+			description:
+				'Heading the transcript is inserted under in the note.',
+			placeholder: '',
 		},
-		current: (settings) => settings.transcriptHeading,
-	},
-	{
-		param: 'target',
-		description: 'Language the translation task writes in.',
-		placeholder: 'English',
-		apply: (run, text) => {
-			run.llmTranslateTargetLanguage = text;
+		'transcriptHeading',
+	),
+	textOption(
+		{
+			param: 'target',
+			label: 'Translate into',
+			description: 'Language the translation task writes in.',
+			placeholder: 'English',
 		},
-		current: (settings) => settings.llmTranslateTargetLanguage,
-	},
+		'llmTranslateTargetLanguage',
+	),
 ];
 
 /** A number the settings hold, as a parameter. */
-export interface NumberOption {
-	readonly param: string;
-	readonly description: string;
+export interface NumberOption extends SettingOption {
 	readonly min: number;
 	readonly max: number;
 	readonly apply: (run: AudioRecorderSettings, value: number) => void;
@@ -383,8 +492,10 @@ export interface NumberOption {
 export const NUMBERS: readonly NumberOption[] = [
 	{
 		param: 'safeguard',
+		label: 'Second-pass length safeguard',
 		description:
 			'Smallest share of the first pass a two-pass second pass must keep.',
+		setting: 'advancedSecondPassMinRatio',
 		min: MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 		max: MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
 		apply: (run, value) => {
@@ -399,11 +510,9 @@ export const NUMBERS: readonly NumberOption[] = [
  * engine, and an engine keeps one choice whatever calls it, so two of these
  * that name the same engine name the same model.
  */
-export interface ModelOption {
-	readonly param: string;
+export interface ModelOption extends RunOption {
 	/** The parameter naming the engine this is the model of. */
 	readonly engineParam: string;
-	readonly description: string;
 	/**
 	 * The engine a value of {@link engineParam} names.
 	 * @param id - The value, one of that parameter's
@@ -431,24 +540,28 @@ function llmEngine(id: string): EngineDescriptor | undefined {
 export const MODELS: readonly ModelOption[] = [
 	{
 		param: MODEL_PARAM,
+		label: 'Transcription model',
 		engineParam: ENGINE_PARAM,
 		description: 'Model of the engine the run transcribes with.',
 		engine: transcriptionEngine,
 	},
 	{
 		param: 'llmmodel',
+		label: 'Post-processing model',
 		engineParam: LLM_ENGINE_PARAM,
 		description: 'Model of the post-processing engine.',
 		engine: llmEngine,
 	},
 	{
 		param: 'chaptersmodel',
+		label: 'Chapters model',
 		engineParam: CHAPTERS_ENGINE_PARAM,
 		description: 'Model of the chapters engine.',
 		engine: llmEngine,
 	},
 	{
 		param: 'agentsmodel',
+		label: 'Context agents model',
 		engineParam: AGENTS_ENGINE_PARAM,
 		description: 'Model of the context agents engine.',
 		engine: llmEngine,
@@ -487,6 +600,38 @@ export function statedEngine(
 	}
 	const id = typed.value ?? choiceOf.current(live);
 	return { value: { id, engine: option.engine(id) } };
+}
+
+/** Every option of a run that declares its own label: all but the profiles. */
+export const LABELED_OPTIONS: readonly RunOption[] = [
+	LANGUAGE,
+	...MODELS,
+	...CHOICES,
+	...SWITCHES,
+	...TEXTS,
+	...NUMBERS,
+];
+
+/**
+ * The label of an option that declares one.
+ * @param param - The option's parameter
+ * @returns Its label, or undefined for a profile picker or no option at all
+ */
+export function declaredLabel(param: string): string | undefined {
+	return LABELED_OPTIONS.find((option) => option.param === param)?.label;
+}
+
+/**
+ * The label of an option, for a row that sets it.
+ * @param param - The option's parameter, one that declares a label
+ * @throws When no such option declares a label, which is a typo in the code
+ */
+export function optionLabel(param: string): string {
+	const label = declaredLabel(param);
+	if (label === undefined) {
+		throw new Error(`No option of a run labelled "${param}"`);
+	}
+	return label;
 }
 
 /** Every parameter a run can be stated with. */

@@ -47,7 +47,7 @@ Turn on **Speaker diarization**, so the tutor's lines and the student's lines ar
 
 ### 4. Clean up with the Language lesson profile
 
-Under **LLM post-processing**, turn on **Enable LLM post-processing**, set **Task** to **Clean up**, and set **Cleanup prompt profile** to **Language lesson**. The plugin ships that profile beside **Default** and leaves it unused until you pick it, and an install that predates it receives it once on the first start after the update.
+Under **LLM post-processing**, turn on **LLM post-processing**, set **Post-processing task** to **Clean up**, and set **Cleanup prompt profile** to **Language lesson**. The plugin ships that profile beside **Default** and leaves it unused until you pick it, and an install that predates it receives it once on the first start after the update.
 
 ![LLM post-processing settings with Google Gemini as the post-processing engine, Clean up as the task and Language lesson picked as the cleanup prompt profile](../images/settings-llm-cleanup-language-lesson.png)
 

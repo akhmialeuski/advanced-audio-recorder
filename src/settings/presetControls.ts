@@ -12,7 +12,7 @@
 
 import type { AudioRecorderSettings } from './settingsSchema';
 import { type Profile, ProfileKindId } from './profiles';
-import { PROFILE_KINDS } from './profileKinds';
+import { profileKind } from './profileKinds';
 import {
 	PresetControl,
 	presetControlOf,
@@ -20,7 +20,8 @@ import {
 	type PresetFieldGroup,
 } from './presetForm';
 import { parseOptionControlKey } from './sections/controlKeys';
-import { LANGUAGE_PARAM } from '../transcription/runOptions';
+import { LANGUAGE_PARAM } from '../transcription/runOptionTables';
+import { cliSwitch, switchWord } from '../obsidian/cliArgs';
 import {
 	presetOptionValues,
 	setPresetOption,
@@ -29,14 +30,8 @@ import { presetRun } from '../transcription/runPreset';
 import { AUTO_LANGUAGE } from '../transcription/providers/capabilities';
 import { isRefusal } from '../utils/refusal';
 
-/** The word a switch is stated on with, and the one it is stated off with. */
-const ON = 'on';
-const OFF = 'off';
-
 /** Control key namespace of the rows of a preset's form. */
-const PRESET_OPTION_KEY =
-	PROFILE_KINDS.find((kind) => kind.id === ProfileKindId.RunPreset)
-		?.optionKey ?? '';
+const PRESET_OPTION_KEY = profileKind(ProfileKindId.RunPreset).optionKey;
 
 /**
  * The option of a preset a control key addresses.
@@ -87,6 +82,20 @@ export function presetForm(
 }
 
 /**
+ * Whether a preset has a switch on, read as a run reads it, so a switch
+ * written in any of the words a run takes shows as the run would have it.
+ * @param values - What the preset has for each option
+ * @param param - The switch
+ */
+function switchedOn(
+	values: Readonly<Record<string, string>>,
+	param: string,
+): boolean {
+	const read = cliSwitch(values, param);
+	return !isRefusal(read) && read.value === true;
+}
+
+/**
  * Reads one option of a preset as its row's control shows it.
  * @param settings - The plugin's settings
  * @param body - The preset's text
@@ -98,10 +107,11 @@ export function readPresetControl(
 	body: string,
 	param: string,
 ): unknown {
-	const value = presetOptionValues(settings, body)[param] ?? '';
+	const values = presetOptionValues(settings, body);
+	const value = values[param] ?? '';
 	switch (presetControlOf(param)) {
 		case PresetControl.Toggle:
-			return value === ON;
+			return switchedOn(values, param);
 		case PresetControl.Number:
 			return Number(value);
 		default:
@@ -121,7 +131,7 @@ function statedValue(
 	value: unknown,
 ): string {
 	if (control === PresetControl.Toggle) {
-		return value === true ? ON : OFF;
+		return switchWord(value === true);
 	}
 	const text = String(value).trim();
 	// A language left empty detects it, which the text states as a word: a
