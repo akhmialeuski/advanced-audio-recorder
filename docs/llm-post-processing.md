@@ -797,8 +797,8 @@ All controls live under **Settings > Advanced Audio Recorder > Transcription > L
 
 | Setting                         | Description                                                                                                                                                                 | Default         |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **LLM post-processing**  | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
-| **Post-processing task**                        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
+| **LLM post-processing**         | Run an LLM pass over the transcript after transcription. Reveals the controls below.                                                                                        | Off             |
+| **Post-processing task**        | `Clean up`, `Summarize`, `Translate`, `Custom`, or `Structure with a template`.                                                                                             | Clean up        |
 | **Translate into**              | Language the translation is written in, English when it is empty. Shown when Task is Translate.                                                                             | empty           |
 | **Cleanup prompt profiles**     | Named prompts for Clean up (language clause appended). None = built-in default. Shown when Task is Clean up.                                                                | Default profile |
 | **Summary prompt profiles**     | Named prompts for Summarize (language clause appended). None = built-in default. Shown when Task is Summarize.                                                              | Default profile |

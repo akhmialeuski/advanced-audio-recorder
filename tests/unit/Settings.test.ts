@@ -380,6 +380,21 @@ describe('Settings', () => {
 				expect(bodyOf('noted')).toBe('engine: gemini');
 			});
 
+			// A language stored before its row checked it is one a run now
+			// refuses: written into the preset, it made a preset that read
+			// before the upgrade refuse to read after it.
+			it('leaves to the settings a language the run would refuse', () => {
+				const body =
+					mergeSettings({
+						...stored,
+						transcriptionLanguage: 'Polish',
+					}).profiles.find((profile) => profile.id === 'old')?.body ??
+					'';
+
+				expect(body).not.toContain('language:');
+				expect(body).toContain('destination: both');
+			});
+
 			it('does not write into the profiles the defaults hold', () => {
 				mergeSettings({});
 

@@ -565,6 +565,35 @@ describe('withPresetOption', () => {
 
 // A preset stored before an option existed left that option to the settings.
 // Completed, it makes the same run, and goes on making it when they change.
+// The settings can hold a value a run refuses: stored before its row
+// checked it, or edited in the data file. Every text built from the settings
+// leaves such an option to them, so the text still reads.
+describe.each([
+	{ param: 'language', held: { transcriptionLanguage: 'Polish' } },
+	{ param: 'safeguard', held: { advancedSecondPassMinRatio: 99 } },
+	{
+		param: 'destination',
+		held: { transcriptDestination: 'nowhere' as never },
+	},
+])('settings holding a $param a run refuses', ({ param, held }) => {
+	const settings = { ...EVERYDAY, ...held };
+
+	it('state the rest of the run, and a preset of them reads', () => {
+		const body = presetBodyOf(settings);
+
+		expect(presetArgs(body)).not.toHaveProperty(`value.${param}`);
+		expect(presetRun(settings, body)).toEqual({ value: expect.anything() });
+	});
+
+	it('leave a stored preset reading once it is completed', () => {
+		const body = completePresetBody(settings, 'engine: gemini');
+
+		expect(body.split('\n')).toContain('engine: gemini');
+		expect(presetArgs(body)).not.toHaveProperty(`value.${param}`);
+		expect(presetRun(settings, body)).toEqual({ value: expect.anything() });
+	});
+});
+
 describe('completePresetBody', () => {
 	it('makes the same run as before over the settings it was completed over', () => {
 		const before = valueOrThrow(presetRun(EVERYDAY, LESSON)).apply(

@@ -346,15 +346,11 @@ function currentModels(
 }
 
 /**
- * States the settings as the parameters that would reproduce them: what
- * transcriptionRun reads back into the same run. Every parameter is stated,
- * so the text holds the whole run and leaves nothing to the settings it is
- * later read over; the prompt profile of every task is among them, so the
- * task can be changed for a run and still find its own.
+ * Every option as the settings hold it, whether or not a run reads it back.
  * @param settings - The settings to state
  * @returns Each parameter with its value, in the order they are applied
  */
-export function currentRunOptions(
+function heldRunOptions(
 	settings: AudioRecorderSettings,
 ): [param: string, value: string][] {
 	return [
@@ -387,4 +383,28 @@ export function currentRunOptions(
 			selectedProfile(settings, option.kind)?.name ?? NO_PROFILE_NAME,
 		]),
 	];
+}
+
+/**
+ * States the settings as the parameters that would reproduce them: what
+ * transcriptionRun reads back into the same run. Every parameter is stated,
+ * so the text holds the whole run and leaves nothing to the settings it is
+ * later read over; the prompt profile of every task is among them, so the
+ * task can be changed for a run and still find its own.
+ *
+ * Only a value the run reads back is stated. The settings can hold one it
+ * refuses - a language stored before its row checked it, or a data file
+ * edited by hand - and a line stating it would make every text built from
+ * here refuse to read, a preset completed on load among them. Such an
+ * option stays with the settings, as it did before it was stated.
+ * @param settings - The settings to state
+ * @returns Each parameter with its value, in the order they are applied
+ */
+export function currentRunOptions(
+	settings: AudioRecorderSettings,
+): [param: string, value: string][] {
+	return heldRunOptions(settings).filter(
+		([param, value]) =>
+			!isRefusal(transcriptionRun(settings, { [param]: value })),
+	);
 }

@@ -21,16 +21,11 @@ import {
 	presetRun,
 } from 'src/transcription/runPreset';
 import { RUN_PARAMS } from 'src/transcription/runOptionTables';
-import { cliSwitch } from 'src/obsidian/cliArgs';
 
-/** Spellings a run reads a switch on with, in any case. */
-const ON_SPELLINGS = ['on', 'On', 'yes', 'TRUE', '1'];
-
-/** Spellings a run reads a switch off with, in any case. */
-const OFF_SPELLINGS = ['off', 'No', 'false', '0'];
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Profile } from 'src/settings/profiles';
 import { valueOrThrow } from 'src/utils/refusal';
+import { OFF_SPELLINGS, ON_SPELLINGS } from '../helpers/switchSpellings';
 
 /** Everyday settings: Deepgram, with each engine's model named. */
 const EVERYDAY = mergeSettings({
@@ -335,9 +330,6 @@ describe('presetDigest', () => {
 		(word) => {
 			const body = `diarize: ${word}\npostprocess: ${word}\nchapters: ${word}`;
 
-			expect(cliSwitch({ diarize: word }, 'diarize')).toEqual({
-				value: true,
-			});
 			expect(presetDigest(body)).toBe(
 				'speakers · post-processing · chapters',
 			);
@@ -349,9 +341,6 @@ describe('presetDigest', () => {
 		(word) => {
 			const body = `diarize: ${word}\npostprocess: ${word}\nchapters: ${word}`;
 
-			expect(cliSwitch({ diarize: word }, 'diarize')).toEqual({
-				value: false,
-			});
 			expect(presetDigest(body)).toBe('no post-processing');
 		},
 	);

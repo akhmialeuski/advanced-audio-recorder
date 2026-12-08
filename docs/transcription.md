@@ -540,7 +540,7 @@ Options toggled mid-run do **not** change an in-flight job: the run snapshots it
 
 ![The Transcribe audio dialog with the Preset row set to Default (general settings) beside its Update preset, Save as a new preset and Edit presets buttons, the Language, Participant profile and Destination rows, and the collapsed More options block below them, above the Transcribe, Minimize and Close buttons](images/transcription-dialog.png)
 
-![The same dialog with the More options block open, listing Engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, LLM task, the Cleanup prompt profile that task uses, and Generate chapters](images/transcription-dialog-advanced.png)
+![The same dialog with the More options block open, listing Transcription engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary profile, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, Post-processing task, the Cleanup prompt profile that task uses, and Generate chapters after transcription](images/transcription-dialog-advanced.png)
 
 ### Transcription presets
 
@@ -561,7 +561,7 @@ What the dialog fits to the note at hand is not counted as a change: a run with 
 
 Presets are kept under **Settings > Advanced Audio Recorder > Transcription > Transcription presets**. **Default preset** above that entry is the preset the dialog opens with. The list shows each preset with its engine, language, speaker labels, task and chapters, and **Add profile** creates a new one holding the settings as they stand. Each preset has a page of its own with a row for every option, grouped as the settings group them: **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine on that page gives the preset the model the settings have for that engine, and the model rows offer the models listed for each engine under **Engines**. A page also has **Duplicate profile**, which copies the preset under a new name, as well as rename and delete.
 
-![The page of the Polish lesson preset with its Default preset switch on, the Source row set to typed text, and the Recognition block holding Google Gemini as the engine, gemini-4-hydrogen as the model, pl, uk as the languages and speaker diarization on](images/settings-preset-page.png)
+![The page of the Polish lesson preset with its Default preset switch on, the Source row set to typed text, and the Recognition block holding Google Gemini as the Transcription engine, gemini-4-hydrogen as the Transcription model, pl, uk as the languages and speaker diarization on](images/settings-preset-page.png)
 
 Renaming a participant, dictionary, prompt or chapter profile renames it in every preset naming it, and deleting one leaves those presets with none of that kind, so a preset never names a profile that is gone.
 

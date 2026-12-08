@@ -15,12 +15,7 @@ import {
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Profile } from 'src/settings/profiles';
 import { SWITCHES } from 'src/transcription/runOptionTables';
-
-/** Spellings a run reads a switch on with, in any case. */
-const ON_SPELLINGS = ['on', 'On', 'yes', 'TRUE', '1'];
-
-/** Spellings a run reads a switch off with, in any case. */
-const OFF_SPELLINGS = ['off', 'No', 'false', '0'];
+import { OFF_SPELLINGS, ON_SPELLINGS } from '../helpers/switchSpellings';
 
 const SETTINGS = mergeSettings({
 	transcriptionEnabled: true,

@@ -28,7 +28,7 @@ export const SWITCH_ON = 'on';
 export const SWITCH_OFF = 'off';
 
 /** Values a switch accepts as off, matched without regard to case. */
-const OFF_WORDS: ReadonlySet<string> = new Set([
+export const OFF_WORDS: ReadonlySet<string> = new Set([
 	SWITCH_OFF,
 	'false',
 	'no',
@@ -36,7 +36,12 @@ const OFF_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Values a switch accepts as on, matched without regard to case. */
-const ON_WORDS: ReadonlySet<string> = new Set([SWITCH_ON, 'true', 'yes', '1']);
+export const ON_WORDS: ReadonlySet<string> = new Set([
+	SWITCH_ON,
+	'true',
+	'yes',
+	'1',
+]);
 
 /**
  * The word a switch is written with.
