@@ -22,6 +22,7 @@ This is the exhaustive reference for every setting in **Advanced Audio Recorder*
     - [Engine: OpenAI](#engine-openai)
     - [Engine: Anthropic (Claude)](#engine-anthropic-claude)
     - [Engine: Local whisper.cpp](#engine-local-whispercpp)
+    - [Presets](#presets)
     - [Transcript output](#transcript-output)
     - [Auto chapters](#auto-chapters)
     - [LLM post-processing](#llm-post-processing)
@@ -190,7 +191,7 @@ Turn recordings (and existing audio files) into text. Only **Enable transcriptio
 
 These controls are shown for every engine (once transcription is enabled), except the two time limits: **Request timeout** is shown for the cloud engines and **Local run timeout** for Local whisper.cpp, so exactly one of them is always on screen and it is the one that bounds the work the chosen engine does.
 
-![Transcription settings with the enable toggle on, Deepgram as the engine, and the language, diarization, participant profile and request timeout rows](images/settings-transcription-diarization.png)
+![The Transcription block with the enable toggle on, Deepgram as the engine, the Engines entry reading 1 configured, and the language, diarization, participant profile, participant profiles and request timeout rows](images/settings-transcription-diarization.png)
 
 | Setting                         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Options / range                                                                                            | Default     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------- |
@@ -348,6 +349,8 @@ One of the pages under **Engines**, listed whether or not it is the engine trans
 ### Presets
 
 A block of its own, right under Transcription and shown while transcription is on. A preset sets every option of a run at once, the options of the blocks below included.
+
+![The Presets block with the Default preset dropdown set to Default (general settings) and the Transcription presets entry reading 1 preset](images/settings-presets.png)
 
 | Setting                   | What it does                                                                                                                                                                                                                                                                                          | Options / range                                         | Default                    |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |

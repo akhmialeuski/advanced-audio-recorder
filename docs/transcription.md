@@ -322,7 +322,7 @@ Because there are no labels to act on without diarization, these output controls
 - **Merge speaker turns**
 - **Speaker format**
 
-![The Transcription block with Deepgram selected and Speaker diarization turned on, above the Translate speech to English, Participant profile and Word-level timestamps rows](images/settings-transcription-diarization.png)
+![The Transcription block with Deepgram selected and Speaker diarization turned on, above the Translate speech to English, Participant profile, Participant profiles and Word-level timestamps rows](images/settings-transcription-diarization.png)
 
 ### Naming speakers
 
