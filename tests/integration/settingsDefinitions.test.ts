@@ -448,6 +448,26 @@ describe('settings definitions', () => {
 		const blockEntryNames = (heading: string): string[] =>
 			groupOf(build(), heading).items.map((item) => item.name ?? '');
 
+		/**
+		 * How many entries of a tree, at any depth, carry a name. A page is
+		 * counted too, which a list of row names leaves out.
+		 * @param entries - The tree to search
+		 * @param name - The name to count
+		 */
+		const entriesNamed = (
+			entries: ReadonlyArray<RowDefinition | GroupDefinition>,
+			name: string,
+		): number =>
+			entries.reduce(
+				(count, entry) =>
+					count +
+					(entry.name === name ? 1 : 0) +
+					('type' in entry
+						? entriesNamed(entry.items ?? [], name)
+						: 0),
+				0,
+			);
+
 		it('puts the presets block between Transcription and Transcript output', () => {
 			// A preset sets every block below it, so it reads right after the
 			// engine is chosen and before anything it overrides.
@@ -463,9 +483,17 @@ describe('settings definitions', () => {
 				'Use by default',
 				'Transcription presets',
 			]);
-			expect(rowNamesIn(groupOf(build(), 'Transcription'))).not.toEqual(
-				expect.arrayContaining(['Transcription presets']),
+			expect(blockEntryNames('Transcription')).not.toContain(
+				'Transcription presets',
 			);
+			// Read over the whole tree, so the catalogue spread into any other
+			// block as well shows up as a second entry.
+			expect(
+				entriesNamed(
+					build() as ReadonlyArray<RowDefinition | GroupDefinition>,
+					'Transcription presets',
+				),
+			).toBe(1);
 			// Participants are what a run hears, not a set of options, so they
 			// stay with the engine.
 			expect(blockEntryNames('Transcription')).toContain(
