@@ -21,6 +21,7 @@ import type { AudioRecorderSettings } from './settings/settingsSchema';
 import {
 	addProfile,
 	createProfile,
+	findProfile,
 	ProfileKindId,
 	setSelectedProfileId,
 } from './settings/profiles';
@@ -1662,23 +1663,15 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Creates modal options that let a minimized transcription report progress
-	 * in this plugin's status bar.
-	 * @returns Transcription modal options
+	 * What the Transcribe dialog asks of the plugin about presets: keeping
+	 * one saved or changed there, and opening them where they are edited.
+	 * @returns The callbacks
 	 */
-	private createTranscriptionModalOptions(): TranscriptionModalOptions {
-		const id = ++this.nextBackgroundTranscriptionId;
+	private presetCallbacks(): Pick<
+		TranscriptionModalOptions,
+		'onPresetSaved' | 'onPresetUpdated' | 'onEditPresets'
+	> {
 		return {
-			// Remember the run's profile choices so they default next time and
-			// apply to what runs from the settings rather than from the dialog:
-			// transcribe-on-save, and the after-transcription chapters.
-			onProfileSelected: async (
-				kind: ProfileKindId,
-				profileId: string,
-			) => {
-				setSelectedProfileId(this.settings, kind, profileId);
-				await this.saveSettings();
-			},
 			// A preset saved in the dialog is the one the next dialog opens
 			// on, as the one picked there is.
 			onPresetSaved: async (name: string, body: string) => {
@@ -1699,6 +1692,39 @@ export default class AudioRecorderPlugin extends Plugin {
 				await this.saveSettings();
 				return preset.id;
 			},
+			onPresetUpdated: async (id: string, body: string) => {
+				const preset = findProfile(this.settings.profiles, id);
+				if (preset?.kind !== ProfileKindId.RunPreset) {
+					return;
+				}
+				preset.body = body;
+				await this.saveSettings();
+			},
+			onEditPresets: () => {
+				openPluginSettings(this.app, this.manifest.id);
+			},
+		};
+	}
+
+	/**
+	 * Creates modal options that let a minimized transcription report progress
+	 * in this plugin's status bar.
+	 * @returns Transcription modal options
+	 */
+	private createTranscriptionModalOptions(): TranscriptionModalOptions {
+		const id = ++this.nextBackgroundTranscriptionId;
+		return {
+			// Remember the run's profile choices so they default next time and
+			// apply to what runs from the settings rather than from the dialog:
+			// transcribe-on-save, and the after-transcription chapters.
+			onProfileSelected: async (
+				kind: ProfileKindId,
+				profileId: string,
+			) => {
+				setSelectedProfileId(this.settings, kind, profileId);
+				await this.saveSettings();
+			},
+			...this.presetCallbacks(),
 			transcriber: this.recordingTranscriber,
 			costTracker: this.transcriptionCostTracker,
 			backgroundProgress: {

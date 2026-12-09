@@ -12,6 +12,7 @@ import { getPlatformKind, PlatformKind } from '../platform/platformKind';
 import { isDeviceSelectionSupported } from '../platform/capabilities';
 import { LLM_JOBS, LLM_VENDORS } from '../transcription/llm/vendors';
 import { TRANSCRIPTION_ENGINES } from '../transcription/providers/engines';
+import { completeStoredPresets } from '../transcription/presetEdit';
 import {
 	ACCOUNTS,
 	ACCOUNT_IDS,
@@ -363,6 +364,10 @@ export function mergeSettings(
 	giveShippedProfiles(merged, userSettings);
 	migrateLegacyTranscriptionDictionary(merged, userSettings);
 	migrateAdvancedDictionaryGate(merged, userSettings);
+	// Last, over the settings as every migration left them: a preset states
+	// its whole run, so one stored before an option existed is given that
+	// option as the run it makes today has it.
+	completeStoredPresets(merged);
 	return merged;
 }
 

@@ -120,8 +120,8 @@ See [Transcription](../transcription.md) for the complete output reference, and 
 
 This is what turns a wall of transcript text into a usable summary with action items. In the **LLM post-processing** subsection (inside Transcription):
 
-1. Turn on **Enable LLM post-processing**.
-2. Set **Task** to **Summarize**. (The other tasks are **Clean up**, which fixes punctuation and formatting, **Translate**, which rewrites the transcript in the language named in **Translate into**, and **Custom**, which sends your own instruction verbatim.)
+1. Turn on **LLM post-processing**.
+2. Set **Post-processing task** to **Summarize**. (The other tasks are **Clean up**, which fixes punctuation and formatting, **Translate**, which rewrites the transcript in the language named in **Translate into**, and **Custom**, which sends your own instruction verbatim.)
 3. Each task carries its own catalogue of named prompt profiles. The **Summarize** catalogue ships with a **Default** profile and has the transcript language appended automatically - edit that profile, or add one of your own, if you want a specific structure (for example, "list decisions, then action items with owners").
 4. Pick its **Post-processing engine**: **OpenAI**, **Anthropic (Claude)**, **Google Gemini**, **Mistral**, or **DeepSeek**, and set that service up on its page under **Engines**.
 5. Confirm the **API key**. The plugin shares keys where the same vendor does both jobs:
@@ -255,7 +255,7 @@ Use this once to confirm your setup, then just record.
 2. **Transcription engine** = Deepgram, Google Gemini, Mistral Voxtral, or AssemblyAI, with a valid **API key** on its page under **Engines**.
 3. **Speaker diarization** = On.
 4. **Transcript output > Destination** = **Note and file** (File format **JSON**).
-5. **LLM post-processing** = On, **Task** = **Summarize**, its **Post-processing engine** chosen, and that engine's **API key** confirmed under **Engines**.
+5. **LLM post-processing** = On, **Post-processing task** = **Summarize**, its **Post-processing engine** chosen, and that engine's **API key** confirmed under **Engines**.
 6. (Optional) **Rename speakers** = On, to replace `Speaker 1` with real names afterwards (with a play button per speaker so you can tell who is who).
 7. (Optional) **Transcribe after recording** = On for hands-off transcription.
 8. (Optional) **Audio player > Enhanced audio player** = On, then **Markers and chapters** = On (this toggle appears only after the enhanced player is enabled), to mark agenda items.
@@ -281,7 +281,7 @@ Use this once to confirm your setup, then just record.
 - **Speaker names change partway through a long Gemini transcript** - Gemini transcribes a recording longer than 10 minutes in parts and the plugin matches their speakers on the 30 seconds neighbouring parts share. A stretch nobody speaks in leaves nothing to match on, so merge the labels with **Rename speakers**, or use **Deepgram** for a long meeting.
 - **One person came back as two speakers** - diarization split them across labels (a changed microphone position, a long pause, a phone joining). In **Rename speakers**, type the same name into both rows and confirm the merge: their lines become one speaker everywhere. Do it before anyone edits the note, since merged lines read identically afterwards and only a new transcription can separate them again.
 - **The play buttons in Rename speakers are greyed out** - that recording's roster predates speaker samples. Transcribe it once more with **Speaker diarization** on and the samples appear.
-- **No summary appeared** - confirm **Enable LLM post-processing** is on, **Task** is **Summarize**, and the chosen engine's **API key** is set on its page under **Engines** (the OpenAI, Gemini, and Mistral accounts are shared with transcription, while Anthropic and DeepSeek keep their own).
+- **No summary appeared** - confirm **LLM post-processing** is on, **Post-processing task** is **Summarize**, and the chosen engine's **API key** is set on its page under **Engines** (the OpenAI, Gemini, and Mistral accounts are shared with transcription, while Anthropic and DeepSeek keep their own).
 - **The summary is cut off** - raise **Max output tokens** (default 4096), up to whatever your model allows; the service refuses a larger budget and names its own maximum.
 - **Transcription accuracy is poor in a noisy room** - run [Clean up audio](../audio-cleanup.md) first, or move to a better microphone.
 - **The transcription dialog closed and the job stopped** - closing the dialog cancels the job. Use **Minimize** to keep it running in the status bar.

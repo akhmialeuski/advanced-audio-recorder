@@ -13,6 +13,7 @@ import {
 } from '../../constants';
 import {
 	languageNote,
+	languageRejection,
 	diarizationUnavailableNote,
 	providerSupportsDiarization,
 	providerSupportsSpeechTranslation,
@@ -27,13 +28,11 @@ import { profileCatalogues } from './profilesSection';
 import { transcriptionEngineChoiceRow } from './rowHelpers';
 import { ProfileSection } from '../profileKinds';
 import type { SettingDefinitionItem, SettingGroupItem } from 'obsidian';
-
-/**
- * Accepted shape of the transcription language field: empty, "auto", one ISO
- * code, or several separated by commas for a recording that switches language.
- */
-const LANGUAGE_CODE_PATTERN =
-	/^(auto|[a-z]{2,3}(-[a-z0-9]{2,8})?(\s*,\s*[a-z]{2,3}(-[a-z0-9]{2,8})?)*)?$/i;
+import {
+	ENGINE_PARAM,
+	LANGUAGE,
+	optionLabel,
+} from '../../transcription/runOptionTables';
 
 /**
  * The transcription section. Everything below the section's own switch is
@@ -72,7 +71,7 @@ export function transcriptionGroup(
 			// rows pick an engine, on several pages, and the settings search
 			// lists them by name alone.
 			transcriptionEngineChoiceRow(
-				'Transcription engine',
+				optionLabel(ENGINE_PARAM),
 				'Whisper API, Deepgram, or Google Gemini (cloud), or a local whisper.cpp binary (desktop). Configure each one under Engines.',
 				'transcriptionProvider',
 				enabled,
@@ -94,7 +93,7 @@ export function transcriptionGroup(
 				},
 			},
 			{
-				name: 'Language',
+				name: LANGUAGE.label,
 				aliases: ['locale', 'spoken language'],
 				// Read at build time rather than per render, which is enough:
 				// picking another engine reshapes the tree (see
@@ -103,8 +102,8 @@ export function transcriptionGroup(
 				visible: enabled,
 				control: {
 					type: 'text',
-					key: 'transcriptionLanguage',
-					placeholder: 'auto',
+					key: LANGUAGE.setting,
+					placeholder: LANGUAGE.placeholder,
 					// Editable on every engine, unlike the two rows below.
 					// Those gate a setting only they read, so an engine that
 					// cannot honour one may disable it; this field is also the
@@ -113,14 +112,11 @@ export function transcriptionGroup(
 					// left that fallback with no way to be set at all, so the
 					// note above says the field is ignored for transcription
 					// instead of the control pretending it is unavailable.
-					validate: (value: string): string | undefined =>
-						LANGUAGE_CODE_PATTERN.test(value.trim())
-							? undefined
-							: 'Use "auto", an ISO code such as en, or several codes separated by commas, such as pl, uk.',
+					validate: languageRejection,
 				},
 			},
 			{
-				name: 'Speaker diarization',
+				name: optionLabel('diarize'),
 				aliases: ['speakers', 'who spoke', 'diarisation'],
 				// Built per read: the engine and the declaration about its
 				// endpoint both reshape the tree, so the sentence cannot go
@@ -140,7 +136,7 @@ export function transcriptionGroup(
 				},
 			},
 			{
-				name: 'Translate speech to English',
+				name: optionLabel('toenglish'),
 				aliases: ['translation', 'english'],
 				desc: "Write the recording down in English whatever was spoken, using the engine's own translating operation. The language hint above is ignored while this is on.",
 				visible: enabled,
@@ -156,7 +152,7 @@ export function transcriptionGroup(
 			// asks for the labels.
 			...profileCatalogues(ctx, ProfileSection.Transcription),
 			{
-				name: 'Word-level timestamps',
+				name: optionLabel('words'),
 				// Read at build time rather than per render, which is enough:
 				// picking another engine reshapes the tree (see
 				// CONTROL_WRITE_EFFECTS), so this row is built again with it.

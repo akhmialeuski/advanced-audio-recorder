@@ -71,14 +71,14 @@ The API requires prepaid credit or a billing method before it will answer reques
 
 1. Open **Settings > Advanced Audio Recorder > Transcription**.
 2. Turn on **Enable transcription** if it is off, and confirm an engine is configured.
-3. Scroll to the **LLM post-processing** subsection and turn on **Enable LLM post-processing**.
+3. Scroll to the **LLM post-processing** subsection and turn on **LLM post-processing**.
 4. Set its **Post-processing engine** to **Anthropic (Claude)**.
 5. Open **Engines** and then the **Anthropic (Claude)** page, where everything about the service itself lives.
 6. Confirm the **Base URL** reads `https://api.anthropic.com/v1`; only change it if you front Anthropic with a proxy, and the value you type stays put whichever job later calls the engine.
 7. On the **Anthropic API key** row, click **Link...**. In Obsidian's secret picker choose **Add secret...** (it opens straight away while the keychain is empty), enter an ID such as `anthropic-api-key`, paste your key as the secret, and save. The key is kept in Obsidian's keychain on this device; the plugin stores only the ID. This is Anthropic's **own** row - it is not shared with any transcription key.
 8. Pick a **Model** (see [Choosing a model](#choosing-a-model)).
 9. Optionally adjust **Max output tokens** (default `4096`, range `512`-`200000`), which bounds every job that calls this engine. The field guards against a typo rather than stating any limit of Anthropic's: how long a reply may be is the model's own maximum, it differs between models, and a budget above it is refused by the service, which names the maximum it accepts.
-10. Back in **LLM post-processing**, pick a **Task** and review its prompt (see [Choosing a task](#choosing-a-task)).
+10. Back in **LLM post-processing**, pick a **Post-processing task** and review its prompt (see [Choosing a task](#choosing-a-task)).
 
 > **Shared vs. own keys.** The OpenAI account is read by both the Whisper API engine and the OpenAI engine, the Mistral account by both the Voxtral and Mistral engines, and the Gemini account by the one Gemini engine that transcribes and writes alike. **Anthropic does not share** - it has a page and a key of its own, because there is no Anthropic transcription engine to borrow a key from. See [Shared API keys](../llm-post-processing.md#shared-api-keys).
 
@@ -98,7 +98,7 @@ The **Model** row on the Anthropic page is a dropdown over the saved ids, seeded
 
 ## Choosing a task
 
-The **Task** dropdown selects what Claude does with the transcript. Each task has its own catalogue of named prompt profiles, and the one in use supplies the prompt.
+The **Post-processing task** dropdown selects what Claude does with the transcript. Each task has its own catalogue of named prompt profiles, and the one in use supplies the prompt.
 
 | Task          | What Claude does                                                                           | Prompt behavior                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -124,16 +124,16 @@ For a deeper explanation of the tasks and prompts, see [LLM post-processing](../
 
 ## Settings summary
 
-| Setting                        | Value for Anthropic                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| **Enable transcription**       | On (post-processing runs inside transcription)                                              |
-| **Enable LLM post-processing** | On                                                                                          |
-| **Post-processing engine**     | `Anthropic (Claude)`                                                                        |
-| **Base URL** (Engines page)    | `https://api.anthropic.com/v1` (shipped default)                                            |
-| **Anthropic API key**          | Your `sk-ant-…` key (Anthropic's own field; not shared)                                     |
-| **Model**                      | `claude-opus-5-5` (default) / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-2` |
-| **Task**                       | `Clean up` (default) / `Summarize` / `Translate` / `Custom`                                 |
-| **Max output tokens**          | `4096` default; range `512`-`200000`                                                        |
+| Setting                     | Value for Anthropic                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| **Enable transcription**    | On (post-processing runs inside transcription)                                              |
+| **LLM post-processing**     | On                                                                                          |
+| **Post-processing engine**  | `Anthropic (Claude)`                                                                        |
+| **Base URL** (Engines page) | `https://api.anthropic.com/v1` (shipped default)                                            |
+| **Anthropic API key**       | Your `sk-ant-…` key (Anthropic's own field; not shared)                                     |
+| **Model**                   | `claude-opus-5-5` (default) / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-2` |
+| **Post-processing task**    | `Clean up` (default) / `Summarize` / `Translate` / `Custom`                                 |
+| **Max output tokens**       | `4096` default; range `512`-`200000`                                                        |
 
 > **Where the key is stored.** The key lives in Obsidian's keychain (**Settings > Keychain**) on this device, not in the plugin's `data.json`, and it is never written into the **System info** diagnostics report. The keychain does not sync, so on another device link the key once more under the same ID. Only the transcript **text** is sent to Anthropic - your audio never leaves your machine for the LLM step.
 
@@ -147,7 +147,7 @@ For a deeper explanation of the tasks and prompts, see [LLM post-processing](../
 | Result is cut off or empty                      | The reply hit **Max output tokens**. Raise it, shorten the input, or pick a model with a larger limit.                                 |
 | `429` / rate limit                              | Too many requests too quickly, or a low tier. Wait and retry, or raise your account's rate limits in the Console.                      |
 | Request times out                               | LLM requests are bounded by an internal timeout. Shorten the transcript, lower **Max output tokens**, or retry.                        |
-| The LLM step never runs                         | **Enable LLM post-processing** is off, or transcription itself failed first. Confirm both are enabled and the engine works.            |
+| The LLM step never runs                         | **LLM post-processing** is off, or transcription itself failed first. Confirm both are enabled and the engine works.                   |
 | Output is in the wrong language (Custom task)   | The custom instruction is sent verbatim with no language clause. State the desired language in your instruction.                       |
 | Paid for Claude.ai but still get a credit error | A chat subscription does not include API access. Add API credit separately in the Console.                                             |
 

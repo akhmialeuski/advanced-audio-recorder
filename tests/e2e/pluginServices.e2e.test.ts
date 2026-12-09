@@ -228,6 +228,61 @@ describe('the options a transcription run is opened with', () => {
 		expect(plugin.settings.selectedProfileIds.runPreset).toBe(id);
 	});
 
+	it('keeps the options changed in the dialog in the preset they were made under', async () => {
+		const { plugin, modalOptions } = await options();
+		const id = await modalOptions.onPresetSaved?.(
+			'Polish lesson',
+			'engine: gemini',
+		);
+		const saveData = (plugin as unknown as { saveData: jest.Mock })
+			.saveData;
+		saveData.mockClear();
+
+		await modalOptions.onPresetUpdated?.(id ?? '', 'engine: deepgram');
+
+		expect(
+			plugin.settings.profiles.find((profile) => profile.id === id)?.body,
+		).toBe('engine: deepgram');
+		expect(saveData).toHaveBeenCalledTimes(1);
+	});
+
+	it('changes no profile of another kind, nor one that is gone, as a preset', async () => {
+		const { plugin, modalOptions } = await options();
+		const before = plugin.settings.profiles.map((profile) => ({
+			...profile,
+		}));
+		const saveData = (plugin as unknown as { saveData: jest.Mock })
+			.saveData;
+		saveData.mockClear();
+		const other = at(
+			plugin.settings.profiles.filter(
+				(profile) => profile.kind !== 'runPreset',
+			),
+			0,
+		);
+
+		await modalOptions.onPresetUpdated?.(other.id, 'engine: gemini');
+		await modalOptions.onPresetUpdated?.('gone', 'engine: gemini');
+
+		expect(plugin.settings.profiles).toEqual(before);
+		expect(saveData).not.toHaveBeenCalled();
+	});
+
+	it('opens its own settings to edit the presets', async () => {
+		const { plugin, modalOptions } = await options();
+		const setting = {
+			open: jest.fn(),
+			openTabById: jest.fn(),
+		};
+		(plugin.app as unknown as { setting: typeof setting }).setting =
+			setting;
+
+		modalOptions.onEditPresets?.();
+
+		expect(setting.open).toHaveBeenCalledTimes(1);
+		expect(setting.openTabById).toHaveBeenCalledWith(plugin.manifest.id);
+	});
+
 	it('generates chapters from the transcript the run just produced', async () => {
 		// Working from the in-memory transcript is what lets chapters appear
 		// without a second read of the note that was only just written.

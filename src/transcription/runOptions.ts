@@ -15,262 +15,34 @@ import type { CliData } from 'obsidian';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
 	NO_PROFILE_NAME,
-	ProfileKindId,
+	type ProfileKindId,
 	profileIdNamed,
 	selectedProfile,
 	setSelectedProfileId,
 } from '../settings/profiles';
-import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import {
-	LLM_TASK_OPTIONS,
-	TEMPLATE_OUTPUT_OPTIONS,
-	TRANSCRIPT_DESTINATION_OPTIONS,
-	TRANSCRIPT_FILE_FORMAT_OPTIONS,
-	TRANSCRIPTION_PROVIDER_OPTIONS,
-	type LabeledOption,
-} from '../settings/labels';
-import { cliChoice, cliSwitch, cliText } from '../obsidian/cliArgs';
-import { engineOfTranscription } from '../providers/providers';
+	cliNumber,
+	cliStatedText,
+	cliSwitch,
+	cliText,
+	switchWord,
+} from '../obsidian/cliArgs';
 import { AUTO_LANGUAGE } from './providers/capabilities';
 import { isRefusal, type Refusable } from '../utils/refusal';
-
-/** The settings a dropdown of the dialog sets for one run. */
-type ChoiceSetting =
-	| 'transcriptionProvider'
-	| 'transcriptDestination'
-	| 'transcriptFileFormat'
-	| 'llmPostProcessTask'
-	| 'llmTemplateOutput';
-
-/** A dropdown of the dialog, as a parameter. */
-interface ChoiceOption {
-	readonly param: string;
-	readonly values: readonly string[];
-	readonly description: string;
-	/**
-	 * Reads the parameter and, when it was given, sets the run to it.
-	 * @returns The change to make, null when not given, or the refusal
-	 */
-	readonly read: (
-		args: CliData,
-	) => Refusable<((run: AudioRecorderSettings) => void) | null>;
-	/** What the settings hold for it, as it would be typed. */
-	readonly current: (settings: AudioRecorderSettings) => string;
-}
-
-/**
- * A dropdown of the dialog as a parameter, typed by the setting it sets, so
- * a value the command line accepts is one the setting can hold.
- * @param param - The parameter name
- * @param setting - The setting it sets for the run
- * @param options - The dropdown's options
- * @param description - One line for the help output
- */
-function choice<K extends ChoiceSetting>(
-	param: string,
-	setting: K,
-	options: readonly LabeledOption<AudioRecorderSettings[K]>[],
-	description: string,
-): ChoiceOption {
-	const values = options.map((option) => option.value);
-	return {
-		param,
-		values,
-		description,
-		current: (settings) => settings[setting],
-		read: (args) => {
-			const read = cliChoice(args, param, values);
-			if (isRefusal(read)) {
-				return read;
-			}
-			const { value } = read;
-			return {
-				value:
-					value === null
-						? null
-						: (run: AudioRecorderSettings): void => {
-								run[setting] = value;
-							},
-			};
-		},
-	};
-}
-
-/** A switch of the dialog, as a parameter. */
-interface SwitchOption {
-	readonly param: string;
-	readonly description: string;
-	readonly apply: (run: AudioRecorderSettings, on: boolean) => void;
-	/** Whether the settings have it on. */
-	readonly current: (settings: AudioRecorderSettings) => boolean;
-}
-
-/** A profile picker of the dialog, as a parameter. */
-interface ProfileOption {
-	readonly param: string;
-	readonly kind: ProfileKindId;
-	readonly description: string;
-}
-
-/** Parameter that names the language, or the languages, of the run. */
-const LANGUAGE_PARAM = 'language';
-
-/** Parameter that names the engine of the run. */
-export const ENGINE_PARAM = 'engine';
-
-/** The engines a run may name. */
-const ENGINE_VALUES = TRANSCRIPTION_PROVIDER_OPTIONS.map(
-	(option) => option.value,
-);
-
-/** The dialog's dropdowns. */
-export const CHOICES: readonly ChoiceOption[] = [
-	choice(
-		ENGINE_PARAM,
-		'transcriptionProvider',
-		TRANSCRIPTION_PROVIDER_OPTIONS,
-		'Transcription engine for this run.',
-	),
-	choice(
-		'destination',
-		'transcriptDestination',
-		TRANSCRIPT_DESTINATION_OPTIONS,
-		'Where the transcript goes.',
-	),
-	choice(
-		'format',
-		'transcriptFileFormat',
-		TRANSCRIPT_FILE_FORMAT_OPTIONS,
-		'Format of the transcript file.',
-	),
-	choice(
-		'task',
-		'llmPostProcessTask',
-		LLM_TASK_OPTIONS,
-		'LLM post-processing task.',
-	),
-	choice(
-		'output',
-		'llmTemplateOutput',
-		TEMPLATE_OUTPUT_OPTIONS,
-		"Where a note template's note goes.",
-	),
-];
-
-/** The dialog's switches. */
-export const SWITCHES: readonly SwitchOption[] = [
-	{
-		param: 'diarize',
-		description: 'Speaker diarization.',
-		apply: (run, on) => {
-			run.transcriptionDiarize = on;
-		},
-		current: (settings) => settings.transcriptionDiarize,
-	},
-	{
-		param: 'words',
-		description: 'Word-level timestamps.',
-		apply: (run, on) => {
-			run.transcriptionWordTimestamps = on;
-		},
-		current: (settings) => settings.transcriptionWordTimestamps,
-	},
-	{
-		param: 'advanced',
-		description: 'Advanced settings: the dictionary and two-pass mode.',
-		apply: (run, on) => {
-			run.transcriptionAdvancedSettingsEnabled = on;
-		},
-		current: (settings) => settings.transcriptionAdvancedSettingsEnabled,
-	},
-	{
-		param: 'twopass',
-		description: 'Advanced two-pass transcription.',
-		apply: (run, on) => {
-			run.transcriptionAdvancedEnabled = on;
-		},
-		current: (settings) => settings.transcriptionAdvancedEnabled,
-	},
-	{
-		param: 'timestamps',
-		description: 'Timestamps in the transcript written into the note.',
-		apply: (run, on) => {
-			run.transcriptIncludeTimestamps = on;
-		},
-		current: (settings) => settings.transcriptIncludeTimestamps,
-	},
-	{
-		param: 'speakers',
-		description: 'Speaker names in the transcript written into the note.',
-		apply: (run, on) => {
-			run.transcriptIncludeSpeakers = on;
-		},
-		current: (settings) => settings.transcriptIncludeSpeakers,
-	},
-	{
-		param: 'postprocess',
-		description: 'LLM post-processing.',
-		apply: (run, on) => {
-			run.llmPostProcessEnabled = on;
-		},
-		current: (settings) => settings.llmPostProcessEnabled,
-	},
-	{
-		param: 'chapters',
-		description: 'Generate chapters after transcribing.',
-		apply: (run, on) => {
-			run.transcriptionAutoChaptersOnTranscribe = on;
-		},
-		current: (settings) => settings.transcriptionAutoChaptersOnTranscribe,
-	},
-];
-
-/** The dialog's profile pickers. */
-export const PROFILES: readonly ProfileOption[] = [
-	{
-		param: 'participants',
-		kind: ProfileKindId.Participants,
-		description: 'Participant profile, by name, or none.',
-	},
-	{
-		param: 'dictionary',
-		kind: ProfileKindId.Dictionary,
-		description: 'Dictionary profile, by name, or none.',
-	},
-	{
-		param: 'guidance',
-		kind: ProfileKindId.ChapterPrompt,
-		description: 'Chapter guidance profile, by name, or none.',
-	},
-	{
-		param: 'cleanup',
-		kind: ProfileKindId.LlmCleanup,
-		description: 'Cleanup prompt profile, by name, or none.',
-	},
-	{
-		param: 'summary',
-		kind: ProfileKindId.LlmSummary,
-		description: 'Summary prompt profile, by name, or none.',
-	},
-	{
-		param: 'translation',
-		kind: ProfileKindId.LlmTranslate,
-		description: 'Translation prompt profile, by name, or none.',
-	},
-	{
-		param: 'instruction',
-		kind: ProfileKindId.LlmCustom,
-		description: 'Custom instruction profile, by name, or none.',
-	},
-	{
-		param: 'template',
-		kind: ProfileKindId.LlmTemplate,
-		description: 'Note template profile, by name, or none.',
-	},
-];
-
-/** Parameter that names the model of the run's engine. */
-export const MODEL_PARAM = 'model';
+import {
+	CHOICES,
+	engineChoice,
+	LANGUAGE,
+	LANGUAGE_PARAM,
+	type ModelOption,
+	MODELS,
+	NUMBERS,
+	PROFILES,
+	statedEngine,
+	SWITCHES,
+	TEXTS,
+	type TextOption,
+} from './runOptionTables';
 
 /** A profile choice the run makes, kept as the default the way the dialog keeps it. */
 export interface ProfilePick {
@@ -317,19 +89,47 @@ function changesOnly(changes: readonly Change[]): Refusable<Reading> {
 	return { value: { changes, picks: [] } };
 }
 
-/** Reads the language, which takes any text. */
-const readLanguage: Reader = (_live, args) => {
-	const language = cliText(args, LANGUAGE_PARAM);
-	return changesOnly(
-		language === null
-			? []
-			: [
-					(run) => {
-						run.transcriptionLanguage = language;
-					},
-				],
-	);
-};
+/**
+ * The change a line of text makes, once the option has taken it.
+ * @param option - The option stated
+ * @param text - What it was stated with
+ * @returns The change, or the refusal saying what to type instead
+ */
+function textChange(option: TextOption, text: string): Refusable<Change> {
+	const rejected = option.reject?.(text);
+	return rejected === undefined
+		? {
+				value: (run) => {
+					option.apply(run, text);
+				},
+			}
+		: { refusal: `${option.param}=${text} is not accepted. ${rejected}` };
+}
+
+/**
+ * Reads lines of text into their changes, each checked by its option.
+ * @param stated - Each option with what was stated for it, null for nothing
+ */
+function readLines(
+	stated: readonly [TextOption, string | null][],
+): Refusable<Reading> {
+	const changes: Change[] = [];
+	for (const [option, text] of stated) {
+		if (text === null) {
+			continue;
+		}
+		const change = textChange(option, text);
+		if (isRefusal(change)) {
+			return change;
+		}
+		changes.push(change.value);
+	}
+	return changesOnly(changes);
+}
+
+/** Reads the language, which is never stated empty. */
+const readLanguage: Reader = (_live, args) =>
+	readLines([[LANGUAGE, cliText(args, LANGUAGE_PARAM)]]);
 
 /** Reads the dropdowns. */
 const readChoices: Reader = (_live, args) => {
@@ -386,40 +186,112 @@ const readProfiles: Reader = (live, args) => {
 	return { value: { changes, picks } };
 };
 
+/** Reads the lines of text, each of which may be stated empty. */
+const readTexts: Reader = (_live, args) =>
+	readLines(
+		TEXTS.map((option): [TextOption, string | null] => [
+			option,
+			cliStatedText(args, option.param),
+		]),
+	);
+
+/** Reads the numbers, each within its bounds. */
+const readNumbers: Reader = (_live, args) => {
+	const changes: Change[] = [];
+	for (const option of NUMBERS) {
+		const read = cliNumber(args, option.param, option);
+		if (isRefusal(read)) {
+			return read;
+		}
+		const { value } = read;
+		if (value !== null) {
+			changes.push((run) => {
+				option.apply(run, value);
+			});
+		}
+	}
+	return changesOnly(changes);
+};
+
+/** A model stated for an engine, and the parameter that stated it. */
+interface StatedModel {
+	readonly param: string;
+	readonly model: string;
+}
+
 /**
- * Reads the model, which belongs to whichever engine the run ends up on:
- * the one typed beside it, or the one the settings name. An engine with no
- * model to choose refuses it, since the value would go nowhere.
+ * Reads one model parameter into the change that sets its engine's model.
+ * An engine with no model to choose refuses it, since the value would go
+ * nowhere, and so does a second parameter naming another model of an engine
+ * the run already has a model for: an engine keeps one.
+ * @param option - The model parameter
+ * @param live - The settings, read for an engine the arguments leave out
+ * @param args - The arguments of the run
+ * @param stated - The model each engine was given so far, added to here
+ * @returns The change, null when the parameter was not given, or the refusal
  */
-const readModel: Reader = (live, args) => {
-	const model = cliText(args, MODEL_PARAM);
+function readModel(
+	option: ModelOption,
+	live: AudioRecorderSettings,
+	args: CliData,
+	stated: Map<string, StatedModel>,
+): Refusable<Change | null> {
+	const model = cliText(args, option.param);
 	if (model === null) {
-		return changesOnly([]);
+		return { value: null };
 	}
-	const typed = cliChoice(args, ENGINE_PARAM, ENGINE_VALUES);
-	if (isRefusal(typed)) {
-		return typed;
+	const named = statedEngine(option, live, args);
+	if (isRefusal(named)) {
+		return named;
 	}
-	const id = typed.value ?? live.transcriptionProvider;
-	const models = engineOfTranscription(id)?.models;
-	if (!models) {
+	const { id, engine } = named.value;
+	const models = engine?.models;
+	if (!engine || !models) {
 		return {
-			refusal: `${MODEL_PARAM}=${model} cannot be applied: the ${id} engine has no model to choose.`,
+			refusal: `${option.param}=${model} cannot be applied: the ${id} engine has no model to choose.`,
 		};
 	}
-	return changesOnly([
-		(run) => {
+	const earlier = stated.get(engine.id);
+	if (earlier && earlier.model !== model) {
+		return {
+			refusal: `${option.param}=${model} and ${earlier.param}=${earlier.model} name two models of the ${id} engine, which keeps one.`,
+		};
+	}
+	stated.set(engine.id, { param: option.param, model });
+	return {
+		value: (run) => {
 			models.setModel(run, model);
 		},
-	]);
+	};
+}
+
+/**
+ * Reads the models, each of which belongs to whichever engine the run ends
+ * up on for its job: the one typed beside it, or the one the settings name.
+ */
+const readModels: Reader = (live, args) => {
+	const changes: Change[] = [];
+	const stated = new Map<string, StatedModel>();
+	for (const option of MODELS) {
+		const read = readModel(option, live, args, stated);
+		if (isRefusal(read)) {
+			return read;
+		}
+		if (read.value !== null) {
+			changes.push(read.value);
+		}
+	}
+	return changesOnly(changes);
 };
 
 /** The groups, in the order their changes are applied. */
 const READERS: readonly Reader[] = [
 	readLanguage,
-	readModel,
+	readModels,
 	readChoices,
 	readSwitches,
+	readTexts,
+	readNumbers,
 	readProfiles,
 ];
 
@@ -458,34 +330,29 @@ export function transcriptionRun(
 	};
 }
 
-/** Every parameter a run can be stated with. */
-export const RUN_PARAMS: readonly string[] = [
-	LANGUAGE_PARAM,
-	MODEL_PARAM,
-	...CHOICES.map((option) => option.param),
-	...SWITCHES.map((option) => option.param),
-	...PROFILES.map((option) => option.param),
-];
-
-/** The prompt profile kinds, of which a run uses the one of its task. */
-const PROMPT_KINDS: ReadonlySet<ProfileKindId> = new Set(
-	Object.values(PROMPT_KIND_OF_TASK),
-);
+/**
+ * The model each of the settings' engines has, as the parameters that state
+ * it. An engine with no model to choose, or with none picked, states none.
+ * @param settings - The settings to state
+ */
+function currentModels(
+	settings: AudioRecorderSettings,
+): [param: string, value: string][] {
+	return MODELS.flatMap((option): [string, string][] => {
+		const id = engineChoice(option).current(settings);
+		const model = option.engine(id)?.models?.model(settings) ?? '';
+		return model.trim() === '' ? [] : [[option.param, model]];
+	});
+}
 
 /**
- * States the settings as the parameters that would reproduce them: what
- * transcriptionRun reads back into the same run. The prompt profile is given
- * for the task the settings name and for no other, since a run uses one task.
+ * Every option as the settings hold it, whether or not a run reads it back.
  * @param settings - The settings to state
  * @returns Each parameter with its value, in the order they are applied
  */
-export function currentRunOptions(
+function heldRunOptions(
 	settings: AudioRecorderSettings,
 ): [param: string, value: string][] {
-	const models = engineOfTranscription(
-		settings.transcriptionProvider,
-	)?.models;
-	const taskKind = PROMPT_KIND_OF_TASK[settings.llmPostProcessTask];
 	return [
 		// The setting may be left empty to detect the language, and a line
 		// with no value does not read back, so it is stated as the word that
@@ -498,19 +365,46 @@ export function currentRunOptions(
 			option.param,
 			option.current(settings),
 		]),
-		...(models
-			? [[MODEL_PARAM, models.model(settings)] as [string, string]]
-			: []),
+		...currentModels(settings),
 		...SWITCHES.map((option): [string, string] => [
 			option.param,
-			option.current(settings) ? 'on' : 'off',
+			switchWord(option.current(settings)),
 		]),
-		...PROFILES.filter(
-			(option) =>
-				!PROMPT_KINDS.has(option.kind) || option.kind === taskKind,
-		).map((option): [string, string] => [
+		...TEXTS.map((option): [string, string] => [
+			option.param,
+			option.current(settings).trim(),
+		]),
+		...NUMBERS.map((option): [string, string] => [
+			option.param,
+			String(option.current(settings)),
+		]),
+		...PROFILES.map((option): [string, string] => [
 			option.param,
 			selectedProfile(settings, option.kind)?.name ?? NO_PROFILE_NAME,
 		]),
 	];
+}
+
+/**
+ * States the settings as the parameters that would reproduce them: what
+ * transcriptionRun reads back into the same run. Every parameter is stated,
+ * so the text holds the whole run and leaves nothing to the settings it is
+ * later read over; the prompt profile of every task is among them, so the
+ * task can be changed for a run and still find its own.
+ *
+ * Only a value the run reads back is stated. The settings can hold one it
+ * refuses - a language stored before its row checked it, or a data file
+ * edited by hand - and a line stating it would make every text built from
+ * here refuse to read, a preset completed on load among them. Such an
+ * option stays with the settings, as it did before it was stated.
+ * @param settings - The settings to state
+ * @returns Each parameter with its value, in the order they are applied
+ */
+export function currentRunOptions(
+	settings: AudioRecorderSettings,
+): [param: string, value: string][] {
+	return heldRunOptions(settings).filter(
+		([param, value]) =>
+			!isRefusal(transcriptionRun(settings, { [param]: value })),
+	);
 }

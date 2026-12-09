@@ -21,6 +21,7 @@ import {
 	addDeleteSourceSetting,
 	addLinkActionSetting,
 	addNumberInputTo,
+	INPUT_INVALID_CLASS,
 } from '../settings/settingControls';
 import {
 	chapterCutsOf,
@@ -129,7 +130,7 @@ export class SplitModal extends CancellableJobModal {
 					// is ignored and empty means the default suffix
 					const trimmed = value.trim();
 					text.inputEl.toggleClass(
-						'aar-input-invalid',
+						INPUT_INVALID_CLASS,
 						trimmed !== '' &&
 							!SPLIT_PART_SUFFIX_PATTERN.test(trimmed),
 					);

@@ -66,6 +66,8 @@ import {
 	cliChoice,
 	cliNumber,
 	cliText,
+	SWITCH_OFF,
+	SWITCH_ON,
 	valueParam,
 } from '../../obsidian/cliArgs';
 import type { FileContext } from './FileContext';
@@ -397,18 +399,34 @@ export async function splitFromCli(
 	);
 }
 
+/**
+ * What a cleanup stage's parameter takes, as its help lists it: a value
+ * within the stage's range, or the stage switched on or off.
+ * @param min - Smallest value
+ * @param max - Largest value
+ */
+function stageValues(min: number, max: number): string {
+	return `<${String(min)}-${String(max)}>|${SWITCH_ON}|${SWITCH_OFF}`;
+}
+
 /** The parameters of the cleanup command, beyond its target. */
 export const CLEANUP_PARAMS: CliFlags = {
 	highpass: valueParam(
-		`<${String(MIN_CLEANUP_HIGHPASS_HZ)}-${String(MAX_CLEANUP_HIGHPASS_HZ)}>|on|off`,
+		stageValues(MIN_CLEANUP_HIGHPASS_HZ, MAX_CLEANUP_HIGHPASS_HZ),
 		'High-pass filter cutoff in Hz. Defaults to the setting.',
 	),
 	gate: valueParam(
-		`<${String(MIN_CLEANUP_GATE_THRESHOLD_DB)}-${String(MAX_CLEANUP_GATE_THRESHOLD_DB)}>|on|off`,
+		stageValues(
+			MIN_CLEANUP_GATE_THRESHOLD_DB,
+			MAX_CLEANUP_GATE_THRESHOLD_DB,
+		),
 		'Noise gate threshold in dB. Defaults to the setting.',
 	),
 	level: valueParam(
-		`<${String(MIN_CLEANUP_LEVELING_MAKEUP_DB)}-${String(MAX_CLEANUP_LEVELING_MAKEUP_DB)}>|on|off`,
+		stageValues(
+			MIN_CLEANUP_LEVELING_MAKEUP_DB,
+			MAX_CLEANUP_LEVELING_MAKEUP_DB,
+		),
 		'Loudness leveling makeup gain in dB. Defaults to the setting.',
 	),
 	channels: choiceParam(
@@ -441,12 +459,14 @@ function readStage(
 	range: { min: number; max: number },
 ): Refusable<Stage> {
 	const text = cliText(args, name)?.toLowerCase();
-	if (text === 'on' || text === 'off') {
-		return { value: { ...stage, enabled: text === 'on' } };
+	if (text === SWITCH_ON || text === SWITCH_OFF) {
+		return { value: { ...stage, enabled: text === SWITCH_ON } };
 	}
 	const read = cliNumber(args, name, range);
 	if (isRefusal(read)) {
-		return { refusal: `${read.refusal} Or on, or off.` };
+		return {
+			refusal: `${read.refusal} Or ${SWITCH_ON}, or ${SWITCH_OFF}.`,
+		};
 	}
 	// Not typed at all: the stage stays as the settings have it.
 	return {

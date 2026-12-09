@@ -24,19 +24,23 @@ import {
 	TranscriptDestination,
 	type TranscriptionRunOutcome,
 } from '../../transcription/api';
+import type { TranscriptionRun } from '../../transcription/runOptions';
 import {
 	CHOICES,
-	MODEL_PARAM,
+	MODELS,
+	NUMBERS,
 	PROFILES,
 	SWITCHES,
-	type TranscriptionRun,
-} from '../../transcription/runOptions';
+	TEXTS,
+} from '../../transcription/runOptionTables';
 import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 import {
 	choiceParam,
 	cliFlag,
 	flagParam,
+	SWITCH_OFF,
+	SWITCH_ON,
 	valueParam,
 	WAIT_FLAG,
 } from '../../obsidian/cliArgs';
@@ -49,7 +53,12 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 		'<codes>',
 		'Language code, several separated by commas, or auto.',
 	),
-	[MODEL_PARAM]: valueParam('<id>', 'Model of the engine the run uses.'),
+	...Object.fromEntries(
+		MODELS.map((option) => [
+			option.param,
+			valueParam('<id>', option.description),
+		]),
+	),
 	[PRESET_PARAM]: valueParam(
 		'<preset>',
 		'Transcription preset the run starts from, by name. Other parameters override it.',
@@ -63,7 +72,22 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 	...Object.fromEntries(
 		SWITCHES.map((option) => [
 			option.param,
-			choiceParam(['on', 'off'], option.description),
+			choiceParam([SWITCH_ON, SWITCH_OFF], option.description),
+		]),
+	),
+	...Object.fromEntries(
+		TEXTS.map((option) => [
+			option.param,
+			valueParam('<text>', option.description),
+		]),
+	),
+	...Object.fromEntries(
+		NUMBERS.map((option) => [
+			option.param,
+			valueParam(
+				`<${String(option.min)}-${String(option.max)}>`,
+				option.description,
+			),
 		]),
 	),
 	...Object.fromEntries(

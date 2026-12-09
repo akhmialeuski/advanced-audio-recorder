@@ -437,7 +437,7 @@ Deepgram's biasing depends on the selected **Deepgram model**, which is worth re
 
 ## Advanced two-pass transcription
 
-**Advanced two-pass transcription (experimental)** is a sub-toggle of the **Advanced settings** master switch (**Settings > Advanced Audio Recorder > Transcription > Advanced settings**), sitting just below the dictionary profiles it reuses. It applies the method from _Whisper: Courtside Edition_ (arXiv:2602.18966) inside the plugin: instead of one recognition pass, the recording is transcribed twice. Between the passes a team of LLM agents mines the first (draft) transcript for the meeting's domain context - the topic, proper names, domain jargon, and especially English technical terms and acronyms spoken inside another language - and assembles it into a compact hint that the second pass receives as a decoding bias. The second pass re-decodes the same audio leaning toward the right names and spellings while still checking against the acoustics; unlike an LLM edit of the text, it actually re-listens to the recording.
+**Advanced two-pass transcription** (experimental) is a sub-toggle of the **Advanced settings** master switch (**Settings > Advanced Audio Recorder > Transcription > Advanced settings**), sitting just below the dictionary profiles it reuses. It applies the method from _Whisper: Courtside Edition_ (arXiv:2602.18966) inside the plugin: instead of one recognition pass, the recording is transcribed twice. Between the passes a team of LLM agents mines the first (draft) transcript for the meeting's domain context - the topic, proper names, domain jargon, and especially English technical terms and acronyms spoken inside another language - and assembles it into a compact hint that the second pass receives as a decoding bias. The second pass re-decodes the same audio leaning toward the right names and spellings while still checking against the acoustics; unlike an LLM edit of the text, it actually re-listens to the recording.
 
 The mode targets the words a single pass gets wrong most stubbornly in, for example, Russian technical meetings: Russian proper names (rare, inflected, easily invented), professional jargon, and English terms and acronyms that a single pass transliterates ("кубернетис", "си ай си ди") or spells out. The agents put the canonical spellings (`Kubernetes`, `CI/CD`) into the second pass's hint, and the second pass asks for the language the first pass detected, so an English-heavy hint does not flip a Russian recording into English. Asking is not always enough: Mistral Voxtral reads no language hint at all, and any engine may detect afresh, so the language the second pass actually came back in is compared against the first pass's, part by part for a recording that is split, and a pass with any part that drifted is discarded in favor of the baseline.
 
@@ -518,47 +518,56 @@ How the templates compose: each line takes its **timestamp** (wrapped by **Times
 
 When you run **Transcribe audio** from the context menu or the command palette, the dialog lets you override the global defaults **for that run only** - your saved settings are never changed. The dialog shows the source file name, four rows up front, and the estimated cost above the **Transcribe** button:
 
-- **Preset** - sets the options of the run at once from a named set. See [Transcription presets](#transcription-presets).
+- **Preset** - sets every option of the run at once from a named set, the ones under **More options** included. See [Transcription presets](#transcription-presets).
 - **Language** - `auto`, an ISO code, or several codes separated by commas.
 - **Participant profile** - shown only when the run will actually produce speaker labels. Picks the roster of names stored with this recording, so **Rename speakers** suggests the right people afterwards. The last pick is remembered and also applies to transcribe-on-save; profiles are created in the rename dialog. See [Naming speakers](#naming-speakers). It follows **Speaker diarization** under **More options**.
 - **Destination** - Insert into note / Save to file / Note and file / Save to file and link it in the note.
 
 Every other option sits in a collapsed **More options** block below them; click it to expand. It stays open while you change options, and opens by itself when the saved engine cannot run on this device, so the reason **Transcribe** is disabled is in view:
 
-- **Engine** - switch engine for this run.
+- **Transcription engine** - switch engine for this run.
 - **Speaker diarization** - request speaker labels (enabled only when the chosen engine can diarize).
 - **Word-level timestamps** - per-word timing (JSON output only). Live on Whisper API; on the other engines it shows what that engine will do and cannot be changed.
-- **Advanced settings** - a master switch (off by default) that reveals the term-biasing controls for this run; with it off the recording transcribes in one plain pass with no biasing. When on it shows a **Dictionary** picker (choose a named profile to bias this run, or None) and an **Advanced two-pass transcription** toggle (the experimental context-biased two-pass mode, roughly 2x the engine cost plus LLM calls, reusing the Dictionary terms above and leaving its length safeguard in the settings tab).
+- **Advanced settings** - a master switch (off by default) that reveals the term-biasing controls for this run; with it off the recording transcribes in one plain pass with no biasing. When on it shows a **Dictionary profile** picker (choose a named profile to bias this run, or None) and an **Advanced two-pass transcription** toggle (the experimental context-biased two-pass mode, roughly 2x the engine cost plus LLM calls, reusing the Dictionary terms above and leaving its length safeguard in the settings tab).
 - **File format** - shown when the destination is not note-only.
 - **Include timestamps** and **Include speakers** - shown only when the destination renders Markdown into the note (Insert into note / Note and file); **Include speakers** is diarization-gated.
-- **LLM post-processing** - toggle it on, and pick the **LLM task** (Clean up / Summarize / Translate / Custom / Structure with a template) for this run. Below it, the profile the task uses can be picked for this run: the **Note template profile** for a template, the **Summary prompt profile** for a summary, and so on. The pick is remembered as the default for the next run and for transcribe-on-save. With a template, **Template output** chooses for this run whether its note goes into the recording's note or a note of its own.
-- **Generate chapters** - shown when auto chapters are enabled; asks the LLM for titled chapters after transcribing. Turned on, it adds a **Chapter profile** picker for the guidance this run uses.
+- **LLM post-processing** - toggle it on, and pick the **Post-processing task** (Clean up / Summarize / Translate / Custom / Structure with a template) for this run. Below it, the profile the task uses can be picked for this run: the **Note template profile** for a template, the **Summary prompt profile** for a summary, and so on. The pick is remembered as the default for the next run and for transcribe-on-save. With a template, **Template output** chooses for this run whether its note goes into the recording's note or a note of its own.
+- **Generate chapters after transcription** - shown when auto chapters are enabled; asks the LLM for titled chapters after transcribing. Turned on, it adds a **Chapter guidance profile** picker for the guidance this run uses.
 
 The detailed in-note templates (note heading, timestamp/speaker/line format) stay in the **settings tab**, and so does everything about a service itself, since a credential cannot be entered safely in a transient dialog: each engine's endpoint, key, model catalogue, and token ceiling belong on its page under **Engines**. Whatever you set in those template and provider fields is applied as configured.
 
 Options toggled mid-run do **not** change an in-flight job: the run snapshots its options when you press **Transcribe**, so edits only affect the next attempt after a failure.
 
-![The Transcribe audio dialog with the Preset row set to None and its save button, the Language, Participant profile and Destination rows, and the collapsed More options block below them, above the cost line and the Transcribe, Minimize and Close buttons](images/transcription-dialog.png)
+![The Transcribe audio dialog with the Preset row set to Default (general settings) beside its Update preset, Save as a new preset and Edit presets buttons, the Language, Participant profile and Destination rows, and the collapsed More options block below them, above the Transcribe, Minimize and Close buttons](images/transcription-dialog.png)
 
-![The same dialog with the More options block open, listing Engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, LLM task, the Cleanup prompt profile that task uses, and Generate chapters](images/transcription-dialog-advanced.png)
+![The same dialog with the More options block open, listing Transcription engine, Speaker diarization, disabled Word-level timestamps, Advanced settings, Dictionary profile, Advanced two-pass transcription, File format, Include timestamps, Include speakers, LLM post-processing, Post-processing task, the Cleanup prompt profile that task uses, and Generate chapters after transcription](images/transcription-dialog-advanced.png)
 
 ### Transcription presets
 
-A preset keeps the options of one kind of recording under a name: the engine, its model, the language, the switches and the profiles. Picking it in the **Preset** row sets all of them at once, which replaces changing the engine, the language and the cleanup profile by hand before a lesson and back after it.
+A preset keeps every option of one kind of recording under a name: the engine and its model, the language, speaker labels and the participant profile, the dictionary and the two-pass mode, where the transcript goes and how it is laid out, the post-processing engine, its task and a prompt profile for each task, the note template, and the chapters with their engine and guidance. A language lesson, a daily sync of one team and a weekly meeting of another can each have one, and picking it in the **Preset** row sets all of it at once.
 
 ![The Transcribe audio dialog with the Polish lesson preset picked in the Preset row and the Language row below it holding pl, uk](images/transcription-dialog-preset.png)
 
 The row behaves as follows:
 
-- Picking a preset starts the options over from your saved settings with the preset laid over them, so a second pick keeps nothing of the first, and **None** goes back to the settings as they stand.
-- An option the preset does not name stays as your settings have it.
-- A row changed after the pick applies to that run only. The preset and your saved settings stay as they were.
+- Picking a preset sets every row of the dialog to what the preset holds, the ones under **More options** included. A second pick keeps nothing of the first, and **Default (general settings)** goes back to the settings as they stand.
+- A row changed after the pick applies to that run only, and the Preset row names what was changed. **Update preset** (the save icon) keeps those changes in the preset, and leaves its other lines as they were.
+- **Save as a new preset** (the copy icon) stores the options as the dialog shows them under a name you give. That is the quickest way to make a preset: set the dialog up once for a lesson, and save it.
+- **Edit presets** (the gear icon) opens the settings, where the presets are kept.
 - The pick is remembered. The dialog opens on it next time, which includes the transcription a recording starts on its own.
-- A preset that cannot be applied, for example one naming a profile that was deleted, says why on the row and changes nothing.
+- A preset that cannot be applied, for example one naming a profile that was deleted by hand in its text, says why on the row and changes nothing.
 
-The save button beside the dropdown stores the options as the dialog shows them under a name you give. That is the quickest way to make a preset: set the dialog up once for a lesson, and save it.
+What the dialog fits to the note at hand is not counted as a change: a run with no note open writes a file instead of into a note, and a note's tag, folder or `note-template` property picks its template, as [Which template a run applies](llm-post-processing.md#which-template-a-run-applies) describes.
 
-Presets are profiles, kept under **Settings > Advanced Audio Recorder > Transcription > Transcription presets**, where each has a page of its own. Its **Options** field holds one option per line as `name: value`, with the names the [transcribe command](command-line.md) takes, and a line starting with `#` is a remark:
+Presets are kept under **Settings > Advanced Audio Recorder > Transcription > Transcription presets**. **Default preset** above that entry is the preset the dialog opens with. The list shows each preset with its engine, language, speaker labels, task and chapters, and **Add profile** creates a new one holding the settings as they stand. Each preset has a page of its own with a row for every option, grouped as the settings group them: **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine on that page gives the preset the model the settings have for that engine, and the model rows offer the models listed for each engine under **Engines**. A page also has **Duplicate profile**, which copies the preset under a new name, as well as rename and delete.
+
+![The page of the Polish lesson preset with its Default preset switch on, the Source row set to typed text, and the Recognition block holding Google Gemini as the Transcription engine, gemini-4-hydrogen as the Transcription model, pl, uk as the languages and speaker diarization on](images/settings-preset-page.png)
+
+Renaming a participant, dictionary, prompt or chapter profile renames it in every preset naming it, and deleting one leaves those presets with none of that kind, so a preset never names a profile that is gone.
+
+A preset holds every option, so a change to the general settings does not change what a preset does. A preset saved by an earlier version, which named only some options, is given the rest when the plugin loads, as the run it made had them then.
+
+The preset is kept as text, one option per line as `name: value`, with the names the [transcribe command](command-line.md) takes; a line starting with `#` is a remark. A preset can take that text from a note, as [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms) describes for a glossary; its page then shows the note rather than the rows, and the dialog leaves it to the note. Text that does not read as a preset is shown on the page as text, with what is wrong in it, until it is mended:
 
 ```text
 engine: gemini
@@ -570,9 +579,7 @@ task: cleanup
 cleanup: Language lesson
 ```
 
-![The page of the Polish lesson preset with its Preset switch on, the Source row set to typed text, and the Options field holding one option per line](images/settings-preset-page.png)
-
-The plugin ships a **Language lesson** preset that picks Google Gemini, speaker labels and the Language lesson cleanup profile. It names no language, so add a `language` line to it, or save a preset of your own from the dialog. Like any profile, a preset can take its text from a note, as [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms) describes for a glossary.
+The plugin ships a **Language lesson** preset that picks Google Gemini, speaker labels and the Language lesson cleanup profile. Set its **Language** row to the languages of your own lessons.
 
 ---
 
@@ -606,7 +613,7 @@ The queue is kept **in the plugin folder**, not in your settings, so it survives
 
 Every queued run counts into the **"Spent this session"** total by the same rules a single run follows: what the provider reported, or the estimate when it reported nothing, marked as an estimate either way. The estimate the dialog shows beforehand is coarser: it prices a typical recording rather than measuring each one, since reading a folder of recordings to price them would cost more than the number is worth.
 
-With [**Generate after transcription**](#auto-chapters) on, each queued recording gets its chapters once its transcript is written, and the estimate the queue dialog shows includes the chapters for every recording. The queue waits for a recording's chapters before it starts the next recording, so it sends one paid request at a time. A pause takes effect once the recording in progress has its chapters, and disabling the plugin stops the chapters in progress along with the transcription.
+With [**Generate chapters after transcription**](#auto-chapters) on, each queued recording gets its chapters once its transcript is written, and the estimate the queue dialog shows includes the chapters for every recording. The queue waits for a recording's chapters before it starts the next recording, so it sends one paid request at a time. A pause takes effect once the recording in progress has its chapters, and disabling the plugin stops the chapters in progress along with the transcription.
 
 ---
 
@@ -632,7 +639,7 @@ What it does with the result:
 - What still fails is recorded again, so the action can be run once more later; a run that comes back whole clears the record.
 - The speaker names you assigned are **re-applied** to the recovered segments, exactly as a full re-run applies them, so a topped-up transcript does not call the same person both by name and by the engine's own label.
 - No **cleanup, custom, or translation pass** runs over the top-up. It reads segments and writes them back, so what you pay for is the engine time on the missing minutes and nothing else.
-- When the recording has generated chapters and [**Auto chapters**](#auto-chapters) is enabled, a top-up that recovered at least one segment **generates the chapters again** from the completed transcript, or from the lines of the note it filled in when the run wrote only a note, in the background as after any run, so the stretch it filled is chaptered too. It goes by the chapters the recording holds rather than by **Generate after transcription**, so chapters a run made because the Transcribe dialog turned them on for that run are corrected as well, and a recording without generated chapters gets none. Bookmarks and chapters you placed by hand are kept, as on every regeneration. A top-up that brought nothing back leaves the chapters as they are and makes no LLM request, since the transcript did not change.
+- When the recording has generated chapters and [**Auto chapters**](#auto-chapters) is enabled, a top-up that recovered at least one segment **generates the chapters again** from the completed transcript, or from the lines of the note it filled in when the run wrote only a note, in the background as after any run, so the stretch it filled is chaptered too. It goes by the chapters the recording holds rather than by **Generate chapters after transcription**, so chapters a run made because the Transcribe dialog turned them on for that run are corrected as well, and a recording without generated chapters gets none. Bookmarks and chapters you placed by hand are kept, as on every regeneration. A top-up that brought nothing back leaves the chapters as they are and makes no LLM request, since the transcript did not change.
 - A translation is left alone: it is a second document, and completing it is the [translation task's](llm-post-processing.md) job rather than the engine's.
 
 A run that lost the minute from 1:00 to 2:00 and inserted its transcript into a note, edited by hand since, reads:
@@ -706,7 +713,7 @@ With **Auto chapters** enabled (under **Settings > Advanced Audio Recorder > Tra
 Two ways to run it:
 
 - **On demand** - the **Generate chapters from transcript** action in the recording's context menu, the editor menu of its embed, and the command palette. It opens a dialog where you pick the chapter guidance profile and the chapters engine and model for this run, and see an up-front estimate of the LLM cost before generating. It requires an existing transcript: the outputs recorded in the recording's sidecar are consulted first (transcript files in JSON, SRT, VTT, or plain text, then recorded notes scoped by their timecode links). A note that went through an LLM **Clean up** or **Custom** pass is read like any other, because that pass is asked to keep the timestamps on their original lines and its note therefore still parses; one that was truly restructured simply yields no timecoded lines and loses to whichever note has more of them. When the recorded outputs yield nothing - none recorded, or every one since deleted, unreadable, or left without a single timecoded line - the plugin falls back to scanning for transcript files next to the audio and referencing notes, so a transcript that exists on disk is still found. Without one, the dialog explains there is nothing to chapter and asks you to transcribe first.
-- **After each transcription** - turn on **Generate after transcription** (also offered as a per-run toggle in the Transcribe dialog, where a compact **Chapter profile** picker appears next to it). Chapters are then generated in the background from the fresh transcript once each run finishes, without delaying the transcript output. Generated chapters, however they were made, are generated again after [a top-up of the parts that failed](#transcribing-the-parts-that-failed) that recovered any of them.
+- **After each transcription** - turn on **Generate chapters after transcription** (also offered as a per-run toggle in the Transcribe dialog, where a compact **Chapter guidance profile** picker appears next to it). Chapters are then generated in the background from the fresh transcript once each run finishes, without delaying the transcript output. Generated chapters, however they were made, are generated again after [a top-up of the parts that failed](#transcribing-the-parts-that-failed) that recovered any of them.
 
 How the recording is divided is steered by a selected **chapter guidance profile**. The plugin ships a **Default** profile with general splitting guidance, and you can edit it, add profiles for specific cases (a meeting split by agenda item, a lecture by topic, an interview by question), and pick the one that fits the recording before generating. The selected profile's text is appended to the fixed chapter prompt, so it shapes the division and the titles without being able to change the strict response format the plugin validates. Selecting **None** leaves the base prompt alone. A guidance profile can also be read from a note through its **Source** row, as described under [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms), and its text is then appended exactly as the note holds it.
 
@@ -716,7 +723,7 @@ Auto chapters names its own engine on the **Chapters engine** row beside its swi
 
 The engine that does run is a different matter, and the dialog says so before you choose. An engine serves one model catalogue, and an engine that both transcribes and answers prompts therefore serves one catalogue for both jobs, which is what Gemini does: the model you pick for a chaptering run is literally the field transcription reads, so choosing a cheaper one to title some chapters also changes what the next recording is transcribed with. Where that applies, the engine row spells it out; an engine that only answers prompts, such as OpenAI or Anthropic, has a catalogue nothing else reads and the row stays silent.
 
-The **Auto chapters** block and the **Engines** entry stay in settings when **Enable transcription** is turned off, because the chapters action is offered on any recording that already carries a transcript. A vault that has stopped transcribing new recordings can still chapter the old ones, and the engine that does it still needs a key, an endpoint, and a model, so the rows that hold them stay reachable. Only **Generate after transcription** goes away, since there are no transcriptions left for it to follow.
+The **Auto chapters** block and the **Engines** entry stay in settings when **Enable transcription** is turned off, because the chapters action is offered on any recording that already carries a transcript. A vault that has stopped transcribing new recordings can still chapter the old ones, and the engine that does it still needs a key, an endpoint, and a model, so the rows that hold them stay reachable. Only **Generate chapters after transcription** goes away, since there are no transcriptions left for it to follow.
 
 ---
 

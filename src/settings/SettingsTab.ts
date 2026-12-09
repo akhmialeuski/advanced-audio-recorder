@@ -84,7 +84,7 @@ import {
 	setSelectedProfileId,
 	NEW_PROFILE_NAME,
 	type Profile,
-	type ProfileKindId,
+	ProfileKindId,
 } from './profiles';
 import {
 	PROFILE_KINDS,
@@ -92,6 +92,15 @@ import {
 	type TemplateDialect,
 } from './profileKinds';
 import { ProfileTextChoice, ProfileTextSource } from './ProfileTextSource';
+import {
+	presetForm,
+	presetOptionOf,
+	presetProblem,
+	readPresetControl,
+	writePresetControl,
+} from './presetControls';
+import { followProfileInPresets } from '../transcription/presetEdit';
+import { presetBodyOf } from '../transcription/runPreset';
 import { appendTextToNote, readNoteText } from './ProfileNoteStore';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ProfileNameModal } from '../ui/ProfileNameModal';
@@ -380,42 +389,100 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * Reads a control that addresses a profile: a row of a preset's form, a
+	 * profile's text, note or source choice, its selection toggle, or the
+	 * picker of its kind.
+	 * @param key - The control key
+	 * @returns The value, wrapped so that an empty one is still an answer; or
+	 *   undefined for a key no profile answers
+	 */
+	private profileControlValue(key: string): { value: unknown } | undefined {
+		return (
+			this.profileBodyValue(key) ??
+			this.profileSourceValue(key) ??
+			this.profileSelectionValue(key)
+		);
+	}
+
+	/**
+	 * Reads a row of a preset's form, or a text field of a profile.
+	 * @param key - The control key
+	 * @returns The value, or undefined for any other key
+	 */
+	private profileBodyValue(key: string): { value: unknown } | undefined {
+		const option = this.presetOptionFor(key);
+		if (option) {
+			return {
+				value: readPresetControl(
+					this.plugin.settings,
+					option.preset?.body ?? '',
+					option.param,
+				),
+			};
+		}
+		const field = this.profileTextFieldFor(key);
+		// A profile deleted while its page was open leaves the controls of
+		// that page standing until the page is torn down; an empty body is
+		// what they read then.
+		return field ? { value: field.profile?.[field.name] ?? '' } : undefined;
+	}
+
+	/**
+	 * Reads where a profile's text comes from: its note, or the choice
+	 * between typed text and a note.
+	 * @param key - The control key
+	 * @returns The value, or undefined for any other key
+	 */
+	private profileSourceValue(key: string): { value: unknown } | undefined {
+		const source = this.profileFieldFor(key, this.profileNotes);
+		if (source) {
+			return { value: source.profile?.sourcePath ?? '' };
+		}
+		const choice = this.profileFieldFor(key, this.profileChoices);
+		if (!choice) {
+			return undefined;
+		}
+		return {
+			value: choice.profile
+				? this.profileText.choice(choice.profile)
+				: ProfileTextChoice.Typed,
+		};
+	}
+
+	/**
+	 * Reads which profile of a kind is in use: a profile's own toggle, or the
+	 * picker of its kind.
+	 * @param key - The control key
+	 * @returns The value, or undefined for any other key
+	 */
+	private profileSelectionValue(key: string): { value: unknown } | undefined {
+		const selection = this.profileSelectionFor(key);
+		if (selection) {
+			return {
+				value:
+					selectedProfileId(this.plugin.settings, selection.kind) ===
+					selection.id,
+			};
+		}
+		const picker = this.profileSelections.get(key);
+		// The catalogue's own dropdown, which names a kind rather than one
+		// profile of it. A stale stored id reads as None, so the row never
+		// shows an option the list no longer offers.
+		return picker
+			? { value: selectedProfileId(this.plugin.settings, picker) }
+			: undefined;
+	}
+
+	/**
 	 * Reads a control's value. Obsidian calls this on every render of a control
 	 * definition.
 	 * @param key - The settings key the control is bound to
 	 * @returns The stored value
 	 */
 	override getControlValue(key: string): unknown {
-		const field = this.profileTextFieldFor(key);
-		if (field) {
-			// A profile deleted while its page was open leaves the controls of
-			// that page standing until the page is torn down; an empty body is
-			// what they read then.
-			return field.profile?.[field.name] ?? '';
-		}
-		const source = this.profileFieldFor(key, this.profileNotes);
-		if (source) {
-			return source.profile?.sourcePath ?? '';
-		}
-		const choice = this.profileFieldFor(key, this.profileChoices);
-		if (choice) {
-			return choice.profile
-				? this.profileText.choice(choice.profile)
-				: ProfileTextChoice.Typed;
-		}
-		const selection = this.profileSelectionFor(key);
-		if (selection) {
-			return (
-				selectedProfileId(this.plugin.settings, selection.kind) ===
-				selection.id
-			);
-		}
-		const picker = this.profileSelections.get(key);
-		if (picker) {
-			// The catalogue's own dropdown, which names a kind rather than one
-			// profile of it. A stale stored id reads as None, so the row never
-			// shows an option the list no longer offers.
-			return selectedProfileId(this.plugin.settings, picker);
+		const profileValue = this.profileControlValue(key);
+		if (profileValue) {
+			return profileValue.value;
 		}
 		const track = parseTrackControlKey(key);
 		if (track) {
@@ -485,6 +552,10 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		key: string,
 		value: unknown,
 	): void | Promise<void> {
+		const option = this.presetOptionFor(key);
+		if (option) {
+			return this.writePresetOption(option, value);
+		}
 		const field = this.profileTextFieldFor(key);
 		if (field) {
 			this.writeProfileText(field, String(value));
@@ -704,6 +775,54 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * The preset a row of a preset's form edits, and which of its options.
+	 * @param key - The control key to resolve
+	 * @returns The option and the preset, undefined when it is gone; or
+	 *   undefined for a key no preset's form answers
+	 */
+	private presetOptionFor(
+		key: string,
+	): { param: string; preset: Profile | undefined } | undefined {
+		const parsed = presetOptionOf(key);
+		if (!parsed) {
+			return undefined;
+		}
+		const profile = findProfile(this.plugin.settings.profiles, parsed.id);
+		return {
+			param: parsed.param,
+			preset:
+				profile?.kind === ProfileKindId.RunPreset ? profile : undefined,
+		};
+	}
+
+	/**
+	 * Writes one option of a preset from its row. A typed row waits for the
+	 * typing to stop before it reaches the disk; any other row is saved and
+	 * the page read again, since an engine picked changes the models the row
+	 * under it offers.
+	 * @param option - The option and its preset
+	 * @param value - What the row's control produced
+	 */
+	private writePresetOption(
+		option: { param: string; preset: Profile | undefined },
+		value: unknown,
+	): void | Promise<void> {
+		const typed =
+			option.preset !== undefined &&
+			writePresetControl(
+				this.plugin.settings,
+				option.preset,
+				option.param,
+				value,
+			);
+		if (typed) {
+			this.saveTextSettingDebounced();
+			return;
+		}
+		return this.commit();
+	}
+
+	/**
 	 * The profile a text control edits, and which of its text fields.
 	 * @param key - The control key to resolve
 	 * @returns The profile, undefined when it is gone, and the field; or
@@ -843,6 +962,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 */
 	private profileCatalogue(kind: ProfileKind): ProfileCatalogue {
 		const kindId = kind.id;
+		const isPreset = kindId === ProfileKindId.RunPreset;
 		const ofKind = (): Profile[] =>
 			profilesOfKind(this.plugin.settings.profiles, kindId);
 		this.profileAccess.set(kind.bodyKey, kindId);
@@ -931,11 +1051,54 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			routeFolderKey: kind.routeFolderKey,
 			renderTemplateCheck: (id, setting) =>
 				this.renderTemplateCheck(kind, id, setting),
+			noneLabel: kind.noneLabel,
+			optionKey: kind.optionKey,
+			form: (id) => {
+				const profile = findProfile(ofKind(), id);
+				return isPreset
+					? presetForm(
+							this.plugin.settings,
+							profile,
+							profile !== undefined &&
+								this.profileText.choice(profile) ===
+									ProfileTextChoice.Note,
+						)
+					: [];
+			},
+			problem: (id) =>
+				isPreset
+					? presetProblem(
+							this.plugin.settings,
+							findProfile(ofKind(), id)?.body ?? '',
+						)
+					: '',
+			duplicable: isPreset,
+			duplicate: (id): void => {
+				const profile = findProfile(ofKind(), id);
+				if (!profile) {
+					return;
+				}
+				const settings = this.plugin.settings;
+				settings.profiles = addProfile(
+					settings.profiles,
+					createProfile(
+						kindId,
+						freeProfileName(ofKind(), `${profile.name} copy`),
+						profile.body,
+					),
+				);
+				void this.commit().then(() => {
+					closeSettingsPage(this.app);
+				});
+			},
 			add: (): void => {
 				const settings = this.plugin.settings;
 				const created = createProfile(
 					kindId,
 					freeProfileName(ofKind(), NEW_PROFILE_NAME),
+					// A preset states its whole run, so a new one starts as
+					// the run the settings make and is changed from there.
+					isPreset ? presetBodyOf(settings) : '',
 				);
 				// Asked of the catalogue as it stands, before the new profile
 				// joins it: what decides whether the profile is adopted is
@@ -962,6 +1125,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					initial: profile.name,
 					rejection: (name) => rejection(id, name),
 					onSubmit: (name) => {
+						// A preset names a profile by its name, so the ones
+						// naming this one follow it to the new name.
+						followProfileInPresets(
+							this.plugin.settings.profiles,
+							kindId,
+							profile.name,
+							name,
+						);
 						profile.name = name;
 						void this.commit().then(() => {
 							// The page is addressed by the name it just lost,
@@ -994,6 +1165,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					this.plugin.settings,
 					kindId,
 					profile.id,
+				);
+				// A preset naming the profile names none from here on, as
+				// the settings do; left as it was, it could not be applied.
+				followProfileInPresets(
+					this.plugin.settings.profiles,
+					kindId,
+					profile.name,
+					null,
 				);
 				void this.commit().then(() => {
 					// Deleted from its own page, which the framework addresses

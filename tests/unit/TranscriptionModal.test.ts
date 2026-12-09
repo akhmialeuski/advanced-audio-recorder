@@ -26,6 +26,7 @@ import {
 	rowToggle,
 	rowToggleOn,
 	settingRow,
+	pickInRow,
 } from '../helpers/settingRows';
 import { setPlatform, useDesktopPlatform } from '../helpers/platform';
 import { tick } from '../helpers/async';
@@ -304,7 +305,7 @@ function selectByName(
 
 /** The Dictionary select, which must exist wherever it is asked for. */
 function dictionarySelect(modal: TranscriptionModal): HTMLSelectElement {
-	const select = selectByName(modal, 'Dictionary');
+	const select = selectByName(modal, 'Dictionary profile');
 	if (!select) {
 		throw new Error('Dictionary select not rendered');
 	}
@@ -590,7 +591,9 @@ describe('TranscriptionModal chapter profile selection', () => {
 	it('describes the compact picker only by the picked guidance text', async () => {
 		const modal = openedOver(settingsWithChapterProfiles(true));
 		const description = (): string =>
-			rowDescription(settingRow(modal.contentEl, 'Chapter profile'));
+			rowDescription(
+				settingRow(modal.contentEl, 'Chapter guidance profile'),
+			);
 
 		// None applies no guidance, so the picker says nothing.
 		expect(description()).toBe('');
@@ -825,7 +828,7 @@ describe('TranscriptionModal per-run options', () => {
 			expected: 'json',
 		},
 		{
-			name: 'LLM task',
+			name: 'Post-processing task',
 			key: 'llmPostProcessTask',
 			type: 'dropdown',
 			input: 'summary',
@@ -895,7 +898,7 @@ describe('TranscriptionModal per-run options', () => {
 		{ name: 'Include speakers', key: 'transcriptIncludeSpeakers' },
 		{ name: 'LLM post-processing', key: 'llmPostProcessEnabled' },
 		{
-			name: 'Generate chapters',
+			name: 'Generate chapters after transcription',
 			key: 'transcriptionAutoChaptersOnTranscribe',
 		},
 	])('$name flips $key on the run snapshot', ({ name, key }) => {
@@ -954,14 +957,14 @@ describe('TranscriptionModal per-run options', () => {
 		]);
 		expect(advancedNames).toEqual(
 			expect.arrayContaining([
-				'Engine',
+				'Transcription engine',
 				'Speaker diarization',
 				'Word-level timestamps',
-				'Dictionary',
+				'Dictionary profile',
 				'File format',
 				'Include speakers',
 				'LLM post-processing',
-				'Generate chapters',
+				'Generate chapters after transcription',
 			]),
 		);
 		expect(advanced.open).toBe(false);
@@ -1038,7 +1041,9 @@ describe('TranscriptionModal per-run options', () => {
 
 	it('picks another engine for this run alone', () => {
 		const { modal, runSettings, settings } = openWithEverything();
-		const engine = rowSelect(settingRow(modal.contentEl, 'Engine'));
+		const engine = rowSelect(
+			settingRow(modal.contentEl, 'Transcription engine'),
+		);
 
 		engine.value = TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
 		engine.dispatchEvent(new Event('change'));
@@ -1073,7 +1078,9 @@ describe('TranscriptionModal per-run options', () => {
 	it('offers no LLM task while post-processing is off', () => {
 		const { modal } = openWithEverything({ llmPostProcessEnabled: false });
 
-		expect(hasSettingRow(modal.contentEl, 'LLM task')).toBe(false);
+		expect(hasSettingRow(modal.contentEl, 'Post-processing task')).toBe(
+			false,
+		);
 	});
 
 	it('offers no chapter toggle while the feature is off in settings', () => {
@@ -1081,7 +1088,12 @@ describe('TranscriptionModal per-run options', () => {
 			transcriptionAutoChaptersEnabled: false,
 		});
 
-		expect(hasSettingRow(modal.contentEl, 'Generate chapters')).toBe(false);
+		expect(
+			hasSettingRow(
+				modal.contentEl,
+				'Generate chapters after transcription',
+			),
+		).toBe(false);
 	});
 
 	it('leaves the speaker toggle inert for an engine that cannot diarize', () => {
@@ -1632,7 +1644,7 @@ describe('TranscriptionModal profile of the post-processing task', () => {
 				{ llmPostProcessTask: 'summary' as const },
 				(modal: TranscriptionModal) => {
 					const task = rowSelect(
-						settingRow(modal.contentEl, 'LLM task'),
+						settingRow(modal.contentEl, 'Post-processing task'),
 					);
 					task.value = 'template';
 					task.dispatchEvent(new Event('change'));
@@ -1667,7 +1679,7 @@ describe('TranscriptionModal profile of the post-processing task', () => {
 		it('keeps a template picked in the dialog when the task turns again', async () => {
 			const modal = openedOnSummary({ llmPostProcessTask: 'summary' });
 			const task = () =>
-				rowSelect(settingRow(modal.contentEl, 'LLM task'));
+				rowSelect(settingRow(modal.contentEl, 'Post-processing task'));
 			const pick = (value: string) => {
 				task().value = value;
 				task().dispatchEvent(new Event('change'));
@@ -1692,9 +1704,7 @@ describe('TranscriptionModal profile of the post-processing task', () => {
 	it('follows the task: a summary offers the summary prompts', async () => {
 		const modal = openedOver(settingsWithTemplates());
 
-		const task = rowSelect(settingRow(modal.contentEl, 'LLM task'));
-		task.value = 'summary';
-		task.dispatchEvent(new Event('change'));
+		pickInRow(modal.contentEl, 'Post-processing task', 'summary');
 		await tick();
 
 		expect(hasSettingRow(modal.contentEl, 'Note template profile')).toBe(

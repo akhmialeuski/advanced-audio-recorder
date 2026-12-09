@@ -12,6 +12,7 @@ export type {
 	TranscriptionRunOutcome,
 } from './RecordingTranscriber';
 export {
+	AUTO_LANGUAGE,
 	diarizationUnavailableNote,
 	effectiveDiarize,
 	effectiveWordTimestamps,

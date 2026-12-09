@@ -17,6 +17,7 @@ import {
 import { profileCatalogues } from './profilesSection';
 import { engineChoiceRow } from './rowHelpers';
 import type { SettingDefinitionItem } from 'obsidian';
+import { optionLabel } from '../../transcription/runOptionTables';
 
 /**
  * The advanced transcription block: dictionary term biasing and the two-pass
@@ -39,7 +40,7 @@ export function transcriptionAdvancedGroup(
 		visible: (): boolean => settings.transcriptionEnabled,
 		items: [
 			{
-				name: 'Advanced settings',
+				name: optionLabel('advanced'),
 				desc: 'Reveal dictionary term biasing and the experimental two-pass mode. Off by default: a recording then transcribes in a single plain pass.',
 				control: {
 					type: 'toggle',
@@ -47,8 +48,8 @@ export function transcriptionAdvancedGroup(
 				},
 			},
 			{
-				name: 'Advanced two-pass transcription (experimental)',
-				desc: 'Transcribe twice: LLM agents mine the first draft for names and jargon, and the second pass re-decodes biased toward them. Roughly twice the engine cost and time, plus several LLM calls per file.',
+				name: optionLabel('twopass'),
+				desc: 'Experimental. Transcribe twice: LLM agents mine the first draft for names and jargon, and the second pass re-decodes biased toward them. Roughly twice the engine cost and time, plus several LLM calls per file.',
 				visible: advanced,
 				control: {
 					type: 'toggle',
@@ -56,14 +57,14 @@ export function transcriptionAdvancedGroup(
 				},
 			},
 			engineChoiceRow(
-				'Context agents engine',
+				optionLabel('agentsllm'),
 				'Which engine the context agents call between the two passes. Set it up under Engines.',
 				LLM_JOBS.contextAgents.key,
 				(): boolean =>
 					advanced() && settings.transcriptionAdvancedEnabled,
 			),
 			{
-				name: 'Second-pass length safeguard',
+				name: optionLabel('safeguard'),
 				desc: 'Keep the second pass only when its text is at least this fraction of the first. A shorter biased decode lost content, so the run falls back.',
 				visible: (): boolean =>
 					advanced() && settings.transcriptionAdvancedEnabled,

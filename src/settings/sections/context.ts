@@ -12,6 +12,7 @@
  */
 
 import type { EngineId } from '../../providers/providers';
+import type { PresetFieldGroup } from '../presetForm';
 import type { ProfileSection } from '../profileKinds';
 import type { AudioRecorderSettings } from '../settingsSchema';
 import type { Setting } from 'obsidian';
@@ -226,6 +227,22 @@ export interface ProfileCatalogue {
 	 * it. Returns the cleanup the framework runs when it drops the row.
 	 */
 	renderTemplateCheck(id: string, setting: Setting): () => void;
+	/** What the picker calls picking no profile of this kind. */
+	readonly noneLabel: string;
+	/** Control key namespace of the rows of a profile shown as a form. */
+	readonly optionKey: string;
+	/**
+	 * A profile's body as a form: a row per option, grouped. Empty for a kind
+	 * whose body is edited as text, and for a profile whose form cannot be
+	 * shown - one read from a note, or one whose text does not read.
+	 */
+	form(id: string): readonly PresetFieldGroup[];
+	/** Why a profile's text does not read as what its kind holds, or ''. */
+	problem(id: string): string;
+	/** Whether a profile of this kind can be copied under a new name. */
+	readonly duplicable: boolean;
+	/** Adds a copy of a profile under a free name. */
+	duplicate(id: string): void;
 	/** Adds an empty profile under a free name. */
 	add(): void;
 	/** Asks for a new name for a profile and applies it. */

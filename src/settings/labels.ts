@@ -168,6 +168,9 @@ function optionsFromLabels<K extends string>(
 	}));
 }
 
+/** Task style dropdown options, derived from the style label map. */
+export const TASK_STYLE_OPTIONS = optionsFromLabels(TASK_STYLE_LABELS);
+
 /** Engine dropdown options, derived from the engine label map. */
 export const TRANSCRIPTION_PROVIDER_OPTIONS = optionsFromLabels(
 	TRANSCRIPTION_PROVIDER_LABELS,

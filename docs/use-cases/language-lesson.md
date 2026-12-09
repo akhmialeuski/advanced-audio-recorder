@@ -47,7 +47,7 @@ Turn on **Speaker diarization**, so the tutor's lines and the student's lines ar
 
 ### 4. Clean up with the Language lesson profile
 
-Under **LLM post-processing**, turn on **Enable LLM post-processing**, set **Task** to **Clean up**, and set **Cleanup prompt profile** to **Language lesson**. The plugin ships that profile beside **Default** and leaves it unused until you pick it, and an install that predates it receives it once on the first start after the update.
+Under **LLM post-processing**, turn on **LLM post-processing**, set **Post-processing task** to **Clean up**, and set **Cleanup prompt profile** to **Language lesson**. The plugin ships that profile beside **Default** and leaves it unused until you pick it, and an install that predates it receives it once on the first start after the update.
 
 ![LLM post-processing settings with Google Gemini as the post-processing engine, Clean up as the task and Language lesson picked as the cleanup prompt profile](../images/settings-llm-cleanup-language-lesson.png)
 
@@ -61,7 +61,7 @@ Record the lesson, or right-click an existing recording and choose **Transcribe 
 
 Steps 1 to 4 change the engine, the language, the speaker labels and the cleanup profile, and a recording that is no lesson wants them back. A [transcription preset](../transcription.md#transcription-presets) keeps the lesson's options under one name, so the settings can stay on whatever the other recordings need.
 
-Open the Transcribe dialog on a lesson, set it up as above, and press the save button beside **Preset**. From then on a lesson is one pick in that row, and **None** returns the dialog to your settings. The plugin also ships a **Language lesson** preset with Google Gemini, speaker labels and the Language lesson cleanup profile, to which you add a `language` line with the languages of your own lessons.
+Open the Transcribe dialog on a lesson, set it up as above, and press **Save as a new preset** (the copy icon) beside **Preset**. From then on a lesson is one pick in that row, and **Default (general settings)** returns the dialog to your settings. The plugin also ships a **Language lesson** preset with Google Gemini, speaker labels and the Language lesson cleanup profile: open it under **Transcription presets** and set its **Language** row to the languages of your own lessons.
 
 ![The Transcribe audio dialog with the Polish lesson preset picked in the Preset row and the Language row below it holding pl, uk](../images/transcription-dialog-preset.png)
 

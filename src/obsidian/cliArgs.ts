@@ -21,11 +21,35 @@ import type { Refusable } from '../utils/refusal';
 /** The string Obsidian passes for a bare flag or a parameter left empty. */
 const BARE = 'true';
 
+/** The word a switch is written on with, and the one of its words help lists. */
+export const SWITCH_ON = 'on';
+
+/** The word a switch is written off with, and the one of its words help lists. */
+export const SWITCH_OFF = 'off';
+
 /** Values a switch accepts as off, matched without regard to case. */
-const OFF_WORDS: ReadonlySet<string> = new Set(['off', 'false', 'no', '0']);
+export const OFF_WORDS: ReadonlySet<string> = new Set([
+	SWITCH_OFF,
+	'false',
+	'no',
+	'0',
+]);
 
 /** Values a switch accepts as on, matched without regard to case. */
-const ON_WORDS: ReadonlySet<string> = new Set(['on', 'true', 'yes', '1']);
+export const ON_WORDS: ReadonlySet<string> = new Set([
+	SWITCH_ON,
+	'true',
+	'yes',
+	'1',
+]);
+
+/**
+ * The word a switch is written with.
+ * @param on - Whether it is on
+ */
+export function switchWord(on: boolean): string {
+	return on ? SWITCH_ON : SWITCH_OFF;
+}
 
 /**
  * The value of a `name=value` parameter, trimmed.
@@ -40,6 +64,20 @@ export function cliText(args: CliData, name: string): string | null {
 	}
 	const trimmed = raw.trim();
 	return trimmed === '' ? null : trimmed;
+}
+
+/**
+ * The value of a parameter that may be stated empty, trimmed. The command
+ * line cannot state one empty - a parameter typed without its value arrives
+ * as a bare flag - so only a list of arguments read from saved text, where an
+ * empty value is written as such, answers '' here.
+ * @param args - The arguments as typed
+ * @param name - Parameter name
+ * @returns The value, '' when stated empty, or null when it was not given
+ */
+export function cliStatedText(args: CliData, name: string): string | null {
+	const raw = args[name];
+	return raw === undefined || raw === BARE ? null : raw.trim();
 }
 
 /**
@@ -101,7 +139,7 @@ export function cliSwitch(
 	if (OFF_WORDS.has(word)) {
 		return { value: false };
 	}
-	return { refusal: `${name}=${raw} is not on or off.` };
+	return { refusal: `${name}=${raw} is not ${SWITCH_ON} or ${SWITCH_OFF}.` };
 }
 
 /** Bounds a numeric parameter must lie within. */

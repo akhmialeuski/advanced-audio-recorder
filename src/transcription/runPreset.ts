@@ -16,7 +16,11 @@
  *     diarize: on
  *     cleanup: Language lesson
  *
- * A parameter the text leaves out stays as the settings have it.
+ * A preset made by the plugin states every parameter, so picking it sets the
+ * whole run and nothing of it follows the settings. Text written by hand may
+ * still leave a parameter out, which then stays as the settings have it; the
+ * presets kept in the settings are completed when they load (see
+ * {@link completePresetBody}), and one read from a note is the note's own.
  * @module transcription/runPreset
  */
 
@@ -33,19 +37,55 @@ import { cliText } from '../obsidian/cliArgs';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
 	currentRunOptions,
-	ENGINE_PARAM,
-	MODEL_PARAM,
-	PROFILES,
-	RUN_PARAMS,
 	transcriptionRun,
 	type TranscriptionRun,
 } from './runOptions';
+import {
+	EMPTY_PARAMS,
+	MODELS,
+	PROFILES,
+	RUN_PARAMS,
+	statedEngine,
+} from './runOptionTables';
 
 /** What separates a parameter from its value on a line. */
 const SEPARATOR = ':';
 
 /** What opens a line that is a remark and no parameter. */
 const REMARK = '#';
+
+/** One line of a preset's text, read. */
+type PresetLine =
+	| { readonly kind: 'blank' }
+	| {
+			readonly kind: 'option';
+			readonly param: string;
+			readonly value: string;
+	  }
+	| { readonly kind: 'wrong' };
+
+/**
+ * Reads one line of a preset's text.
+ * @param raw - The line as written
+ * @returns The option it states, a blank for an empty line or a remark, or
+ *   wrong for a line that states no option of a run
+ */
+function presetLine(raw: string): PresetLine {
+	const line = raw.trim();
+	if (line === '' || line.startsWith(REMARK)) {
+		return { kind: 'blank' };
+	}
+	const at = line.indexOf(SEPARATOR);
+	if (at < 0) {
+		return { kind: 'wrong' };
+	}
+	const param = line.slice(0, at).trim().toLowerCase();
+	const value = line.slice(at + 1).trim();
+	const stated = value !== '' || EMPTY_PARAMS.has(param);
+	return RUN_PARAMS.includes(param) && stated
+		? { kind: 'option', param, value }
+		: { kind: 'wrong' };
+}
 
 /**
  * Reads a preset's text into the arguments a command line would carry.
@@ -56,21 +96,57 @@ const REMARK = '#';
 export function presetArgs(body: string): Refusable<CliData> {
 	const args: CliData = {};
 	for (const raw of body.split('\n')) {
-		const line = raw.trim();
-		if (line === '' || line.startsWith(REMARK)) {
-			continue;
-		}
-		const at = line.indexOf(SEPARATOR);
-		const param = (at < 0 ? line : line.slice(0, at)).trim().toLowerCase();
-		const value = at < 0 ? '' : line.slice(at + 1).trim();
-		if (!RUN_PARAMS.includes(param) || value === '') {
+		const line = presetLine(raw);
+		if (line.kind === 'wrong') {
 			return {
-				refusal: `"${line}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
+				refusal: `"${raw.trim()}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
 			};
 		}
-		args[param] = value;
+		if (line.kind === 'option') {
+			args[line.param] = line.value;
+		}
 	}
 	return { value: args };
+}
+
+/**
+ * One option written as a line of a preset.
+ * @param param - The parameter
+ * @param value - Its value
+ */
+function optionLine(param: string, value: string): string {
+	return `${param}${SEPARATOR} ${value}`.trimEnd();
+}
+
+/**
+ * A preset's text with one option set, in the line that stated it or in a
+ * new last line, and with any other line stating it dropped. Remarks and the
+ * order of the other lines are kept.
+ * @param body - The preset's text
+ * @param param - The parameter to set
+ * @param value - Its value, or null to state it no longer
+ * @returns The text with the option set
+ */
+export function withPresetOption(
+	body: string,
+	param: string,
+	value: string | null,
+): string {
+	const lines: string[] = [];
+	let written = value === null;
+	for (const raw of body.split('\n')) {
+		const line = presetLine(raw);
+		if (line.kind !== 'option' || line.param !== param) {
+			lines.push(raw);
+		} else if (!written && value !== null) {
+			lines.push(optionLine(param, value));
+			written = true;
+		}
+	}
+	if (!written && value !== null) {
+		lines.push(optionLine(param, value));
+	}
+	return lines.join('\n').replace(/^\n+/, '');
 }
 
 /**
@@ -88,25 +164,41 @@ export function presetRun(
 }
 
 /**
- * How many options a preset sets.
- * @param body - The preset's text
- * @returns The count, or null when the text does not read as a preset
- */
-export function presetOptionCount(body: string): number | null {
-	const args = presetArgs(body);
-	return isRefusal(args) ? null : Object.keys(args.value).length;
-}
-
-/**
  * The text of a preset that reproduces the given settings.
  * @param settings - The settings of the run to save
  * @returns The preset's text, one parameter to a line
  */
 export function presetBodyOf(settings: AudioRecorderSettings): string {
 	return currentRunOptions(settings)
-		.filter(([, value]) => value.trim() !== '')
-		.map(([param, value]) => `${param}${SEPARATOR} ${value}`)
+		.map(([param, value]) => optionLine(param, value))
 		.join('\n');
+}
+
+/**
+ * A preset's text with every option it left out stated as the run it makes
+ * over the settings has it. The run is the same before and after; what
+ * changes is that it no longer follows the settings. Text that does not read
+ * as a preset is returned as it is, for the user to mend.
+ * @param live - The plugin's settings
+ * @param body - The preset's text
+ * @returns The completed text
+ */
+export function completePresetBody(
+	live: AudioRecorderSettings,
+	body: string,
+): string {
+	const args = presetArgs(body);
+	const run = isRefusal(args) ? args : transcriptionRun(live, args.value);
+	if (isRefusal(args) || isRefusal(run)) {
+		return body;
+	}
+	const missing = currentRunOptions(run.value.apply(live)).filter(
+		([param]) => args.value[param] === undefined,
+	);
+	return missing.reduce(
+		(text, [param, value]) => withPresetOption(text, param, value),
+		body,
+	);
 }
 
 /** Settings with a preset laid over them, and why it could not be. */
@@ -149,10 +241,29 @@ export function settingsWithPreset(
 export const PRESET_PARAM = 'preset';
 
 /**
+ * The engine a model parameter belongs to in a list of arguments, by id; ''
+ * when the arguments name an engine there is none of.
+ * @param live - The plugin's settings, which name an engine left unstated
+ * @param param - The model parameter
+ * @param args - The arguments
+ */
+function engineIdOf(
+	live: AudioRecorderSettings,
+	param: string,
+	args: CliData,
+): string {
+	const option = MODELS.find((model) => model.param === param);
+	const named = option ? statedEngine(option, live, args) : null;
+	return named && !isRefusal(named) ? (named.value.engine?.id ?? '') : '';
+}
+
+/**
  * What a preset states that still holds beside the typed arguments. A model
- * belongs to its engine, so the preset's model is left out when another
- * engine is typed: that engine then takes the model typed with it, or keeps
- * the one the settings have for it.
+ * belongs to its engine, so a model of the preset is left out when another
+ * engine is typed for its job - that engine then takes the model typed with
+ * it, or keeps the one the settings have for it - and when a model is typed
+ * for the same engine under another job's parameter, since an engine keeps
+ * one model.
  * @param live - The plugin's settings, which name the engine a preset that
  *   states none runs on
  * @param stated - What the preset states
@@ -164,15 +275,21 @@ function heldBeside(
 	stated: CliData,
 	args: CliData,
 ): CliData {
-	const typedEngine = cliText(args, ENGINE_PARAM)?.toLowerCase();
-	const presetEngine = (
-		stated[ENGINE_PARAM] ?? live.transcriptionProvider
-	).toLowerCase();
-	if (typedEngine === undefined || typedEngine === presetEngine) {
-		return stated;
-	}
+	const merged = { ...stated, ...args };
+	const typedEngines = new Set(
+		MODELS.filter((model) => cliText(args, model.param) !== null).map(
+			(model) => engineIdOf(live, model.param, merged),
+		),
+	);
+	const dropped = new Set(
+		MODELS.map((model) => model.param).filter((param) => {
+			const before = engineIdOf(live, param, stated);
+			const after = engineIdOf(live, param, merged);
+			return before !== after || typedEngines.has(after);
+		}),
+	);
 	return Object.fromEntries(
-		Object.entries(stated).filter(([param]) => param !== MODEL_PARAM),
+		Object.entries(stated).filter(([param]) => !dropped.has(param)),
 	);
 }
 
