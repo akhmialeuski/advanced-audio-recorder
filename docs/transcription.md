@@ -15,7 +15,10 @@
     - [Several languages in one recording](#several-languages-in-one-recording)
 - [Speakers and diarization](#speakers-and-diarization)
     - [Naming speakers](#naming-speakers)
+    - [Splitting a line between speakers](#splitting-a-line-between-speakers)
+    - [Merging lines into one](#merging-lines-into-one)
 - [Biasing recognition toward your own terms](#biasing-recognition-toward-your-own-terms)
+- [Advanced two-pass transcription](#advanced-two-pass-transcription)
 - [Output: where the transcript goes](#output-where-the-transcript-goes)
 - [In-note formatting](#in-note-formatting)
 - [The Transcribe dialog (per-run overrides)](#the-transcribe-dialog-per-run-overrides)
@@ -43,12 +46,13 @@ Open **Settings > Advanced Audio Recorder > Transcription** and turn on **Enable
 5. **Speaker diarization** - request speaker labels (only some engines).
 6. **Translate speech to English** - write the recording down in English whatever was spoken, using the engine's own translating operation (only some engines).
 7. **Participant profile** - shown while diarization is on, with the **Participant profiles** catalogue under it.
-8. **Word-level timestamps** - per-word timing in JSON output, selectable on Whisper API and decided by the engine on the other four.
+8. **Word-level timestamps** - per-word timing in JSON output, selectable on Whisper API and decided by the engine on the other five.
 9. **Request timeout** - the per-request network deadline (cloud engines only), replaced by **Local run timeout** on local whisper.cpp.
-10. **Transcript output** - destination, file format, and in-note formatting.
-11. **Auto chapters** - optional LLM-generated chapters for the enhanced player (see [Auto chapters](#auto-chapters)).
-12. **LLM post-processing** - optional, documented separately in [LLM post-processing](llm-post-processing.md).
-13. **Advanced** - the dictionary profiles and the experimental two-pass mode, behind the **Advanced settings** master switch.
+10. **Presets** - the **Default preset** the Transcribe dialog opens with and the **Transcription presets** catalogue, in a block of their own (see [Transcription presets](#transcription-presets)).
+11. **Transcript output** - destination, file format, and in-note formatting.
+12. **Auto chapters** - optional LLM-generated chapters for the enhanced player (see [Auto chapters](#auto-chapters)).
+13. **LLM post-processing** - optional, documented separately in [LLM post-processing](llm-post-processing.md).
+14. **Advanced** - the dictionary profiles and the experimental two-pass mode, behind the **Advanced settings** master switch.
 
 ---
 
@@ -95,7 +99,7 @@ Settings to fill:
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | **Upload chunk size**               | Megabytes per WAV chunk when a recording is too large to upload whole. Range 1-24 MB.                                           | 24                          |
 | **Base URL**                        | OpenAI-compatible endpoint base, e.g. `https://api.openai.com/v1` or a Groq URL. Shared with the OpenAI engine.                 | `https://api.openai.com/v1` |
-| **OpenAI API key**                  | Your API key, read by this engine and by the OpenAI one. Kept in Obsidian's keychain on this device.                            | -                           |
+| **OpenAI API key**                  | Your API key, read by this engine and by the OpenAI one. Kept in Obsidian's keychain on this device.                            | ---                         |
 | **Endpoint returns speaker labels** | Turn on only if the server at the base URL diarizes. Speaker diarization is then offered for this engine.                       | Off                         |
 | **Model**                           | Model id in use, picked from the ids the **Model catalogue** entry below it holds. Must support `verbose_json` with timestamps. | `whisper-1`                 |
 
@@ -124,7 +128,7 @@ Settings to fill:
 | Setting              | Description                                                                                                          | Default                       |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | **Base URL**         | Deepgram API base.                                                                                                   | `https://api.deepgram.com/v1` |
-| **Deepgram API key** | Your Deepgram key. Kept in Obsidian's keychain on this device.                                                       | -                             |
+| **Deepgram API key** | Your Deepgram key. Kept in Obsidian's keychain on this device.                                                       | ---                           |
 | **Model**            | Model id in use, picked from the ids the **Model catalogue** entry below it holds (e.g. `nova-3`, `nova-2-meeting`). | `nova-3`                      |
 
 Behavior and limits:
@@ -148,7 +152,7 @@ Settings to fill:
 | Setting                   | Description                                                                                                                       | Default                                     |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | **Base URL**              | Gemini API base (no version segment).                                                                                             | `https://generativelanguage.googleapis.com` |
-| **Google Gemini API key** | Your Gemini key. Kept in Obsidian's keychain on this device.                                                                      | -                                           |
+| **Google Gemini API key** | Your Gemini key. Kept in Obsidian's keychain on this device.                                                                      | ---                                         |
 | **Model**                 | Model id in use, picked from the ids the **Model catalogue** entry below it holds (e.g. `gemini-4-hydrogen`, `gemini-3.8-flash`). | `gemini-4-hydrogen`                         |
 
 Behavior and limits:
@@ -177,7 +181,7 @@ Settings to fill:
 | Setting             | Description                                                                                                     | Default                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | **Base URL**        | Mistral API base, shared with the Mistral chat engine.                                                          | `https://api.mistral.ai/v1` |
-| **Mistral API key** | Your Mistral key. Kept in Obsidian's keychain on this device.                                                   | -                           |
+| **Mistral API key** | Your Mistral key. Kept in Obsidian's keychain on this device.                                                   | ---                         |
 | **Model**           | Model id in use, picked from the ids the **Model catalogue** entry below it holds (e.g. `voxtral-mini-latest`). | `voxtral-mini-latest`       |
 
 Behavior and limits:
@@ -202,7 +206,7 @@ Settings to fill:
 | Setting                | Description                                                                                                                   | Default                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | **Base URL**           | AssemblyAI API base. Use `https://api.eu.assemblyai.com` for the EU region.                                                   | `https://api.assemblyai.com` |
-| **AssemblyAI API key** | Your AssemblyAI key. Kept in Obsidian's keychain on this device.                                                              | -                            |
+| **AssemblyAI API key** | Your AssemblyAI key. Kept in Obsidian's keychain on this device.                                                              | ---                          |
 | **Model**              | Model id in use, picked from the ids the **Model catalogue** entry below it holds (e.g. `assemblyai-stt-3-7`, `universal-2`). | `assemblyai-stt-3-7`         |
 
 Behavior and limits:
@@ -227,9 +231,9 @@ Settings to fill:
 
 | Setting                     | Description                                    | Default |
 | --------------------------- | ---------------------------------------------- | ------- |
-| **whisper.cpp binary path** | Absolute path to the `whisper.cpp` executable. | -       |
-| **Model path**              | Absolute path to a GGML model file (`.bin`).   | -       |
-| **Extra arguments**         | Optional extra CLI arguments, space-separated. | -       |
+| **whisper.cpp binary path** | Absolute path to the `whisper.cpp` executable. | ---     |
+| **Model path**              | Absolute path to a GGML model file (`.bin`).   | ---     |
+| **Extra arguments**         | Optional extra CLI arguments, space-separated. | ---     |
 
 Behavior and limits:
 
@@ -684,7 +688,7 @@ Cloud transcription is a paid API call, and nobody likes a surprise bill. With *
 - **During a long multi-part run**, a live "Cost so far" line accumulates what the completed transcription parts actually billed.
 - **After the run**, a notice reports the transcription cost together with the running session total, and the dialog shows a **Session spending** block under its own heading. **"Spent this session"** is a per-session counter of everything priced since Obsidian started, kept per engine, and the block states that the run estimated above is not counted in it yet. The line names what the total is made of: runs that could not be priced at all, and steps whose figure is an estimate rather than a count the vendor reported.
 
-Below the breakdown, a **Check current pricing** line links straight to the pricing page of each provider the run uses, so the built-in rates are one click from the authoritative numbers. The transcription cost is computed from what the provider **actually reported billing for** - Deepgram's, OpenAI's and AssemblyAI's billed audio duration, Gemini's token counts split by modality (audio input and the text prompt are billed at different rates) - and falls back to the duration-based estimate when a provider reports nothing. Estimates use **built-in, approximate pay-as-you-go rates** for the common models (`whisper-1`, Groq's `whisper-large-v3`(-turbo), Deepgram `nova`/`enhanced`/`base` and its hosted Whisper models, Gemini 2.x and 3.x, the Voxtral models, the two AssemblyAI models, and the OpenAI, Anthropic, Gemini, and Mistral post-processing models); providers change prices, so always verify against the linked pricing page. A model the plugin has no rate for shows "no built-in rate" instead of a wrong number, and such runs are counted separately in the session total rather than silently added as zero. The **local whisper.cpp engine is free** and shows no cost. The LLM steps (context agents, post-processing, auto chapters) are counted in the session total too, and they are priced the same way the transcription is: OpenAI, Anthropic, and Gemini all return the token counts they billed in the same response the text comes from, so a completed step is recorded at **what it cost** rather than at what it was expected to cost. A step whose answer the vendor cut at the output token limit fails, yet the vendor billed that answer, so it is recorded the same way. Reasoning tokens, which the models that produce them report separately, are billed at the output rate. The pre-run estimate is the fallback, used for a model with no built-in rate and for a vendor that reported no counts, and the session line says how many steps were priced that way, so an estimate is never presented as a measurement.
+Below the breakdown, a **Check current pricing** line links straight to the pricing page of each provider the run uses, so the built-in rates are one click from the authoritative numbers. The transcription cost is computed from what the provider **actually reported billing for** - Deepgram's, OpenAI's and AssemblyAI's billed audio duration, Gemini's token counts split by modality (audio input and the text prompt are billed at different rates) - and falls back to the duration-based estimate when a provider reports nothing. Estimates use **built-in, approximate pay-as-you-go rates** for the common models (`whisper-1`, Groq's `whisper-large-v3`(-turbo), Deepgram `nova`/`enhanced`/`base` and its hosted Whisper models, Gemini 2.5, 3.x and 4, the Voxtral models, the two AssemblyAI models, and the OpenAI, Anthropic, Gemini, Mistral, and DeepSeek post-processing models); providers change prices, so always verify against the linked pricing page. A model the plugin has no rate for shows "no built-in rate" instead of a wrong number, and such runs are counted separately in the session total rather than silently added as zero. The **local whisper.cpp engine is free** and shows no cost. The LLM steps (context agents, post-processing, auto chapters) are counted in the session total too, and they are priced the same way the transcription is: every post-processing vendor returns the token counts it billed in the same response the text comes from, so a completed step is recorded at **what it cost** rather than at what it was expected to cost. A step whose answer the vendor cut at the output token limit fails, yet the vendor billed that answer, so it is recorded the same way. Reasoning tokens, which the models that produce them report separately, are billed at the output rate. The pre-run estimate is the fallback, used for a model with no built-in rate and for a vendor that reported no counts, and the session line says how many steps were priced that way, so an estimate is never presented as a measurement.
 
 ---
 
@@ -746,11 +750,13 @@ All transcription settings live under **Settings > Advanced Audio Recorder > Tra
 | **Show cost estimates**             | Show an approximate API cost before a run and a running session total (cloud engines only).                                               | On                             |
 | **Transcription engine**            | Whisper API / Deepgram / Google Gemini / Mistral Voxtral / AssemblyAI / Local whisper.cpp.                                                | Whisper API                    |
 | **Language**                        | `auto` to detect, an ISO code (`en`, `ru`, `es`), or several separated by commas (`pl, uk`). Ignored by Voxtral, which detects it itself. | `auto`                         |
-| **Speaker diarization**             | Request speaker labels (Deepgram, Gemini, Voxtral, and AssemblyAI only).                                                                  | Off                            |
+| **Speaker diarization**             | Request speaker labels (Deepgram, Gemini, Voxtral and AssemblyAI, and Whisper API once **Endpoint returns speaker labels** is on).        | Off                            |
+| **Participant profile**             | Roster offered by default in the Transcribe dialog (shown while diarization is on).                                                       | None                           |
 | **Translate speech to English**     | Write the recording down in English whatever was spoken (Whisper API only).                                                               | Off                            |
 | **Word-level timestamps**           | Per-word timing in JSON file output. Selectable on Whisper API, the one engine that reads the request.                                    | Off                            |
 | **Request timeout**                 | Minutes before one request is aborted and reported (cloud engines only). Range 1-60.                                                      | 10                             |
 | **Local run timeout**               | Minutes before the local whisper.cpp process is stopped (that engine only). Range 1-720.                                                  | 120                            |
+| **Default preset**                  | Preset the Transcribe dialog opens with (see [Transcription presets](#transcription-presets)).                                            | Default (general settings)     |
 | **Advanced settings**               | Master switch revealing the dictionary and the two-pass mode; off keeps one plain pass with no biasing.                                   | Off                            |
 | **Advanced two-pass transcription** | Two engine passes with LLM-generated context biasing the second (roughly 2x cost; experimental).                                          | Off                            |
 | **Second-pass length safeguard**    | Keep the biased second pass only when its text is at least this fraction of the first pass.                                               | 0.8                            |
