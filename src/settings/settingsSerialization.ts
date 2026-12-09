@@ -765,6 +765,21 @@ function routeFieldsOf(
 }
 
 /**
+ * The note template a stored preset keeps as a template file carries, left
+ * out for every other profile. Empty text is kept: it is what marks a preset
+ * whose file was not read yet as a template file.
+ * @param entry - The stored profile
+ */
+function noteTemplateOf(
+	entry: Record<string, unknown>,
+): Pick<Profile, 'noteTemplate'> {
+	return entry.kind === ProfileKindId.RunPreset &&
+		typeof entry.noteTemplate === 'string'
+		? { noteTemplate: entry.noteTemplate }
+		: {};
+}
+
+/**
  * Reads the stored profiles and selections back into the shapes the plugin
  * addresses, dropping what a hand-edited data.json left unusable: an entry
  * that is not a record, one missing an id, a name, or a body, and one carrying
@@ -796,6 +811,7 @@ function normalizeProfiles(merged: AudioRecorderSettings): void {
 					body: legacyString(entry.body),
 					...(sourcePath === '' ? {} : { sourcePath }),
 					...routeFieldsOf(entry),
+					...noteTemplateOf(entry),
 				},
 			];
 		},

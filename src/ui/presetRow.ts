@@ -19,6 +19,7 @@ import {
 } from '../settings/profiles';
 import { profileKind } from '../settings/profileKinds';
 import { runOptionName } from '../settings/presetForm';
+import { isTemplateFile } from '../settings/presetFile';
 import { ProfileNameModal } from './ProfileNameModal';
 
 /** What the row says when no preset has gone wrong. */
@@ -66,6 +67,19 @@ export interface PresetRow {
 }
 
 /**
+ * What the row says of the preset picked while nothing was changed: for one
+ * kept as a template file, which file sets the run, since its rows below show
+ * the options and not the note template that comes with them.
+ * @param host - What the row reads
+ */
+function pickedDesc(host: PresetRowHost): string {
+	const picked = selectedProfile(host.settings, ProfileKindId.RunPreset);
+	return picked && isTemplateFile(picked) && picked.sourcePath !== undefined
+		? `Sets every option below from ${picked.sourcePath}, and structures the transcript with its text as the note template. A change made after picking applies to this run only.`
+		: PRESET_DESC;
+}
+
+/**
  * What the row says under its label.
  * @param host - What the row reads
  * @param updatable - Whether the changes can be kept in the picked preset
@@ -76,7 +90,7 @@ function presetDesc(host: PresetRowHost, updatable: boolean): string {
 	}
 	const changed = host.changed();
 	if (changed.length === 0) {
-		return PRESET_DESC;
+		return pickedDesc(host);
 	}
 	const kept = updatable
 		? 'Update preset keeps them in the preset'

@@ -28,6 +28,7 @@ import { nextEntryPrefix } from '../utils/listLines';
 import { dictionaryLine, newDictionaryTerms } from './profileResolution';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { isTemplateFile, noteFields } from './presetFile';
 
 /**
  * Quiet period before note edits are written to data.json, in milliseconds.
@@ -56,6 +57,35 @@ function noteBody(content: string): string {
 function withLinesAppended(content: string, lines: string): string {
 	const text = content.trimEnd();
 	return `${text}${text === '' ? '' : '\n'}${lines}\n`;
+}
+
+/**
+ * What a profile's read is on record as: the note it names, and how that note
+ * is read. A preset made a template file reads the same note for other
+ * fields than it did as a note of options, so the note is read again.
+ * @param profile - The profile
+ * @param path - The note it names
+ */
+function readKey(profile: Profile, path: string): string {
+	return isTemplateFile(profile) ? `${path}\u0000template` : path;
+}
+
+/**
+ * Writes what a note holds into a profile.
+ * @param profile - The profile the note belongs to
+ * @param content - The note as stored
+ * @returns Whether anything the profile holds changed
+ */
+function readInto(profile: Profile, content: string): boolean {
+	const fields = noteFields(profile, content);
+	if (
+		profile.body === fields.body &&
+		profile.noteTemplate === fields.noteTemplate
+	) {
+		return false;
+	}
+	Object.assign(profile, fields);
+	return true;
 }
 
 /**
@@ -157,7 +187,10 @@ export class ProfileNoteStore {
 		for (const profile of this.getSettings().profiles) {
 			if (profile.sourcePath === undefined) {
 				this.readFrom.delete(profile);
-			} else if (this.readFrom.get(profile) !== profile.sourcePath) {
+			} else if (
+				this.readFrom.get(profile) !==
+				readKey(profile, profile.sourcePath)
+			) {
 				paths.add(profile.sourcePath);
 			}
 		}
@@ -200,7 +233,6 @@ export class ProfileNoteStore {
 			}
 			return false;
 		}
-		const body = noteBody(content);
 		let changed = false;
 		for (const profile of profiles) {
 			// A note picked in the settings while this one was being read
@@ -208,11 +240,8 @@ export class ProfileNoteStore {
 			if (profile.sourcePath !== path) {
 				continue;
 			}
-			this.readFrom.set(profile, path);
-			if (profile.body !== body) {
-				profile.body = body;
-				changed = true;
-			}
+			this.readFrom.set(profile, readKey(profile, path));
+			changed = readInto(profile, content) || changed;
 		}
 		return changed;
 	}
@@ -238,8 +267,8 @@ export class ProfileNoteStore {
 			const next = newPath + path.slice(oldPath.length);
 			profile.sourcePath = next;
 			// The same text under another name: nothing to read again.
-			if (this.readFrom.get(profile) === path) {
-				this.readFrom.set(profile, next);
+			if (this.readFrom.get(profile) === readKey(profile, path)) {
+				this.readFrom.set(profile, readKey(profile, next));
 			}
 			moved = true;
 		}
@@ -355,17 +384,17 @@ export async function appendTextToNote(
 }
 
 /**
- * The text of a note as the user sees it now, below its frontmatter. A note
- * open in an editor is read from the editor, which writes what is typed to disk
- * two seconds after the typing stops. Any other note is read from disk, past
- * the cache a change made outside Obsidian may not have reached yet.
+ * A note as the user sees it now, properties included. A note open in an
+ * editor is read from the editor, which writes what is typed to disk two
+ * seconds after the typing stops. Any other note is read from disk, past the
+ * cache a change made outside Obsidian may not have reached yet.
  * @param app - Obsidian App instance
  * @param file - The note to read
- * @returns The note's text below its frontmatter
+ * @returns The whole note
  */
-export async function readNoteText(app: App, file: TFile): Promise<string> {
+export async function readNoteContent(app: App, file: TFile): Promise<string> {
 	const view = findNoteView(app, file.path);
-	return noteBody(view ? view.getViewData() : await app.vault.read(file));
+	return view ? view.getViewData() : app.vault.read(file);
 }
 
 /** The settings a run applies, read from the notes as the run starts. */
@@ -412,7 +441,10 @@ export async function readProfileNotes(
 				return { ...profile };
 			}
 			try {
-				return { ...profile, body: await readNoteText(app, file) };
+				return {
+					...profile,
+					...noteFields(profile, await readNoteContent(app, file)),
+				};
 			} catch (error) {
 				console.warn(
 					`${PLUGIN_LOG_PREFIX} Failed to read the profile note ${file.path}.`,

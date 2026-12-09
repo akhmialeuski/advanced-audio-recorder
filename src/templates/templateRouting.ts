@@ -27,6 +27,7 @@ import {
 	profilesOfKind,
 	selectedProfileId,
 } from '../settings/profiles';
+import { isPresetTemplateId } from '../settings/presetFile';
 
 /** The property a note names its template in. */
 export const TEMPLATE_PROPERTY = 'note-template';
@@ -41,6 +42,12 @@ export const TemplateRouteReason = {
 	Folder: 'folder',
 	/** Nothing in the note decided, so the settings' selection applies. */
 	Settings: 'settings',
+	/**
+	 * The run preset is a template file, whose text is the template: the
+	 * file is the whole run, its template included, so no rule of the note
+	 * replaces it.
+	 */
+	Preset: 'preset',
 } as const;
 
 /** Which step decided (derived from {@link TemplateRouteReason}). */
@@ -199,12 +206,33 @@ function byFolder(
 
 /**
  * The template a run writing into a note applies, after a pick for the run,
- * which the callers make first.
+ * which the callers make first. A template a run preset's template file
+ * carries comes before the note's rules: the file sets the whole run, and a
+ * rule of the note would keep its options and swap its template.
  * @param settings - The profiles and the settings' selection
  * @param note - What the note says of itself; null for a run without one
  * @returns The template and which step of the order chose it
  */
 export function routeTemplate(
+	settings: ProfileSettings,
+	note: RoutedNote | null,
+): TemplateRoute {
+	const selected = selectedProfileId(settings, ProfileKindId.LlmTemplate);
+	return isPresetTemplateId(selected)
+		? {
+				templateId: selected,
+				reason: TemplateRouteReason.Preset,
+				matched: '',
+			}
+		: routeByNote(settings, note);
+}
+
+/**
+ * The template the note's rules choose, else the settings' selection.
+ * @param settings - The profiles and the settings' selection
+ * @param note - What the note says of itself; null for a run without one
+ */
+function routeByNote(
 	settings: ProfileSettings,
 	note: RoutedNote | null,
 ): TemplateRoute {
@@ -251,6 +279,8 @@ export function routeReasonText(route: TemplateRoute): string {
 			return `picked by the note's tag ${route.matched}`;
 		case TemplateRouteReason.Folder:
 			return `picked by the folder ${route.matched}`;
+		case TemplateRouteReason.Preset:
+			return "carried by the run preset's template file";
 		default:
 			return 'selected in the settings or the run preset';
 	}
@@ -280,8 +310,10 @@ export function unknownTemplateText(
  * @returns The id; undefined when only the settings decided
  */
 export function noteRuleTemplateId(route: TemplateRoute): string | undefined {
-	return route.reason === TemplateRouteReason.Settings &&
-		route.unknownName === undefined
-		? undefined
-		: route.templateId;
+	const noteDecided =
+		route.reason !== TemplateRouteReason.Settings &&
+		route.reason !== TemplateRouteReason.Preset;
+	return noteDecided || route.unknownName !== undefined
+		? route.templateId
+		: undefined;
 }

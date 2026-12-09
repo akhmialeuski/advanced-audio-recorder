@@ -89,6 +89,7 @@ import {
 import {
 	PROFILE_KINDS,
 	type ProfileKind,
+	profileKind,
 	type TemplateDialect,
 } from './profileKinds';
 import { ProfileTextChoice, ProfileTextSource } from './ProfileTextSource';
@@ -101,7 +102,8 @@ import {
 } from './presetControls';
 import { followProfileInPresets } from '../transcription/presetEdit';
 import { presetBodyOf } from '../transcription/runPreset';
-import { appendTextToNote, readNoteText } from './ProfileNoteStore';
+import { appendTextToNote, readNoteContent } from './ProfileNoteStore';
+import { isTemplateFile, noteFields } from './presetFile';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { ProfileNameModal } from '../ui/ProfileNameModal';
 import {
@@ -153,6 +155,38 @@ type ProfileTextField = 'body' | 'routeTag' | 'routeFolder';
 
 /** Marks a row drawn by hand that runs an action when clicked. */
 const CLICKABLE_ROW_CLASS = 'aar-setting-clickable-row';
+
+/**
+ * The Source choice a row's value names, read as typed text when it names
+ * none: the row offers no other values, and typed text stores nothing.
+ * @param value - The value the Source row produced
+ */
+function profileTextChoiceOf(value: unknown): ProfileTextChoice {
+	return (Object.values(ProfileTextChoice) as unknown[]).includes(value)
+		? (value as ProfileTextChoice)
+		: ProfileTextChoice.Typed;
+}
+
+/**
+ * The note template a profile holds, with the dialect it is checked in: its
+ * body for a kind whose body is a template, and for a preset kept as a
+ * template file the file's text, which is a note template. Null for a
+ * profile that holds none.
+ * @param kind - The kind of the profile
+ * @param profile - The profile
+ */
+function checkedTemplate(
+	kind: ProfileKind,
+	profile: Profile,
+): { template: TemplateDialect; text: string } | null {
+	if (kind.template) {
+		return { template: kind.template, text: profile.body };
+	}
+	const template = profileKind(ProfileKindId.LlmTemplate).template;
+	return isTemplateFile(profile) && template
+		? { template, text: profile.noteTemplate }
+		: null;
+}
 
 /**
  * Settings tab for the Audio Recorder plugin.
@@ -569,10 +603,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		}
 		const choice = this.profileFieldFor(key, this.profileChoices);
 		if (choice) {
-			const chosen =
-				value === ProfileTextChoice.Note
-					? ProfileTextChoice.Note
-					: ProfileTextChoice.Typed;
+			const chosen = profileTextChoiceOf(value);
 			const note =
 				choice.profile && chosen === ProfileTextChoice.Typed
 					? this.profileText.note(choice.profile)
@@ -712,16 +743,37 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			profilesOfKind(this.plugin.settings.profiles, kind.id),
 			id,
 		);
-		const template = kind.template;
-		if (!profile || !template) {
+		const checked = profile ? checkedTemplate(kind, profile) : null;
+		if (!profile || !checked) {
 			return;
 		}
 		new TemplateVariablesModal(this.app, {
 			subject: profile.name,
-			variables: template.variables,
-			helpers: template.helpers(),
-			problems: template.check(profile.body, this.plugin.settings),
+			variables: checked.template.variables,
+			helpers: checked.template.helpers(),
+			problems: checked.template.check(
+				checked.text,
+				this.plugin.settings,
+			),
 		}).open();
+	}
+
+	/**
+	 * What a catalogue entry says of the template a profile holds: its
+	 * problems, or '' for a profile that holds none.
+	 * @param kind - The kind of the profile
+	 * @param profile - The profile
+	 * @param settings - The settings the template is checked against
+	 */
+	private templateCheck(
+		kind: ProfileKind,
+		profile: Profile,
+		settings: AudioRecorderSettings,
+	): string {
+		const checked = checkedTemplate(kind, profile);
+		return checked
+			? describeCheck(checked.template.check(checked.text, settings))
+			: '';
 	}
 
 	private getCompressionDescription(format: string): string {
@@ -994,6 +1046,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			selectedId: (settings) => selectedProfileId(settings, kindId),
 			selectionKey: kind.selectionKey,
 			choiceKey: kind.choiceKey,
+			sourceChoices: ProfileTextSource.choicesFor(kindId),
 			bodyKey: kind.bodyKey,
 			noteKey: kind.noteKey,
 			sourcePath: (id) => findProfile(ofKind(), id)?.sourcePath ?? '',
@@ -1001,7 +1054,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				const profile = findProfile(ofKind(), id);
 				return (
 					profile !== undefined &&
-					this.profileText.choice(profile) === ProfileTextChoice.Note
+					this.profileText.choice(profile) !== ProfileTextChoice.Typed
 				);
 			},
 			sourceRejection: (path) =>
@@ -1038,11 +1091,8 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 						profile.id === selectedProfileId(settings, kindId),
 					),
 					status: this.profileText.status(profile),
-					templateCheck: kind.template
-						? describeCheck(
-								kind.template.check(profile.body, settings),
-							)
-						: '',
+					templateCheck: this.templateCheck(kind, profile, settings),
+					templateFile: isTemplateFile(profile),
 				})),
 			visible: kind.visible,
 			templated: kind.template !== undefined,
@@ -1057,12 +1107,8 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			form: (id) => {
 				const profile = findProfile(ofKind(), id);
 				return isPreset
-					? presetForm(
-							this.plugin.settings,
-							profile,
-							profile !== undefined &&
-								this.profileText.choice(profile) ===
-									ProfileTextChoice.Note,
+					? presetForm(this.plugin.settings, profile, (shown) =>
+							this.profileText.choice(shown),
 						)
 					: [];
 			},
@@ -1220,7 +1266,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		const noteText =
 			note === null
 				? ''
-				: await this.readRowNote(note, 'so it was not picked');
+				: await this.readRowNote(profile, note, 'so it was not picked');
 		if (noteText === null) {
 			// The field holds the path just picked. Drawn again, the page
 			// holds what is stored.
@@ -1281,10 +1327,13 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		note: TFile,
 	): Promise<void> {
 		const text = await this.readRowNote(
+			profile,
 			note,
 			'so the typed text is the text last read from it',
 		);
 		if (text !== null) {
+			// A template file's options become the typed options; its note
+			// template stays in the file, which the preset no longer reads.
 			profile.body = text;
 		}
 		this.profileText.choose(profile, ProfileTextChoice.Typed);
@@ -1295,16 +1344,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * The text of a note a profile row is about to act on, read as it stands
 	 * now. A note that cannot be read is reported in a notice finished with
 	 * what that means for the row.
+	 * @param profile - The profile the note is read for
 	 * @param note - The note to read
 	 * @param consequence - What the failed read means, e.g. "so it was not picked"
-	 * @returns The note's text below its frontmatter, or null when unread
+	 * @returns The body the profile reads from the note: its text below its
+	 *   frontmatter, or a template file's options; null when unread
 	 */
 	private async readRowNote(
+		profile: Profile,
 		note: TFile,
 		consequence: string,
 	): Promise<string | null> {
 		try {
-			return await readNoteText(this.app, note);
+			return noteFields(profile, await readNoteContent(this.app, note))
+				.body;
 		} catch (error) {
 			const message = errorMessage(error);
 			new Notice(

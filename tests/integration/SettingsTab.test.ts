@@ -3218,6 +3218,94 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			).toBe('Default (general settings)');
 		});
 
+		describe('kept as a template file', () => {
+			const FILE = 'Templates/Daily sync.md';
+			const choiceKey = 'profile.runPreset.choice#p';
+			const fileKey = 'profile.runPreset.note#p';
+			const lessonPage = (): GroupDefinition =>
+				pageOf(tab.getSettingDefinitions(), 'Lesson');
+
+			beforeEach(() => {
+				asMockVault(tab.app.vault).seed([
+					{
+						path: FILE,
+						content:
+							'---\naar:\n  engine: deepgram\n---\n# {{nosuchvariable}}\n',
+					},
+				]);
+			});
+
+			/** The preset, switched to a template file and pointed at it. */
+			const pickFile = async (): Promise<StoredProfile> => {
+				// The tree declares the keys the rows are written through.
+				tab.getSettingDefinitions();
+				await tab.setControlValue(choiceKey, 'templateFile');
+				await tab.setControlValue(fileKey, FILE);
+				return lesson();
+			};
+
+			it('is offered on the Source row, and names the file it reads', async () => {
+				const source = rowIn(lessonPage(), 'Source');
+				expect(
+					(source.control as { options: Record<string, string> })
+						.options,
+				).toEqual({
+					typed: 'Typed text',
+					note: 'Note',
+					templateFile: 'Template file',
+				});
+
+				const preset = await pickFile();
+
+				expect(tab.getControlValue(choiceKey)).toBe('templateFile');
+				expect(preset.sourcePath).toBe(FILE);
+				expect(rowIn(lessonPage(), 'Source').desc).toBe(
+					`Uses the options and the note template of ${FILE}.`,
+				);
+			});
+
+			it('checks the note template of the file as any note template is checked', async () => {
+				const preset = await pickFile();
+				// What the store reads into the preset as the file is read.
+				preset.noteTemplate = '# {{nosuchvariable}}\n';
+
+				const row = rowIn(lessonPage(), 'Template variables');
+
+				expect(row.desc).toEqual(
+					expect.stringContaining('nosuchvariable'),
+				);
+			});
+
+			it('keeps the options of the file as typed options on a switch back to typed text', async () => {
+				const preset = await pickFile();
+				preset.noteTemplate = '# {{title}}\n';
+
+				await tab.setControlValue(choiceKey, 'typed');
+
+				expect(preset.body).toBe('engine: deepgram');
+				expect('noteTemplate' in preset).toBe(false);
+				expect('sourcePath' in preset).toBe(false);
+			});
+
+			it('reads a Source value the row does not offer as typed text', async () => {
+				const preset = await pickFile();
+
+				await tab.setControlValue(choiceKey, 'clipboard');
+
+				expect(tab.getControlValue(choiceKey)).toBe('typed');
+				expect('sourcePath' in preset).toBe(false);
+			});
+
+			it('leaves its options to the file, whatever a row of its page is set to', async () => {
+				const preset = await pickFile();
+				const body = preset.body;
+
+				await tab.setControlValue(optionKey('engine'), 'gemini');
+
+				expect(preset.body).toBe(body);
+			});
+		});
+
 		it('keeps the presets in a block of their own, counted on the entry', () => {
 			const block = everyItem(tab.getSettingDefinitions()).find(
 				(item) => item['heading'] === 'Presets',

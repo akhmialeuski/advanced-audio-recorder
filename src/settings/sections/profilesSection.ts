@@ -44,12 +44,42 @@ const PROFILE_NOTE_DESC =
  */
 const PROFILE_NOTE_PLACEHOLDER = 'Pick a note';
 
+/** The rows that name a profile's note, worded for a note or a template file. */
+const NOTE_ROWS = {
+	note: {
+		name: 'Note',
+		desc: PROFILE_NOTE_DESC,
+		placeholder: PROFILE_NOTE_PLACEHOLDER,
+		open: 'Open note',
+		openDesc: 'Opens the note this body is read from, where it is edited.',
+	},
+	templateFile: {
+		name: 'Template file',
+		desc: 'A Markdown file in the vault, read on every run and followed as it is edited, renamed, or moved. Its aar property holds the options, its text below the properties is the note template.',
+		placeholder: 'Pick a template file',
+		open: 'Open template file',
+		openDesc:
+			'Opens the template file, where the options and the template are edited.',
+	},
+} as const;
+
 /**
  * The control of one row of a profile's form, bound to its option.
  * @param field - The option, as a row
  * @param key - The control key the row reads and writes through
  */
 function formControl(field: PresetField, key: string): SettingControl {
+	const control = editedControl(field, key);
+	// A template file's options are edited in the file: its rows show them.
+	return field.readOnly ? { ...control, disabled: true } : control;
+}
+
+/**
+ * The control a row of a profile's form is edited with.
+ * @param field - The option, as a row
+ * @param key - The control key the row reads and writes through
+ */
+function editedControl(field: PresetField, key: string): SettingControl {
 	switch (field.control) {
 		case PresetControl.Toggle:
 			return { type: 'toggle', key };
@@ -120,6 +150,9 @@ function profilePage(
 	entry: ProfileEntry,
 ): SettingGroupItem {
 	const form = catalogue.form(entry.id);
+	const noteRows = entry.templateFile
+		? NOTE_ROWS.templateFile
+		: NOTE_ROWS.note;
 	return {
 		type: 'page',
 		name: entry.name,
@@ -158,17 +191,17 @@ function profilePage(
 								catalogue.choiceKey,
 								entry.id,
 							),
-							options: { ...ProfileTextSource.CHOICES },
+							options: { ...catalogue.sourceChoices },
 						},
 					},
 					{
-						name: 'Note',
-						desc: PROFILE_NOTE_DESC,
+						name: noteRows.name,
+						desc: noteRows.desc,
 						visible: () => catalogue.readsNote(entry.id),
 						control: {
 							type: 'file',
 							key: profileControlKey(catalogue.noteKey, entry.id),
-							placeholder: PROFILE_NOTE_PLACEHOLDER,
+							placeholder: noteRows.placeholder,
 							filter: (file) => file.extension === 'md',
 							// Only a path naming a note is stored, so a path typed
 							// a letter at a time writes nothing until it is whole.
@@ -176,8 +209,8 @@ function profilePage(
 						},
 					},
 					{
-						name: 'Open note',
-						desc: 'Opens the note this body is read from, where it is edited.',
+						name: noteRows.open,
+						desc: noteRows.openDesc,
 						visible: () => catalogue.sourcePath(entry.id) !== '',
 						action: (): void => {
 							catalogue.openSource(entry.id);
@@ -252,7 +285,9 @@ function profilePage(
 				// next to the text being written, with what is wrong in it.
 				type: 'group',
 				cls: SETTINGS_SECTION_CLASS,
-				visible: () => catalogue.templated,
+				// A template file holds a note template too, checked the
+				// same way.
+				visible: () => catalogue.templated || entry.templateFile,
 				items: [
 					{
 						// Drawn by the tab, which keeps the row so a check made

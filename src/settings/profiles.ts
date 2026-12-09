@@ -79,6 +79,15 @@ export interface Profile {
 	 */
 	sourcePath?: string;
 	/**
+	 * For a run preset kept as a template file, the text of that file below
+	 * its properties: the note template the preset's runs structure their
+	 * transcript with. The file's `aar` property is the preset's options,
+	 * which `body` then holds as lines. Present, even empty, only for such a
+	 * preset, so it also tells a template file from a note of options; kept
+	 * current with the file by ProfileNoteStore, as `body` is.
+	 */
+	noteTemplate?: string;
+	/**
 	 * For a note template, the tag a note carries to have it applied, e.g.
 	 * `meeting`; absent for none. Kept on the template so a rule and its
 	 * template cannot drift apart.

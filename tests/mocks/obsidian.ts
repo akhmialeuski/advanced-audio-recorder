@@ -48,6 +48,7 @@
 
 import { StateField } from '@codemirror/state';
 import momentLib from 'moment';
+import { parse as parseYamlText } from 'yaml';
 
 /**
  * Obsidian's `moment` is the moment package itself, so the real one stands in:
@@ -2759,6 +2760,15 @@ export function setTooltip(
 	if (options.gap) {
 		el.setAttribute('data-tooltip-gap', String(options.gap));
 	}
+}
+
+/**
+ * Mock parseYaml: reads YAML as Obsidian's does, and throws on text that is
+ * not YAML, as Obsidian's does.
+ * @param text - The YAML
+ */
+export function parseYaml(text: string): unknown {
+	return parseYamlText(text);
 }
 
 /**

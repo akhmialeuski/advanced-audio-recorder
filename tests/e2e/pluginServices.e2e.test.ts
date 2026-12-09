@@ -211,6 +211,20 @@ describe('the options a transcription run is opened with', () => {
 		).toHaveBeenCalled();
 	});
 
+	it("does not remember the note template a preset's template file carried", async () => {
+		// It lives for the run that picked the preset: kept, it would name
+		// no stored template and push out the one the settings had.
+		const { plugin, modalOptions } = await options();
+		plugin.settings.selectedProfileIds.llmTemplate = 'meeting';
+
+		await modalOptions.onProfileSelected?.(
+			'llmTemplate',
+			'preset-sync#template',
+		);
+
+		expect(plugin.settings.selectedProfileIds.llmTemplate).toBe('meeting');
+	});
+
 	it('keeps a preset saved in the dialog and opens the next dialog on it', async () => {
 		const { plugin, modalOptions } = await options();
 

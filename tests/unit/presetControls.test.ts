@@ -144,19 +144,22 @@ describe('presetForm and presetProblem', () => {
 	it('shows the form of a preset kept in the settings whose text reads', () => {
 		expect(presetProblem(SETTINGS, 'engine: gemini')).toBe('');
 		expect(
-			presetForm(SETTINGS, preset('engine: gemini'), false).length,
+			presetForm(SETTINGS, preset('engine: gemini'), () => 'typed')
+				.length,
 		).toBeGreaterThan(0);
 	});
 
 	it('shows no form for a preset that is gone, or read from a note', () => {
-		expect(presetForm(SETTINGS, undefined, false)).toEqual([]);
-		expect(presetForm(SETTINGS, preset('engine: gemini'), true)).toEqual(
-			[],
-		);
+		expect(presetForm(SETTINGS, undefined, () => 'typed')).toEqual([]);
+		expect(
+			presetForm(SETTINGS, preset('engine: gemini'), () => 'note'),
+		).toEqual([]);
 	});
 
 	it('shows no form for text that does not read, and says why', () => {
-		expect(presetForm(SETTINGS, preset('speed: fast'), false)).toEqual([]);
+		expect(
+			presetForm(SETTINGS, preset('speed: fast'), () => 'typed'),
+		).toEqual([]);
 		expect(presetProblem(SETTINGS, 'speed: fast')).toContain(
 			'is not an option of a run',
 		);

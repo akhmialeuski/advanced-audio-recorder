@@ -143,6 +143,7 @@ describe('settings definitions', () => {
 				summary: 'Typed text, 3 terms',
 				status: 'Uses the text typed in the settings.',
 				templateCheck: 'No problems found.',
+				templateFile: false,
 			},
 			{
 				id: 'b',
@@ -150,6 +151,7 @@ describe('settings definitions', () => {
 				summary: 'In use, note, 12 terms',
 				status: 'Uses the text of Glossaries/Legal.md.',
 				templateCheck: '',
+				templateFile: false,
 			},
 		];
 		selectedProfileId = 'b';
@@ -226,6 +228,7 @@ describe('settings definitions', () => {
 		selectedId: () => selectedProfileId,
 		selectionKey: `${heading} id`,
 		choiceKey: `${heading}.choice`,
+		sourceChoices: { typed: 'Typed text', note: 'Note' },
 		bodyKey: `${heading}.body`,
 		noteKey: `${heading}.note`,
 		sourcePath: () => profileSourcePath,
@@ -1726,6 +1729,28 @@ describe('settings definitions', () => {
 				]);
 			});
 
+			it('shows the rows of a template file without letting any be edited', () => {
+				profileForm = FORM.map((group) => ({
+					...group,
+					fields: group.fields.map((field) => ({
+						...field,
+						readOnly: true,
+					})),
+				}));
+
+				const controls = ['Recognition', 'Advanced'].flatMap(
+					(heading) =>
+						blockOf(heading).items.map(
+							(item) => (item as RowDefinition).control,
+						),
+				);
+
+				expect(controls).toHaveLength(4);
+				expect(controls.every((control) => disabledOf(control))).toBe(
+					true,
+				);
+			});
+
 			it('hides the text of the body while the form stands for it', () => {
 				const bodyShown = (): boolean => {
 					const stacked = (
@@ -1887,6 +1912,28 @@ describe('settings definitions', () => {
 			const page = profilePageOf('Dictionary profiles', 'Standup');
 
 			expect(variablesShown(page)).toBe(false);
+		});
+
+		it('names the file of a preset kept as a template file, and lists what its template can name', () => {
+			profileEntries = profileEntries.map((entry) => ({
+				...entry,
+				templateFile: true,
+			}));
+			profileSourcePath = 'Templates/Daily sync.md';
+
+			const page = profilePageOf('Dictionary profiles', 'Standup');
+
+			expect(rowIn(page, 'Template file').control).toEqual(
+				expect.objectContaining({
+					type: 'file',
+					key: 'Dictionary profiles.note#a',
+					placeholder: 'Pick a template file',
+				}),
+			);
+			expect(rowIn(page, 'Open template file').name).toBe(
+				'Open template file',
+			);
+			expect(variablesShown(page)).toBe(true);
 		});
 
 		it('shows the template variables of a kind whose body is a template', () => {

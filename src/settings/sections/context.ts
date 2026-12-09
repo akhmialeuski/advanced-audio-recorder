@@ -173,6 +173,11 @@ export interface ProfileEntry {
 	 * names facts of the run; '' for a kind whose body is not a template.
 	 */
 	readonly templateCheck: string;
+	/**
+	 * Whether the profile is a run preset kept as a template file, whose
+	 * note is a template file rather than a note of text.
+	 */
+	readonly templateFile: boolean;
 }
 
 /** One profile catalogue, as the definitions address it. */
@@ -195,6 +200,8 @@ export interface ProfileCatalogue {
 	readonly selectionKey: string;
 	/** Control key of the Source row, choosing typed text or a note. */
 	readonly choiceKey: string;
+	/** What the Source row offers, each with its label, in its order. */
+	readonly sourceChoices: Readonly<Record<string, string>>;
 	/** Control key of a profile's body. */
 	readonly bodyKey: string;
 	/** Control key of the note a profile's body is read from. */
@@ -203,7 +210,8 @@ export interface ProfileCatalogue {
 	sourcePath(id: string): string;
 	/**
 	 * Whether a profile's page is set to a note, read live. True for a profile
-	 * bound to one, and for one switched to a note that is not picked yet.
+	 * bound to one, and for one switched to a note that is not picked yet; a
+	 * template file is a note too.
 	 */
 	readsNote(id: string): boolean;
 	/** Why a path cannot name a profile's note, or undefined when it can. */

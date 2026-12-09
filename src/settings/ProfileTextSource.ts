@@ -13,8 +13,9 @@
 
 import type { TFile, Vault } from 'obsidian';
 import type { AudioRecorderSettings } from './settingsSchema';
-import { selectedProfile, type Profile, type ProfileKindId } from './profiles';
+import { selectedProfile, type Profile, ProfileKindId } from './profiles';
 import { PROFILE_KINDS } from './profileKinds';
+import { isTemplateFile } from './presetFile';
 
 /**
  * Where a profile's text can be chosen to come from. The chosen value is not
@@ -27,6 +28,11 @@ export const ProfileTextChoice = {
 	Typed: 'typed',
 	/** The text of a note in the vault, read on every run. */
 	Note: 'note',
+	/**
+	 * For a run preset only: a template file, whose `aar` property is the
+	 * preset's options and whose text is its note template.
+	 */
+	TemplateFile: 'templateFile',
 } as const;
 
 /** One text source a page offers (derived from {@link ProfileTextChoice}). */
@@ -71,6 +77,7 @@ export interface TypedTextQuestion {
 const ORIGIN_SUMMARY: Record<ProfileTextOrigin, string> = {
 	[ProfileTextChoice.Typed]: 'typed text',
 	[ProfileTextChoice.Note]: 'note',
+	[ProfileTextChoice.TemplateFile]: 'template file',
 	[LostNoteOrigin.MissingNote]: 'note missing',
 	[LostNoteOrigin.UnreadNote]: 'note unreadable',
 };
@@ -90,10 +97,29 @@ const LOST_NOTE_STATE: Record<
 /** Says where the text of a profile comes from, in one wording for all. */
 export class ProfileTextSource {
 	/** The label of each choice, as the Source row offers it. */
-	static readonly CHOICES: Readonly<Record<ProfileTextChoice, string>> = {
+	static readonly CHOICES: Readonly<
+		Partial<Record<ProfileTextChoice, string>>
+	> = {
 		[ProfileTextChoice.Typed]: 'Typed text',
 		[ProfileTextChoice.Note]: 'Note',
 	};
+
+	/**
+	 * The choices the Source row of a kind offers: a run preset may also be
+	 * a template file, which holds a note template beside its options.
+	 * @param kind - The kind of the profile whose page it is
+	 * @returns Each choice with its label, in the order the row offers them
+	 */
+	static choicesFor(
+		kind: ProfileKindId,
+	): Readonly<Partial<Record<ProfileTextChoice, string>>> {
+		return kind === ProfileKindId.RunPreset
+			? {
+					...ProfileTextSource.CHOICES,
+					[ProfileTextChoice.TemplateFile]: 'Template file',
+				}
+			: ProfileTextSource.CHOICES;
+	}
 
 	/**
 	 * Profiles switched to a note that is not picked yet. Nothing is stored for
@@ -158,8 +184,11 @@ export class ProfileTextSource {
 		if (this.note(profile) === null) {
 			return LostNoteOrigin.MissingNote;
 		}
-		return this.unread.has(profile.id)
-			? LostNoteOrigin.UnreadNote
+		if (this.unread.has(profile.id)) {
+			return LostNoteOrigin.UnreadNote;
+		}
+		return isTemplateFile(profile)
+			? ProfileTextChoice.TemplateFile
 			: ProfileTextChoice.Note;
 	}
 
@@ -170,6 +199,9 @@ export class ProfileTextSource {
 	 * @returns The choice the page is set to
 	 */
 	choice(profile: Profile): ProfileTextChoice {
+		if (isTemplateFile(profile)) {
+			return ProfileTextChoice.TemplateFile;
+		}
 		return profile.sourcePath !== undefined ||
 			this.awaitingNote.has(profile.id)
 			? ProfileTextChoice.Note
@@ -180,12 +212,21 @@ export class ProfileTextSource {
 	 * Sets a profile's Source row. Choosing a note stores nothing until a note
 	 * is picked; choosing typed text detaches a bound note and leaves the text
 	 * last read from it as the body, editable on the page.
+	 *
+	 * A preset made a template file, or one made a note of options again, is
+	 * marked so at once and loses its note: one file is read for other fields
+	 * than the other, so the file is picked anew, and the options the preset
+	 * holds stay in force until it is.
 	 * @param profile - The profile whose row was set
 	 * @param choice - What the row was set to
 	 * @returns Whether stored settings changed and have to be saved
 	 */
 	choose(profile: Profile, choice: ProfileTextChoice): boolean {
-		if (choice === ProfileTextChoice.Note) {
+		const wasFile = isTemplateFile(profile);
+		if ((choice === ProfileTextChoice.TemplateFile) !== wasFile) {
+			return this.chooseFileKind(profile, choice);
+		}
+		if (choice !== ProfileTextChoice.Typed) {
 			if (profile.sourcePath === undefined) {
 				this.awaitingNote.add(profile.id);
 			}
@@ -196,6 +237,27 @@ export class ProfileTextSource {
 			return false;
 		}
 		delete profile.sourcePath;
+		return true;
+	}
+
+	/**
+	 * Moves a preset into or out of being a template file.
+	 * @param profile - The profile whose row was set
+	 * @param choice - What the row was set to
+	 * @returns That stored settings changed
+	 */
+	private chooseFileKind(profile: Profile, choice: ProfileTextChoice): true {
+		delete profile.sourcePath;
+		if (choice === ProfileTextChoice.TemplateFile) {
+			profile.noteTemplate = '';
+		} else {
+			delete profile.noteTemplate;
+		}
+		if (choice === ProfileTextChoice.Typed) {
+			this.awaitingNote.delete(profile.id);
+		} else {
+			this.awaitingNote.add(profile.id);
+		}
 		return true;
 	}
 
@@ -235,8 +297,12 @@ export class ProfileTextSource {
 	): TypedTextQuestion | null {
 		const typed = profile.body.trim();
 		const held = noteText.trim();
+		// A template file holds the options in its properties and a note
+		// template as its text, so the typed options have no place in its
+		// text: the file's take theirs, as the page says.
 		if (
 			profile.sourcePath !== undefined ||
+			isTemplateFile(profile) ||
 			typed === '' ||
 			held === typed
 		) {
@@ -279,15 +345,28 @@ export class ProfileTextSource {
 		const origin = this.origin(profile);
 		switch (origin) {
 			case ProfileTextChoice.Typed:
-				return this.awaitingNote.has(profile.id)
-					? 'No note picked yet. Uses the text typed in the settings.'
-					: 'Uses the text typed in the settings.';
+				return this.typedStatus(profile);
 			case ProfileTextChoice.Note:
 				return `Uses the text of ${path}.`;
+			case ProfileTextChoice.TemplateFile:
+				return `Uses the options and the note template of ${path}.`;
 			case LostNoteOrigin.MissingNote:
 			case LostNoteOrigin.UnreadNote:
 				return `Uses the text last read from ${path}, which ${LOST_NOTE_STATE[origin].one}.`;
 		}
+	}
+
+	/**
+	 * The line for a profile that applies the text typed for it.
+	 * @param profile - The profile
+	 */
+	private typedStatus(profile: Profile): string {
+		if (!this.awaitingNote.has(profile.id)) {
+			return 'Uses the text typed in the settings.';
+		}
+		return isTemplateFile(profile)
+			? 'No template file picked yet. Uses the options typed in the settings.'
+			: 'No note picked yet. Uses the text typed in the settings.';
 	}
 
 	/**

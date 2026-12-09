@@ -74,6 +74,11 @@ export interface PresetField {
 	 * has none to choose, where the preset states no model.
 	 */
 	readonly shown: boolean;
+	/**
+	 * Whether the row only shows its value: the preset's options are kept in
+	 * a template file, and edited there.
+	 */
+	readonly readOnly?: boolean;
 }
 
 /** The rows under one heading. */
