@@ -72,7 +72,7 @@ export function transcriptionGroup(
 			// lists them by name alone.
 			transcriptionEngineChoiceRow(
 				optionLabel(ENGINE_PARAM),
-				'Whisper API, Deepgram, or Google Gemini (cloud), or a local whisper.cpp binary (desktop). Configure each one under Engines.',
+				'Which service transcribes a recording. Its endpoint, key and model are set on its page under Engines.',
 				'transcriptionProvider',
 				enabled,
 			),

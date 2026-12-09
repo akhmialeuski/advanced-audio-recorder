@@ -379,6 +379,20 @@ describe('settings definitions', () => {
 			expect(aliasesOf('Loudness leveling')).toContain('normalize');
 		});
 
+		it('lets the settings search find the engine row by the name of any engine', () => {
+			// The row lists engines only in its dropdown, whose options the
+			// search does not index, so every engine needs a term of its own.
+			const aliases = aliasesOf('Transcription engine');
+			expect(aliases).toEqual(
+				expect.arrayContaining(
+					Object.values(TRANSCRIPTION_PROVIDER_LABELS),
+				),
+			);
+			expect(aliases).toHaveLength(
+				Object.keys(TRANSCRIPTION_PROVIDER_LABELS).length + 1,
+			);
+		});
+
 		it('lets the settings search find a key row by "API key" and by the keychain', () => {
 			// The row is named for its service, so a search for the generic
 			// term or for where the key now lives reaches every one of them.
