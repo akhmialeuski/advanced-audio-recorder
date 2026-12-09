@@ -318,12 +318,8 @@ function profileGroups(
 ): SettingGroupItem[] {
 	const entries = catalogue.entries(settings);
 	const visible = (): boolean => catalogue.visible(settings);
-	const inUse = (list: readonly ProfileEntry[]): ProfileEntry | undefined => {
-		// The selection lives in the profile store, not in a settings field of
-		// its own, so the catalogue is what answers which profile is in use.
-		const selected = catalogue.selectedId(settings);
-		return list.find((entry) => entry.id === selected);
-	};
+	const inUse = (list: readonly ProfileEntry[]): ProfileEntry | undefined =>
+		inUseOf(catalogue, settings, list);
 	const add = (): void => {
 		catalogue.add();
 	};
@@ -355,8 +351,7 @@ function profileGroups(
 			type: 'page',
 			name: catalogue.heading,
 			desc: catalogue.selectorDesc,
-			displayValue: () =>
-				inUse(catalogue.entries(settings))?.name ?? catalogue.noneLabel,
+			displayValue: () => catalogueValue(catalogue, settings),
 			visible,
 			items: [
 				{
@@ -381,6 +376,39 @@ function profileGroups(
 			],
 		},
 	];
+}
+
+/**
+ * The profile in use among a catalogue's entries. The selection lives in the
+ * profile store, not in a settings field of its own, so the catalogue is what
+ * answers which profile is in use.
+ * @param catalogue - The profile kind being declared
+ * @param settings - The live settings
+ * @param list - The catalogue's entries
+ */
+function inUseOf(
+	catalogue: ProfileCatalogue,
+	settings: AudioRecorderSettings,
+	list: readonly ProfileEntry[],
+): ProfileEntry | undefined {
+	const selected = catalogue.selectedId(settings);
+	return list.find((entry) => entry.id === selected);
+}
+
+/**
+ * What the entry that opens a catalogue shows: what the catalogue says of its
+ * profiles when it says anything, else the profile in use.
+ * @param catalogue - The profile kind being declared
+ * @param settings - The live settings, which hold the profiles
+ */
+function catalogueValue(
+	catalogue: ProfileCatalogue,
+	settings: AudioRecorderSettings,
+): string {
+	const entries = catalogue.entries(settings);
+	return catalogue.catalogueValue
+		? catalogue.catalogueValue(entries.length)
+		: (inUseOf(catalogue, settings, entries)?.name ?? catalogue.noneLabel);
 }
 
 /**

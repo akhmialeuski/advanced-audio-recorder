@@ -3217,6 +3217,26 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 					.options[''],
 			).toBe('Default (general settings)');
 		});
+
+		it('keeps the presets in a block of their own, counted on the entry', () => {
+			const block = everyItem(tab.getSettingDefinitions()).find(
+				(item) => item['heading'] === 'Presets',
+			);
+			const entries = (block?.['items'] ?? []) as Array<
+				Record<string, unknown>
+			>;
+			const catalogue = entries.find(
+				(item) => item['name'] === 'Transcription presets',
+			);
+
+			expect(entries.map((item) => item['name'])).toEqual([
+				'Default preset',
+				'Transcription presets',
+			]);
+			expect((catalogue?.['displayValue'] as () => string)()).toBe(
+				'1 preset',
+			);
+		});
 	});
 
 	/**

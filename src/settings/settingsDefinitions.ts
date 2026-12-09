@@ -41,6 +41,7 @@ import { llmGroup } from './sections/llmSection';
 import { mobilePage } from './sections/mobileSection';
 import { multiTrackPage } from './sections/multiTrackSection';
 import { outputFormatGroup } from './sections/outputFormatSection';
+import { presetsGroup } from './sections/presetsSection';
 import { quickNotesPage } from './sections/quickNotesSection';
 import { sectionItems } from './sections/rowHelpers';
 import { transcriptionAdvancedGroup } from './sections/transcriptionAdvancedSection';
@@ -150,6 +151,7 @@ export function buildSettingsDefinitions(
 					// Each block holds what belongs to it, catalogues included:
 					// nothing floats on the page beside the section it configures.
 					transcriptionGroup(ctx, enginesPage(ctx)),
+					presetsGroup(ctx),
 					transcriptOutputGroup(ctx.settings),
 					autoChaptersGroup(ctx, ProfileSection.Chapters),
 					...llmGroup(ctx),
