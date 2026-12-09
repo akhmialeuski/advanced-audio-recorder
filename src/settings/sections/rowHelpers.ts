@@ -224,7 +224,9 @@ export function transcriptionEngineChoiceRow(
 ): SettingGroupItem {
 	return {
 		name,
-		aliases: ['provider', 'whisper', 'deepgram', 'gemini', 'elevenlabs'],
+		// The search lowercases and fuzzy-matches each alias, so the engine
+		// labels themselves make every engine's name find the row.
+		aliases: ['provider', ...Object.values(TRANSCRIPTION_PROVIDER_LABELS)],
 		desc,
 		visible,
 		control: {
