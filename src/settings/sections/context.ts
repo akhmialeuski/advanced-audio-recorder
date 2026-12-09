@@ -229,6 +229,11 @@ export interface ProfileCatalogue {
 	renderTemplateCheck(id: string, setting: Setting): () => void;
 	/** What the picker calls picking no profile of this kind. */
 	readonly noneLabel: string;
+	/**
+	 * What the entry that opens the catalogue shows, given how many profiles
+	 * it holds. Absent for a catalogue whose entry names the profile in use.
+	 */
+	readonly catalogueValue?: ((count: number) => string) | undefined;
 	/** Control key namespace of the rows of a profile shown as a form. */
 	readonly optionKey: string;
 	/**

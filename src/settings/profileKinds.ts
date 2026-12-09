@@ -49,6 +49,12 @@ import {
 export const ProfileSection = {
 	/** The transcription page, where an engine and its inputs are chosen. */
 	Transcription: 'transcription',
+	/**
+	 * The presets block, right under the transcription block: a preset sets
+	 * every block below it at once, so it is a block of its own rather than
+	 * rows among those of one block.
+	 */
+	Presets: 'presets',
 	/** The advanced transcription page, behind the main one. */
 	Advanced: 'advanced',
 	/** The automatic chapters page. */
@@ -100,6 +106,12 @@ export interface ProfileKind {
 	 * unless the kind declares otherwise.
 	 */
 	readonly noneLabel: string;
+	/**
+	 * What the entry that opens the catalogue shows for its profiles, e.g.
+	 * "2 presets". Absent for the kinds whose entry names the profile in use.
+	 * @param count - How many profiles of the kind there are
+	 */
+	readonly catalogueValue?: (count: number) => string;
 	/** Whether this kind is on screen at all. */
 	readonly visible: (settings: AudioRecorderSettings) => boolean;
 	/**
@@ -288,7 +300,7 @@ function presetSummary(profile: Profile): string {
 export const PROFILE_KINDS: readonly ProfileKind[] = [
 	defineKind({
 		id: ProfileKindId.RunPreset,
-		section: ProfileSection.Transcription,
+		section: ProfileSection.Presets,
 		heading: 'Transcription presets',
 		catalogueDesc:
 			'Named sets of every option of a run: the engines and their models, the language, the switches and the profiles. Pick one in the Transcribe dialog to set them all at once.',
@@ -296,6 +308,9 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		selectionDesc:
 			'Preset the Transcribe dialog opens with, also after a recording; Default opens it with the settings as they stand.',
 		noneLabel: 'Default (general settings)',
+		// The Default preset row right above already names the one in use;
+		// the entry says what the list holds instead of repeating it.
+		catalogueValue: (count) => countSummary(count, 'preset', 'presets'),
 		bodyName: 'Options',
 		bodyDesc: `One option per line as name: value. The names are those of the transcribe command: ${RUN_PARAMS.join(', ')}.`,
 		summary: presetSummary,
