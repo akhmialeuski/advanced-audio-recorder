@@ -563,8 +563,6 @@ describe('withPresetOption', () => {
 	});
 });
 
-// A preset stored before an option existed left that option to the settings.
-// Completed, it makes the same run, and goes on making it when they change.
 // The settings can hold a value a run refuses: stored before its row
 // checked it, or edited in the data file. Every text built from the settings
 // leaves such an option to them, so the text still reads.
@@ -594,6 +592,8 @@ describe.each([
 	});
 });
 
+// A preset stored before an option existed left that option to the settings.
+// Completed, it makes the same run, and goes on making it when they change.
 describe('completePresetBody', () => {
 	it('makes the same run as before over the settings it was completed over', () => {
 		const before = valueOrThrow(presetRun(EVERYDAY, LESSON)).apply(
