@@ -156,7 +156,7 @@ If transcription itself fails before Claude runs, fix that first - see the engin
 ## Related pages
 
 - [LLM post-processing](../llm-post-processing.md) - the full reference for tasks, prompts, providers, shared keys, base URLs, and token limits.
-- [Transcription](../transcription.md) - engines, [diarization](../transcription.md#speakers-and-diarization), output formats, and destinations.
+- [Transcription](../transcription.md) - engines, [diarization](../transcription-speakers.md#speakers-and-diarization), output formats, and destinations.
 - [Use cases & how-tos](index.md) - all the API-key and setup guides in one place.
 - [OpenAI / Whisper API key](openai-whisper-api-key.md), [Google Gemini key](gemini-api-key.md), and [Mistral key](mistral-api-key.md) - the three accounts whose keys are **shared** with transcription, unlike Anthropic.
 - [Settings reference](../settings-reference.md) - every setting, option, and default in one table.

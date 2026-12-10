@@ -26,7 +26,7 @@ The plugin's **Whisper API** engine is the OpenAI-compatible speech-to-text path
 | **Per-request cap**      | 25 MB (larger files are resampled and auto-chunked) |
 | **Cost**                 | Paid, billed per minute of audio                    |
 
-Whisper API is the best choice when you want accurate single-speaker transcription - voice notes, dictation, and lectures. It does **not** label who is speaking, so if you need that, use the [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Mistral Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) engines instead, which support [speaker diarization](../transcription.md#speakers-and-diarization).
+Whisper API is the best choice when you want accurate single-speaker transcription - voice notes, dictation, and lectures. It does **not** label who is speaking, so if you need that, use the [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Mistral Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) engines instead, which support [speaker diarization](../transcription-speakers.md#speakers-and-diarization).
 
 ---
 
@@ -112,9 +112,9 @@ The **Whisper API models** link at the end of the **Model** row's description po
 ## Limits and behavior
 
 - **25 MB hard per-request limit.** OpenAI rejects any single request larger than 25 MB. Files at or under 25 MB are uploaded in their original container, untouched. Larger recordings are automatically resampled to 16 kHz mono and split into upload-sized WAV chunks, transcribed separately, and stitched back onto one timeline - you do not need to split anything by hand. The **Upload chunk size** setting controls how big each chunk is (default 24 MB, to stay safely under the 25 MB limit).
-- **No diarization.** The Whisper API does not return speaker labels, so the engine produces a single, unlabeled transcript. See [Speakers and diarization](../transcription.md#speakers-and-diarization).
+- **No diarization.** The Whisper API does not return speaker labels, so the engine produces a single, unlabeled transcript. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
 - **Speech translation.** The endpoint carries a second operation that writes the recording down in **English** whatever was spoken, and **Translate speech to English** turns it on. This is the only engine that offers it. The **Language** hint and **Word-level timestamps** are dropped from a translating request, because that operation takes neither, so a translated transcript carries per-segment timings only. To translate into any other language, use the [translation task](../llm-post-processing.md) of LLM post-processing on the finished transcript instead.
-- **Dictionary terms travel in the prompt.** A [dictionary profile](../transcription.md#biasing-recognition-toward-your-own-terms) applied to a run is sent as the OpenAI `prompt` field, which holds only about 224 tokens, so a long glossary is trimmed to the terms that fit and a notice says so.
+- **Dictionary terms travel in the prompt.** A [dictionary profile](../transcription-dictionary.md#biasing-recognition-toward-your-own-terms) applied to a run is sent as the OpenAI `prompt` field, which holds only about 224 tokens, so a long glossary is trimmed to the terms that fit and a notice says so.
 - **Model requirements.** The model you pick must support `verbose_json` output with segment timestamps. `whisper-1` does; OpenAI's newer `gpt-4o-transcribe` models do **not**, so they are not offered and will not work here.
 - **Compatible hosts.** Because this engine is OpenAI-compatible, you can point it at another host (such as Groq) by changing the base URL, key, and model. See [Groq (free Whisper)](groq-whisper-setup.md).
 - **Where your key lives.** The key is kept in Obsidian's keychain (**Settings > Keychain**) on this device, not in the plugin's `data.json`, and is never written to diagnostics. The keychain does not sync, so on another device link the key once more under the same ID. If you want a fully offline path with no key at all, use [local whisper.cpp](local-whisper-cpp.md).

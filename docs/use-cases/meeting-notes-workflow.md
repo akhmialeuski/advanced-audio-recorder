@@ -69,7 +69,7 @@ Diarization (splitting the transcript by speaker) is what makes a meeting transc
 
 The **Whisper API** engine does **not** diarize through OpenAI or Groq, and **local whisper.cpp** never does - the **Speaker diarization** toggle is greyed out for them. A self-hosted Whisper server that diarizes is the exception: turn on **Endpoint returns speaker labels** on the Whisper API page and the toggle unlocks (see [Whisper API](../transcription.md#whisper-api-openai-compatible)).
 
-For a multi-hour meeting, Deepgram sends the whole file in one request, so speaker numbering stays consistent end to end. Gemini also accepts up to 2 GB, but a recording longer than **10 minutes** is transcribed in parts and stitched back together, and the speakers of each part are matched to the part before it on the 30 seconds the two share, which fails when nobody speaks in that stretch. Mistral Voxtral also sends the recording whole, up to three hours or 1 GB, so its speaker numbering holds end to end as Deepgram's does. If consistent labels across a very long meeting matter most, prefer Deepgram, Voxtral, or AssemblyAI. See [Speakers and diarization](../transcription.md#speakers-and-diarization) for the full behavior.
+For a multi-hour meeting, Deepgram sends the whole file in one request, so speaker numbering stays consistent end to end. Gemini also accepts up to 2 GB, but a recording longer than **10 minutes** is transcribed in parts and stitched back together, and the speakers of each part are matched to the part before it on the 30 seconds the two share, which fails when nobody speaks in that stretch. Mistral Voxtral also sends the recording whole, up to three hours or 1 GB, so its speaker numbering holds end to end as Deepgram's does. If consistent labels across a very long meeting matter most, prefer Deepgram, Voxtral, or AssemblyAI. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization) for the full behavior.
 
 1. Set **Transcription engine** to **Deepgram**, **Google Gemini**, **Mistral Voxtral**, or **AssemblyAI**.
 2. Open **Engines**, then that engine's page, and link the **API key** for it with **Link...**, which stores it in Obsidian's keychain (follow the linked guide above).
@@ -222,7 +222,7 @@ Once the setup above is done, each meeting is fast.
 
 8. **Put real names on the speakers.** With **Rename speakers** enabled (Settings > Transcription), right-click the recording and choose **Rename speakers**. Each speaker is one row: its label, a name field, and a **▶ button that plays where that speaker first talks** - so you identify `Speaker 2` by listening rather than by remembering, which matters because the dialog is covering the transcript. Press ▶ to hear the opening turn, ■ (the same button) to stop, type the name, and press **Apply**: every line in the note and in the transcript files is rewritten, and re-transcribing this recording later re-applies the names automatically.
 
-    The names are stored **with the recording**, so the next time you open the dialog they are suggested back to you. To carry a recurring team across meetings, create a **participant profile** in the dialog once and pick it under **Participant profile** in the Transcribe dialog - the roster is then written into each recording it transcribes, and any new name you apply is added to both the recording and the profile. See [Naming speakers](../transcription.md#naming-speakers).
+    The names are stored **with the recording**, so the next time you open the dialog they are suggested back to you. To carry a recurring team across meetings, create a **participant profile** in the dialog once and pick it under **Participant profile** in the Transcribe dialog - the roster is then written into each recording it transcribes, and any new name you apply is added to both the recording and the profile. See [Naming speakers](../transcription-speakers.md#naming-speakers).
 
 9. **Read the summary and action items.** Because **LLM post-processing** is on with the **Summarize** task, the LLM-written summary is produced alongside the transcript. Read the key points and action items, then assign owners or copy them into your task tracker.
 
@@ -295,7 +295,7 @@ For diagnostics, the **System info** report, and verbose **Debug mode**, see [Tr
 ## Related guides
 
 - [Transcription](../transcription.md) - engines, diarization, output formats, and destinations.
-- [Speakers and diarization](../transcription.md#speakers-and-diarization) - how speaker labels are produced and formatted.
+- [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization) - how speaker labels are produced and formatted.
 - [LLM post-processing](../llm-post-processing.md) - clean up or summarize transcripts with an LLM.
 - [Deepgram](deepgram-api-key.md) and [Google Gemini](gemini-api-key.md) - get a diarizing-engine API key.
 - [Anthropic / Claude](anthropic-api-key.md) - get an LLM key for the summary task.

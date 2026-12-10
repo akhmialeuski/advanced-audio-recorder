@@ -70,7 +70,7 @@ The meeting-notes workflow produces a single note with the recording, a diarized
 
 ## Which engine should I choose?
 
-Pick a transcription engine before you sign up anywhere - the choice decides which API-key guide you need. The table below summarizes the trade-offs, and the [Transcription](../transcription.md) reference covers each engine in full, including [speakers and diarization](../transcription.md#speakers-and-diarization).
+Pick a transcription engine before you sign up anywhere - the choice decides which API-key guide you need. The table below summarizes the trade-offs, and the [Transcription](../transcription.md) reference covers each engine in full, including [speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
 
 | Engine                        | Cost                        | Diarization | Max file | Offline | Best for                                   |
 | ----------------------------- | --------------------------- | ----------- | -------- | ------- | ------------------------------------------ |

@@ -23,7 +23,7 @@ Deepgram is one of six transcription engines in the plugin (alongside the [Whisp
 - **Free starter credit, then pay-as-you-go.** A new Deepgram account includes a starter credit so you can transcribe right away; after that you pay only for what you use.
 - **Default model `nova-3`.** The plugin ships pointing at Deepgram's current general model, with a model picker for named variants and older families.
 
-If you only ever record a single speaker and want a fully free, offline option, [local whisper.cpp](../use-cases/local-whisper-cpp.md) may suit you better - but it cannot diarize. For diarized speaker labels, use Deepgram, Gemini, Mistral Voxtral, or AssemblyAI, or a self-hosted Whisper server that diarizes through the Whisper API engine. See [Speakers and diarization](../transcription.md#speakers-and-diarization) for how speaker labels flow into the transcript.
+If you only ever record a single speaker and want a fully free, offline option, [local whisper.cpp](../use-cases/local-whisper-cpp.md) may suit you better - but it cannot diarize. For diarized speaker labels, use Deepgram, Gemini, Mistral Voxtral, or AssemblyAI, or a self-hosted Whisper server that diarizes through the Whisper API engine. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization) for how speaker labels flow into the transcript.
 
 ## Step 1: Sign up for Deepgram
 
@@ -76,7 +76,7 @@ Diarization is what separates each voice into a labelled speaker. It is **off by
 
 ![Speaker diarization toggle turned on in the Transcription settings](../images/settings-transcription-diarization.png)
 
-When diarization is on, the speaker-related output options unlock further down the **Transcript output** area: **Include speakers** (default on) and **Merge speaker turns** (default on, which combines consecutive lines from the same speaker into one block). The **Speaker format** template (default `**{speaker}**`) controls how each label is rendered. See [Speakers and diarization](../transcription.md#speakers-and-diarization) for the full behavior.
+When diarization is on, the speaker-related output options unlock further down the **Transcript output** area: **Include speakers** (default on) and **Merge speaker turns** (default on, which combines consecutive lines from the same speaker into one block). The **Speaker format** template (default `**{speaker}**`) controls how each label is rendered. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization) for the full behavior.
 
 > Deepgram diarizes the **whole file in one request**, so speaker numbering is consistent from start to finish - unlike split-then-stitch engines, which can reset numbering across parts.
 
@@ -150,7 +150,7 @@ For anything else, see the general [Troubleshooting](../troubleshooting.md) guid
 ## Related guides
 
 - [Transcription](../transcription.md) - the full transcription feature guide.
-- [Speakers and diarization](../transcription.md#speakers-and-diarization) - how speaker labels are produced and formatted.
+- [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization) - how speaker labels are produced and formatted.
 - [Meeting notes workflow](../use-cases/meeting-notes-workflow.md) - record a meeting and turn it into diarized notes end to end.
 - [Transcribe after recording](../use-cases/transcribe-after-recording.md) - kick off transcription automatically when a recording stops.
 - [LLM post-processing](../llm-post-processing.md) - summarize or clean up the resulting transcript.

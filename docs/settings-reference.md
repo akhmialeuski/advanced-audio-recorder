@@ -8,7 +8,7 @@ The main tab keeps inline what a recording is configured with before a session: 
 - Multi-track recording is on and no track has an input at all.
 - More than one track asks for this machine's own output, which one session can capture only once.
 
-Every catalogue of named profiles is two rows. A dropdown named in the singular, such as **Dictionary profile**, picks the profile a run uses by default and offers **None**. A page named in the plural, such as **Dictionary profiles**, is where a profile is added, renamed, edited or deleted, and its profiles can be dragged into the order the dropdown offers them in. Each profile has a page of its own with its text, typed on the page or read from a note as its **Source** row chooses and states (a transcription preset can also be a **Template file**, see [Presets kept as template files](transcription.md#presets-kept-as-template-files)), a switch that puts it in use, and a rename and a delete.
+Every catalogue of named profiles is two rows. A dropdown named in the singular, such as **Dictionary profile**, picks the profile a run uses by default and offers **None**. A page named in the plural, such as **Dictionary profiles**, is where a profile is added, renamed, edited or deleted, and its profiles can be dragged into the order the dropdown offers them in. Each profile has a page of its own with its text, typed on the page or read from a note as its **Source** row chooses and states (a transcription preset can also be a **Template file**, see [Presets kept as template files](transcription-presets.md#presets-kept-as-template-files)), a switch that puts it in use, and a rename and a delete.
 
 The page of a prompt profile (cleanup, summary, translation, custom, and chapter guidance) and of a note template also has a **Template variables** row. It checks the facts of the run the prompt names in double braces and lists every one of them, as [Facts of the run in a prompt](llm-post-processing.md#facts-of-the-run-in-a-prompt) describes.
 
@@ -197,7 +197,7 @@ Replace Obsidian's built-in audio embed with the enhanced player. The three rows
 
 ## Transcription
 
-Turn recordings and existing audio files into text. Only **Enable transcription** is visible until you turn it on. Then the rest of this block appears, followed by the Presets, Transcript output, Auto chapters, LLM post-processing and Advanced settings blocks, while the fields of each engine live on its own page under **Engines**. See [Transcription](transcription.md) for the full feature guide and [Speakers and diarization](transcription.md#speakers-and-diarization) for diarization behavior.
+Turn recordings and existing audio files into text. Only **Enable transcription** is visible until you turn it on. Then the rest of this block appears, followed by the Presets, Transcript output, Auto chapters, LLM post-processing and Advanced settings blocks, while the fields of each engine live on its own page under **Engines**. See [Transcription](transcription.md) for the full feature guide and [Speakers and diarization](transcription-speakers.md#speakers-and-diarization) for diarization behavior.
 
 These controls are shown for every engine (once transcription is enabled), except the two time limits: **Request timeout** is shown for the cloud engines and **Local run timeout** for Local whisper.cpp, so exactly one of them is always on screen and it is the one that bounds the work the chosen engine does.
 
@@ -386,7 +386,7 @@ A block of its own, right under Transcription and shown while transcription is o
 
 | Setting                   | What it does                                                                                                                                                                                                                                                                                          | Options / range                                         | Default                    |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
-| **Default preset**        | [Transcription preset](transcription.md#transcription-presets) the Transcribe dialog opens with, also after a recording. **Default (general settings)** opens it with the settings as they stand.                                                                                                     | Default (general settings), or one of the saved presets | Default (general settings) |
+| **Default preset**        | [Transcription preset](transcription-presets.md) the Transcribe dialog opens with, also after a recording. **Default (general settings)** opens it with the settings as they stand.                                                                                                     | Default (general settings), or one of the saved presets | Default (general settings) |
 | **Transcription presets** | The page holding the presets; its entry shows how many there are. Each has a page with a row for every option of a run, grouped as Recognition, Advanced, Transcript output, LLM post-processing and Chapters, and a duplicate, a rename and a delete. The plugin ships a **Language lesson** preset. | Preset pages                                            | Language lesson            |
 
 ### Transcript output
@@ -456,7 +456,7 @@ The two-pass mode is the advanced form of the same dictionary biasing, so it reu
 2. LLM agents mine that draft for the meeting's proper names, jargon, and English terms and acronyms.
 3. The second pass re-decodes the audio biased toward them, asking for the language the first pass detected and discarding a pass that came back in another one anyway.
 
-It costs **roughly 2x the engine cost and time plus several LLM calls per file**, made on the engine its own **Context agents engine** row names, which appears beside the two-pass toggle and is configured under **Engines**. Best-effort: any failure, and a second pass shorter than the safeguard ratio, keep the first pass's transcript. See [Advanced two-pass transcription](transcription.md#advanced-two-pass-transcription).
+It costs **roughly 2x the engine cost and time plus several LLM calls per file**, made on the engine its own **Context agents engine** row names, which appears beside the two-pass toggle and is configured under **Engines**. Best-effort: any failure, and a second pass shorter than the safeguard ratio, keep the first pass's transcript. See [Advanced two-pass transcription](transcription-dictionary.md#advanced-two-pass-transcription).
 
 ![Advanced transcription settings with the advanced toggle on, the two-pass toggle, the context agents engine, the second-pass safeguard and the dictionary profile row](images/settings-transcription-advanced.png)
 
