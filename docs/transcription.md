@@ -676,6 +676,8 @@ The plugin ships a **Language lesson** preset that picks Google Gemini, speaker 
 
 A preset can also be a **template file**: a Markdown note in the vault that holds the options of the run and the [note template](llm-post-processing.md#structure-with-a-template) its transcript is structured with, so the two are edited together and cannot drift apart. Set the preset's **Source** row to **Template file** and pick the file in the **Template file** row; **Open template file** opens it. The file is edited in the vault like any other note and the plugin never writes to it. It is read again as each run starts and followed through renames and moves, as a note-backed profile is.
 
+![The page of the Daily sync preset with the Source row set to Template file and naming Templates/Daily sync.md, the Template file row holding that path, the Open template file row, and the Recognition block shown read-only, where Transcription engine, Language, Speaker diarization and Participant profile say Set by the template file and Transcription model, Translate speech to English and Word-level timestamps say Not in the file: follows the general settings](images/settings-preset-template-file.png)
+
 The file's `aar` property holds the options, one key per option, named as the [transcribe command](command-line.md) and a typed preset name them. Its text below the properties is the note template, in the same syntax as a note template profile. Every other property belongs to the file and is left alone.
 
 <!-- prettier-ignore -->
