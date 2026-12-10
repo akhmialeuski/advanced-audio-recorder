@@ -12,7 +12,7 @@ Names, abbreviations and jargon are what engines mishear most. A **dictionary pr
 
 Dictionary profiles sit behind the **Advanced settings** master switch (**Settings > Advanced Audio Recorder > Transcription > Advanced settings**), off by default. With it off, a recording transcribes in one plain pass with no biasing.
 
-A profile is a named glossary, one term per line, so standup, legal or medical meetings can each have their own list instead of one diluted glossary. A term may contain spaces; blank lines and case-insensitive duplicates are ignored.
+A profile is a named glossary, one term per line, so standup, legal or medical meetings can each have their own list instead of one diluted glossary. A term may contain spaces. Blank lines and case-insensitive duplicates are ignored.
 
 - **Dictionary profiles** opens a list of the saved profiles with a filter, each entry showing its term count and whether it is in use, plus **Add profile**.
 - A profile's page holds its terms across the full width, a **Dictionary profile** switch that makes it the default, and **Rename profile** / **Delete profile**. Names are unique.
@@ -24,11 +24,11 @@ A profile is a named glossary, one term per line, so standup, legal or medical m
 
 A long glossary is easier to keep as an ordinary note: edited in the editor, synced and versioned, linked to its project, editable on a phone. The same works for participant rosters, chapter guidance and post-processing prompts (a prompt is sent exactly as the note holds it, Markdown included).
 
-- Every profile page has a **Source** row: **Typed text** keeps the text field; **Note** shows a **Note** row that suggests vault notes, plus **Open note** once one is picked.
-- The description under **Source** says what applies: `Uses the text typed in the settings.`, `Uses the text of Glossaries/Standup.md.`, or, with **Note** chosen but nothing picked, `No note picked yet.` (the typed text still applies; closing the settings returns to **Typed text**).
-- Picking a note for a profile with typed text asks first: an empty note is offered the typed text; any other note replaces it after confirmation. An unreadable note is not picked.
+- Every profile page has a **Source** row: **Typed text** keeps the text field. **Note** shows a **Note** row that suggests vault notes, plus **Open note** once one is picked.
+- The description under **Source** says what applies: `Uses the text typed in the settings.`, `Uses the text of Glossaries/Standup.md.`, or, with **Note** chosen but nothing picked, `No note picked yet.` (the typed text still applies, closing the settings returns to **Typed text**).
+- Picking a note for a profile with typed text asks first: an empty note is offered the typed text. Any other note replaces it after confirmation. An unreadable note is not picked.
 - The profile's text is the note's text below its frontmatter. Transcription and chapter generation read it as they start, and **Rename speakers** as it opens, from the open editor if any, so a fresh edit applies.
-- **Markdown is read as rendered:** bullets, numbers and checkboxes (also in callouts) yield the bare terms; a link yields its shown name; bold, italic, highlight and inline code yield their text; strikethrough and embeds yield nothing; headings, rules, tables, code blocks, `%%` comments and callout titles are skipped. Each line is one term. Typed text follows the same rules.
+- **Markdown is read as rendered:** bullets, numbers and checkboxes (also in callouts) yield the bare terms. A link yields its shown name. Bold, italic, highlight and inline code yield their text. Strikethrough and embeds yield nothing. Headings, rules, tables, code blocks, `%%` comments and callout titles are skipped. Each line is one term. Typed text follows the same rules.
 - Renaming or moving the note (or its folder) inside Obsidian keeps the link. If the note disappears or cannot be read (locked by another program), the text last read is used: **Source** says `Uses the text last read from Glossaries/Standup.md, which is missing.`, and a run names the note in a notice and continues.
 - Catalogue entries say where the text comes from, for example `In use, note, 12 terms`, `Typed text, 3 terms` or `Note missing, 12 terms`, and the pickers in the settings and in the **Transcribe audio**, **Generate chapters** and **Rename speakers** dialogs repeat the **Source** line.
 - Switching back to **Typed text** puts the note's current text into the field. Emptying the **Note** field keeps the page on a note until another is picked.
@@ -43,7 +43,7 @@ A long glossary is easier to keep as an ordinary note: edited in the editor, syn
 
 ## Terms a note template collected
 
-A [note template](note-templates.md) part with `format="terms"` collects names, acronyms and systems said in the recording. When a transcription run collected terms the dictionary in use lacks, its final notice gets **Add new terms to the dictionary**. The dialog lists them with a switch each; **Add** appends the chosen ones to the run's dictionary profile (or the end of its note, continuing its list).
+A [note template](note-templates.md) part with `format="terms"` collects names, acronyms and systems said in the recording. When a transcription run collected terms the dictionary in use lacks, its final notice gets **Add new terms to the dictionary**. The dialog lists them with a switch each. **Add** appends the chosen ones to the run's dictionary profile (or the end of its note, continuing its list).
 
 - Not offered: terms already in the profile or its note (any case, including ones added meanwhile), names in the run's participant profile, and terms a part's `max` left out.
 - No button when nothing is new, no dictionary profile is selected, or **Advanced settings** is off. [Structure transcript with a template](note-templates.md#structuring-a-transcript-you-already-have) writes terms into the note but offers none.
@@ -56,12 +56,12 @@ A [note template](note-templates.md) part with `format="terms"` collects names, 
 | Engine                          | How terms are sent                                                                                          | Limit                                                          |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | Deepgram Nova-3                 | `keyterm` parameters (keyterm prompting)                                                                    | 100 keyterms and 500 keyterm tokens                            |
-| Deepgram Nova-2 and older       | `keywords` parameters (keyword boosting; favours single words)                                              | 100 keywords                                                   |
+| Deepgram Nova-2 and older       | `keywords` parameters (keyword boosting, favours single words)                                              | 100 keywords                                                   |
 | Deepgram hosted Whisper models  | Not supported: the dictionary is not applied and a notice says so                                           | -                                                              |
 | Whisper API / local whisper.cpp | Recognition prompt (`prompt` field / `--prompt`, placed before your extra args so your own `--prompt` wins) | about 224 tokens                                               |
 | Google Gemini                   | Folded into the instruction sent with the audio                                                             | -                                                              |
-| Mistral Voxtral                 | `context_bias`; multi-word terms joined with underscores (`affordable_health_care`)                         | 100 terms                                                      |
-| AssemblyAI                      | `keyterms_prompt`                                                                                           | 6 words per phrase; 1000 words in total (200 on `universal-2`) |
+| Mistral Voxtral                 | `context_bias`. Multi-word terms joined with underscores (`affordable_health_care`)                         | 100 terms                                                      |
+| AssemblyAI                      | `keyterms_prompt`                                                                                           | 6 words per phrase. 1000 words in total (200 on `universal-2`) |
 
 Terms that do not fit are trimmed from the end and a notice says so. Length is measured conservatively (by bytes), so short abbreviations, punctuation and non-Latin scripts such as Cyrillic may fit fewer terms than a character count suggests. Keyterm prompting on Nova-3 targets English and Deepgram's multilingual setup, so biasing a specific non-English **Language** may have no effect (see [Deepgram keyterm docs](https://developers.deepgram.com/docs/keyterm)).
 
@@ -81,6 +81,6 @@ It targets what one pass gets wrong most stubbornly, for example in Russian tech
 - **Per run:** the **Transcribe audio** dialog has its own toggle, defaulting to the saved setting.
 - **How the bias is sent** mirrors the dictionary: one natural sentence for Whisper API and whisper.cpp (most valuable terms last, where their prompt weighs most), keyterms/keywords ahead of the dictionary's on Deepgram Nova, folded into the instruction on Gemini. A Deepgram hosted Whisper model cannot bias, so the run falls back to one pass with a notice, before any LLM call.
 - **It reuses your dictionary** as context candidates, and keeps only terms the draft gives evidence for, so an off-topic dictionary cannot inject words.
-- **Second-pass length safeguard** (default 0.8): the second pass is kept only if its text is at least this fraction of the first; a shorter one dropped content and is discarded.
+- **Second-pass length safeguard** (default 0.8): the second pass is kept only if its text is at least this fraction of the first. A shorter one dropped content and is discarded.
 - **Language check:** the second pass asks for the language the first detected, and any part that came back in another language discards the second pass (Voxtral reads no language hint, so this check matters there).
 - **Best-effort:** a failed agent, failed second pass, too-short result or language drift keeps the first transcript, so a paid transcription is never lost. Diarization and timecode links work on whichever is kept.

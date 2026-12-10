@@ -211,7 +211,7 @@ See also: [Settings reference](settings-reference.md).
 
 The microphone icon of the [recording panel](recording-panel.md) is no longer among the sidebar tabs.
 
-The plugin places the panel in the right sidebar only the first time it runs on a device. A closed panel stays closed, like a closed **Outline** pane, and nothing is lost. Run **Open the recording panel** from the command palette to bring it back; Obsidian then keeps it in that device's layout.
+The plugin places the panel in the right sidebar only the first time it runs on a device. A closed panel stays closed, like a closed **Outline** pane, and nothing is lost. Run **Open the recording panel** from the command palette to bring it back. Obsidian then keeps it in that device's layout.
 
 ---
 
