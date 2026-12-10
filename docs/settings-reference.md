@@ -40,10 +40,10 @@ Player settings apply live to open players. Other changes (format, save folder) 
 
 ## Documentation and release notes
 
-| Control                    | What it does                                                                                                                                                                                 | Default |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| **Open the documentation** | Callout at the top of the tab; opens the `docs/` folder on GitHub                                                                                                                            | —       |
-| **Release notes**          | Shows **What's new** the first time a new version runs, listing every release since yours. **Show what's new** opens it any time. See [After an update](getting-started.md#after-an-update). | On      |
+| Control                    | What it does                                                                                                                                                                                 | Options / range | Default |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------- |
+| **Open the documentation** | Callout at the top of the tab; opens the `docs/` folder on GitHub                                                                                                                            | Link            | —       |
+| **Release notes**          | Shows **What's new** the first time a new version runs, listing every release since yours. **Show what's new** opens it any time. See [After an update](getting-started.md#after-an-update). | On / Off        | On      |
 
 ## Audio input
 
@@ -51,7 +51,7 @@ Microphone, sample rate, channel layout, and whether this computer's output is r
 
 ![Audio input settings with the input device dropdown, the Include system audio switch, the sample rate dropdown and the recording channels dropdown](images/settings-audio-input.png)
 
-| Setting                  | What it does                                                                                                                                                                                                                                                                                                          | Options                                                                                     | Default                 |
+| Setting                  | What it does                                                                                                                                                                                                                                                                                                          | Options / range                                                                             | Default                 |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------- |
 | **Input device**         | Device for single-track recordings. The **Select audio input device** command picks one too and saves it here.                                                                                                                                                                                                        | Detected devices                                                                            | None until you pick one |
 | **Include system audio** | Records this computer's output beside the microphone into one file, so the far side of a call is captured. The row says why a platform cannot, or which macOS permission is needed. Off on mobile and with multi-track. See [Recording this computer's own output](recording.md#recording-this-computers-own-output). | On / Off                                                                                    | Off                     |
@@ -64,7 +64,7 @@ Final format, quality, and how conversions treat the source. Offline formats are
 
 ![Output format settings with the recording format, bit depth and audio bitrate dropdowns, the read-only output summary, and the two conversion rows](images/settings-output-format.png)
 
-| Setting                            | What it does                                                                                                                                                                                                     | Options                                                     | Default             |
+| Setting                            | What it does                                                                                                                                                                                                     | Options / range                                             | Default             |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------- |
 | **Recording format**               | Format a recording is saved in; formats this device cannot record are blocked                                                                                                                                    | WebM, OGG, WAV, MP3, FLAC, MP4, M4A, AAC (as detected)      | WebM                |
 | **Bit depth**                      | Sample width of a WAV captured as raw PCM; greyed out (value kept) where WAV goes through a compressed intermediate. See [Bit depth](formats.md#bit-depth).                                                      | 16-bit integer / 24-bit integer / 32-bit float              | 16-bit integer      |
@@ -79,14 +79,14 @@ Where recordings go, their names, and where the embed link lands. See [Recording
 
 ![File storage settings with the save folder field, the save near active file toggle, the active file subfolder, file prefix and file name template fields, and the insert at original position toggle](images/settings-file-storage.png)
 
-| Setting                              | What it does                                                                                                                                                                                                          | Default                               |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| **Save folder**                      | Vault folder for recordings (folders are suggested as you type)                                                                                                                                                       | Vault root                            |
-| **Save recordings near active file** | Save beside the active note; wins over **Save folder**                                                                                                                                                                | Off                                   |
-| **Active file subfolder**            | Optional subfolder of the active note's folder (e.g. `audio`), created if missing                                                                                                                                     | empty                                 |
-| **File prefix**                      | The `{{prefix}}` variable; with the default template, `recording-<source>-<timestamp>.webm`                                                                                                                           | `recording`                           |
-| **File name template**               | Variables `{{prefix}}`, `{{notename}}`, `{{source}}`, `{{track}}`, `{{timestamp}}`, `{{date}}`, `{{time}}`; dates take Moment formats (`{{date:YYYYMMDD}}`). See [Naming recordings](recording.md#naming-recordings). | `{{prefix}}-{{source}}-{{timestamp}}` |
-| **Insert at original position**      | Insert the link where recording started, even if you navigated away                                                                                                                                                   | Off                                   |
+| Setting                              | What it does                                                                                                                                                                                                          | Options / range                      | Default                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------- |
+| **Save folder**                      | Vault folder for recordings (folders are suggested as you type)                                                                                                                                                       | Any vault folder path (autocomplete) | Vault root                            |
+| **Save recordings near active file** | Save beside the active note; wins over **Save folder**                                                                                                                                                                | On / Off                             | Off                                   |
+| **Active file subfolder**            | Optional subfolder of the active note's folder (e.g. `audio`), created if missing                                                                                                                                     | Folder name                          | empty                                 |
+| **File prefix**                      | The `{{prefix}}` variable; with the default template, `recording-<source>-<timestamp>.webm`                                                                                                                           | Free text                            | `recording`                           |
+| **File name template**               | Variables `{{prefix}}`, `{{notename}}`, `{{source}}`, `{{track}}`, `{{timestamp}}`, `{{date}}`, `{{time}}`; dates take Moment formats (`{{date:YYYYMMDD}}`). See [Naming recordings](recording.md#naming-recordings). | Free text with variables             | `{{prefix}}-{{source}}-{{timestamp}}` |
+| **Insert at original position**      | Insert the link where recording started, even if you navigated away                                                                                                                                                   | On / Off                             | Off                                   |
 
 ## Quick notes
 
@@ -94,14 +94,14 @@ Dictation transcribed and inserted at the cursor; the audio is never saved. The 
 
 ![The Quick notes page with the enable switch on, the quick note transcription engine set to Deepgram, the quick note rewrite engine set to OpenAI and the quick note profile row set to None](images/settings-quick-notes.png)
 
-| Setting                             | What it does                                                                                                                          | Default                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **Enable quick notes**              | Adds the ribbon button and **Start/stop quick note**. Turning it off removes both and discards a dictation in progress.               | Off                                |
-| **Transcription is off**            | Information row shown while transcription is off                                                                                      | —                                  |
-| **Quick note transcription engine** | Service that transcribes dictation; may differ from recordings'. A service this device cannot run is refused with the reason.         | Follows the transcription engine   |
-| **Quick note rewrite engine**       | Service that rewrites dictation when a profile is selected. With Gemini on both rows, the rewrite rides in the transcription request. | Follows the post-processing engine |
-| **Quick note profile**              | Instruction the dictation is rewritten with; **None** inserts it as recognized                                                        | None                               |
-| **Quick note profiles**             | Named instructions, sent verbatim. See [Quick note profiles](quick-notes.md#quick-note-profiles).                                     | None saved                         |
+| Setting                             | What it does                                                                                                                          | Options / range                                                                                                         | Default                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| **Enable quick notes**              | Adds the ribbon button and **Start/stop quick note**. Turning it off removes both and discards a dictation in progress.               | On / Off                                                                                                                | Off                                |
+| **Transcription is off**            | Information row shown while transcription is off                                                                                      | Information row                                                                                                         | —                                  |
+| **Quick note transcription engine** | Service that transcribes dictation; may differ from recordings'. A service this device cannot run is refused with the reason.         | Whisper API (OpenAI-compatible) / Deepgram / Google Gemini / Mistral Voxtral / AssemblyAI / Local whisper.cpp (desktop) | Follows the transcription engine   |
+| **Quick note rewrite engine**       | Service that rewrites dictation when a profile is selected. With Gemini on both rows, the rewrite rides in the transcription request. | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                                        | Follows the post-processing engine |
+| **Quick note profile**              | Instruction the dictation is rewritten with; **None** inserts it as recognized                                                        | None, or one of the saved profiles                                                                                      | None                               |
+| **Quick note profiles**             | Named instructions, sent verbatim. See [Quick note profiles](quick-notes.md#quick-note-profiles).                                     | Profile pages                                                                                                           | None saved                         |
 
 ## Audio splitting
 
@@ -109,7 +109,7 @@ Fixed-length parts, and defaults for the manual split dialog. Not applied to a s
 
 ![Audio splitting settings with the automatic split toggle on, the part duration field, the part name suffix field and the delete source toggle](images/settings-audio-splitting.png)
 
-| Setting                            | What it does                                                                                | Options                   | Default |
+| Setting                            | What it does                                                                                | Options / range           | Default |
 | ---------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------- | ------- |
 | **Split recordings automatically** | Save fixed-length parts instead of one file; on mobile it also limits what a crash can cost | On / Off                  | Off     |
 | **Part duration**                  | Minutes per part; also the manual split default                                             | 1-180                     | 15      |
@@ -124,7 +124,7 @@ Several inputs at once. See [Multi-track recording](multi-track-recording.md).
 
 ![Track 1 input set to a microphone with Track 1 processing on Voice, and Track 2 input set to a Stereo Mix loopback marked "(system audio)" with Track 2 processing on Raw](images/settings-multi-track-processing.png)
 
-| Setting                          | What it does                                                                                                                                                     | Options                                                                                   | Default                 |
+| Setting                          | What it does                                                                                                                                                     | Options / range                                                                           | Default                 |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------- |
 | **Enable multi-track recording** | Record several inputs at once                                                                                                                                    | On / Off                                                                                  | Off                     |
 | **Maximum tracks**               | Number of tracks (adds or removes track rows)                                                                                                                    | 1-8                                                                                       | 2                       |
@@ -143,12 +143,12 @@ Replaces Obsidian's audio embed. Speed (0.5x-3x), volume, mute, voice boost, loo
 
 ![Audio player settings with the enhanced player, show waveform and markers and chapters toggles all on, and the skip step field](images/settings-audio-player.png)
 
-| Setting                   | What it does                                                                              | Default |
-| ------------------------- | ----------------------------------------------------------------------------------------- | ------- |
-| **Enhanced audio player** | Use the enhanced player; video files keep the built-in one                                | On      |
-| **Show waveform**         | Waveform behind the seek bar; off shows a plain seekable bar and decodes nothing          | On      |
-| **Markers and chapters**  | List of markers and chapters below the player (stored in a sidecar next to the recording) | On      |
-| **Skip step**             | Seconds the skip controls and commands move (1-120); 5 suits speech study, 30 a lecture   | 10      |
+| Setting                   | What it does                                                                              | Options / range | Default |
+| ------------------------- | ----------------------------------------------------------------------------------------- | --------------- | ------- |
+| **Enhanced audio player** | Use the enhanced player; video files keep the built-in one                                | On / Off        | On      |
+| **Show waveform**         | Waveform behind the seek bar; off shows a plain seekable bar and decodes nothing          | On / Off        | On      |
+| **Markers and chapters**  | List of markers and chapters below the player (stored in a sidecar next to the recording) | On / Off        | On      |
+| **Skip step**             | Seconds the skip controls and commands move (1-120); 5 suits speech study, 30 a lecture   | 1-120 seconds   | 10      |
 
 ## Transcription
 
@@ -156,7 +156,7 @@ Only **Enable transcription** shows until it is on. See [Transcription](transcri
 
 ![The Transcription block with the enable toggle on, Deepgram as the engine, the Engines entry reading 1 configured, and the language, diarization, participant profile, participant profiles and request timeout rows](images/settings-transcription-diarization.png)
 
-| Setting                         | What it does                                                                                                                                                              | Options                                                                                                                 | Default     |
+| Setting                         | What it does                                                                                                                                                              | Options / range                                                                                                         | Default     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------- |
 | **Enable transcription**        | Master switch                                                                                                                                                             | On / Off                                                                                                                | Off         |
 | **Transcription engine**        | Service that transcribes; configured on its page under **Engines**                                                                                                        | Whisper API (OpenAI-compatible) / Deepgram / Google Gemini / Mistral Voxtral / AssemblyAI / Local whisper.cpp (desktop) | Whisper API |
@@ -217,10 +217,10 @@ Below Transcription, while transcription is on. See [Transcription presets](tran
 
 ![The Presets block with the Default preset dropdown set to Default (general settings) and the Transcription presets entry reading 1 preset](images/settings-presets.png)
 
-| Setting                   | What it does                                                                                                                                | Default                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| **Default preset**        | Preset the dialog opens with, also after a recording; **Default (general settings)** uses the settings as they stand                        | Default (general settings) |
-| **Transcription presets** | Preset pages (a row per option, grouped Recognition, Advanced, Transcript output, LLM post-processing, Chapters; duplicate, rename, delete) | Language lesson            |
+| Setting                   | What it does                                                                                                                                | Options / range                                         | Default                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
+| **Default preset**        | Preset the dialog opens with, also after a recording; **Default (general settings)** uses the settings as they stand                        | Default (general settings), or one of the saved presets | Default (general settings) |
+| **Transcription presets** | Preset pages (a row per option, grouped Recognition, Advanced, Transcript output, LLM post-processing, Chapters; duplicate, rename, delete) | Preset pages                                            | Language lesson            |
 
 ### Transcript output
 
@@ -228,19 +228,19 @@ Speaker rows (**Include speakers**, **Merge speaker turns**, **Speaker format**)
 
 ![Transcript output settings with the destination dropdown, note heading, timestamp and speaker toggles, the three format fields and the rename speakers toggle](images/settings-transcript-output.png)
 
-| Setting                        | What it does                                                                                                                          | Default                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| **Destination**                | Insert into note / Save to file / Note and file / Save to file and link it in the note                                                | Insert into note               |
-| **File format**                | JSON (full data) / SubRip / WebVTT / Plain text; when not note-only                                                                   | JSON                           |
-| **Note heading**               | Heading above the transcript; empty for none                                                                                          | `## Transcript`                |
-| **Include timestamps**         | Timestamp per line                                                                                                                    | On                             |
-| **Timestamps as player links** | Timestamps as `#t=` player links                                                                                                      | On                             |
-| **Include speakers**           | Speaker labels                                                                                                                        | On                             |
-| **Merge speaker turns**        | Join consecutive segments of one speaker                                                                                              | On                             |
-| **Timestamp format**           | Template with `{time}`; avoid `[ ]` around it with links on. Empty is refused (**A template cannot be empty.**), as for the next two. | `{time}`                       |
-| **Speaker format**             | Template with `{speaker}`                                                                                                             | `**{speaker}**`                |
-| **Line format**                | Arrangement of `{timestamp} {speaker} {text}`                                                                                         | `{timestamp} {speaker} {text}` |
-| **Rename speakers**            | Adds the [Rename speakers](transcription-speakers.md#naming-speakers) action                                                          | Off                            |
+| Setting                        | What it does                                                                                                                          | Options / range                                                                        | Default                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------ |
+| **Destination**                | Insert into note / Save to file / Note and file / Save to file and link it in the note                                                | Insert into note / Save to file / Note and file / Save to file and link it in the note | Insert into note               |
+| **File format**                | JSON (full data) / SubRip / WebVTT / Plain text; when not note-only                                                                   | JSON / SubRip (`.srt`) / WebVTT (`.vtt`) / Plain text (`.txt`)                         | JSON                           |
+| **Note heading**               | Heading above the transcript; empty for none                                                                                          | Free text                                                                              | `## Transcript`                |
+| **Include timestamps**         | Timestamp per line                                                                                                                    | On / Off                                                                               | On                             |
+| **Timestamps as player links** | Timestamps as `#t=` player links                                                                                                      | On / Off                                                                               | On                             |
+| **Include speakers**           | Speaker labels                                                                                                                        | On / Off                                                                               | On                             |
+| **Merge speaker turns**        | Join consecutive segments of one speaker                                                                                              | On / Off                                                                               | On                             |
+| **Timestamp format**           | Template with `{time}`; avoid `[ ]` around it with links on. Empty is refused (**A template cannot be empty.**), as for the next two. | Template with `{time}`                                                                 | `{time}`                       |
+| **Speaker format**             | Template with `{speaker}`                                                                                                             | Template with `{speaker}`                                                              | `**{speaker}**`                |
+| **Line format**                | Arrangement of `{timestamp} {speaker} {text}`                                                                                         | Template with `{timestamp} {speaker} {text}`                                           | `{timestamp} {speaker} {text}` |
+| **Rename speakers**            | Adds the [Rename speakers](transcription-speakers.md#naming-speakers) action                                                          | On / Off                                                                               | Off                            |
 
 ### Auto chapters
 
@@ -248,12 +248,12 @@ An LLM divides a transcribed recording into titled chapters for the player. Re-r
 
 ![Auto chapters settings with the feature toggle on, the chapters engine dropdown, the generate after transcription toggle and the chapter guidance profile row](images/settings-auto-chapters.png)
 
-| Setting                                   | What it does                                                                                 | Default                            |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **Auto chapters**                         | Adds **Generate chapters from transcript**                                                   | Off                                |
-| **Chapters engine**                       | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                             | Follows the post-processing engine |
-| **Generate chapters after transcription** | Chapters after every transcription (also per run)                                            | Off                                |
-| **Chapter guidance profile(s)**           | How to divide the recording (by agenda item, topic, question…); appended to the fixed prompt | Default                            |
+| Setting                                   | What it does                                                                                 | Options / range                                                  | Default                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
+| **Auto chapters**                         | Adds **Generate chapters from transcript**                                                   | On / Off                                                         | Off                                |
+| **Chapters engine**                       | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                             | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek | Follows the post-processing engine |
+| **Generate chapters after transcription** | Chapters after every transcription (also per run)                                            | On / Off                                                         | Off                                |
+| **Chapter guidance profile(s)**           | How to divide the recording (by agenda item, topic, question…); appended to the fixed prompt | None or a profile / profile pages                                | Default                            |
 
 ### LLM post-processing
 
@@ -261,21 +261,21 @@ See [LLM post-processing](llm-post-processing.md) and [Note templates](note-temp
 
 ![LLM post-processing settings with the enable toggle on, the post-processing engine dropdown, the task dropdown and the cleanup prompt profile row](images/settings-llm-post-processing.png)
 
-| Setting                         | What it does                                                                                                                                                      | Default                   |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| **LLM post-processing**         | Master switch                                                                                                                                                     | Off                       |
-| **Post-processing engine**      | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                                                                                  | OpenAI                    |
-| **Post-processing task**        | Clean up / Summarize / Custom / Translate / Structure with a template                                                                                             | Clean up                  |
-| **Translate into**              | Target language; empty = English; original is kept (Translate)                                                                                                    | empty                     |
-| **Cleanup prompt profiles**     | Language appended automatically; ships **Default** (in use) and **Language lesson**; None = built-in                                                              | Default                   |
-| **Summary prompt profiles**     | Language appended automatically; None = built-in                                                                                                                  | Default                   |
-| **Translation prompt profiles** | Target language appended; ships no profile                                                                                                                        | None                      |
-| **Custom instruction profiles** | Sent verbatim; include your own language directive                                                                                                                | Default                   |
-| **Note template profiles**      | Templates with parts; five ship unselected; None keeps the transcript                                                                                             | None                      |
-| **Template output**             | Into the recording's note / As a note of its own (also per run)                                                                                                   | Into the recording's note |
-| **Task style**                  | How `tasks` parts write owner and due date: Plain text / Dataview fields / Tasks plugin                                                                           | Plain text                |
-| **Apply to notes tagged**       | On a template's page: notes with this tag (or a nested one) get the template. See [Which template a run applies](note-templates.md#which-template-a-run-applies). | empty                     |
-| **Apply to notes in folder**    | On a template's page: notes in this folder or below; deepest wins, after tags                                                                                     | empty                     |
+| Setting                         | What it does                                                                                                                                                      | Options / range                                                       | Default                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------- |
+| **LLM post-processing**         | Master switch                                                                                                                                                     | On / Off                                                              | Off                       |
+| **Post-processing engine**      | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                                                                                  | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek      | OpenAI                    |
+| **Post-processing task**        | Clean up / Summarize / Custom / Translate / Structure with a template                                                                                             | Clean up / Summarize / Custom / Translate / Structure with a template | Clean up                  |
+| **Translate into**              | Target language; empty = English; original is kept (Translate)                                                                                                    | Free text                                                             | empty                     |
+| **Cleanup prompt profiles**     | Language appended automatically; ships **Default** (in use) and **Language lesson**; None = built-in                                                              | Profile pages                                                         | Default                   |
+| **Summary prompt profiles**     | Language appended automatically; None = built-in                                                                                                                  | Profile pages                                                         | Default                   |
+| **Translation prompt profiles** | Target language appended; ships no profile                                                                                                                        | Profile pages                                                         | None                      |
+| **Custom instruction profiles** | Sent verbatim; include your own language directive                                                                                                                | Profile pages                                                         | Default                   |
+| **Note template profiles**      | Templates with parts; five ship unselected; None keeps the transcript                                                                                             | Profile pages                                                         | None                      |
+| **Template output**             | Into the recording's note / As a note of its own (also per run)                                                                                                   | Into the recording's note / As a note of its own                      | Into the recording's note |
+| **Task style**                  | How `tasks` parts write owner and due date: Plain text / Dataview fields / Tasks plugin                                                                           | Plain text / Dataview fields / Tasks plugin                           | Plain text                |
+| **Apply to notes tagged**       | On a template's page: notes with this tag (or a nested one) get the template. See [Which template a run applies](note-templates.md#which-template-a-run-applies). | Text                                                                  | empty                     |
+| **Apply to notes in folder**    | On a template's page: notes in this folder or below; deepest wins, after tags                                                                                     | Any vault folder path (autocomplete)                                  | empty                     |
 
 ### Advanced settings
 
@@ -283,13 +283,13 @@ Last block on the Transcription page, behind **Advanced settings** (off: one pla
 
 ![Advanced transcription settings with the advanced toggle on, the two-pass toggle, the context agents engine, the second-pass safeguard and the dictionary profile row](images/settings-transcription-advanced.png)
 
-| Setting                             | What it does                                                                                            | Default                            |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **Advanced settings**               | Reveals the dictionary and two-pass rows                                                                | Off                                |
-| **Advanced two-pass transcription** | Two passes, the second biased by LLM-mined context and your dictionary                                  | Off                                |
-| **Context agents engine**           | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                        | Follows the post-processing engine |
-| **Second-pass length safeguard**    | Keep the second pass only if at least this fraction of the first (0.5-1.0)                              | 0.8                                |
-| **Dictionary profile(s)**           | Glossaries; picked per run, last pick remembered. Terms over an engine's limit are trimmed and reported | None                               |
+| Setting                             | What it does                                                                                            | Options / range                                                  | Default                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
+| **Advanced settings**               | Reveals the dictionary and two-pass rows                                                                | On / Off                                                         | Off                                |
+| **Advanced two-pass transcription** | Two passes, the second biased by LLM-mined context and your dictionary                                  | On / Off                                                         | Off                                |
+| **Context agents engine**           | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                        | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek | Follows the post-processing engine |
+| **Second-pass length safeguard**    | Keep the second pass only if at least this fraction of the first (0.5-1.0)                              | Number field, 0.5-1.0                                            | 0.8                                |
+| **Dictionary profile(s)**           | Glossaries; picked per run, last pick remembered. Terms over an engine's limit are trimmed and reported | None or a profile / profile pages                                | None                               |
 
 ## Audio processing & feedback
 
@@ -297,14 +297,14 @@ Browser filters applied while recording (and to the test recording), and live fe
 
 ![Audio processing and feedback settings with the three input filters, the input level meter, recording stats and silent channel detection toggles](images/settings-audio-processing.png)
 
-| Setting                                   | What it does                                                                                                                                                                                                                  | Default |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| **Noise suppression**                     | Browser noise suppression                                                                                                                                                                                                     | On      |
-| **Echo cancellation**                     | Browser echo cancellation                                                                                                                                                                                                     | On      |
-| **Automatic gain control**                | Browser automatic level                                                                                                                                                                                                       | On      |
-| **Input level meter**                     | Live level meter in the status bar                                                                                                                                                                                            | On      |
-| **Recording stats**                       | Live elapsed time and size in the status bar                                                                                                                                                                                  | On      |
-| **Detect silent channel after recording** | After saving, find a silent channel (one mic on a dual-input interface) and offer mono conversion; sessions over 20 minutes are skipped. See [Automatic silent-channel prompt](recording.md#automatic-silent-channel-prompt). | On      |
+| Setting                                   | What it does                                                                                                                                                                                                                  | Options / range | Default |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------- |
+| **Noise suppression**                     | Browser noise suppression                                                                                                                                                                                                     | On / Off        | On      |
+| **Echo cancellation**                     | Browser echo cancellation                                                                                                                                                                                                     | On / Off        | On      |
+| **Automatic gain control**                | Browser automatic level                                                                                                                                                                                                       | On / Off        | On      |
+| **Input level meter**                     | Live level meter in the status bar                                                                                                                                                                                            | On / Off        | On      |
+| **Recording stats**                       | Live elapsed time and size in the status bar                                                                                                                                                                                  | On / Off        | On      |
+| **Detect silent channel after recording** | After saving, find a silent channel (one mic on a dual-input interface) and offer mono conversion; sessions over 20 minutes are skipped. See [Automatic silent-channel prompt](recording.md#automatic-silent-channel-prompt). | On / Off        | On      |
 
 ## Audio cleanup defaults
 
@@ -312,7 +312,7 @@ Defaults of the **Clean up audio** dialog (each run can override them) and of th
 
 ![Audio cleanup defaults with the high-pass filter, noise gate and loudness leveling toggles each followed by its own number field](images/settings-audio-cleanup-defaults.png)
 
-| Setting                  | What it does                         | Range              | Default |
+| Setting                  | What it does                         | Options / range    | Default |
 | ------------------------ | ------------------------------------ | ------------------ | ------- |
 | **High-pass filter**     | Remove low-frequency rumble          | On / Off           | On      |
 | **High-pass cutoff**     | Cutoff in Hz                         | 20-300, step 5     | 80      |
@@ -327,10 +327,10 @@ Shown only in the mobile app, but stored in the synced `data.json`, so it can be
 
 ![The Mobile settings page with the Recording banner block holding the Show recording banner toggle and the Banner position dropdown set to Top center](images/settings-mobile.png)
 
-| Setting                   | What it does                                                                                         | Default    |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- | ---------- |
-| **Show recording banner** | Floating banner with elapsed time and a stop button while recording                                  | On         |
-| **Banner position**       | Top/Bottom × left/center/right. Dragging the banner snaps it to the nearest place and saves it here. | Top center |
+| Setting                   | What it does                                                                                         | Options / range                                                           | Default    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- |
+| **Show recording banner** | Floating banner with elapsed time and a stop button while recording                                  | On / Off                                                                  | On         |
+| **Banner position**       | Top/Bottom × left/center/right. Dragging the banner snaps it to the nearest place and saves it here. | Top left, Top center, Top right, Bottom left, Bottom center, Bottom right | Top center |
 
 ## Diagnostics
 
@@ -338,11 +338,11 @@ See [Troubleshooting](troubleshooting.md) and the [Bug reporting guide](BUG_REPO
 
 ![Diagnostics settings with the test recording row and its Start test button, the system info row and the debug mode toggle](images/settings-diagnostics.png)
 
-| Setting            | What it does                                                                                                 | Default |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------- |
-| **Test recording** | **Start test** records 5 seconds with current settings and plays it back; nothing is saved                   | —       |
-| **System info**    | Opens **System diagnostics**, a copyable snapshot of the environment and recording settings (never API keys) | —       |
-| **Debug mode**     | Verbose `[AudioRecorder]` logs                                                                               | Off     |
+| Setting            | What it does                                                                                                 | Options / range         | Default |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ----------------------- | ------- |
+| **Test recording** | **Start test** records 5 seconds with current settings and plays it back; nothing is saved                   | Button (**Start test**) | —       |
+| **System info**    | Opens **System diagnostics**, a copyable snapshot of the environment and recording settings (never API keys) | The whole row opens it  | —       |
+| **Debug mode**     | Verbose `[AudioRecorder]` logs                                                                               | On / Off                | Off     |
 
 The snapshot lists the Obsidian, Electron and Chromium versions, platform and OS, audio devices, whether system audio can be captured and why not, supported formats and codecs, and the recording configuration (format, bitrate, sample rate, save location, prefix, file name template, multi-track setup, input device, debug flag).
 

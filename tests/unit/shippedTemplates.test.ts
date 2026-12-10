@@ -106,7 +106,7 @@ describe('the shipped note templates', () => {
 			),
 		).toEqual(
 			expect.arrayContaining([
-				'llm-post-processing.md',
+				'note-templates.md',
 				join('dev', 'template-notation.md'),
 			]),
 		);

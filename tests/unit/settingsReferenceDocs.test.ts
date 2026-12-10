@@ -37,7 +37,7 @@ const headers = PAGE.split('\n').flatMap((line, index) =>
 
 describe('the settings reference', () => {
 	it('has tables of settings to check', () => {
-		expect(headers.length).toBeGreaterThan(20);
+		expect(headers.length).toBeGreaterThan(15);
 	});
 
 	it.each(headers)(

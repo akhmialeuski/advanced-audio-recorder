@@ -87,6 +87,166 @@ Each format, with the model's answer and the Markdown the plugin writes:
 | `table`     | `[{ "Owner": "Ben", "Task": "Send the deck" }]`                       | A table with those columns                                 | `columns="Owner, Task, Due"`, required                                                         |
 | `callout`   | `"Ship Friday."`                                                      | `> [!tip] Key points` / `> Ship Friday.`                   | `type="tip"`, `title="Key points"`, `folded=true`                                              |
 
+<details>
+<summary>Every format by example, as the plugin writes it</summary>
+
+`prose`:
+
+```json
+"The deck is late, and Ben sends it on Friday."
+```
+
+```markdown
+The deck is late, and Ben sends it on Friday.
+```
+
+`bullets`:
+
+```json
+["The deck is late", "Ben sends it on Friday"]
+```
+
+```markdown
+- The deck is late
+- Ben sends it on Friday
+```
+
+`numbered`:
+
+```json
+["Export the slides", "Send them to the client"]
+```
+
+```markdown
+1. Export the slides
+2. Send them to the client
+```
+
+`tasks`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben, due 2026-10-01)
+```
+
+`tasks` with `style="dataview"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck [owner:: Ben] [due:: 2026-10-01]
+```
+
+`tasks` with `style="tasks"`:
+
+```json
+[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]
+```
+
+```markdown
+- [ ] Send the deck (Ben) 📅 2026-10-01
+```
+
+`decisions`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+```markdown
+- **Ship Friday**: QA is done
+```
+
+`terms`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+```markdown
+- **OKR**: Objectives and key results
+```
+
+`decisions` with `callout="success" title="Decided"`:
+
+```json
+[{ "decision": "Ship Friday", "reason": "QA is done" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+> [!success] Decided
+> - **Ship Friday**: QA is done
+```
+
+`terms` with `layout="table"`:
+
+```json
+[{ "term": "OKR", "definition": "Objectives and key results" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+| Term | Definition                 |
+| ---- | -------------------------- |
+| OKR  | Objectives and key results |
+```
+
+`outline`:
+
+```json
+[{ "title": "Budget", "points": ["Over by 5%", "Freeze hiring"] }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+- **Budget**
+	- Over by 5%
+	- Freeze hiring
+```
+
+`quotes`:
+
+```json
+[{ "quote": "We ship Friday.", "speaker": "Anna", "time": "1:05" }]
+```
+
+<!-- prettier-ignore -->
+```markdown
+> We ship Friday.
+> - Anna, [[standup.webm#t=65|1:05]]
+```
+
+`table` with `columns="Owner, Task"`:
+
+```json
+[{ "Owner": "Ben", "Task": "Send the deck" }]
+```
+
+```markdown
+| Owner | Task          |
+| ----- | ------------- |
+| Ben   | Send the deck |
+```
+
+`callout` with `type="tip" title="Key points"`:
+
+```json
+"Ship Friday."
+```
+
+```markdown
+> [!tip] Key points
+> Ship Friday.
+```
+
+</details>
+
 A `terms` part's new terms are [offered to the dictionary](transcription-dictionary.md#terms-a-note-template-collected) after a transcription run. A `tasks` part follows the **Task style** setting unless it sets `style`; it starts as plain text because the plugin cannot tell which syntax your Tasks plugin uses.
 
 **Robustness.** Answers in the wrong shape are repaired where possible: a list sent as one string of lines, strings instead of objects (`terms` and `decisions` split at the first colon), a single object instead of a list, leftover list markers or checkboxes, a timestamp in brackets (`[1:05]`). Table columns are padded to the widest cell as shown on screen. A `[[link]]` the model writes is kept as text (a model never links or creates notes), `|` and line breaks cannot break a table row, and a due date that is not a calendar date (`next week`) is left out.
