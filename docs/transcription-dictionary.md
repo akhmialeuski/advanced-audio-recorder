@@ -57,9 +57,9 @@ A [note template](note-templates.md) part with `format="terms"` collects names, 
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | Deepgram Nova-3                 | `keyterm` parameters (keyterm prompting)                                                                    | 100 keyterms and 500 keyterm tokens                            |
 | Deepgram Nova-2 and older       | `keywords` parameters (keyword boosting; favours single words)                                              | 100 keywords                                                   |
-| Deepgram hosted Whisper models  | Not supported: the dictionary is not applied and a notice says so                                           | —                                                              |
+| Deepgram hosted Whisper models  | Not supported: the dictionary is not applied and a notice says so                                           | ---                                                            |
 | Whisper API / local whisper.cpp | Recognition prompt (`prompt` field / `--prompt`, placed before your extra args so your own `--prompt` wins) | about 224 tokens                                               |
-| Google Gemini                   | Folded into the instruction sent with the audio                                                             | —                                                              |
+| Google Gemini                   | Folded into the instruction sent with the audio                                                             | ---                                                            |
 | Mistral Voxtral                 | `context_bias`; multi-word terms joined with underscores (`affordable_health_care`)                         | 100 terms                                                      |
 | AssemblyAI                      | `keyterms_prompt`                                                                                           | 6 words per phrase; 1000 words in total (200 on `universal-2`) |
 
@@ -75,7 +75,7 @@ Terms that do not fit are trimmed from the end and a notice says so. Length is m
 
 Unlike an LLM edit of the text, it really re-listens.
 
-It targets what one pass gets wrong most stubbornly, for example in Russian technical meetings: inflected proper names, jargon, and English terms a single pass transliterates ("кубернетис", "си ай си ди") instead of writing `Kubernetes`, `CI/CD`.
+It targets what one pass gets wrong most stubbornly, for example in Russian technical meetings: inflected proper names, jargon, and English terms a single pass transliterates ("кубе�-нетис", "си ай си ди") instead of writing `Kubernetes`, `CI/CD`.
 
 - **Cost:** two engine passes (about 2x cost and time) plus four to six sequential LLM calls on the **Context agents engine** (its own row, so it can differ from post-processing). A keyword-biased engine such as Deepgram skips the topic and sentence agents. Regular LLM post-processing still runs afterwards on whichever pass won.
 - **Per run:** the **Transcribe audio** dialog has its own toggle, defaulting to the saved setting.
