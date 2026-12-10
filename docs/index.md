@@ -5,7 +5,6 @@
 ![The enhanced audio player embedded in a note, showing the waveform seek bar, transport controls, and a marker list](images/player-overview.png)
 
 - [What is Advanced Audio Recorder?](#what-is-advanced-audio-recorder)
-- [Highlights](#highlights)
 - [Documentation map](#documentation-map)
 - [First steps](#first-steps)
 - [Support](#support)
@@ -25,28 +24,11 @@ What it does:
 - **Plays recordings back** in an enhanced waveform player with playback-speed control, skip buttons, volume, loop, timecode links, and per-file markers and chapters.
 - **Cleans up audio on demand** - high-pass filter, noise gate, and loudness leveling - writing a processed copy and never touching the original.
 - **Transcribes speech to text** with six engines: a Whisper API (OpenAI-compatible, e.g. Groq), Deepgram, Google Gemini, Mistral Voxtral, AssemblyAI, or a local whisper.cpp binary that runs fully offline.
-- **Post-processes transcripts with an LLM** to clean up punctuation, summarize into key points and action items, or apply a custom instruction.
+- **Post-processes transcripts with an LLM** to clean up, summarize, translate or apply a custom instruction, and shapes them into structured notes with templates.
+- **Records the computer's own output** beside the microphone, so a call arrives with its remote participants (Windows, macOS 14.2+), and is **driven from a terminal** for scripts.
 - **Ships diagnostics** - a test recording, a system-info report, and a debug mode - for troubleshooting devices, codecs, and the runtime environment.
 
 It runs on **desktop and mobile** (iOS and Android) and requires Obsidian **1.14.4+**, with a few features desktop-only (multi-track recording, input device selection, the command line, and local whisper.cpp transcription) - see [Mobile support](mobile-support.md). Search terms people use for this plugin include: voice recorder, dictation, meeting recorder, audio notes, speech-to-text, transcription, Whisper, Deepgram, and Gemini.
-
----
-
-## Highlights
-
-- **One-click recording** - start and stop from the ribbon microphone icon or the command palette, with a link inserted automatically. See [Recording](recording.md).
-- **System audio with the microphone** - one switch records this computer's own output beside your voice, mixed into one file, so a call arrives with its remote participants (Windows, macOS 14.2 or later). See [Recording](recording.md#recording-this-computers-own-output).
-- **Multi-track capture** - record up to 8 devices at once, mixed or per-track. See [Multi-track recording](multi-track-recording.md).
-- **Eight output formats** - pick the right balance of quality, size, and compatibility. See [Formats](formats.md).
-- **Convert, split, and manage files** - transcode, divide into parts, and update note links from the context menu. See [File operations](file-operations.md) and [Splitting](splitting.md).
-- **Enhanced waveform player** - waveform seek bar, speed presets, a configurable skip step (10 seconds by default), volume, loop, voice boost (the cleanup chain applied to playback), timecode links, and per-file markers and chapters. See [Audio player](audio-player.md).
-- **On-demand audio cleanup** - remove rumble and hiss and even out loudness with a single right-click. See [Audio cleanup](audio-cleanup.md).
-- **Speech-to-text with six engines** - Whisper API, Deepgram, Gemini, Mistral Voxtral, AssemblyAI, or offline local whisper.cpp, with speaker diarization on Deepgram, Gemini, Voxtral, and AssemblyAI, and on a self-hosted Whisper API server that diarizes. See [Transcription](transcription.md).
-- **LLM post-processing** - clean up, summarize, or run a custom instruction over the transcript. See [LLM post-processing](llm-post-processing.md).
-- **Crash recovery and settings backup** - interrupted recordings can be recovered, and settings are auto-restored from a backup. See [Recording](recording.md) and [Settings reference](settings-reference.md).
-- **Desktop and mobile** - record, play back in the enhanced player, convert, split, and transcribe with a cloud engine on iOS and Android, with a few features desktop-only. See [Mobile support](mobile-support.md).
-- **Driven from a terminal** - every action of the plugin is also a command of the desktop app's command line, so a script can record, transcribe into a note, name speakers, chapter and split a meeting. See [Command line](command-line.md).
-- **Built-in diagnostics** - a 5-second test recording, a full system-info report, and a verbose debug mode. See [Troubleshooting](troubleshooting.md).
 
 ---
 
@@ -88,38 +70,44 @@ Everything in this documentation set, grouped by topic. Each page is self-contai
 
 ### Transcription
 
-| Page                                          | What it covers                                                                                                             |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [Transcription](transcription.md)             | Speech-to-text with six engines, diarization, output destinations and formats, and the progress flow.                      |
-| [LLM post-processing](llm-post-processing.md) | Clean up, summarize, or run a custom instruction over the transcript with OpenAI, Anthropic, Gemini, Mistral, or DeepSeek. |
-| [Quick notes](quick-notes.md)                 | Dictate into the note at the cursor, with the audio never saved and an optional LLM rewrite from a profile.                |
-| [Use cases](use-cases/index.md)               | Step-by-step guides for API keys and end-to-end workflows (see Use cases below).                                           |
+| Page                                          | What it covers                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Transcription](transcription.md)             | Speech-to-text with six engines, the Transcribe dialog, output destinations and formats, the queue, and auto chapters. |
+| [Speakers](transcription-speakers.md)         | Diarization, naming speakers, participant profiles, and fixing lines given to the wrong speaker.                       |
+| [Dictionary](transcription-dictionary.md)     | Names and terms that bias recognition, per engine, and the two-pass mode.                                              |
+| [Presets](transcription-presets.md)           | Every run setting kept for a kind of recording, as a profile or a template file.                                       |
+| [LLM post-processing](llm-post-processing.md) | Clean up, summarize, translate, or run a custom instruction with OpenAI, Anthropic, Gemini, Mistral, or DeepSeek.      |
+| [Note templates](note-templates.md)           | Shape a transcript into a structured note: parts, formats, properties, and the shipped templates.                      |
+| [Quick notes](quick-notes.md)                 | Dictate into the note at the cursor, with the audio never saved and an optional LLM rewrite from a profile.            |
+| [Use cases](use-cases/index.md)               | Step-by-step guides for API keys and end-to-end workflows (see Use cases below).                                       |
 
 ### Reference
 
-| Page                                          | What it covers                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [Settings reference](settings-reference.md)   | Every setting in the Settings tab - order, controls, defaults, and ranges.                 |
-| [Architecture](architecture.md)               | How the plugin is structured internally, for the curious and for contributors.             |
-| [Troubleshooting](troubleshooting.md)         | Fixes for common problems: no sound, missing formats, slow saves, and conversion failures. |
-| [Bug reporting guide](BUG_REPORTING_GUIDE.md) | How to collect diagnostics and file a useful bug report.                                   |
+| Page                                          | What it covers                                                                                |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [Settings reference](settings-reference.md)   | Every setting in the Settings tab - order, controls, defaults, and ranges.                    |
+| [Architecture](architecture.md)               | How the plugin is structured internally, split into one page per subsystem, for contributors. |
+| [Troubleshooting](troubleshooting.md)         | Fixes for common problems: no sound, missing formats, slow saves, and conversion failures.    |
+| [Bug reporting guide](BUG_REPORTING_GUIDE.md) | How to collect diagnostics and file a useful bug report.                                      |
 
 ### Use cases
 
-| Page                                                                            | What it covers                                                              |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [Use cases index](use-cases/index.md)                                           | The full list of step-by-step guides.                                       |
-| [OpenAI Whisper API key](use-cases/openai-whisper-api-key.md)                   | Create an OpenAI API key and configure the Whisper API engine.              |
-| [Groq Whisper setup](use-cases/groq-whisper-setup.md)                           | Use Groq's fast, OpenAI-compatible Whisper endpoint.                        |
-| [Deepgram API key](use-cases/deepgram-api-key.md)                               | Sign up for Deepgram and enable diarization.                                |
-| [Gemini API key](use-cases/gemini-api-key.md)                                   | Get a Google AI Studio key for the Gemini engine.                           |
-| [Mistral API key](use-cases/mistral-api-key.md)                                 | Get a Mistral key for the Voxtral engine and Mistral post-processing.       |
-| [AssemblyAI API key](use-cases/assemblyai-api-key.md)                           | Get an AssemblyAI key for the AssemblyAI engine.                            |
-| [Anthropic API key](use-cases/anthropic-api-key.md)                             | Get a Claude key for LLM post-processing.                                   |
-| [Local whisper.cpp](use-cases/local-whisper-cpp.md)                             | Run transcription fully offline with a local whisper.cpp binary and model.  |
-| [Transcribe after recording](use-cases/transcribe-after-recording.md)           | Transcribe every recording automatically as soon as it stops.               |
-| [Script recordings from the terminal](use-cases/scripting-from-the-terminal.md) | Timed recordings, overnight queues, marker search and exports from a shell. |
-| [Meeting notes workflow](use-cases/meeting-notes-workflow.md)                   | Record a meeting, diarize speakers, and summarize into action items.        |
+| Page                                                                            | What it covers                                                                |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [Use cases index](use-cases/index.md)                                           | The full list of step-by-step guides.                                         |
+| [OpenAI Whisper API key](use-cases/openai-whisper-api-key.md)                   | Create an OpenAI API key and configure the Whisper API engine.                |
+| [Groq Whisper setup](use-cases/groq-whisper-setup.md)                           | Use Groq's fast, OpenAI-compatible Whisper endpoint.                          |
+| [Deepgram API key](use-cases/deepgram-api-key.md)                               | Sign up for Deepgram and enable diarization.                                  |
+| [Gemini API key](use-cases/gemini-api-key.md)                                   | Get a Google AI Studio key for the Gemini engine.                             |
+| [Mistral API key](use-cases/mistral-api-key.md)                                 | Get a Mistral key for the Voxtral engine and Mistral post-processing.         |
+| [AssemblyAI API key](use-cases/assemblyai-api-key.md)                           | Get an AssemblyAI key for the AssemblyAI engine.                              |
+| [Anthropic API key](use-cases/anthropic-api-key.md)                             | Get a Claude key for LLM post-processing.                                     |
+| [Local whisper.cpp](use-cases/local-whisper-cpp.md)                             | Run transcription fully offline with a local whisper.cpp binary and model.    |
+| [Transcribe after recording](use-cases/transcribe-after-recording.md)           | Transcribe every recording automatically as soon as it stops.                 |
+| [Script recordings from the terminal](use-cases/scripting-from-the-terminal.md) | Timed recordings, overnight queues, marker search and exports from a shell.   |
+| [Meeting notes workflow](use-cases/meeting-notes-workflow.md)                   | Record a meeting, diarize speakers, and summarize into action items.          |
+| [Language lesson](use-cases/language-lesson.md)                                 | Transcribe a lesson that moves between two languages, keeping each as spoken. |
+| [Record on mobile](use-cases/record-on-mobile.md)                               | Record a memo or lecture on the phone and transcribe it with a cloud engine.  |
 
 ---
 
