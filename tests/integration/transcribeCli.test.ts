@@ -436,6 +436,45 @@ describe('starting a transcription from the command line', () => {
 		});
 	});
 
+	it('starts from the default preset when no preset is named, as the dialog opens on it', async () => {
+		const sut = createSut();
+		savePreset(sut, 'Polish lesson', 'language: pl, uk\ndiarize: on');
+		sut.settings.selectedProfileIds.runPreset = 'preset-lesson';
+		runEnds(sut, { status: 'cancelled' });
+
+		await transcribeFromCli(sut.context, { diarize: 'off' });
+
+		expect(runAskedFor(sut).settings).toMatchObject({
+			transcriptionLanguage: 'pl, uk',
+			transcriptionDiarize: false,
+		});
+	});
+
+	it('runs on the general settings for preset=none, whatever the default', async () => {
+		const sut = createSut();
+		savePreset(sut, 'Polish lesson', 'language: pl, uk');
+		sut.settings.selectedProfileIds.runPreset = 'preset-lesson';
+		runEnds(sut, { status: 'cancelled' });
+
+		await transcribeFromCli(sut.context, { preset: 'none' });
+
+		expect(runAskedFor(sut).settings.transcriptionLanguage).toBe(
+			sut.settings.transcriptionLanguage,
+		);
+	});
+
+	it('says in its answer why a default preset that does not read was left out', async () => {
+		const sut = createSut();
+		savePreset(sut, 'Polish lesson', 'speed: fast');
+		sut.settings.selectedProfileIds.runPreset = 'preset-lesson';
+
+		const answer = await transcribeFromCli(sut.context, {});
+
+		expect(answer).toMatch(
+			/^The default preset "Polish lesson" was not applied, so the run used the general settings: .* Started transcribing /,
+		);
+	});
+
 	// A preset is the choices of one kind of recording, so the profile it
 	// names serves the run it starts and is not left as the next default:
 	// the next ordinary run would otherwise clean a meeting as a lesson.

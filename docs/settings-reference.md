@@ -217,10 +217,10 @@ Below Transcription, while transcription is on. See [Transcription presets](tran
 
 ![The Presets block with the Default preset dropdown set to Default (general settings) and the Transcription presets entry reading 1 preset](images/settings-presets.png)
 
-| Setting                   | What it does                                                                                                                                | Options / range                                         | Default                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
-| **Default preset**        | Preset the dialog opens with, also after a recording; **Default (general settings)** uses the settings as they stand                        | Default (general settings), or one of the saved presets | Default (general settings) |
-| **Transcription presets** | Preset pages (a row per option, grouped Recognition, Advanced, Transcript output, LLM post-processing, Chapters; duplicate, rename, delete) | Preset pages                                            | Language lesson            |
+| Setting                   | What it does                                                                                                                                                                                         | Options / range                                         | Default                    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- |
+| **Default preset**        | Preset every run starts from: the dialog, a run after recording, the queue, the command line without `preset=`, Structure transcript; **Default (general settings)** uses the settings as they stand | Default (general settings), or one of the saved presets | Default (general settings) |
+| **Transcription presets** | Preset pages (a row per option, grouped Recognition, Advanced, Transcript output, LLM post-processing, Chapters; duplicate, rename, delete)                                                          | Preset pages                                            | Language lesson            |
 
 ### Transcript output
 

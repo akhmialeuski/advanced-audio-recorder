@@ -17,7 +17,7 @@ import { emptyTranscriptSection } from 'src/sidecar/recordingSidecarModel';
 import { loadTranscriptLines } from 'src/chapters/transcriptSources';
 import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
-import { modalInstances } from '../mocks/obsidian';
+import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { asMockApp } from '../helpers/obsidianMock';
 
 const STANDUP = 'Recordings/standup.webm';
@@ -70,6 +70,23 @@ const WITH_TRANSCRIPT = [
 	'',
 	'[[standup.webm#t=65|1:05]] Bye.',
 ].join('\n');
+
+/**
+ * Makes a preset whose text does not read the default one.
+ * @param sut - The recording's vault
+ */
+function withBrokenDefaultPreset(sut: ReturnType<typeof createSut>): void {
+	sut.settings.profiles = [
+		...sut.settings.profiles,
+		{
+			id: 'preset-broken',
+			kind: 'runPreset',
+			name: 'Broken',
+			body: 'speed: fast',
+		},
+	];
+	sut.settings.selectedProfileIds.runPreset = 'preset-broken';
+}
 
 describe('structuring a transcript from the command line', () => {
 	it('writes into the note open in Obsidian when no note is named', async () => {
@@ -167,6 +184,49 @@ describe('structuring a transcript from the command line', () => {
 		// Each line once with its time: the line read from the note is its
 		// text alone, and the note writes the time in front of it.
 		expect(text).toContain('### Structured\n\n0:00 Hello.\n\n1:05 Bye.');
+	});
+
+	it('runs on the default preset, whose template file it can name by the preset', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await sut.app.vault.create(
+			'Templates/Daily.md',
+			'---\naar:\n  language: en\n---\n### From the preset\n\n{{transcript}}',
+		);
+		sut.settings.profiles = [
+			...sut.settings.profiles,
+			{
+				id: 'preset-daily',
+				kind: 'runPreset',
+				name: 'Daily',
+				body: 'language: en',
+				sourcePath: 'Templates/Daily.md',
+				noteTemplate: '### From the preset\n\n{{transcript}}',
+			},
+		];
+		sut.settings.selectedProfileIds.runPreset = 'preset-daily';
+
+		const answer = await structureTranscriptFromCli(sut.context, {
+			template: 'daily',
+		});
+
+		expect(answer).toBe(
+			`Structured standup.webm with "Daily" into ${MEETING}.`,
+		);
+		const text = await sut.app.vault.read(sut.file(MEETING));
+		expect(text).toContain('### From the preset\n\n0:00 Hello.');
+	});
+
+	it('says why a default preset that does not read was left out', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		withBrokenDefaultPreset(sut);
+
+		const answer = await structureTranscriptFromCli(sut.context, {
+			template: 'plain',
+		});
+
+		expect(answer).toMatch(
+			/^The default preset "Broken" was not applied, so the run used the general settings: .* Structured standup\.webm with "Plain"/,
+		);
 	});
 
 	// The note holds the transcript already, and the reader takes every line
@@ -311,6 +371,18 @@ describe('opening the dialog', () => {
 
 		openStructureTranscript(sut.context);
 
+		expect(modalInstances.at(-1)).toBeInstanceOf(StructureTranscriptModal);
+	});
+
+	it('says why a default preset that does not read is left out', () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		withBrokenDefaultPreset(sut);
+
+		openStructureTranscript(sut.context);
+
+		expect(noticeMessages().join(' ')).toContain(
+			'The default preset "Broken" was not applied',
+		);
 		expect(modalInstances.at(-1)).toBeInstanceOf(StructureTranscriptModal);
 	});
 });

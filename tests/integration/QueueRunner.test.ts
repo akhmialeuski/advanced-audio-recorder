@@ -97,6 +97,8 @@ interface Sut {
 	tokens: RunToken[];
 	/** Each recording chapters were asked for, with the transcript handed over. */
 	chaptered: { path: string; transcript: Transcript }[];
+	/** The settings each run was handed, in the order they ran. */
+	settingsSeen: AudioRecorderSettings[];
 }
 
 /**
@@ -133,6 +135,7 @@ function createSut(
 	const recorded: RecordedRun[] = [];
 	const tokens: RunToken[] = [];
 	const chaptered: Sut['chaptered'] = [];
+	const settingsSeen: AudioRecorderSettings[] = [];
 	const app = createMockApp({
 		vault: {
 			getFileByPath: (path: string) =>
@@ -149,8 +152,9 @@ function createSut(
 		queue.add(paths);
 	}
 	jest.mocked(transcribeFile).mockImplementation(
-		async (_app, _getSettings, file, runOptions) => {
+		async (_app, getSettings, file, runOptions) => {
 			transcribed.push(file.path);
+			settingsSeen.push(getSettings());
 			tokens.push(runOptions.token);
 			const billed = (reported: TranscribeRunCost): void => {
 				runOptions.onCost?.(reported);
@@ -216,7 +220,15 @@ function createSut(
 		}),
 		assumedSecondsPerRecording: ASSUMED_SECONDS,
 	});
-	return { runner, queue, transcribed, recorded, tokens, chaptered };
+	return {
+		runner,
+		queue,
+		transcribed,
+		recorded,
+		tokens,
+		chaptered,
+		settingsSeen,
+	};
 }
 
 describe('draining the queue', () => {
@@ -641,5 +653,64 @@ describe('an engine this device cannot run', () => {
 			state: 'failed',
 			error: 'The selected transcription engine is not available on this device. Pick a cloud engine in settings.',
 		});
+	});
+});
+
+describe('the default preset in the queue', () => {
+	/** Settings whose default preset sets the language and diarization. */
+	function withDefault(body: string): Partial<AudioRecorderSettings> {
+		return {
+			transcriptionLanguage: 'auto',
+			transcriptionDiarize: false,
+			profiles: [
+				...mergeSettings({}).profiles,
+				{
+					id: 'preset-lesson',
+					kind: 'runPreset',
+					name: 'Lesson',
+					body,
+				},
+			],
+			selectedProfileIds: {
+				...mergeSettings({}).selectedProfileIds,
+				runPreset: 'preset-lesson',
+			},
+		};
+	}
+
+	it('runs every recording on the default preset, as the dialog opens on it', async () => {
+		const { runner, settingsSeen } = createSut({
+			settings: withDefault('language: pl, uk\ndiarize: on'),
+		});
+
+		await runner.drain();
+
+		expect(
+			settingsSeen.map((seen) => [
+				seen.transcriptionLanguage,
+				seen.transcriptionDiarize,
+			]),
+		).toEqual([
+			['pl, uk', true],
+			['pl, uk', true],
+		]);
+	});
+
+	it('runs on the general settings when the default preset does not read, and says so once', async () => {
+		const { runner, settingsSeen } = createSut({
+			settings: withDefault('speed: fast'),
+		});
+
+		await runner.drain();
+
+		expect(settingsSeen.map((seen) => seen.transcriptionLanguage)).toEqual([
+			'auto',
+			'auto',
+		]);
+		expect(
+			noticeMessages().filter((message) =>
+				message.includes('The default preset "Lesson" was not applied'),
+			),
+		).toHaveLength(1);
 	});
 });

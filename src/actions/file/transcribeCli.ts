@@ -6,8 +6,9 @@
  * shows its progress in a notice with a Cancel, as a conversion or a split
  * started from the command line does. What the dialog lets the user change for
  * one run, the command line takes as parameters, so the run is the one the
- * dialog would have made with the same choices; the `dialog` flag opens the
- * dialog instead, for choices made in the app.
+ * dialog would have made with the same choices - starting, as the dialog
+ * does, from the default preset unless another one or none is named; the
+ * `dialog` flag opens the dialog instead, for choices made in the app.
  *
  * The answer comes back at once by default, saying the run was started. With
  * `wait` the command answers once the run is over, with where the transcript
@@ -61,7 +62,7 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 	),
 	[PRESET_PARAM]: valueParam(
 		'<preset>',
-		'Transcription preset the run starts from, by name. Other parameters override it.',
+		'Transcription preset the run starts from, by name; the default preset when left out, none for the general settings. Other parameters override it.',
 	),
 	...Object.fromEntries(
 		CHOICES.map((option) => [
@@ -201,6 +202,12 @@ export async function transcribeFromCli(
 		return refusal;
 	}
 	await keepPicks(context, run.picks);
+	// Told where the run is seen, as the dialog shows it on its Preset row,
+	// and in the answer, for a script that reads no notice.
+	const left = run.presetProblem === null ? '' : `${run.presetProblem} `;
+	if (run.presetProblem !== null) {
+		new Notice(run.presetProblem);
+	}
 	const settled = JobProgressNotice.around(
 		`Transcribing "${file.name}"`,
 		async (onProgress, token) => {
@@ -235,7 +242,7 @@ export async function transcribeFromCli(
 		},
 	);
 	if (!cliFlag(args, WAIT_FLAG)) {
-		return `Started transcribing ${file.path} in Obsidian.`;
+		return `${left}Started transcribing ${file.path} in Obsidian.`;
 	}
-	return describeTranscriptionOutcome(file.path, await settled);
+	return `${left}${describeTranscriptionOutcome(file.path, await settled)}`;
 }

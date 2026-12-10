@@ -5,7 +5,7 @@
  * @module actions/file/structureTranscript
  */
 
-import type { CliData, CliFlags } from 'obsidian';
+import { type CliData, type CliFlags, Notice } from 'obsidian';
 import { loadTranscriptLines } from '../../chapters/transcriptSources';
 import {
 	choiceParam,
@@ -33,6 +33,8 @@ import {
 	openingTemplateId,
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
+import type { AudioRecorderSettings } from '../../settings/settingsSchema';
+import { settingsWithDefaultPreset } from '../../transcription/runPreset';
 import { type FileContext, actionNotePath } from './FileContext';
 
 /** The places the note goes, as `output=` takes them. */
@@ -51,13 +53,33 @@ export const STRUCTURE_PARAMS: CliFlags = {
 };
 
 /**
+ * The settings a structuring runs on: the default preset over the plugin's,
+ * as a transcription the dialog starts runs on, so its engine, its model, its
+ * dictionary and the note template its file carries reach the note it
+ * structures as they reach the one it transcribes.
+ * @param services - The action services
+ */
+function presetSettings(services: ActionServices): AudioRecorderSettings {
+	return settingsWithDefaultPreset(services.getSettings()).settings;
+}
+
+/**
+ * Why the default preset is left out of a structuring, or null when it is
+ * applied or there is none.
+ * @param services - The action services
+ */
+function presetProblem(services: ActionServices): string | null {
+	return settingsWithDefaultPreset(services.getSettings()).problem;
+}
+
+/**
  * The structurer an action runs, over the services every action shares.
  * @param services - The action services
  */
 function structurerOf(services: ActionServices): TranscriptStructurer {
 	return new TranscriptStructurer(
 		services.app,
-		services.getSettings,
+		() => presetSettings(services),
 		services.recordingSidecar,
 		{ costSink: services.transcriptionCosts },
 	);
@@ -80,8 +102,12 @@ function targetNote(context: FileContext): string {
  */
 export function openStructureTranscript(context: FileContext): void {
 	const { file, services } = context;
+	const problem = presetProblem(services);
+	if (problem !== null) {
+		new Notice(problem);
+	}
 	new StructureTranscriptModal(services.app, file, {
-		getSettings: services.getSettings,
+		getSettings: () => presetSettings(services),
 		structurer: structurerOf(services),
 		sidecar: services.recordingSidecar,
 		notePath: targetNote(context),
@@ -103,7 +129,7 @@ async function cliTemplate(
 	name: string | null,
 	notePath: string,
 ): Promise<{ id: string; unknown: string } | { refusal: string }> {
-	const settings = context.services.getSettings();
+	const settings = presetSettings(context.services);
 	const templates = profilesOfKind(
 		settings.profiles,
 		ProfileKindId.LlmTemplate,
@@ -180,7 +206,7 @@ export async function structureTranscriptFromCli(
 		output: output.value ?? undefined,
 		source,
 	});
-	return [template.unknown, outcome.message]
+	return [presetProblem(services) ?? '', template.unknown, outcome.message]
 		.filter((sentence) => sentence !== '')
 		.join(' ');
 }

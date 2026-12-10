@@ -360,7 +360,7 @@ Under **Settings > Advanced Audio Recorder > Transcription**. Per-engine fields 
 | **Word-level timestamps**           | Per-word timing in JSON (selectable on Whisper API)                                       | Off                        |
 | **Request timeout**                 | Minutes per request (cloud). 1-60                                                         | 10                         |
 | **Local run timeout**               | Minutes before whisper.cpp is stopped. 1-720                                              | 120                        |
-| **Default preset**                  | Preset the dialog opens with                                                              | Default (general settings) |
+| **Default preset**                  | Preset every run starts from                                                              | Default (general settings) |
 | **Advanced settings**               | Reveals the dictionary and two-pass mode                                                  | Off                        |
 | **Advanced two-pass transcription** | Two passes, the second biased by LLM context (about 2x cost)                              | Off                        |
 | **Second-pass length safeguard**    | Keep the second pass only if at least this fraction of the first                          | 0.8                        |
