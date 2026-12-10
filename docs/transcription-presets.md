@@ -17,7 +17,7 @@ A preset keeps every option of one kind of recording under a name: the engine an
 - The pick is remembered and the dialog opens on it next time, including the run a recording starts on its own.
 - A preset that cannot be applied (for example naming a profile deleted by hand in its text) says why on the row and changes nothing.
 
-What the dialog fits to the note at hand is not counted as a change: with no note open it writes a file, and a note's tag, folder or `note-template` property picks its template (see [Which template a run applies](llm-post-processing.md#which-template-a-run-applies)).
+What the dialog fits to the note at hand is not counted as a change: with no note open it writes a file, and a note's tag, folder or `note-template` property picks its template (see [Which template a run applies](note-templates.md#which-template-a-run-applies)).
 
 ## Managing presets
 
@@ -48,7 +48,7 @@ The plugin ships a **Language lesson** preset (Google Gemini, speaker labels, th
 
 ## Presets kept as template files
 
-A preset can be a **template file**: a note holding both the run's options and the [note template](llm-post-processing.md#structure-with-a-template) its transcript is structured with, edited together so they cannot drift apart. Set **Source** to **Template file** and pick the file in the **Template file** row; **Open template file** opens it. The plugin never writes to the file, reads it again at each run and follows renames and moves.
+A preset can be a **template file**: a note holding both the run's options and the [note template](note-templates.md) its transcript is structured with, edited together so they cannot drift apart. Set **Source** to **Template file** and pick the file in the **Template file** row; **Open template file** opens it. The plugin never writes to the file, reads it again at each run and follows renames and moves.
 
 ![The page of the Daily sync preset with the Source row set to Template file and naming Templates/Daily sync.md, the Template file row holding that path, the Open template file row, and the Recognition block shown read-only, where Transcription engine, Language, Speaker diarization and Participant profile say Set by the template file and Transcription model, Translate speech to English and Word-level timestamps say Not in the file: follows the general settings](images/settings-preset-template-file.png)
 
@@ -79,7 +79,7 @@ The main decisions of the sync.
 
 - **Options the file leaves out follow the general settings** (a typed preset states every option).
 - **Text below the properties structures the transcript**: the run turns on LLM post-processing with the note-template task and applies the file's text. An `aar` key for `postprocess`, `task` or `template` decides instead (`task: summary` summarizes). A file with no text only sets options.
-- **The file's template comes first**, before the note's `note-template` property, tags and folders. A template picked in the dialog or with `template=` still wins (see [Which template a run applies](llm-post-processing.md#which-template-a-run-applies)).
+- **The file's template comes first**, before the note's `note-template` property, tags and folders. A template picked in the dialog or with `template=` still wins (see [Which template a run applies](note-templates.md#which-template-a-run-applies)).
 - **Values** are written as the command line takes them: `true` is `on`, `[pl, uk]` is `pl, uk`. Unknown keys and refused values are shown on the page; invalid YAML is reported with line and column, and an `aar` holding a single value instead of keys says so.
 - **The page is read-only** and says for each option whether it is _Set by the template file._, _Set by the file's note template._ or _Not in the file: follows the general settings._ **Template variables** checks the file's text like any note template.
 - **In the dialog** the **Preset** row names the file and says which options follow the general settings. **Update preset** is off (the options live in the file); **Save as a new preset** saves a typed preset.

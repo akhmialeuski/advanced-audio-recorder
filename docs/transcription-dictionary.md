@@ -43,10 +43,10 @@ A long glossary is easier to keep as an ordinary note: edited in the editor, syn
 
 ## Terms a note template collected
 
-A [note template](llm-post-processing.md#structure-with-a-template) part with `format="terms"` collects names, acronyms and systems said in the recording. When a transcription run collected terms the dictionary in use lacks, its final notice gets **Add new terms to the dictionary**. The dialog lists them with a switch each; **Add** appends the chosen ones to the run's dictionary profile (or the end of its note, continuing its list).
+A [note template](note-templates.md) part with `format="terms"` collects names, acronyms and systems said in the recording. When a transcription run collected terms the dictionary in use lacks, its final notice gets **Add new terms to the dictionary**. The dialog lists them with a switch each; **Add** appends the chosen ones to the run's dictionary profile (or the end of its note, continuing its list).
 
 - Not offered: terms already in the profile or its note (any case, including ones added meanwhile), names in the run's participant profile, and terms a part's `max` left out.
-- No button when nothing is new, no dictionary profile is selected, or **Advanced settings** is off. [Structure transcript with a template](llm-post-processing.md#structuring-a-transcript-you-already-have) writes terms into the note but offers none.
+- No button when nothing is new, no dictionary profile is selected, or **Advanced settings** is off. [Structure transcript with a template](note-templates.md#structuring-a-transcript-you-already-have) writes terms into the note but offers none.
 - A term Markdown would read differently, such as `__init__`, is written in backticks.
 
 ![The Add terms to the dictionary dialog for dictionary profile Platform, with a switch for each of four collected terms, SLO and canary release switched on, above the Add and Cancel buttons](images/dialog-dictionary-terms.png)
