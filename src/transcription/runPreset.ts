@@ -34,7 +34,10 @@ import {
 	profilesOfKind,
 	setSelectedProfileId,
 } from '../settings/profiles';
-import { presetTemplateProfile } from '../settings/presetFile';
+import {
+	presetTemplateProfile,
+	templateFileProblem,
+} from '../settings/presetFile';
 import { LlmTask } from './llmPostProcess';
 import { cliText } from '../obsidian/cliArgs';
 import { isRefusal, type Refusable } from '../utils/refusal';
@@ -46,9 +49,12 @@ import {
 import {
 	EMPTY_PARAMS,
 	MODELS,
+	POSTPROCESS_PARAM,
 	PROFILES,
 	RUN_PARAMS,
 	statedEngine,
+	TASK_PARAM,
+	TEMPLATE_PARAM,
 } from './runOptionTables';
 
 /** What separates a parameter from its value on a line. */
@@ -101,8 +107,12 @@ export function presetArgs(body: string): Refusable<CliData> {
 	for (const raw of body.split('\n')) {
 		const line = presetLine(raw);
 		if (line.kind === 'wrong') {
+			// A template file reports what is wrong with it in a line of its
+			// own, which says more than that the line is no option.
 			return {
-				refusal: `"${raw.trim()}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
+				refusal:
+					templateFileProblem(raw) ??
+					`"${raw.trim()}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
 			};
 		}
 		if (line.kind === 'option') {
@@ -205,11 +215,7 @@ export function completePresetBody(
 }
 
 /** The options a template file's note template decides for a run. */
-const TEMPLATE_OPTIONS = {
-	postprocess: 'postprocess',
-	task: 'task',
-	template: 'template',
-} as const;
+const TEMPLATE_OPTIONS = [POSTPROCESS_PARAM, TASK_PARAM, TEMPLATE_PARAM];
 
 /**
  * The options of a run a preset's template file decides with its note
@@ -231,7 +237,7 @@ export function presetTemplateOptions(
 	}
 	const stated = presetArgs(preset.body);
 	const own = isRefusal(stated) ? {} : stated.value;
-	return Object.values(TEMPLATE_OPTIONS).filter(
+	return TEMPLATE_OPTIONS.filter(
 		(param) =>
 			cliText(typed, param) === null && cliText(own, param) === null,
 	);
@@ -266,13 +272,13 @@ export function withPresetTemplate(
 		],
 		selectedProfileIds: { ...settings.selectedProfileIds },
 	};
-	if (decided.has(TEMPLATE_OPTIONS.postprocess)) {
+	if (decided.has(POSTPROCESS_PARAM)) {
 		next.llmPostProcessEnabled = true;
 	}
-	if (decided.has(TEMPLATE_OPTIONS.task)) {
+	if (decided.has(TASK_PARAM)) {
 		next.llmPostProcessTask = LlmTask.Template;
 	}
-	if (decided.has(TEMPLATE_OPTIONS.template)) {
+	if (decided.has(TEMPLATE_PARAM)) {
 		setSelectedProfileId(next, ProfileKindId.LlmTemplate, template.id);
 	}
 	return next;

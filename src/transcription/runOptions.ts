@@ -42,6 +42,7 @@ import {
 	PROFILES,
 	statedEngine,
 	SWITCHES,
+	TEMPLATE_PARAM,
 	TEXTS,
 	type TextOption,
 } from './runOptionTables';
@@ -422,13 +423,9 @@ export function currentRunOptions(
  * @returns The parameters stated by none of the texts built from here
  */
 function carriedOptions(settings: AudioRecorderSettings): ReadonlySet<string> {
-	const template = PROFILES.find(
-		(option) => option.kind === ProfileKindId.LlmTemplate,
-	);
-	return template &&
-		isPresetTemplateId(
-			selectedProfileId(settings, ProfileKindId.LlmTemplate),
-		)
-		? new Set([template.param])
+	return isPresetTemplateId(
+		selectedProfileId(settings, ProfileKindId.LlmTemplate),
+	)
+		? new Set([TEMPLATE_PARAM])
 		: new Set();
 }

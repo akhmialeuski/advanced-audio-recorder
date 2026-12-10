@@ -180,6 +180,15 @@ export const CHAPTERS_ENGINE_PARAM = 'chaptersllm';
 /** Parameter that names the engine the context agents of a two-pass run call. */
 export const AGENTS_ENGINE_PARAM = 'agentsllm';
 
+/** Parameter that switches LLM post-processing on or off. */
+export const POSTPROCESS_PARAM = 'postprocess';
+
+/** Parameter that names the post-processing task. */
+export const TASK_PARAM = 'task';
+
+/** Parameter that names the note template of a run, by its profile's name. */
+export const TEMPLATE_PARAM = 'template';
+
 /** The dialog's dropdowns. */
 export const CHOICES: readonly ChoiceOption[] = [
 	choice(
@@ -211,7 +220,7 @@ export const CHOICES: readonly ChoiceOption[] = [
 	),
 	choice(
 		{
-			param: 'task',
+			param: TASK_PARAM,
 			label: 'Post-processing task',
 			description: 'LLM post-processing task.',
 		},
@@ -344,7 +353,7 @@ export const SWITCHES: readonly SwitchOption[] = [
 	),
 	toggle(
 		{
-			param: 'postprocess',
+			param: POSTPROCESS_PARAM,
 			label: 'LLM post-processing',
 			description: 'LLM post-processing.',
 		},
@@ -398,7 +407,7 @@ export const PROFILES: readonly ProfileOption[] = [
 		description: 'Custom instruction profile, by name, or none.',
 	},
 	{
-		param: 'template',
+		param: TEMPLATE_PARAM,
 		kind: ProfileKindId.LlmTemplate,
 		description: 'Note template profile, by name, or none.',
 	},
@@ -634,16 +643,11 @@ export function optionLabel(param: string): string {
 	return label;
 }
 
-/** Every parameter a run can be stated with. */
+/** Every parameter a run can be stated with, in the order the help lists them. */
 export const RUN_PARAMS: readonly string[] = [
-	LANGUAGE_PARAM,
-	...MODELS.map((option) => option.param),
-	...CHOICES.map((option) => option.param),
-	...SWITCHES.map((option) => option.param),
-	...TEXTS.map((option) => option.param),
-	...NUMBERS.map((option) => option.param),
-	...PROFILES.map((option) => option.param),
-];
+	...LABELED_OPTIONS,
+	...PROFILES,
+].map((option) => option.param);
 
 /** The parameters whose value may be stated empty. */
 export const EMPTY_PARAMS: ReadonlySet<string> = new Set(

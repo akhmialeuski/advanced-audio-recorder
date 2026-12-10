@@ -20,7 +20,10 @@ import {
 	type PresetFieldGroup,
 } from './presetForm';
 import { parseOptionControlKey } from './sections/controlKeys';
-import { LANGUAGE_PARAM, PROFILES } from '../transcription/runOptionTables';
+import {
+	LANGUAGE_PARAM,
+	TEMPLATE_PARAM,
+} from '../transcription/runOptionTables';
 import { cliSwitch, switchWord } from '../obsidian/cliArgs';
 import {
 	presetOptionValues,
@@ -37,11 +40,6 @@ import { ProfileTextChoice } from './ProfileTextSource';
 import { AUTO_LANGUAGE } from '../transcription/providers/capabilities';
 import { isRefusal } from '../utils/refusal';
 import { isTemplateFile } from './presetFile';
-
-/** The option that names a run's note template. */
-const TEMPLATE_PARAM =
-	PROFILES.find((option) => option.kind === ProfileKindId.LlmTemplate)
-		?.param ?? '';
 
 /** Control key namespace of the rows of a preset's form. */
 const PRESET_OPTION_KEY = profileKind(ProfileKindId.RunPreset).optionKey;

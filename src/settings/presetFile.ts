@@ -12,7 +12,7 @@
  *       engine: deepgram
  *       language: en
  *       diarize: true
- *       participants: PanFS Infra team
+ *       participants: Platform team
  *     tags: [meeting/daily]
  *
  * and whose text below them is a note template:
@@ -51,6 +51,42 @@ export interface PresetFileText {
 }
 
 /**
+ * Text as one line: a preset states one option to a line, so a value YAML
+ * folded over several lines, or a parser's message with its code frame, is
+ * read as one.
+ * @param text - The text
+ */
+function oneLine(text: string): string {
+	return text.trim().replace(/\s*\n\s*/g, ' ');
+}
+
+/** What every line that reports a problem of a template file opens with. */
+const FILE_PROBLEM = 'The template file';
+
+/**
+ * A problem of a template file, as a line of its preset. Named after the
+ * `aar` property, which no run takes, it is refused wherever the preset is
+ * read, and refused in its own words (see {@link templateFileProblem}).
+ * @param sentence - What is wrong, opening with {@link FILE_PROBLEM}
+ */
+function problemLine(sentence: string): string {
+	return `${PRESET_FILE_PROPERTY}: ${oneLine(sentence)}`;
+}
+
+/**
+ * The problem a line of a preset reports about its template file, or null
+ * for a line that reports none.
+ * @param raw - The line
+ */
+export function templateFileProblem(raw: string): string | null {
+	const mark = `${PRESET_FILE_PROPERTY}: ${FILE_PROBLEM}`;
+	const line = raw.trim();
+	return line.startsWith(mark)
+		? line.slice(PRESET_FILE_PROPERTY.length + 1).trim()
+		: null;
+}
+
+/**
  * One value of the `aar` property, as a line of a preset writes it. YAML
  * reads `true` as a switch and `pl, uk` or a list as several languages, and
  * each is written the way the transcribe command takes it.
@@ -69,10 +105,7 @@ function optionValue(value: unknown): string {
 	// A number reads as its digits. A nested map is no value of any option;
 	// written out, it is refused by the option it was given to, in the words
 	// that option refuses with.
-	const text = typeof value === 'string' ? value : JSON.stringify(value);
-	// One option is one line, so a value YAML folded over several lines is
-	// read as one.
-	return text.replace(/\s*\n\s*/g, ' ');
+	return oneLine(typeof value === 'string' ? value : JSON.stringify(value));
 }
 
 /**
@@ -89,7 +122,9 @@ function properties(frontmatter: string): Record<string, unknown> | string {
 			? (read as Record<string, unknown>)
 			: {};
 	} catch (error) {
-		return `${PRESET_FILE_PROPERTY}: the properties are not valid YAML (${errorMessage(error)})`;
+		return problemLine(
+			`${FILE_PROBLEM}'s properties are not valid YAML: ${errorMessage(error)}`,
+		);
 	}
 }
 
@@ -107,7 +142,9 @@ function optionLines(frontmatter: string): string {
 		return '';
 	}
 	if (typeof options !== 'object' || Array.isArray(options)) {
-		return `${PRESET_FILE_PROPERTY}: ${optionValue(options)} (write one option per key under it)`;
+		return problemLine(
+			`${FILE_PROBLEM}'s ${PRESET_FILE_PROPERTY} property holds "${optionValue(options)}". Write each option as a key under it, such as engine: deepgram.`,
+		);
 	}
 	return Object.entries(options as Record<string, unknown>)
 		.map(([param, value]) => `${param}: ${optionValue(value)}`.trimEnd())

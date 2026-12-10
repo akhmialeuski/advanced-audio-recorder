@@ -68,14 +68,15 @@ export interface PresetRow {
 
 /**
  * What the row says of the preset picked while nothing was changed: for one
- * kept as a template file, which file sets the run, since its rows below show
- * the options and not the note template that comes with them.
+ * kept as a template file, which file sets which options, since its rows
+ * below show the file's options beside the general settings' and not the
+ * note template that comes with them.
  * @param host - What the row reads
  */
 function pickedDesc(host: PresetRowHost): string {
 	const picked = selectedProfile(host.settings, ProfileKindId.RunPreset);
 	return picked && isTemplateFile(picked) && picked.sourcePath !== undefined
-		? `Sets every option below from ${picked.sourcePath}, and structures the transcript with its text as the note template. A change made after picking applies to this run only.`
+		? `Sets the options ${picked.sourcePath} states, leaves the rest to the general settings, and structures the transcript with its text as the note template. A change made after picking applies to this run only.`
 		: PRESET_DESC;
 }
 

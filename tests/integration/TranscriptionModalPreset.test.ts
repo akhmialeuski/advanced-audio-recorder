@@ -640,7 +640,9 @@ describe('a preset kept as a template file in the Transcribe dialog', () => {
 
 		expect(
 			rowDescription(settingRow(sut.modal.contentEl, 'Preset')),
-		).toContain(`Sets every option below from ${FILE}`);
+		).toContain(
+			`Sets the options ${FILE} states, leaves the rest to the general settings`,
+		);
 		expect(shown(sut)).toEqual({ language: 'en', engine: 'gemini' });
 	});
 

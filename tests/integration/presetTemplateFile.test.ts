@@ -36,9 +36,11 @@ import {
 	TemplateRouteReason,
 } from 'src/templates/templateRouting';
 import { valueOrThrow } from 'src/utils/refusal';
+import { CHOICES, PROFILES, SWITCHES } from 'src/transcription/runOptionTables';
 import {
 	LEFT_BY_FILE,
 	presetForm,
+	presetProblem,
 	SET_BY_FILE,
 	SET_BY_TEMPLATE,
 	writePresetControl,
@@ -51,7 +53,7 @@ const DAILY_SYNC_FILE = [
 	'  engine: deepgram',
 	'  language: [en, pl]',
 	'  diarize: true',
-	'  participants: PanFS Infra team',
+	'  participants: Platform team',
 	'tags: [meeting/daily]',
 	'---',
 	'# {{title}}',
@@ -75,7 +77,7 @@ const STORED_TEMPLATE: Profile = {
 const TEAM: Profile = {
 	id: 'team',
 	kind: ProfileKindId.Participants,
-	name: 'PanFS Infra team',
+	name: 'Platform team',
 	body: 'Anna\nBoris',
 };
 
@@ -88,7 +90,7 @@ function templateFilePreset(content: string): Profile {
 	const shell: Profile = {
 		id: 'daily',
 		kind: ProfileKindId.RunPreset,
-		name: 'PanFS Infra Daily Sync',
+		name: 'Platform daily sync',
 		body: '',
 		sourcePath: 'Templates/Daily sync.md',
 		noteTemplate: '',
@@ -119,7 +121,7 @@ describe('presetFileText', () => {
 				'engine: deepgram',
 				'language: en, pl',
 				'diarize: on',
-				'participants: PanFS Infra team',
+				'participants: Platform team',
 			].join('\n'),
 			template: DAILY_SYNC_TEMPLATE,
 		});
@@ -158,15 +160,41 @@ describe('presetFileText', () => {
 		expect(presetFileText('---\naar:\n---\nText').options).toBe('');
 	});
 
-	it('states why properties that are not YAML were not read, as a line no run takes', () => {
-		const options = presetFileText('---\naar: [unclosed\n---\n').options;
+	it('refuses properties that are not YAML in the words of the YAML reader, on one line', () => {
+		const file = [
+			'---',
+			'aar:',
+			'  engine: deepgram',
+			'  language: en: pl',
+			'---',
+			'',
+		].join('\n');
 
-		expect(options).toMatch(/^aar: the properties are not valid YAML \(/);
+		const options = presetFileText(file).options;
+		const problem = presetProblem(settingsWith(STORED_TEMPLATE), options);
+
+		expect(options.split('\n')).toHaveLength(1);
+		expect(problem).toMatch(
+			/^The template file's properties are not valid YAML: .*line 3, column \d+/,
+		);
+		expect(problem).not.toContain('is not an option of a run');
 	});
 
-	it('states that aar takes one option per key when it holds a single value', () => {
-		expect(presetFileText('---\naar: deepgram\n---\n').options).toBe(
-			'aar: deepgram (write one option per key under it)',
+	it('refuses an aar property that holds one value, saying how options are written', () => {
+		const options = presetFileText('---\naar: deepgram\n---\n').options;
+
+		expect(presetProblem(settingsWith(STORED_TEMPLATE), options)).toBe(
+			'The template file\'s aar property holds "deepgram". Write each option as a key under it, such as engine: deepgram.',
+		);
+	});
+
+	it('refuses a key that is no option as a typed preset refuses that line', () => {
+		const options = presetFileText(
+			'---\naar:\n  speed: fast\n---\n',
+		).options;
+
+		expect(presetProblem(settingsWith(STORED_TEMPLATE), options)).toContain(
+			'"speed: fast" is not an option of a run',
 		);
 	});
 });
@@ -243,6 +271,25 @@ describe('a run of a preset kept as a template file', () => {
 		expect(selectedProfileId(live, ProfileKindId.LlmTemplate)).toBe(
 			STORED_TEMPLATE.id,
 		);
+	});
+
+	it('decides the options the tables declare for post-processing, its task and its template', () => {
+		const declared = [
+			SWITCHES.find(
+				(option) => option.setting === 'llmPostProcessEnabled',
+			)?.param,
+			CHOICES.find((option) => option.setting === 'llmPostProcessTask')
+				?.param,
+			PROFILES.find((option) => option.kind === ProfileKindId.LlmTemplate)
+				?.param,
+		];
+
+		expect(presetTemplateOptions(preset)).toEqual(declared);
+		for (const param of declared) {
+			expect(
+				presetTemplateOptions(preset, { [String(param)]: 'x' }),
+			).not.toContain(param);
+		}
 	});
 
 	it('lets an option the file states decide over its note template', () => {
