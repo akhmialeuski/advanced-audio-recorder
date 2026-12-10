@@ -36,16 +36,20 @@ flowchart TD
 
     PROVIDER -->|Whisper API| W[Chunked uploads<br/>25 MB per request]
     PROVIDER -->|Deepgram| D[Whole file up to 2 GB]
-    PROVIDER -->|Gemini| G[Whole, or split at 15 min]
+    PROVIDER -->|Gemini| G[Whole up to 14 MB, or 10-min parts of one upload]
+    PROVIDER -->|Voxtral| V[Whole up to 1 GB, split past 3 h]
+    PROVIDER -->|AssemblyAI| A[Job, whole up to 2.2 GB]
     PROVIDER -->|whisper.cpp| L[Local binary, offline]
 
     W --> STITCH[Stitch parts onto one timeline]
     D --> STITCH
     G --> STITCH
+    V --> STITCH
+    A --> STITCH
     L --> STITCH
 
     STITCH --> POST{LLM post-process?}
-    POST -->|Yes| LLM[Clean up / Summarize / Custom]
+    POST -->|Yes| LLM[Clean up / Summarize / Translate / Custom / Template]
     POST -->|No| FMT
     LLM --> FMT[Format: JSON / SRT / VTT / TXT]
 
