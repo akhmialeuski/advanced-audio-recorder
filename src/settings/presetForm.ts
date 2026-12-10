@@ -29,9 +29,12 @@ import {
 	type ModelOption,
 	NUMBERS,
 	optionLabel,
+	POSTPROCESS_PARAM,
 	PROFILES,
 	statedEngine,
 	SWITCHES,
+	TASK_PARAM,
+	TEMPLATE_PARAM,
 	TEXTS,
 } from '../transcription/runOptionTables';
 import { isRefusal } from '../utils/refusal';
@@ -74,6 +77,11 @@ export interface PresetField {
 	 * has none to choose, where the preset states no model.
 	 */
 	readonly shown: boolean;
+	/**
+	 * Whether the row only shows its value: the preset's options are kept in
+	 * a template file, and edited there.
+	 */
+	readonly readOnly?: boolean;
 }
 
 /** The rows under one heading. */
@@ -146,10 +154,10 @@ export const LAYOUT: readonly LayoutGroup[] = [
 	{
 		heading: 'LLM post-processing',
 		rows: [
-			{ param: 'postprocess' },
+			{ param: POSTPROCESS_PARAM },
 			{ param: 'llm' },
 			{ param: 'llmmodel' },
-			{ param: 'task' },
+			{ param: TASK_PARAM },
 			{
 				param: 'cleanup',
 				desc: 'Each task keeps its own profile, so the task can be changed for one run in the dialog.',
@@ -159,7 +167,7 @@ export const LAYOUT: readonly LayoutGroup[] = [
 			{ param: 'target' },
 			{ param: 'instruction' },
 			{
-				param: 'template',
+				param: TEMPLATE_PARAM,
 				desc: "Used when the note's own property, tag or folder names no template.",
 			},
 			{ param: 'output' },

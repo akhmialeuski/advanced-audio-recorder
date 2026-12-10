@@ -76,6 +76,7 @@ import {
 } from '../settings/profiles';
 import type { SaveProgress } from '../types';
 import { presetBodyOf, settingsWithPreset } from '../transcription/runPreset';
+import { withCarriedTemplates } from '../settings/presetFile';
 import { type PresetRow, renderPresetRow } from './presetRow';
 import {
 	changedRunOptions,
@@ -354,7 +355,10 @@ export class TranscriptionModal extends PluginModal {
 			preset.id,
 			withPresetOptions(live, preset.body, this.changedOptions()),
 		);
-		this.runSettings.profiles = this.getSettings().profiles;
+		this.runSettings.profiles = withCarriedTemplates(
+			this.getSettings().profiles,
+			this.runSettings.profiles,
+		);
 		this.pickedBody = this.presetBodyNow();
 		this.pickedSettings = { ...this.runSettings };
 		this.renderConfig();
@@ -411,7 +415,10 @@ export class TranscriptionModal extends PluginModal {
 		if (id === undefined) {
 			return;
 		}
-		this.runSettings.profiles = this.getSettings().profiles;
+		this.runSettings.profiles = withCarriedTemplates(
+			this.getSettings().profiles,
+			this.runSettings.profiles,
+		);
 		setSelectedProfileId(this.runSettings, ProfileKindId.RunPreset, id);
 		this.pickedBody = body;
 		this.pickedSettings = { ...this.runSettings };

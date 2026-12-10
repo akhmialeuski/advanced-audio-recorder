@@ -28,11 +28,19 @@ import type { CliData } from 'obsidian';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
 	findProfile,
+	type Profile,
 	profileIdNamed,
 	ProfileKindId,
 	profilesOfKind,
+	selectedProfileId,
 	setSelectedProfileId,
 } from '../settings/profiles';
+import {
+	isPresetTemplateId,
+	presetTemplateProfile,
+	templateFileProblem,
+} from '../settings/presetFile';
+import { LlmTask } from './llmPostProcess';
 import { cliText } from '../obsidian/cliArgs';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
@@ -43,9 +51,12 @@ import {
 import {
 	EMPTY_PARAMS,
 	MODELS,
+	POSTPROCESS_PARAM,
 	PROFILES,
 	RUN_PARAMS,
 	statedEngine,
+	TASK_PARAM,
+	TEMPLATE_PARAM,
 } from './runOptionTables';
 
 /** What separates a parameter from its value on a line. */
@@ -98,8 +109,12 @@ export function presetArgs(body: string): Refusable<CliData> {
 	for (const raw of body.split('\n')) {
 		const line = presetLine(raw);
 		if (line.kind === 'wrong') {
+			// A template file reports what is wrong with it in a line of its
+			// own, which says more than that the line is no option.
 			return {
-				refusal: `"${raw.trim()}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
+				refusal:
+					templateFileProblem(raw) ??
+					`"${raw.trim()}" is not an option of a run. Write one per line as name: value, with one of: ${RUN_PARAMS.join(', ')}.`,
 			};
 		}
 		if (line.kind === 'option') {
@@ -201,6 +216,91 @@ export function completePresetBody(
 	);
 }
 
+/** The options a template file's note template decides for a run. */
+const TEMPLATE_OPTIONS = [POSTPROCESS_PARAM, TASK_PARAM, TEMPLATE_PARAM];
+
+/**
+ * The options of a run a preset's template file decides with its note
+ * template: post-processing on, the task to apply a template, and the file's
+ * text as that template. An option the file itself states, or one typed for
+ * the run, is decided there instead, as an option stated beside a preset
+ * always wins over it, so a file whose properties say `task: summary`
+ * summarizes. None for a preset that carries no template.
+ * @param preset - The preset
+ * @param typed - The options typed for the run, if any
+ * @returns The parameters its template decides
+ */
+export function presetTemplateOptions(
+	preset: Profile,
+	typed: CliData = {},
+): string[] {
+	if (!presetTemplateProfile(preset)) {
+		return [];
+	}
+	const stated = presetArgs(preset.body);
+	const own = isRefusal(stated) ? {} : stated.value;
+	return TEMPLATE_OPTIONS.filter(
+		(param) =>
+			cliText(typed, param) === null && cliText(own, param) === null,
+	);
+}
+
+/**
+ * Settings with the note template a preset's template file carries laid over
+ * them, for the options it decides ({@link presetTemplateOptions}). A preset
+ * that carries no template leaves the settings as they are.
+ * @param settings - The settings the preset's options were laid over
+ * @param preset - The preset
+ * @param typed - The options typed for the run, if any
+ * @returns The settings to run on
+ */
+export function withPresetTemplate(
+	settings: AudioRecorderSettings,
+	preset: Profile,
+	typed: CliData = {},
+): AudioRecorderSettings {
+	const template = presetTemplateProfile(preset);
+	if (!template) {
+		return settings;
+	}
+	const decided = new Set(presetTemplateOptions(preset, typed));
+	const next: AudioRecorderSettings = {
+		...settings,
+		profiles: [
+			...settings.profiles.filter(
+				(profile) => profile.id !== template.id,
+			),
+			template,
+		],
+		selectedProfileIds: { ...settings.selectedProfileIds },
+	};
+	if (decided.has(POSTPROCESS_PARAM)) {
+		next.llmPostProcessEnabled = true;
+	}
+	if (decided.has(TASK_PARAM)) {
+		next.llmPostProcessTask = LlmTask.Template;
+	}
+	if (decided.has(TEMPLATE_PARAM)) {
+		setSelectedProfileId(next, ProfileKindId.LlmTemplate, template.id);
+	}
+	return next;
+}
+
+/**
+ * Whether a run structures its transcript with the note template a preset's
+ * template file carries: post-processing on, the template task, and the
+ * file's text as the run's template. What the file, the run and the settings
+ * stated is all settled in the run's settings, so they are read alone.
+ * @param run - The settings of the run
+ */
+export function structuresWithPresetFile(run: AudioRecorderSettings): boolean {
+	return (
+		run.llmPostProcessEnabled &&
+		run.llmPostProcessTask === LlmTask.Template &&
+		isPresetTemplateId(selectedProfileId(run, ProfileKindId.LlmTemplate))
+	);
+}
+
 /** Settings with a preset laid over them, and why it could not be. */
 export interface PresetOutcome {
 	/** The settings a run starts from, with the preset marked as picked. */
@@ -227,13 +327,35 @@ export function settingsWithPreset(
 	const preset = profilesOfKind(live.profiles, ProfileKindId.RunPreset).find(
 		(profile) => profile.id === presetId,
 	);
+	const outcome = presetOutcome(live, preset);
+	setSelectedProfileId(
+		outcome.settings,
+		ProfileKindId.RunPreset,
+		preset?.id ?? '',
+	);
+	return outcome;
+}
+
+/**
+ * The settings with a preset's options and its template file's note template
+ * over them, or the settings alone, with why, when its options do not read.
+ * @param live - The plugin's settings
+ * @param preset - The preset, undefined for none
+ */
+function presetOutcome(
+	live: AudioRecorderSettings,
+	preset: Profile | undefined,
+): PresetOutcome {
 	const run = preset ? presetRun(live, preset.body) : null;
-	const settings: AudioRecorderSettings =
-		run && !isRefusal(run) ? run.value.apply(live) : { ...live };
-	setSelectedProfileId(settings, ProfileKindId.RunPreset, preset?.id ?? '');
+	if (!preset || !run || isRefusal(run)) {
+		return {
+			settings: { ...live },
+			problem: run && isRefusal(run) ? run.refusal : null,
+		};
+	}
 	return {
-		settings,
-		problem: run && isRefusal(run) ? run.refusal : null,
+		settings: withPresetTemplate(run.value.apply(live), preset),
+		problem: null,
 	};
 }
 
@@ -306,20 +428,35 @@ export function argsWithPreset(
 	live: AudioRecorderSettings,
 	args: CliData,
 ): Refusable<CliData> {
-	const name = cliText(args, PRESET_PARAM);
-	if (name === null) {
-		return { value: args };
+	const preset = namedPreset(live, args);
+	if (isRefusal(preset) || preset.value === undefined) {
+		return isRefusal(preset) ? preset : { value: args };
 	}
-	const picked = profileIdNamed(live.profiles, ProfileKindId.RunPreset, name);
-	if (isRefusal(picked)) {
-		return picked;
-	}
-	const stated = presetArgs(
-		findProfile(live.profiles, picked.value)?.body ?? '',
-	);
+	const stated = presetArgs(preset.value.body);
 	return isRefusal(stated)
 		? stated
 		: { value: { ...heldBeside(live, stated.value, args), ...args } };
+}
+
+/**
+ * The preset a command line names.
+ * @param live - The plugin's settings, which hold the presets
+ * @param args - The arguments as typed
+ * @returns The preset, undefined when none is named, or the refusal naming
+ *   a preset that does not exist
+ */
+function namedPreset(
+	live: AudioRecorderSettings,
+	args: CliData,
+): Refusable<Profile | undefined> {
+	const name = cliText(args, PRESET_PARAM);
+	if (name === null) {
+		return { value: undefined };
+	}
+	const picked = profileIdNamed(live.profiles, ProfileKindId.RunPreset, name);
+	return isRefusal(picked)
+		? picked
+		: { value: findProfile(live.profiles, picked.value) };
 }
 
 /**
@@ -349,9 +486,16 @@ export function runWithPreset(
 			(option) => option.kind,
 		),
 	);
+	const preset = namedPreset(live, args);
+	const carrying = isRefusal(preset) ? undefined : preset.value;
 	return {
 		value: {
-			...run.value,
+			apply: (settings) => {
+				const applied = run.value.apply(settings);
+				return carrying
+					? withPresetTemplate(applied, carrying, args)
+					: applied;
+			},
 			picks: run.value.picks.filter((pick) => typed.has(pick.kind)),
 		},
 	};

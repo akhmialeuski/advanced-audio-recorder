@@ -30,6 +30,7 @@ import {
 	serializeSettings,
 } from './settings/settingsSerialization';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
+import { isPresetTemplateId } from './settings/presetFile';
 import {
 	ApiKeyMigration,
 	keychainDeviceId,
@@ -1721,6 +1722,12 @@ export default class AudioRecorderPlugin extends Plugin {
 				kind: ProfileKindId,
 				profileId: string,
 			) => {
+				// The note template a preset's template file carries lives
+				// for the run that picked the preset. Kept, it would read as
+				// none and push out the template the settings had.
+				if (isPresetTemplateId(profileId)) {
+					return;
+				}
 				setSelectedProfileId(this.settings, kind, profileId);
 				await this.saveSettings();
 			},

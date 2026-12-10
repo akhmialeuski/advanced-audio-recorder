@@ -20,15 +20,26 @@ import {
 	type PresetFieldGroup,
 } from './presetForm';
 import { parseOptionControlKey } from './sections/controlKeys';
-import { LANGUAGE_PARAM } from '../transcription/runOptionTables';
+import {
+	LANGUAGE_PARAM,
+	TEMPLATE_PARAM,
+} from '../transcription/runOptionTables';
 import { cliSwitch, switchWord } from '../obsidian/cliArgs';
 import {
 	presetOptionValues,
 	setPresetOption,
 } from '../transcription/presetEdit';
-import { presetRun } from '../transcription/runPreset';
+import {
+	presetArgs,
+	presetRun,
+	presetTemplateOptions,
+	withPresetTemplate,
+} from '../transcription/runPreset';
+import { currentRunOptions } from '../transcription/runOptions';
+import { ProfileTextChoice } from './ProfileTextSource';
 import { AUTO_LANGUAGE } from '../transcription/providers/capabilities';
 import { isRefusal } from '../utils/refusal';
+import { isTemplateFile } from './presetFile';
 
 /** Control key namespace of the rows of a preset's form. */
 const PRESET_OPTION_KEY = profileKind(ProfileKindId.RunPreset).optionKey;
@@ -59,26 +70,105 @@ export function presetProblem(
 }
 
 /**
- * A preset's form, when it has one to show: its text is kept in the settings
- * and reads as a run. One read from a note is edited in the note, and one
- * that does not read is mended as text.
+ * A preset's form, when it has one to show: its options read as a run. One
+ * typed in the settings is edited in its rows; one kept as a template file
+ * shows them as the file sets them, to be edited in the file; one read from a
+ * note of options is edited in the note, and one that does not read is
+ * mended as text.
  * @param settings - The plugin's settings
  * @param preset - The preset, or undefined when it is gone
- * @param readsNote - Whether its page is set to a note
+ * @param choiceOf - Where its page is set to take its options from
  * @returns The rows, grouped, or none
  */
 export function presetForm(
 	settings: AudioRecorderSettings,
 	preset: Profile | undefined,
-	readsNote: boolean,
+	choiceOf: (preset: Profile) => ProfileTextChoice,
 ): PresetFieldGroup[] {
-	if (!preset || readsNote || presetProblem(settings, preset.body) !== '') {
+	if (!preset || presetProblem(settings, preset.body) !== '') {
 		return [];
 	}
-	return presetFieldGroups(
-		settings,
-		presetOptionValues(settings, preset.body),
+	if (isTemplateFile(preset)) {
+		return templateFileForm(settings, preset);
+	}
+	// A page set to a note, or to a template file not picked yet, shows the
+	// file's row and no form: the options it holds stay in force until one
+	// is picked, and are not the file's to show.
+	return choiceOf(preset) === ProfileTextChoice.Typed
+		? presetFieldGroups(settings, presetOptionValues(settings, preset.body))
+		: [];
+}
+
+/** What a row of a template file's form says of an option the file sets. */
+export const SET_BY_FILE = 'Set by the template file.';
+
+/** What a row of a template file's form says of an option it leaves out. */
+export const LEFT_BY_FILE = 'Not in the file: follows the general settings.';
+
+/**
+ * What a row of a template file's form says of an option its note template
+ * decides: the run structures its transcript with the file's text.
+ */
+export const SET_BY_TEMPLATE = "Set by the file's note template.";
+
+/**
+ * The form of a preset kept as a template file: every row shows what a run
+ * of the preset has, and none is edited here, since the file is the
+ * preset. Each row says whether the file sets its option or leaves it to the
+ * settings. A file with a note template has no row for the template it would
+ * otherwise name: its own text is the template.
+ * @param settings - The plugin's settings
+ * @param preset - The preset
+ */
+function templateFileForm(
+	settings: AudioRecorderSettings,
+	preset: Profile,
+): PresetFieldGroup[] {
+	const stated = presetArgs(preset.body);
+	const inFile = new Set(isRefusal(stated) ? [] : Object.keys(stated.value));
+	const byTemplate = new Set(presetTemplateOptions(preset));
+	const run = presetRun(settings, preset.body);
+	const values = Object.fromEntries(
+		currentRunOptions(
+			withPresetTemplate(
+				isRefusal(run) ? settings : run.value.apply(settings),
+				preset,
+			),
+		),
 	);
+	return presetFieldGroups(settings, values).map((group) => ({
+		heading: group.heading,
+		fields: group.fields.map((field) => ({
+			...field,
+			desc: fileRowDesc(field.param, inFile, byTemplate),
+			// The template it would name is the file's own text, which no
+			// row can show.
+			shown:
+				field.shown &&
+				!(
+					field.param === TEMPLATE_PARAM &&
+					byTemplate.has(field.param)
+				),
+			readOnly: true,
+		})),
+	}));
+}
+
+/**
+ * What a row of a template file's form says of its option.
+ * @param param - The option
+ * @param inFile - The options the file states
+ * @param byTemplate - The options its note template decides
+ */
+function fileRowDesc(
+	param: string,
+	inFile: ReadonlySet<string>,
+	byTemplate: ReadonlySet<string>,
+): string {
+	if (byTemplate.has(param)) {
+		return SET_BY_TEMPLATE;
+	}
+	return inFile.has(param) ? SET_BY_FILE : LEFT_BY_FILE;
 }
 
 /**
@@ -154,6 +244,11 @@ export function writePresetControl(
 	param: string,
 	value: unknown,
 ): boolean {
+	if (isTemplateFile(preset)) {
+		// Its options are the file's, read into it on every change of the
+		// file: written here, they would be gone at the next read.
+		return false;
+	}
 	const control = presetControlOf(param);
 	preset.body = setPresetOption(
 		settings,

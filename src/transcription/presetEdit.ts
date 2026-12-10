@@ -32,6 +32,7 @@ import { currentRunOptions } from './runOptions';
 import {
 	MODELS,
 	type ModelOption,
+	POSTPROCESS_PARAM,
 	PROFILES,
 	statedEngine,
 } from './runOptionTables';
@@ -332,7 +333,7 @@ function taskProfile(args: CliData, task: string): string {
  * @param args - What the preset states
  */
 function postProcessDigest(args: CliData): string[] {
-	const postprocess = switchStated(args, 'postprocess');
+	const postprocess = switchStated(args, POSTPROCESS_PARAM);
 	if (postprocess === null) {
 		return [];
 	}

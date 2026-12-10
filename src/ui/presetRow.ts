@@ -19,6 +19,8 @@ import {
 } from '../settings/profiles';
 import { profileKind } from '../settings/profileKinds';
 import { runOptionName } from '../settings/presetForm';
+import { isTemplateFile } from '../settings/presetFile';
+import { structuresWithPresetFile } from '../transcription/runPreset';
 import { ProfileNameModal } from './ProfileNameModal';
 
 /** What the row says when no preset has gone wrong. */
@@ -66,6 +68,26 @@ export interface PresetRow {
 }
 
 /**
+ * What the row says of the preset picked while nothing was changed: for one
+ * kept as a template file, which file sets which options, since its rows
+ * below show the file's options beside the general settings'; and, when the
+ * run structures with the file's text, that it does, since no row shows the
+ * note template. The run's settings say whether it does: the file, its
+ * options and the settings are all settled in them.
+ * @param host - What the row reads
+ */
+function pickedDesc(host: PresetRowHost): string {
+	const picked = selectedProfile(host.settings, ProfileKindId.RunPreset);
+	if (!isTemplateFile(picked)) {
+		return PRESET_DESC;
+	}
+	const structures = structuresWithPresetFile(host.settings)
+		? ', and structures the transcript with its text as the note template'
+		: '';
+	return `Sets the options ${picked.sourcePath} states and leaves the rest to the general settings${structures}. A change made after picking applies to this run only.`;
+}
+
+/**
  * What the row says under its label.
  * @param host - What the row reads
  * @param updatable - Whether the changes can be kept in the picked preset
@@ -76,7 +98,7 @@ function presetDesc(host: PresetRowHost, updatable: boolean): string {
 	}
 	const changed = host.changed();
 	if (changed.length === 0) {
-		return PRESET_DESC;
+		return pickedDesc(host);
 	}
 	const kept = updatable
 		? 'Update preset keeps them in the preset'

@@ -15,11 +15,13 @@ import type { CliData } from 'obsidian';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
 	NO_PROFILE_NAME,
-	type ProfileKindId,
+	ProfileKindId,
 	profileIdNamed,
 	selectedProfile,
+	selectedProfileId,
 	setSelectedProfileId,
 } from '../settings/profiles';
+import { isPresetTemplateId } from '../settings/presetFile';
 import {
 	cliNumber,
 	cliStatedText,
@@ -40,6 +42,7 @@ import {
 	PROFILES,
 	statedEngine,
 	SWITCHES,
+	TEMPLATE_PARAM,
 	TEXTS,
 	type TextOption,
 } from './runOptionTables';
@@ -403,8 +406,26 @@ function heldRunOptions(
 export function currentRunOptions(
 	settings: AudioRecorderSettings,
 ): [param: string, value: string][] {
+	const carried = carriedOptions(settings);
 	return heldRunOptions(settings).filter(
 		([param, value]) =>
+			!carried.has(param) &&
 			!isRefusal(transcriptionRun(settings, { [param]: value })),
 	);
+}
+
+/**
+ * The options a run has from a preset's template file rather than from any
+ * profile a text can name: the note template the file carries is no stored
+ * template, and a preset saved from the run would name one by its name, which
+ * is the preset's, and find another or none.
+ * @param settings - The settings of the run
+ * @returns The parameters stated by none of the texts built from here
+ */
+function carriedOptions(settings: AudioRecorderSettings): ReadonlySet<string> {
+	return isPresetTemplateId(
+		selectedProfileId(settings, ProfileKindId.LlmTemplate),
+	)
+		? new Set([TEMPLATE_PARAM])
+		: new Set();
 }

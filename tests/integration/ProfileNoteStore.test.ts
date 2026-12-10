@@ -17,6 +17,8 @@ import {
 } from 'src/settings/ProfileNoteStore';
 import { ProfileTextSource } from 'src/settings/ProfileTextSource';
 import { mergeSettings } from 'src/settings/settingsSerialization';
+import { settingsWithPreset } from 'src/transcription/runPreset';
+import { presetTemplateId } from 'src/settings/presetFile';
 import {
 	resolveDictionaryTermList,
 	resolveLlmPrompt,
@@ -410,6 +412,90 @@ describe('ProfileNoteStore', () => {
 		expect(glossary().body).toBe('Stale');
 		expect(await store.reconcile()).toBe(true);
 		expect(glossary().body).toBe('- New');
+	});
+
+	describe('a preset kept as a template file', () => {
+		const FILE = 'Templates/Daily sync.md';
+
+		/** The file, with the given engine and text. */
+		const fileText = (engine: string, text: string): string =>
+			`---\naar:\n  engine: ${engine}\ntags: [meeting]\n---\n${text}`;
+
+		/** The preset as the live settings hold it now. */
+		const preset = (): Profile => {
+			const found = findProfile(settings.profiles, 'p1');
+			if (!found) {
+				throw new Error('The preset is gone from the settings.');
+			}
+			return found;
+		};
+
+		beforeEach(() => {
+			settings.profiles.push({
+				id: 'p1',
+				kind: 'runPreset',
+				name: 'Daily sync',
+				body: '',
+				sourcePath: FILE,
+				noteTemplate: '',
+			});
+		});
+
+		it('reads the options of its aar property and the note template below them', async () => {
+			const file = at(
+				vault().seed([
+					{
+						path: FILE,
+						content: fileText('deepgram', '# {{title}}'),
+					},
+				]),
+				0,
+			);
+			store.register(plugin);
+			await settle();
+
+			expect(preset().body).toBe('engine: deepgram');
+			expect(preset().noteTemplate).toBe('# {{title}}');
+
+			await saveNote(file, fileText('gemini', '## {{title}}'));
+
+			expect(preset().body).toBe('engine: gemini');
+			expect(preset().noteTemplate).toBe('## {{title}}');
+		});
+
+		it('reads the same note again once a preset of options is made a template file', async () => {
+			vault().seed([
+				{ path: FILE, content: fileText('deepgram', 'engine: gemini') },
+			]);
+			delete preset().noteTemplate;
+			await store.reconcile();
+			expect(preset().body).toBe('engine: gemini');
+
+			// The page picks the same file again for a template file.
+			preset().noteTemplate = '';
+			await store.reconcile();
+
+			expect(preset().body).toBe('engine: deepgram');
+			expect(preset().noteTemplate).toBe('engine: gemini');
+		});
+
+		it('reads the template it carries again as a run starts', async () => {
+			const file = at(
+				vault().seed([
+					{ path: FILE, content: fileText('deepgram', '# Old') },
+				]),
+				0,
+			);
+			await store.reconcile();
+			const picked = settingsWithPreset(settings, 'p1').settings;
+			await vault().modify(file, fileText('deepgram', '# New'));
+
+			const { settings: run } = await readProfileNotes(app, picked);
+
+			expect(
+				findProfile(run.profiles, presetTemplateId('p1'))?.body,
+			).toBe('# New');
+		});
 	});
 
 	describe('readProfileNotes', () => {

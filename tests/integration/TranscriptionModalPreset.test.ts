@@ -610,3 +610,79 @@ describe('the rows of the Transcribe dialog', () => {
 		expect(names.filter((name) => !known.has(name))).toEqual([]);
 	});
 });
+
+describe('a preset kept as a template file in the Transcribe dialog', () => {
+	const FILE = 'Templates/Daily sync.md';
+
+	/** The daily sync, as the plugin holds it once its file is read. */
+	const SYNC: Profile = {
+		id: 'preset-sync',
+		kind: ProfileKindId.RunPreset,
+		name: 'Daily sync',
+		body: 'engine: gemini\nlanguage: en',
+		sourcePath: FILE,
+		noteTemplate: '# {{title}}\n\n{{transcript}}\n',
+	};
+
+	/** The dialog, with the daily sync among its presets. */
+	const openWithSync = (): Sut => open({ profiles: [SYNC] });
+
+	/** The note template a run's settings select, with its text. */
+	const runTemplate = (settings: AudioRecorderSettings) => {
+		const id = settings.selectedProfileIds[ProfileKindId.LlmTemplate];
+		return settings.profiles.find((profile) => profile.id === id);
+	};
+
+	it('names the file that sets the run under the Preset row', () => {
+		const sut = openWithSync();
+
+		pick(sut, 'Daily sync');
+
+		expect(
+			rowDescription(settingRow(sut.modal.contentEl, 'Preset')),
+		).toContain(
+			`Sets the options ${FILE} states and leaves the rest to the general settings, and structures the transcript with its text as the note template.`,
+		);
+		expect(shown(sut)).toEqual({ language: 'en', engine: 'gemini' });
+	});
+
+	it('promises no note template for a file that sets the options alone', () => {
+		const sut = open({
+			profiles: [
+				{ ...SYNC, id: 'preset-bare', name: 'Bare', noteTemplate: '' },
+			],
+		});
+
+		pick(sut, 'Bare');
+
+		const desc = rowDescription(settingRow(sut.modal.contentEl, 'Preset'));
+		expect(desc).toContain(`Sets the options ${FILE} states`);
+		expect(desc).not.toContain('note template');
+	});
+
+	it('starts the run structured with the text of the file as its note template', async () => {
+		const sut = openWithSync();
+		pick(sut, 'Daily sync');
+
+		const settings = await runSettings(sut);
+
+		expect(settings.llmPostProcessEnabled).toBe(true);
+		expect(settings.llmPostProcessTask).toBe('template');
+		expect(runTemplate(settings)?.body).toBe(SYNC.noteTemplate);
+	});
+
+	it('keeps the note template of the file for the run once its options are saved as a new preset', async () => {
+		const sut = openWithSync();
+		pick(sut, 'Daily sync');
+		await internalsOf<{ savePreset: (name: string) => Promise<void> }>(
+			sut.modal,
+		).savePreset('Copy of the sync');
+
+		const [, body] = at(sut.saved.mock.calls as [string, string][], 0);
+		const settings = await runSettings(sut);
+
+		// No template is stored under the file's name, so none is named.
+		expect(body).not.toMatch(/^template:/m);
+		expect(runTemplate(settings)?.body).toBe(SYNC.noteTemplate);
+	});
+});

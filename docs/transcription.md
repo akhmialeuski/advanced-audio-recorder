@@ -672,6 +672,47 @@ cleanup: Language lesson
 
 The plugin ships a **Language lesson** preset that picks Google Gemini, speaker labels and the Language lesson cleanup profile. Set its **Language** row to the languages of your own lessons.
 
+#### Presets kept as template files
+
+A preset can also be a **template file**: a Markdown note in the vault that holds the options of the run and the [note template](llm-post-processing.md#structure-with-a-template) its transcript is structured with, so the two are edited together and cannot drift apart. Set the preset's **Source** row to **Template file** and pick the file in the **Template file** row; **Open template file** opens it. The file is edited in the vault like any other note and the plugin never writes to it. It is read again as each run starts and followed through renames and moves, as a note-backed profile is.
+
+![The page of the Daily sync preset with the Source row set to Template file and naming Templates/Daily sync.md, the Template file row holding that path, the Open template file row, and the Recognition block shown read-only, where Transcription engine, Language, Speaker diarization and Participant profile say Set by the template file and Transcription model, Translate speech to English and Word-level timestamps say Not in the file: follows the general settings](images/settings-preset-template-file.png)
+
+The file's `aar` property holds the options, one key per option, named as the [transcribe command](command-line.md) and a typed preset name them. Its text below the properties is the note template, in the same syntax as a note template profile. Every other property belongs to the file and is left alone.
+
+<!-- prettier-ignore -->
+```markdown
+---
+aar:
+  engine: deepgram
+  language: en
+  diarize: true
+  participants: Platform team
+  dictionary: Platform terms
+  chapters: on
+tags: [meeting/daily]
+---
+# {{title}}
+
+{{#part "summary" format="bullets" max=5}}
+The main decisions of the sync.
+{{/part}}
+
+## Transcript
+
+{{transcript}}
+```
+
+- An option the file does not state follows the general settings, unlike a typed preset, which states every option.
+- A file with text below its properties structures the transcript with that text: the run turns on LLM post-processing, sets the task to the note template, and applies the file's text as the template. An `aar` key for `postprocess`, `task` or `template` decides that option instead, so `task: summary` summarizes. A file with nothing below its properties sets the options alone.
+- The template of the file comes before the note's own `note-template` property, tags and folders, since the file stands for the whole run. A template picked for the run in the dialog or with `template=` still wins (see [Which template a run applies](llm-post-processing.md#which-template-a-run-applies)).
+- A value YAML reads as a switch, a number or a list is written as the command line takes it: `true` is `on`, and `[pl, uk]` is `pl, uk`. A key that is no option, or a value an option refuses, is shown on the preset's page with what is wrong, as for a typed preset. Properties that are not valid YAML are reported with the line and column the YAML reader stopped at, and an `aar` property holding a single value rather than keys says so.
+- The preset's page shows a row for every option, as the run will have it, without letting it be changed there. Each row says whether the file sets it (_Set by the template file._), its note template decides it (_Set by the file's note template._), or it follows the general settings (_Not in the file: follows the general settings._). The **Template variables** row checks the file's text as it checks any note template.
+- In the dialog, the **Preset** row names the file, says that the options it leaves out follow the general settings, and, when the run structures with it, that its text is the note template. **Update preset** is off, because the options live in the file; **Save as a new preset** keeps the options as the dialog shows them as a typed preset.
+- `preset=<name>` on the command line runs a template file the same way, and an option typed beside it wins.
+
+Until a file is picked, a preset switched to **Template file** keeps its typed options in force and shows no rows for them, and nothing is stored, so closing the settings first returns the page to where it was. Switching **Source** back to **Typed text** keeps the file's options as the preset's typed options, and the note template stays in the file.
+
 ---
 
 ## Progress and minimizing

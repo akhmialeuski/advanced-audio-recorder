@@ -14,6 +14,7 @@ import {
 	valueParam,
 } from '../../obsidian/cliArgs';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
+import { TEMPLATE_PARAM } from '../../transcription/runOptionTables';
 import { isRefusal } from '../../utils/refusal';
 import {
 	ProfileKindId,
@@ -158,7 +159,7 @@ export async function structureTranscriptFromCli(
 	const notePath = targetNote(context);
 	const template = await cliTemplate(
 		context,
-		cliText(args, 'template'),
+		cliText(args, TEMPLATE_PARAM),
 		notePath,
 	);
 	if ('refusal' in template) {
