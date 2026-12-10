@@ -29,7 +29,13 @@ All three diagnostics tools live at the bottom of the settings tab, under **Sett
 
 ### Test recording
 
-**Test recording** confirms that the selected input device and format work, without saving anything to the vault. Click **Start test**, speak while it shows `● Recording... (5 seconds)`, then play the clip from the inline player under `Test recording complete. Listen below:`. It uses exactly the same device, sample rate, bitrate and input processing as a real recording, and the clip is discarded when you leave the section.
+**Test recording** confirms that the selected input device and format work, without saving anything to the vault. It uses exactly the same device, sample rate, bitrate and input processing as a real recording, and the clip is discarded when you leave the section.
+
+1. Under **Diagnostics**, click **Start test** next to **Test recording**.
+2. Speak while it shows `● Recording... (5 seconds)`.
+3. Play the clip from the inline player under `Test recording complete. Listen below:`.
+
+What the result tells you:
 
 - **You hear your audio back** - the device, sample rate, browser input processing, and format all work. Live recording should work too.
 - **The clip is silent** - the microphone is muted, the wrong input device is selected, or the OS is blocking microphone access. See [No sound is recorded](#no-sound-is-recorded).
@@ -41,7 +47,13 @@ All three diagnostics tools live at the bottom of the settings tab, under **Sett
 
 ### System info
 
-**System info** opens a **System diagnostics** window with a JSON snapshot of the environment and a **Copy to clipboard** button. It contains:
+**System info** gathers the environment into one JSON snapshot for a bug report:
+
+1. Under **Diagnostics**, click the **System info** row.
+2. In the **System diagnostics** window, click **Copy to clipboard**.
+3. Paste the JSON into your report.
+
+It contains:
 
 | Group                       | What it includes                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -57,7 +69,14 @@ The snapshot never contains your API keys, transcripts, or note contents - only 
 
 ### Debug mode
 
-**Debug mode** (off by default) turns on verbose logging. Turn it on, reproduce the problem, open **View > Toggle Developer Tools** (`Ctrl/Cmd + Shift + I`) and copy the **Console** lines prefixed `[AudioRecorder]`. Turn it off again afterwards, since it adds noise and a little overhead. Where the console is blocked, the System info JSON and a clear description are usually enough.
+**Debug mode** (off by default) turns on verbose logging:
+
+1. Turn on **Debug mode** under **Diagnostics**.
+2. Reproduce the problem.
+3. Open **View > Toggle Developer Tools** (`Ctrl/Cmd + Shift + I`) and its **Console** tab.
+4. Copy the lines prefixed `[AudioRecorder]` into your report.
+5. Turn **Debug mode** off again, since it adds noise and a little overhead.
+   Where the console is blocked, the System info JSON and a clear description are usually enough.
 
 ---
 
@@ -198,7 +217,15 @@ The plugin places the panel in the right sidebar only the first time it runs on 
 
 ## Collecting diagnostics for a bug report
 
-The [Bug reporting guide](BUG_REPORTING_GUIDE.md) has the full checklist and an example. In short: update the plugin and restart Obsidian, write the steps with the format, track count and length you used, state expected versus actual behaviour, and attach the **System info** JSON, the **Audio file info** of the file involved (**Copy as Markdown**), the `[AudioRecorder]` console lines from **Debug mode** if you can, and a screenshot for visual problems.
+The [Bug reporting guide](BUG_REPORTING_GUIDE.md) has the full checklist and an example:
+
+1. Update the plugin and restart Obsidian.
+2. Write the steps, with the format, track count and length you used.
+3. State the expected and the actual behaviour.
+4. Attach the **System info** JSON.
+5. Attach the **Audio file info** of the file involved (**Copy as Markdown**).
+6. Optionally, attach the `[AudioRecorder]` console lines from **Debug mode**.
+7. Attach a screenshot for a visual problem.
 
 ## Where to report
 

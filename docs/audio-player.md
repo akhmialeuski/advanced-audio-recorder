@@ -20,7 +20,10 @@ The **Enhanced audio player** replaces Obsidian's built-in audio embed (`![[reco
 
 ## Where the player is switched
 
-Open **Settings > Advanced Audio Recorder > Audio player**. **Enhanced audio player** is the master switch: turning it off gives every embed back to Obsidian's player. **Show waveform** and **Markers and chapters** (both on by default) and **Skip step** are offered only while it is on.
+1. Open **Settings > Advanced Audio Recorder**.
+2. Open the **Audio player** section.
+3. **Enhanced audio player** is the master switch. Turning it off gives every embed back to Obsidian's player.
+4. **Show waveform** and **Markers and chapters** (both on by default) and **Skip step** are offered only while it is on.
 
 ![Audio player settings with the enhanced player, show waveform and markers and chapters toggles all on, and the skip step field](images/settings-audio-player.png)
 

@@ -26,7 +26,10 @@ It runs on every transcription while enabled: transcribe-after-recording, the co
 
 ## Enabling it
 
-With **Enable transcription** on, go to the **LLM post-processing** block of the transcription settings (below **Transcript output** and **Auto chapters**) and turn on **LLM post-processing**. The task, prompt profiles and engine appear below it. The block is hidden while transcription is off.
+1. Open **Settings > Advanced Audio Recorder**.
+2. Turn on **Enable transcription**; the block is hidden while it is off.
+3. Go to the **LLM post-processing** block, below **Transcript output** and **Auto chapters**.
+4. Turn on **LLM post-processing**. The task, prompt profiles and engine appear below it.
 
 ## The five tasks
 

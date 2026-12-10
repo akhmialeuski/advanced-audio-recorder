@@ -119,7 +119,14 @@ Click **Pause** or run **Pause/resume recording** (offered only during a session
 
 ## Stopping and saving
 
-Click the ribbon icon, **Stop**, or run **Start/stop recording**. The plugin stops the recorder, waits for the last chunk and flushes buffered audio to disk. A `Recording stopped` notice means the recorder is free again. The rest runs in the background: assemble the segments, write the file, insert the [embed link](#where-the-link-goes), clean up temporary files, then `Saved 1 audio file(s)`.
+Click the ribbon icon, **Stop**, or run **Start/stop recording**. The plugin then:
+
+1. **Stops the recorder** and waits for the last chunk.
+2. **Flushes** audio still buffered in memory to disk. A `Recording stopped` notice means the recorder is free again; the steps below run in the background.
+3. **Assembles** the segments into the final file.
+4. **Writes** the file to the save location.
+5. **Inserts the [embed link](#where-the-link-goes)** into the note.
+6. **Cleans up** the temporary segment files, then shows `Saved 1 audio file(s)`.
 
 ### Recording again while the last one saves
 

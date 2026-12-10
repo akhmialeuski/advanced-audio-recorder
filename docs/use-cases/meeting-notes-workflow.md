@@ -54,7 +54,9 @@ The **Whisper API** does not diarize through OpenAI or Groq, and **local whisper
 
 Deepgram, Voxtral and AssemblyAI send the recording whole, so speaker numbering holds from start to end. Gemini transcribes a recording over **10 minutes** in parts and matches their speakers on the 30 seconds neighbouring parts share, which fails when nobody speaks there. For a very long meeting, prefer the other three. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
 
-Set **Transcription engine**, then link the engine's **API key** with **Link...** on its page under **Engines** (follow the set-up guide). The default model (`nova-3`, `gemini-4-hydrogen`, `voxtral-mini-latest`, `assemblyai-stt-3-7`) is fine.
+1. Set **Transcription engine** to one of the four.
+2. Open **Engines**, then that engine's page, and link its **API key** with **Link...** (follow the set-up guide).
+3. Leave **Model** on its default (`nova-3`, `gemini-4-hydrogen`, `voxtral-mini-latest`, `assemblyai-stt-3-7`).
 
 ### 2. Enable speaker diarization
 
@@ -142,7 +144,16 @@ A meeting can also be processed from a script: transcribed, named, chaptered and
 4. **LLM post-processing** on, task **Summarize**, its engine and key set.
 5. Optional: **Rename speakers**, **Transcribe after recording**, **Markers and chapters**, **Multi-track recording** (Single file), and **Include system audio** for calls (with the macOS permission granted first).
 
-**Per meeting:** open the note, record, mark agenda items, stop, let it transcribe, review, name the speakers, read the summary.
+**Per meeting:**
+
+1. Open the note and place the cursor.
+2. Start recording.
+3. Add a marker at each agenda item.
+4. Stop recording.
+5. Let it transcribe (automatically, or run **Transcribe audio**).
+6. Review the transcript, clicking timecodes to jump.
+7. Run **Rename speakers** and name each speaker.
+8. Read the summary and action items.
 
 ## Troubleshooting
 

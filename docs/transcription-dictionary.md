@@ -67,7 +67,13 @@ Terms that do not fit are trimmed from the end and a notice says so. Length is m
 
 ## Advanced two-pass transcription
 
-**Advanced two-pass transcription** is a sub-toggle of **Advanced settings**, below the dictionary profiles. It applies the method of _Whisper: Courtside Edition_ (arXiv:2602.18966): the recording is transcribed twice. Between the passes, LLM agents mine the draft for the topic, proper names, jargon and especially English terms and acronyms spoken inside another language, and the second pass re-decodes the same audio biased toward them. Unlike an LLM edit of the text, it really re-listens.
+**Advanced two-pass transcription** is a sub-toggle of **Advanced settings**, below the dictionary profiles. It applies the method of _Whisper: Courtside Edition_ (arXiv:2602.18966): the recording is transcribed twice:
+
+1. The first pass transcribes the recording as usual.
+2. LLM agents mine that draft for the topic, proper names, jargon and especially English terms and acronyms spoken inside another language.
+3. The second pass re-decodes the same audio biased toward them, asking for the language the first pass detected.
+
+Unlike an LLM edit of the text, it really re-listens.
 
 It targets what one pass gets wrong most stubbornly, for example in Russian technical meetings: inflected proper names, jargon, and English terms a single pass transliterates ("кубернетис", "си ай си ди") instead of writing `Kubernetes`, `CI/CD`.
 
