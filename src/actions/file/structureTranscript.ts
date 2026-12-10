@@ -34,7 +34,10 @@ import {
 } from '../../ui/StructureTranscriptModal';
 import type { ActionServices } from '../core/actionServices';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
-import { settingsWithDefaultPreset } from '../../transcription/runPreset';
+import {
+	settingsWithDefaultPreset,
+	withPresetProblem,
+} from '../../transcription/runPreset';
 import { type FileContext, actionNotePath } from './FileContext';
 
 /** The places the note goes, as `output=` takes them. */
@@ -206,7 +209,10 @@ export async function structureTranscriptFromCli(
 		output: output.value ?? undefined,
 		source,
 	});
-	return [presetProblem(services) ?? '', template.unknown, outcome.message]
-		.filter((sentence) => sentence !== '')
-		.join(' ');
+	return withPresetProblem(
+		presetProblem(services),
+		[template.unknown, outcome.message]
+			.filter((sentence) => sentence !== '')
+			.join(' '),
+	);
 }

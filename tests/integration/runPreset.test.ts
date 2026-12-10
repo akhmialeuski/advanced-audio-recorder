@@ -729,6 +729,29 @@ describe('the default preset of a run that offers no pick', () => {
 		expect(run.presetProblem).toContain('is not an option of a run');
 	});
 
+	// A preset that does not read is one presetRun refuses: a line that is
+	// no option, and a line whose value its option refuses. Both must be
+	// left out alike by every run that starts from the default preset.
+	it.each([
+		['a line that is no option', 'speed: fast'],
+		['a value its option refuses', 'diarize: maybe'],
+		['a profile nobody saved', 'cleanup: Lectures'],
+	])(
+		'leaves out a default preset with %s in every run, in the same words',
+		(_case, body) => {
+			const settings = withDefault(body);
+
+			const run = valueOrThrow(runWithPreset(settings, {}));
+			const { problem } = settingsWithDefaultPreset(settings);
+
+			expect(run.apply(settings).transcriptionLanguage).toBe('auto');
+			expect(run.presetProblem).toContain(
+				'The default preset "Lesson" was not applied',
+			);
+			expect(problem).toBe(run.presetProblem);
+		},
+	);
+
 	it('still refuses a named preset that does not read', () => {
 		expect(runWithPreset(broken, { preset: 'lesson' })).toEqual({
 			refusal: expect.stringContaining('is not an option of a run'),

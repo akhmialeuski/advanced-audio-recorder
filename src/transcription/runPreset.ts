@@ -450,6 +450,34 @@ interface StartingPreset {
 	 * starts from it as the dialog opens on it.
 	 */
 	readonly named: boolean;
+	/**
+	 * Why the default preset was left out, or null. Set only when the run
+	 * named no preset and the default one does not read.
+	 */
+	readonly problem: string | null;
+}
+
+/**
+ * The default preset, when it reads as a run over the settings, and why it
+ * was left out when it does not. One test for every run that starts from it
+ * - the dialog's, the command line's, the queue's, a top-up's and a
+ * structuring - so a default preset none of them can apply is left out by
+ * all of them alike, never refused by one and skipped by another.
+ * @param live - The plugin's settings, which hold the presets
+ * @returns The preset, undefined for none or one left out, and why
+ */
+function readableDefaultPreset(live: AudioRecorderSettings): {
+	readonly preset: Profile | undefined;
+	readonly problem: string | null;
+} {
+	const preset = selectedProfile(live, ProfileKindId.RunPreset);
+	const run = preset ? presetRun(live, preset.body) : null;
+	return preset && run && isRefusal(run)
+		? {
+				preset: undefined,
+				problem: defaultPresetLeftOut(preset, run.refusal),
+			}
+		: { preset, problem: null };
 }
 
 /**
@@ -466,12 +494,7 @@ function startingPreset(
 ): Refusable<StartingPreset> {
 	const name = cliText(args, PRESET_PARAM);
 	if (name === null) {
-		return {
-			value: {
-				preset: selectedProfile(live, ProfileKindId.RunPreset),
-				named: false,
-			},
-		};
+		return { value: { ...readableDefaultPreset(live), named: false } };
 	}
 	const picked = profileIdNamed(live.profiles, ProfileKindId.RunPreset, name);
 	return isRefusal(picked)
@@ -480,6 +503,7 @@ function startingPreset(
 				value: {
 					preset: findProfile(live.profiles, picked.value),
 					named: true,
+					problem: null,
 				},
 			};
 }
@@ -534,15 +558,8 @@ export function runWithPreset(
 	if (isRefusal(start)) {
 		return start;
 	}
-	const { named } = start.value;
-	let { preset } = start.value;
-	let presetProblem: string | null = null;
-	let stated = presetBeneath(live, preset, args);
-	if (isRefusal(stated) && !named && preset) {
-		presetProblem = defaultPresetLeftOut(preset, stated.refusal);
-		preset = undefined;
-		stated = { value: args };
-	}
+	const { preset, problem: presetProblem } = start.value;
+	const stated = presetBeneath(live, preset, args);
 	if (isRefusal(stated)) {
 		return stated;
 	}
@@ -581,6 +598,20 @@ function defaultPresetLeftOut(preset: Profile, problem: string): string {
 }
 
 /**
+ * An answer with the sentence saying why the default preset was left out in
+ * front of it, as every command that starts a run answers: a script reads
+ * no notice.
+ * @param problem - Why the default preset was left out, or null
+ * @param answer - What the command did
+ */
+export function withPresetProblem(
+	problem: string | null,
+	answer: string,
+): string {
+	return problem === null ? answer : `${problem} ${answer}`;
+}
+
+/**
  * The settings a run that offers no choice of preset starts from: the
  * plugin's own with the default preset over them, as the dialog opens on it.
  * The queue and the structuring of a transcript run on these.
@@ -591,9 +622,9 @@ function defaultPresetLeftOut(preset: Profile, problem: string): string {
 export function settingsWithDefaultPreset(
 	live: AudioRecorderSettings,
 ): PresetOutcome {
-	const preset = selectedProfile(live, ProfileKindId.RunPreset);
-	const outcome = settingsWithPreset(live, preset?.id ?? '');
-	return preset && outcome.problem !== null
-		? { ...outcome, problem: defaultPresetLeftOut(preset, outcome.problem) }
-		: outcome;
+	const { preset, problem } = readableDefaultPreset(live);
+	return {
+		settings: settingsWithPreset(live, preset?.id ?? '').settings,
+		problem,
+	};
 }

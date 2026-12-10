@@ -15,6 +15,10 @@ import { PLUGIN_LOG_PREFIX } from '../../constants';
 import { errorMessage } from '../../errors';
 import { TranscriptionService } from '../../transcription/TranscriptionService';
 import {
+	settingsWithDefaultPreset,
+	withPresetProblem,
+} from '../../transcription/runPreset';
+import {
 	FailedPartRetry,
 	serviceRunner,
 	type RetryOutcome,
@@ -99,12 +103,18 @@ export async function retryFailedParts(
 	file: TFile,
 	services: ActionServices,
 ): Promise<string> {
+	// A top-up sends its parts to the engine the rest of the transcript came
+	// from, so it starts from the default preset as every run does, read
+	// once: the service, the retry, the cost and the chapters see one copy.
+	const { settings, problem } = settingsWithDefaultPreset(
+		services.getSettings(),
+	);
 	const retry = new FailedPartRetry(
 		services.app,
 		file,
 		services.recordingSidecar,
 		serviceRunner(
-			new TranscriptionService(services.app, services.getSettings, {
+			new TranscriptionService(services.app, () => settings, {
 				costSink: services.transcriptionCosts,
 			}),
 			// The same sidecar the retry reads its failed parts from, so the
@@ -112,7 +122,7 @@ export async function retryFailedParts(
 			// assigned rather than the engine's own labels.
 			services.recordingSidecar,
 		),
-		services.getSettings(),
+		settings,
 	);
 	try {
 		const outcome = await retry.retry();
@@ -122,7 +132,7 @@ export async function retryFailedParts(
 			// stretches it actually sent rather than the whole recording.
 			services.transcriptionCosts?.recordRun(
 				outcome.cost,
-				services.getSettings(),
+				settings,
 				outcome.sentSeconds,
 			);
 		}
@@ -138,18 +148,21 @@ export async function retryFailedParts(
 		// generator then reads the note's lines, the recovered ones included.
 		if (
 			outcome.recovered > 0 &&
-			services.getSettings().transcriptionAutoChaptersEnabled &&
+			settings.transcriptionAutoChaptersEnabled &&
 			(await services.autoChapters.hasExistingChapters(file))
 		) {
 			void services.autoChapters.generate(file, outcome.transcript);
 		}
-		return describeRetryOutcome(outcome);
+		return withPresetProblem(problem, describeRetryOutcome(outcome));
 	} catch (error) {
 		console.error(
 			`${PLUGIN_LOG_PREFIX} Failed to transcribe the missing parts of ${file.path}:`,
 			error,
 		);
-		return `Could not transcribe the missing parts: ${errorMessage(error)}`;
+		return withPresetProblem(
+			problem,
+			`Could not transcribe the missing parts: ${errorMessage(error)}`,
+		);
 	}
 }
 

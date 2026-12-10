@@ -296,7 +296,7 @@ A part of a long recording can fail on its own (rate limit, provider fault, refu
 > - The 0:00-12:06 segment: Gemini blocked the request (OTHER) and returned no output. Adjust the input or check the provider content policy.
 ```
 
-**Transcribe the parts that failed** (context menu, embed menu, palette) sends **only those parts** again and splices them in. Parts are cut the same way every time, so you pay for the missing minutes only.
+**Transcribe the parts that failed** (context menu, embed menu, palette) sends **only those parts** again and splices them in. Parts are cut the same way every time, so you pay for the missing minutes only. It runs on the [Default preset](transcription-presets.md), as every run does, so the parts go to the engine and language the rest of the transcript came from. A default preset that cannot be applied is left out, and the answer says why.
 
 - Retried stretches are **replaced wholesale** by the new result; everything else is untouched (hand edits inside a retried stretch are overwritten). A stretch that fails again keeps what it had.
 - Every transcript file the run wrote is **rewritten** in its own format; no second set appears.

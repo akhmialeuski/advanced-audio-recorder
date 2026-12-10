@@ -463,17 +463,20 @@ describe('starting a transcription from the command line', () => {
 		);
 	});
 
-	it('says in its answer why a default preset that does not read was left out', async () => {
-		const sut = createSut();
-		savePreset(sut, 'Polish lesson', 'speed: fast');
-		sut.settings.selectedProfileIds.runPreset = 'preset-lesson';
+	it.each(['speed: fast', 'diarize: maybe'])(
+		'says in its answer why a default preset reading "%s" was left out, and starts',
+		async (body) => {
+			const sut = createSut();
+			savePreset(sut, 'Polish lesson', body);
+			sut.settings.selectedProfileIds.runPreset = 'preset-lesson';
 
-		const answer = await transcribeFromCli(sut.context, {});
+			const answer = await transcribeFromCli(sut.context, {});
 
-		expect(answer).toMatch(
-			/^The default preset "Polish lesson" was not applied, so the run used the general settings: .* Started transcribing /,
-		);
-	});
+			expect(answer).toMatch(
+				/^The default preset "Polish lesson" was not applied, so the run used the general settings: .* Started transcribing /,
+			);
+		},
+	);
 
 	// A preset is the choices of one kind of recording, so the profile it
 	// names serves the run it starts and is not left as the next default:

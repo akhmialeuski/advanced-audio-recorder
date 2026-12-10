@@ -28,7 +28,10 @@ import { RecordingTranscriber } from 'src/transcription/RecordingTranscriber';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import type { PartFailure } from 'src/transcription/partFailure';
-import type { TranscribeRunResult } from 'src/transcription/TranscriptionService';
+import {
+	TranscriptionService,
+	type TranscribeRunResult,
+} from 'src/transcription/TranscriptionService';
 import {
 	TranscriptDestination,
 	TranscriptFileFormat,
@@ -387,5 +390,70 @@ describe('auto chapters that follow a run', () => {
 		});
 
 		expect(at(prompts, 0).system).toContain(AGENDA.body);
+	});
+});
+
+describe('a top-up under a default preset', () => {
+	beforeEach(() => {
+		mockEngineRun.mockReset();
+	});
+
+	/**
+	 * Stored settings whose default preset holds the given text.
+	 * @param body - The preset's options
+	 */
+	function withDefaultPreset(body: string): Partial<AudioRecorderSettings> {
+		return {
+			profiles: [
+				...mergeSettings({}).profiles,
+				{
+					id: 'preset-lesson',
+					kind: ProfileKindId.RunPreset,
+					name: 'Lesson',
+					body,
+				},
+			],
+			selectedProfileIds: {
+				...mergeSettings({}).selectedProfileIds,
+				[ProfileKindId.RunPreset]: 'preset-lesson',
+			},
+		};
+	}
+
+	/** The settings the top-up's engine was built over. */
+	function topUpSettings(): AudioRecorderSettings {
+		const built = jest.mocked(TranscriptionService).mock.calls.at(-1);
+		if (!built) {
+			throw new Error('No transcription service was built');
+		}
+		return built[1]();
+	}
+
+	it('sends the parts to the engine the default preset names, as every run does', async () => {
+		const { file, services } = await transcribedWithAGap({
+			stored: withDefaultPreset('engine: gemini\nlanguage: pl, uk'),
+		});
+
+		await retryFailedParts(file, services);
+
+		expect(topUpSettings()).toMatchObject({
+			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
+			transcriptionLanguage: 'pl, uk',
+		});
+	});
+
+	it('runs on the general settings and says why when the default preset does not read', async () => {
+		const { file, services } = await transcribedWithAGap({
+			stored: withDefaultPreset('diarize: maybe'),
+		});
+
+		const said = await retryFailedParts(file, services);
+
+		expect(said).toMatch(
+			/^The default preset "Lesson" was not applied, so the run used the general settings: .*Recovered 1 segment/,
+		);
+		expect(topUpSettings().transcriptionProvider).toBe(
+			TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		);
 	});
 });

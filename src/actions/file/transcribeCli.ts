@@ -34,7 +34,11 @@ import {
 	SWITCHES,
 	TEXTS,
 } from '../../transcription/runOptionTables';
-import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
+import {
+	PRESET_PARAM,
+	runWithPreset,
+	withPresetProblem,
+} from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 import {
 	choiceParam,
@@ -204,7 +208,6 @@ export async function transcribeFromCli(
 	await keepPicks(context, run.picks);
 	// Told where the run is seen, as the dialog shows it on its Preset row,
 	// and in the answer, for a script that reads no notice.
-	const left = run.presetProblem === null ? '' : `${run.presetProblem} `;
 	if (run.presetProblem !== null) {
 		new Notice(run.presetProblem);
 	}
@@ -241,8 +244,8 @@ export async function transcribeFromCli(
 			return outcome;
 		},
 	);
-	if (!cliFlag(args, WAIT_FLAG)) {
-		return `${left}Started transcribing ${file.path} in Obsidian.`;
-	}
-	return `${left}${describeTranscriptionOutcome(file.path, await settled)}`;
+	const answer = cliFlag(args, WAIT_FLAG)
+		? describeTranscriptionOutcome(file.path, await settled)
+		: `Started transcribing ${file.path} in Obsidian.`;
+	return withPresetProblem(run.presetProblem, answer);
 }

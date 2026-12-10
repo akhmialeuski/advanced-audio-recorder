@@ -19,6 +19,9 @@ import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { asMockApp } from '../helpers/obsidianMock';
+import { waitFor } from '../helpers/async';
+import { allEls, textsOf } from '../helpers/dom';
+import { at } from '../helpers/assertions';
 
 const STANDUP = 'Recordings/standup.webm';
 const MEETING = 'Meetings/standup.md';
@@ -70,6 +73,33 @@ const WITH_TRANSCRIPT = [
 	'',
 	'[[standup.webm#t=65|1:05]] Bye.',
 ].join('\n');
+
+/**
+ * Makes a preset kept as a template file, with a note template, the default
+ * one.
+ * @param sut - The recording's vault
+ */
+async function withTemplateFileDefaultPreset(
+	sut: ReturnType<typeof createSut>,
+): Promise<void> {
+	const template = '### From the preset\n\n{{transcript}}';
+	await sut.app.vault.create(
+		'Templates/Daily.md',
+		`---\naar:\n  language: en\n---\n${template}`,
+	);
+	sut.settings.profiles = [
+		...sut.settings.profiles,
+		{
+			id: 'preset-daily',
+			kind: 'runPreset',
+			name: 'Daily',
+			body: 'language: en',
+			sourcePath: 'Templates/Daily.md',
+			noteTemplate: template,
+		},
+	];
+	sut.settings.selectedProfileIds.runPreset = 'preset-daily';
+}
 
 /**
  * Makes a preset whose text does not read the default one.
@@ -188,22 +218,7 @@ describe('structuring a transcript from the command line', () => {
 
 	it('runs on the default preset, whose template file it can name by the preset', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);
-		await sut.app.vault.create(
-			'Templates/Daily.md',
-			'---\naar:\n  language: en\n---\n### From the preset\n\n{{transcript}}',
-		);
-		sut.settings.profiles = [
-			...sut.settings.profiles,
-			{
-				id: 'preset-daily',
-				kind: 'runPreset',
-				name: 'Daily',
-				body: 'language: en',
-				sourcePath: 'Templates/Daily.md',
-				noteTemplate: '### From the preset\n\n{{transcript}}',
-			},
-		];
-		sut.settings.selectedProfileIds.runPreset = 'preset-daily';
+		await withTemplateFileDefaultPreset(sut);
 
 		const answer = await structureTranscriptFromCli(sut.context, {
 			template: 'daily',
@@ -372,6 +387,21 @@ describe('opening the dialog', () => {
 		openStructureTranscript(sut.context);
 
 		expect(modalInstances.at(-1)).toBeInstanceOf(StructureTranscriptModal);
+	});
+
+	it('offers the template that the file of the default preset carries, among the others', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await withTemplateFileDefaultPreset(sut);
+
+		openStructureTranscript(sut.context);
+		const dialog = at(modalInstances, modalInstances.length - 1);
+		await waitFor(
+			() => allEls(dialog.contentEl, 'select option').length > 0,
+			{ message: 'the dialog never showed its templates' },
+		);
+
+		const offered = textsOf(dialog.contentEl, 'select option');
+		expect(offered).toEqual(expect.arrayContaining(['Plain', 'Daily']));
 	});
 
 	it('says why a default preset that does not read is left out', () => {
