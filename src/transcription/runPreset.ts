@@ -32,9 +32,11 @@ import {
 	profileIdNamed,
 	ProfileKindId,
 	profilesOfKind,
+	selectedProfileId,
 	setSelectedProfileId,
 } from '../settings/profiles';
 import {
+	isPresetTemplateId,
 	presetTemplateProfile,
 	templateFileProblem,
 } from '../settings/presetFile';
@@ -282,6 +284,21 @@ export function withPresetTemplate(
 		setSelectedProfileId(next, ProfileKindId.LlmTemplate, template.id);
 	}
 	return next;
+}
+
+/**
+ * Whether a run structures its transcript with the note template a preset's
+ * template file carries: post-processing on, the template task, and the
+ * file's text as the run's template. What the file, the run and the settings
+ * stated is all settled in the run's settings, so they are read alone.
+ * @param run - The settings of the run
+ */
+export function structuresWithPresetFile(run: AudioRecorderSettings): boolean {
+	return (
+		run.llmPostProcessEnabled &&
+		run.llmPostProcessTask === LlmTask.Template &&
+		isPresetTemplateId(selectedProfileId(run, ProfileKindId.LlmTemplate))
+	);
 }
 
 /** Settings with a preset laid over them, and why it could not be. */

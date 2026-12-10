@@ -85,20 +85,18 @@ export function presetForm(
 	preset: Profile | undefined,
 	choiceOf: (preset: Profile) => ProfileTextChoice,
 ): PresetFieldGroup[] {
-	const choice = preset && choiceOf(preset);
-	if (
-		!preset ||
-		choice === ProfileTextChoice.Note ||
-		presetProblem(settings, preset.body) !== ''
-	) {
+	if (!preset || presetProblem(settings, preset.body) !== '') {
 		return [];
 	}
-	return choice === ProfileTextChoice.TemplateFile
-		? templateFileForm(settings, preset)
-		: presetFieldGroups(
-				settings,
-				presetOptionValues(settings, preset.body),
-			);
+	if (isTemplateFile(preset)) {
+		return templateFileForm(settings, preset);
+	}
+	// A page set to a note, or to a template file not picked yet, shows the
+	// file's row and no form: the options it holds stay in force until one
+	// is picked, and are not the file's to show.
+	return choiceOf(preset) === ProfileTextChoice.Typed
+		? presetFieldGroups(settings, presetOptionValues(settings, preset.body))
+		: [];
 }
 
 /** What a row of a template file's form says of an option the file sets. */

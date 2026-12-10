@@ -641,9 +641,23 @@ describe('a preset kept as a template file in the Transcribe dialog', () => {
 		expect(
 			rowDescription(settingRow(sut.modal.contentEl, 'Preset')),
 		).toContain(
-			`Sets the options ${FILE} states, leaves the rest to the general settings`,
+			`Sets the options ${FILE} states and leaves the rest to the general settings, and structures the transcript with its text as the note template.`,
 		);
 		expect(shown(sut)).toEqual({ language: 'en', engine: 'gemini' });
+	});
+
+	it('promises no note template for a file that sets the options alone', () => {
+		const sut = open({
+			profiles: [
+				{ ...SYNC, id: 'preset-bare', name: 'Bare', noteTemplate: '' },
+			],
+		});
+
+		pick(sut, 'Bare');
+
+		const desc = rowDescription(settingRow(sut.modal.contentEl, 'Preset'));
+		expect(desc).toContain(`Sets the options ${FILE} states`);
+		expect(desc).not.toContain('note template');
 	});
 
 	it('starts the run structured with the text of the file as its note template', async () => {

@@ -1092,7 +1092,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					),
 					status: this.profileText.status(profile),
 					templateCheck: this.templateCheck(kind, profile, settings),
-					templateFile: isTemplateFile(profile),
+					templateFile:
+						this.profileText.choice(profile) ===
+						ProfileTextChoice.TemplateFile,
 				})),
 			visible: kind.visible,
 			templated: kind.template !== undefined,

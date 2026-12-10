@@ -266,18 +266,46 @@ describe('ProfileTextSource', () => {
 			).toEqual(others.map(() => ProfileTextSource.CHOICES));
 		});
 
-		it('drops the note of options on the switch, so the file is picked anew', () => {
-			const profile = preset(NOTE);
+		it('stores nothing on the switch until a file is picked, and drops a note of options', () => {
+			const typed = preset();
+			const fromNote = preset(NOTE);
 
-			expect(source.choose(profile, 'templateFile')).toBe(true);
+			expect(source.choose(typed, 'templateFile')).toBe(false);
+			expect(source.choose(fromNote, 'templateFile')).toBe(true);
+
+			for (const profile of [typed, fromNote]) {
+				expect(profile).not.toHaveProperty('sourcePath');
+				expect(profile).not.toHaveProperty('noteTemplate');
+				expect(profile.body).toBe('engine: gemini');
+				expect(source.choice(profile)).toBe('templateFile');
+				expect(source.status(profile)).toBe(
+					'No template file picked yet. Uses the options typed in the settings.',
+				);
+			}
+
+			// Nothing was stored, so leaving the settings forgets the switch.
+			source.forgetChoices();
+
+			expect(source.choice(typed)).toBe('typed');
+		});
+
+		it('becomes a template file once its file is picked, and stays one when the field is emptied', () => {
+			const profile = preset();
+			source.choose(profile, 'templateFile');
+
+			source.bindNote(profile, NOTE);
+
+			expect(profile).toMatchObject({
+				sourcePath: NOTE,
+				noteTemplate: '',
+			});
+			expect(source.choice(profile)).toBe('templateFile');
+
+			source.bindNote(profile, '');
 
 			expect(profile).not.toHaveProperty('sourcePath');
-			expect(profile.noteTemplate).toBe('');
-			expect(profile.body).toBe('engine: gemini');
+			expect(profile).not.toHaveProperty('noteTemplate');
 			expect(source.choice(profile)).toBe('templateFile');
-			expect(source.status(profile)).toBe(
-				'No template file picked yet. Uses the options typed in the settings.',
-			);
 		});
 
 		it('names the file it reads, and is told apart from a note', () => {
@@ -290,24 +318,25 @@ describe('ProfileTextSource', () => {
 			expect(source.summary(profile, false)).toMatch(/^Template file, /);
 		});
 
-		it('becomes a preset of options again on a switch back, dropping its template', () => {
-			const profile = { ...preset(NOTE), noteTemplate: '# {{title}}' };
+		it('drops its file and its template on a switch to a note or to typed text', () => {
+			const toNote = { ...preset(NOTE), noteTemplate: '# {{title}}' };
+			const toTyped = { ...preset(NOTE), noteTemplate: '# {{title}}' };
 
-			expect(source.choose(profile, 'note')).toBe(true);
+			expect(source.choose(toNote, 'note')).toBe(true);
+			expect(source.choose(toTyped, 'typed')).toBe(true);
 
-			expect(profile).not.toHaveProperty('noteTemplate');
-			expect(profile).not.toHaveProperty('sourcePath');
-			expect(source.choice(profile)).toBe('note');
-
-			source.choose(profile, 'templateFile');
-			source.choose(profile, 'typed');
-
-			expect(source.choice(profile)).toBe('typed');
-			expect(source.status(profile)).toBe(TYPED);
+			for (const profile of [toNote, toTyped]) {
+				expect(profile).not.toHaveProperty('noteTemplate');
+				expect(profile).not.toHaveProperty('sourcePath');
+			}
+			expect(source.choice(toNote)).toBe('note');
+			expect(source.choice(toTyped)).toBe('typed');
+			expect(source.status(toTyped)).toBe(TYPED);
 		});
 
 		it('asks nothing before a file is picked, since typed options have no place in its text', () => {
-			const profile = { ...preset(), noteTemplate: '' };
+			const profile = preset();
+			source.choose(profile, 'templateFile');
 
 			expect(
 				source.typedTextQuestion(profile, NOTE, '# {{title}}'),

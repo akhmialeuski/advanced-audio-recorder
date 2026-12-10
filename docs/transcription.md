@@ -708,10 +708,10 @@ The main decisions of the sync.
 - The template of the file comes before the note's own `note-template` property, tags and folders, since the file stands for the whole run. A template picked for the run in the dialog or with `template=` still wins (see [Which template a run applies](llm-post-processing.md#which-template-a-run-applies)).
 - A value YAML reads as a switch, a number or a list is written as the command line takes it: `true` is `on`, and `[pl, uk]` is `pl, uk`. A key that is no option, or a value an option refuses, is shown on the preset's page with what is wrong, as for a typed preset. Properties that are not valid YAML are reported with the line and column the YAML reader stopped at, and an `aar` property holding a single value rather than keys says so.
 - The preset's page shows a row for every option, as the run will have it, without letting it be changed there. Each row says whether the file sets it (_Set by the template file._), its note template decides it (_Set by the file's note template._), or it follows the general settings (_Not in the file: follows the general settings._). The **Template variables** row checks the file's text as it checks any note template.
-- In the dialog, the **Preset** row names the file, says that the options it leaves out follow the general settings, and that its text structures the transcript. **Update preset** is off, because the options live in the file; **Save as a new preset** keeps the options as the dialog shows them as a typed preset.
+- In the dialog, the **Preset** row names the file, says that the options it leaves out follow the general settings, and, when the run structures with it, that its text is the note template. **Update preset** is off, because the options live in the file; **Save as a new preset** keeps the options as the dialog shows them as a typed preset.
 - `preset=<name>` on the command line runs a template file the same way, and an option typed beside it wins.
 
-Switching **Source** back to **Typed text** keeps the file's options as the preset's typed options, and the note template stays in the file.
+Until a file is picked, a preset switched to **Template file** keeps its typed options in force and shows no rows for them, and nothing is stored, so closing the settings first returns the page to where it was. Switching **Source** back to **Typed text** keeps the file's options as the preset's typed options, and the note template stays in the file.
 
 ---
 

@@ -174,8 +174,9 @@ export interface ProfileEntry {
 	 */
 	readonly templateCheck: string;
 	/**
-	 * Whether the profile is a run preset kept as a template file, whose
-	 * note is a template file rather than a note of text.
+	 * Whether the profile's page is set to a template file, picked or not
+	 * yet: a run preset whose note is a template file rather than a note of
+	 * options.
 	 */
 	readonly templateFile: boolean;
 }

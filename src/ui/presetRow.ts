@@ -20,6 +20,7 @@ import {
 import { profileKind } from '../settings/profileKinds';
 import { runOptionName } from '../settings/presetForm';
 import { isTemplateFile } from '../settings/presetFile';
+import { structuresWithPresetFile } from '../transcription/runPreset';
 import { ProfileNameModal } from './ProfileNameModal';
 
 /** What the row says when no preset has gone wrong. */
@@ -69,15 +70,21 @@ export interface PresetRow {
 /**
  * What the row says of the preset picked while nothing was changed: for one
  * kept as a template file, which file sets which options, since its rows
- * below show the file's options beside the general settings' and not the
- * note template that comes with them.
+ * below show the file's options beside the general settings'; and, when the
+ * run structures with the file's text, that it does, since no row shows the
+ * note template. The run's settings say whether it does: the file, its
+ * options and the settings are all settled in them.
  * @param host - What the row reads
  */
 function pickedDesc(host: PresetRowHost): string {
 	const picked = selectedProfile(host.settings, ProfileKindId.RunPreset);
-	return picked && isTemplateFile(picked) && picked.sourcePath !== undefined
-		? `Sets the options ${picked.sourcePath} states, leaves the rest to the general settings, and structures the transcript with its text as the note template. A change made after picking applies to this run only.`
-		: PRESET_DESC;
+	if (!isTemplateFile(picked)) {
+		return PRESET_DESC;
+	}
+	const structures = structuresWithPresetFile(host.settings)
+		? ', and structures the transcript with its text as the note template'
+		: '';
+	return `Sets the options ${picked.sourcePath} states and leaves the rest to the general settings${structures}. A change made after picking applies to this run only.`;
 }
 
 /**

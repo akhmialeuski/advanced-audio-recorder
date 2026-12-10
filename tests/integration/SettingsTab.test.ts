@@ -3287,6 +3287,24 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 				expect('sourcePath' in preset).toBe(false);
 			});
 
+			it('keeps the typed options in force, and shows them no form, until a file is picked', async () => {
+				tab.getSettingDefinitions();
+				saveSettings.mockClear();
+
+				await tab.setControlValue(choiceKey, 'templateFile');
+
+				expect(saveSettings).not.toHaveBeenCalled();
+				expect('noteTemplate' in lesson()).toBe(false);
+				expect(tab.getControlValue(choiceKey)).toBe('templateFile');
+				expect(rowIn(lessonPage(), 'Source').desc).toBe(
+					'No template file picked yet. Uses the options typed in the settings.',
+				);
+				expect(rowNames('Lesson')).not.toContain(
+					'Transcription engine',
+				);
+				expect(rowNames('Lesson')).toContain('Template file');
+			});
+
 			it('reads a Source value the row does not offer as typed text', async () => {
 				const preset = await pickFile();
 

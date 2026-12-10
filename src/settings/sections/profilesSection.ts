@@ -286,8 +286,11 @@ function profilePage(
 				type: 'group',
 				cls: SETTINGS_SECTION_CLASS,
 				// A template file holds a note template too, checked the
-				// same way.
-				visible: () => catalogue.templated || entry.templateFile,
+				// same way once it is picked.
+				visible: () =>
+					catalogue.templated ||
+					(entry.templateFile &&
+						catalogue.sourcePath(entry.id) !== ''),
 				items: [
 					{
 						// Drawn by the tab, which keeps the row so a check made

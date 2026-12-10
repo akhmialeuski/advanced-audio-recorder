@@ -152,6 +152,17 @@ function optionLines(frontmatter: string): string {
 }
 
 /**
+ * The text of a note below its properties. The properties describe the file
+ * (its tags, its aliases) and are no part of the glossary, prompt or note
+ * template under them. What a note-backed profile reads, and what an append
+ * to its note is weighed against, so both are cut here.
+ * @param content - The note as stored
+ */
+export function noteBody(content: string): string {
+	return content.slice(getFrontMatterInfo(content).contentStart);
+}
+
+/**
  * Reads a template file for its preset.
  * @param content - The file as stored
  * @returns The options and the note template it holds
@@ -160,20 +171,23 @@ export function presetFileText(content: string): PresetFileText {
 	const info = getFrontMatterInfo(content);
 	return {
 		options: info.exists ? optionLines(info.frontmatter) : '',
-		template: content.slice(info.contentStart),
+		template: noteBody(content),
 	};
 }
 
 /**
- * Whether a profile is a preset kept as a template file.
+ * Whether a profile is a preset kept as a template file: one with the file
+ * picked. A preset switched to a template file with none picked yet is still
+ * one of options, and runs and shows as one.
  * @param profile - The profile
  */
 export function isTemplateFile(
 	profile: Profile | undefined,
-): profile is Profile & { noteTemplate: string } {
+): profile is Profile & { noteTemplate: string; sourcePath: string } {
 	return (
 		profile?.kind === ProfileKindId.RunPreset &&
-		profile.noteTemplate !== undefined
+		profile.noteTemplate !== undefined &&
+		profile.sourcePath !== undefined
 	);
 }
 
@@ -210,9 +224,7 @@ export function presetTemplateProfile(preset: Profile): Profile | null {
 		kind: ProfileKindId.LlmTemplate,
 		name: preset.name,
 		body: preset.noteTemplate,
-		...(preset.sourcePath === undefined
-			? {}
-			: { sourcePath: preset.sourcePath }),
+		sourcePath: preset.sourcePath,
 	};
 }
 
@@ -257,5 +269,5 @@ export function noteFields(
 		const file = presetFileText(content);
 		return { body: file.options, noteTemplate: file.template };
 	}
-	return { body: content.slice(getFrontMatterInfo(content).contentStart) };
+	return { body: noteBody(content) };
 }

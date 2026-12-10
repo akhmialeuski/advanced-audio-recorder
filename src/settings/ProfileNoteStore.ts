@@ -16,7 +16,7 @@
  * @module settings/ProfileNoteStore
  */
 
-import { TFile, debounce, getFrontMatterInfo } from 'obsidian';
+import { TFile, debounce } from 'obsidian';
 import type { App, Plugin, TAbstractFile, Vault } from 'obsidian';
 import type { AudioRecorderSettings } from './settingsSchema';
 import type { Profile } from './profiles';
@@ -28,7 +28,7 @@ import { nextEntryPrefix } from '../utils/listLines';
 import { dictionaryLine, newDictionaryTerms } from './profileResolution';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
-import { isTemplateFile, noteFields } from './presetFile';
+import { isTemplateFile, noteBody, noteFields } from './presetFile';
 
 /**
  * Quiet period before note edits are written to data.json, in milliseconds.
@@ -36,16 +36,6 @@ import { isTemplateFile, noteFields } from './presetFile';
  * and each save is a `modify`; data.json follows once the typing pauses.
  */
 const PERSIST_DEBOUNCE_MS = 2000;
-
-/**
- * The text of a note below its frontmatter. The frontmatter describes the file
- * (its tags, its aliases) and is no part of the glossary or prompt under it.
- * @param content - The note as read
- * @returns Everything after the frontmatter block, or the whole note
- */
-function noteBody(content: string): string {
-	return content.slice(getFrontMatterInfo(content).contentStart);
-}
 
 /**
  * A note with lines added after its last line of text. The note is the user's
@@ -216,7 +206,7 @@ export class ProfileNoteStore {
 		let content: string;
 		try {
 			// Read from the vault, never from an open editor through
-			// readNoteText: Obsidian reports a `modify` before the editor loads
+			// readNoteContent: Obsidian reports a `modify` before the editor loads
 			// the new text, so the editor still holds the text a write such as
 			// a roster append has just replaced.
 			content = await this.app.vault.cachedRead(file);

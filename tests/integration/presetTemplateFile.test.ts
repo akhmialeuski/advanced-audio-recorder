@@ -416,6 +416,18 @@ describe('a template file stored in data.json', () => {
 		expect(stored('daily')?.noteTemplate).toBe(DAILY_SYNC_TEMPLATE);
 		expect(stored(STORED_TEMPLATE.id)).not.toHaveProperty('noteTemplate');
 	});
+
+	it('drops the note template of a preset that names no file, which is one of options', () => {
+		const settings = mergeSettings({
+			profiles: [
+				{ ...templateFilePreset(DAILY_SYNC_FILE), sourcePath: '' },
+			],
+		});
+
+		expect(
+			settings.profiles.find((profile) => profile.id === 'daily'),
+		).not.toHaveProperty('noteTemplate');
+	});
 });
 
 describe('the form of a preset kept as a template file', () => {
@@ -460,6 +472,20 @@ describe('the form of a preset kept as a template file', () => {
 			shown: true,
 			desc: SET_BY_FILE,
 		});
+	});
+
+	it('shows no form for a preset switched to a template file with none picked yet', () => {
+		const typed: Profile = {
+			id: 'awaiting',
+			kind: ProfileKindId.RunPreset,
+			name: 'Awaiting',
+			body: 'engine: gemini',
+		};
+
+		expect(isTemplateFile(typed)).toBe(false);
+		expect(
+			presetForm(settingsWith(typed), typed, () => 'templateFile'),
+		).toEqual([]);
 	});
 
 	it('writes nothing into a preset whose options are read from its file', () => {
