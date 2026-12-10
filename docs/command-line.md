@@ -22,10 +22,16 @@ The Obsidian desktop app takes commands from a terminal, and Advanced Audio Reco
 
 The command line is Obsidian's own; the plugin only adds commands. Turn it on under **Settings > General > Command line interface** and register the `obsidian` command as [Obsidian's help](https://obsidian.md/help/cli) describes. Obsidian must be running: commands run inside the app, with its vault, settings and API keys.
 
-A command acts on the vault of the terminal's working directory, else the one active in the app. Name another with `vault=` first. `obsidian help` lists every command with a line of help.
+A command acts on the vault of the terminal's working directory, else the one active in the app. Name another with `vault=` first:
 
 ```bash
 obsidian vault=Work advanced-audio-recorder
+```
+
+Every command, with a line of help:
+
+```bash
+obsidian help
 ```
 
 ## One action, three places
@@ -148,7 +154,16 @@ Transcription is switched off in settings.
 | `device`             | Lists the audio inputs, the chosen one marked with `*`, or chooses one.                           | `id=<device id>`, `name=<part of its name>` |
 
 - A marker without `label` is numbered as the dialog would; `recording-marker` without `kind` uses the last kind.
-- **Saves run in the background**, so `stop` answers once capture ended and the save is queued. With `wait` it answers when the file is written (or why the save failed). The status line counts saves still running: `Idle. A recording started now is saved as WEBM. One stopped recording is still being saved.`
+- **Saves run in the background**, so `stop` answers once capture ended and the save is queued. With `wait` it answers when the file is written (or why the save failed), which a script that reads the file next needs. The status line counts saves still running, for example after a `stop` without `wait`:
+
+```text
+Idle. A recording started now is saved as WEBM. One stopped recording is still being saved.
+```
+
+```bash
+obsidian advanced-audio-recorder:stop wait
+```
+
 - **System audio cannot be started from a terminal.** **Include system audio** or a track whose source is **System audio (this computer)** needs a user action in a focused Obsidian window, so `record` refuses with the reason; start it from the ribbon, palette or a hotkey. A loopback **input device** has no such limit (see [Recording a call with its remote participants](use-cases/meeting-notes-workflow.md#recording-a-call-with-its-remote-participants)).
 
 ## A recording
@@ -227,6 +242,10 @@ With `map` it renames exactly as the [rename dialog](transcription-speakers.md#n
 | `broad`                     | Also rewrites notes that carry no timecode link to the recording.                                                      |
 | `undo`                      | Reverts the last rename instead.                                                                                       |
 | `profile=<profile>`         | The participant profile the names are added to, or `none`. Defaults to the one the recording was transcribed with.     |
+
+```bash
+obsidian advanced-audio-recorder:chapters file=standup
+```
 
 `chapters` generates chapters as [Generate chapters from transcript](transcription.md#auto-chapters) does. A recording with generated chapters is refused unless `replace` is given; hand-made markers are always kept. `profile=`, `llm=` and `model=` choose what the dialog's pickers would and are kept as defaults.
 

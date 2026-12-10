@@ -19,7 +19,12 @@ Start a capture from the ribbon or the command palette, watch live feedback in t
 
 ## Starting a recording
 
-Click the **microphone icon** in the left ribbon, or run **Start/stop recording** from the command palette (`Ctrl/Cmd + P`). No hotkey is assigned by default; set one under **Settings > Hotkeys**. On desktop you can also script it from a terminal (`obsidian advanced-audio-recorder:record` / `:stop`; see [Command line](command-line.md)), except a session that records this computer's own output, which needs a click in Obsidian.
+Click the **microphone icon** in the left ribbon, or run **Start/stop recording** from the command palette (`Ctrl/Cmd + P`). No hotkey is assigned by default; set one under **Settings > Hotkeys**. On desktop you can also start and stop it from a terminal, except a session that records this computer's own output, which needs a click in Obsidian. See [Command line](command-line.md).
+
+```bash
+obsidian advanced-audio-recorder:record
+obsidian advanced-audio-recorder:stop
+```
 
 The plugin remembers the **active note and cursor** at start (see [Where the link goes](#where-the-link-goes)), and a `Recording started` notice confirms the session. If it cannot start, it says why:
 
