@@ -58,7 +58,7 @@ The first two open the **Transcribe audio** dialog; the automatic path opens it 
 
 | Engine                              | Type                        | Limit per request | Diarization | Network  |
 | ----------------------------------- | --------------------------- | ----------------- | ----------- | -------- |
-| **Whisper API (OpenAI-compatible)** | Cloud (OpenAI, Groq, --�)   | 25 MB (hard)      | Opt-in¹     | Required |
+| **Whisper API (OpenAI-compatible)** | Cloud (OpenAI, Groq, …)     | 25 MB (hard)      | Opt-in¹     | Required |
 | **Deepgram**                        | Cloud (pre-recorded API)    | 2 GB              | Yes         | Required |
 | **Google Gemini**                   | Cloud (multimodal)          | 2 GB              | Yes         | Required |
 | **Mistral Voxtral**                 | Cloud (batch transcription) | 1 GB              | Yes         | Required |
@@ -78,7 +78,7 @@ OpenAI's speech-to-text API or any compatible host such as **Groq**. The **defau
 | Setting                             | Description                                                                            | Default                     |
 | ----------------------------------- | -------------------------------------------------------------------------------------- | --------------------------- |
 | **Base URL**                        | Endpoint base, e.g. `https://api.openai.com/v1` or a Groq URL. Shared with OpenAI.     | `https://api.openai.com/v1` |
-| **OpenAI API key**                  | Shared with the OpenAI post-processing engine.                                         | ---                         |
+| **OpenAI API key**                  | Shared with the OpenAI post-processing engine.                                         | -                           |
 | **Endpoint returns speaker labels** | Turn on only if your server diarizes; enables **Speaker diarization** for this engine. | Off                         |
 | **Model**                           | Must return `verbose_json` with segment timestamps.                                    | `whisper-1`                 |
 | **Upload chunk size**               | MB per WAV chunk when a file is too large to upload whole. 1-24.                       | 24                          |
@@ -178,7 +178,7 @@ A lesson, an interview with an interpreter or a bilingual meeting transcribes ba
 
 ```text
 0:33 - Speaker 2: Możemy od razu po polsku, czy chciałby pan na początku
-0:35 - Speaker 2: по-ук�-аїнськи щось мені повідомити?
+0:35 - Speaker 2: по-українськи щось мені повідомити?
 14:27 - Speaker 2: Jest? Dobrze. Andrzej to mój przyjaciel.
 ```
 
@@ -234,7 +234,7 @@ Under **Transcript output**:
 | **Speaker format**             | Wraps `{speaker}` (needs diarization)                                                  | `**{speaker}**`                |
 | **Line format**                | Arranges `{timestamp}`, `{speaker}`, `{text}`                                          | `{timestamp} {speaker} {text}` |
 
-Empty parts vanish without leaving gaps. Avoid wrapping `{time}` in `[ ]` while links are on. Any `[[--�]]` or `![[--�]]` inside transcribed text is escaped. With the defaults a diarized transcript reads:
+Empty parts vanish without leaving gaps. Avoid wrapping `{time}` in `[ ]` while links are on. Any `[[…]]` or `![[…]]` inside transcribed text is escaped. With the defaults a diarized transcript reads:
 
 ```markdown
 ## Transcript
