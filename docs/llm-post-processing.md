@@ -60,7 +60,7 @@ Each task has a catalogue of named prompts, shown below **Post-processing task**
 | **Custom**                    | **Custom instruction profiles** | Nothing appended; include your own language directive                                |
 | **Structure with a template** | **Note template profiles**      | Model told to write in the transcript's language; a part's `language` overrides it   |
 
-- A profile is a page with the prompt, a switch (named after the task) making it the one in use, and rename and delete, like dictionary and participant profiles. Each task ships a **Default** profile; **Clean up** also ships **Language lesson** (not in use until picked). A prompt from an older version moved into **Default**.
+- A profile is a page with the prompt, a switch (named after the task) making it the one in use, and rename and delete, like dictionary and participant profiles. Clean up, Summarize and Custom each ship a **Default** profile, and **Clean up** also ships **Language lesson** (not in use until picked). Translate ships none, so it starts on None and uses the built-in prompt. A prompt from an older version moved into **Default**.
 - Add profiles for what you run: a cleanup for interviews and one for lectures, a summary for standups and one for client calls.
 - A prompt can be [read from a note](transcription-dictionary.md#profiles-read-from-a-note) (**Source** set to **Note**), sent verbatim with its Markdown and read again at each run. A missing or unreadable note keeps the last text, the entry says **Note missing**, and the run names it in a notice.
 - **None** on Clean up, Summarize or Translate falls back to the built-in default. **Custom** has no default: with None or an empty profile the model only gets `Process the following transcript as instructed.`, so keep a profile selected.
@@ -277,7 +277,7 @@ Under **Settings > Advanced Audio Recorder > Transcription > LLM post-processing
 | **Translate into**              | Target language, English when empty (Translate)                                   | empty                     |
 | **Cleanup prompt profiles**     | Prompts for Clean up; None = built-in default                                     | Default profile           |
 | **Summary prompt profiles**     | Prompts for Summarize; None = built-in default                                    | Default profile           |
-| **Translation prompt profiles** | Prompts for Translate; None = built-in default                                    | Default profile           |
+| **Translation prompt profiles** | Prompts for Translate; None = built-in default                                    | None                      |
 | **Custom instruction profiles** | Instructions sent verbatim (Custom)                                               | Default profile           |
 | **Note template profiles**      | Templates whose parts the model fills; None keeps the transcript                  | None                      |
 | **Template output**             | Into the recording's note / As a note of its own                                  | Into the recording's note |

@@ -107,7 +107,7 @@ The **Post-processing task** dropdown selects what Claude does with the transcri
 | **Translate** | Rewrites the transcript in the language named in **Translate into**, keeping the original. | Ships with a default prompt, and the target language is appended automatically. |
 | **Custom**    | Follows your own instruction verbatim.                                                     | Sent exactly as written - no language clause is added, so you control language. |
 
-- The cleanup, summary, and translation profiles are editable but ship with sensible defaults. The plugin appends the transcript's language to the first two automatically, so the result stays in the source language, and the target language to the third.
+- The cleanup and summary profiles are editable and ship with a **Default** profile; translation ships none and uses the built-in prompt until you add one. The plugin appends the transcript's language to the first two automatically, so the result stays in the source language, and the target language to the third.
 - The custom instruction is sent **verbatim** - include any language, tone, or formatting directives yourself.
 
 For a deeper explanation of the tasks and prompts, see [LLM post-processing](../llm-post-processing.md).
