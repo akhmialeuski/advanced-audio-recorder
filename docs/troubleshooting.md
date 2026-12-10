@@ -29,15 +29,7 @@ All three diagnostics tools live at the bottom of the settings tab, under **Sett
 
 ### Test recording
 
-**Test recording** is the fastest way to confirm that your selected input device and recording format actually work, without saving anything to your vault. It records a short clip with your current settings and lets you play it straight back.
-
-1. Open **Settings > Advanced Audio Recorder** and scroll to **Diagnostics**.
-2. Click **Start test** next to **Test recording**.
-3. The control shows `● Recording... (5 seconds)`. Speak or make a sound.
-4. After 5 seconds it stops and shows `Test recording complete. Listen below:` with a small inline audio player.
-5. Press play on that inline player to hear the clip.
-
-What it tells you:
+**Test recording** confirms that the selected input device and format work, without saving anything to the vault. Click **Start test**, speak while it shows `● Recording... (5 seconds)`, then play the clip from the inline player under `Test recording complete. Listen below:`. It uses exactly the same device, sample rate, bitrate and input processing as a real recording, and the clip is discarded when you leave the section.
 
 - **You hear your audio back** - the device, sample rate, browser input processing, and format all work. Live recording should work too.
 - **The clip is silent** - the microphone is muted, the wrong input device is selected, or the OS is blocking microphone access. See [No sound is recorded](#no-sound-is-recorded).
@@ -45,21 +37,11 @@ What it tells you:
 - **`Test recording produced no data. Try a different format or device.`** - capture started but no audio came through; switch the input device or format and retry.
 - **`Test recording failed: <message>`** - capture could not start; the message carries the cause (most often a denied microphone permission).
 
-The test uses exactly the same input device, sample rate, bitrate, and browser input processing (noise suppression, echo cancellation, automatic gain control) as a real recording, so it is a faithful preview. Nothing is written to disk - when you leave the section the clip is discarded.
-
 ![The Diagnostics section with the Test recording row and its Start test button, the System info row and the Debug mode toggle](images/settings-diagnostics.png)
 
 ### System info
 
-**System info** gathers everything needed to diagnose an environment problem into a single JSON snapshot you can paste into a bug report.
-
-1. Open **Settings > Advanced Audio Recorder** and scroll to **Diagnostics**.
-2. Click the **System info** row.
-3. A modal titled **System diagnostics** opens with the full JSON.
-4. Click **Copy to clipboard** (the button briefly reads **Copied!**).
-5. Paste the JSON into your bug report or wherever you need it.
-
-The snapshot contains the following groups:
+**System info** opens a **System diagnostics** window with a JSON snapshot of the environment and a **Copy to clipboard** button. It contains:
 
 | Group                       | What it includes                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,18 +57,7 @@ The snapshot never contains your API keys, transcripts, or note contents - only 
 
 ### Debug mode
 
-**Debug mode** turns on verbose logging so you (or a maintainer) can see exactly what the plugin did step by step. It is off by default.
-
-1. Open **Settings > Advanced Audio Recorder > Diagnostics** and turn on **Debug mode**.
-2. Reproduce the problem.
-3. Open the developer console: **View > Toggle Developer Tools**, or press `Ctrl/Cmd + Shift + I`.
-4. Open the **Console** tab and look for entries prefixed with `[AudioRecorder]`.
-5. Copy the relevant lines into your bug report.
-
-Notes:
-
-- Leave Debug mode **off** for everyday use - verbose logging adds noise and a small overhead. Turn it on only while reproducing an issue, then turn it back off.
-- If your environment blocks the developer console, capture the System info JSON instead and describe the symptoms in detail; that is usually enough for a first diagnosis.
+**Debug mode** (off by default) turns on verbose logging. Turn it on, reproduce the problem, open **View > Toggle Developer Tools** (`Ctrl/Cmd + Shift + I`) and copy the **Console** lines prefixed `[AudioRecorder]`. Turn it off again afterwards, since it adds noise and a little overhead. Where the console is blocked, the System info JSON and a clear description are usually enough.
 
 ---
 
@@ -94,15 +65,8 @@ Notes:
 
 ### No sound is recorded
 
-The recording finishes but the file is silent, or **Test recording** plays back nothing.
-
-1. Run **Test recording** (see [above](#test-recording)) to isolate the problem to capture rather than playback.
-2. Check the **input device** through either surface - both write your choice to settings:
-    - **Settings > Audio input** is the settings UI; pick the correct microphone from the dropdown. A freshly plugged-in device may need the dropdown to refresh - it auto-refreshes on device changes.
-    - **Select audio input device** is a command that opens a _separate_ quick-pick list of the detected microphones, and choosing one saves it immediately and shows a confirmation notice.
-
-    See [Switching the input device](recording.md#switching-the-input-device) for details.
-
+1. Run [Test recording](#test-recording) to tell capture problems from playback ones.
+2. Check the **input device** under **Settings > Audio input** or with the **Select audio input device** command. See [Switching the input device](recording.md#switching-the-input-device).
 3. Confirm the OS and Obsidian both have **microphone permission**. On macOS, check **System Settings > Privacy & Security > Microphone**. On Windows, check **Settings > Privacy > Microphone**.
 4. Make sure the microphone is not muted in hardware or in the OS mixer, and that the input level is non-zero.
 5. With **Input level meter** enabled (**Settings > Audio processing & feedback**), watch the meter move when you speak - a flat meter means no signal is reaching the plugin.
@@ -134,9 +98,8 @@ The recording plays back entirely in one ear. This is the normal result of recor
 
 ### A recording format is not available
 
-The format dropdown is missing an option, **Test recording** reports `Format "<format>" is not supported in this browser.`, or a recording produces an empty file.
+The format is missing from the dropdown, **Test recording** says it is not supported, or a recording is empty. Availability depends on the platform and the Electron build Obsidian ships.
 
-- Format availability depends on your platform and the Electron/Chromium build Obsidian ships. Not every format can be captured everywhere.
 - **Online** formats (WebM, OGG, WAV, MP4, M4A) are written in real time by `MediaRecorder`; if the browser does not support a format's MIME type it cannot be used.
 - **Offline** formats (MP3, FLAC, AAC, and the offline paths for MP4/M4A) are re-encoded after the recording stops and do not depend on `MediaRecorder` support; the settings dropdown marks them **(offline)**.
 - Open **System info** and look at **Audio capabilities > supported formats** and **codec support** to see exactly what this environment offers, and at **Active recording config** to see the resolved MIME type and whether it is supported.
@@ -145,8 +108,6 @@ The format dropdown is missing an option, **Test recording** reports `Format "<f
 See also: [Formats and containers](formats.md), [File operations](file-operations.md).
 
 ### Conversion fails
-
-**Convert audio format** errors out or produces an unexpected result.
 
 - Confirm the **target format** is available in this environment (see [above](#a-recording-format-is-not-available)). Offline targets (MP3, FLAC) are re-encoded with the bundled encoders and do not need browser support; online targets do.
 - Verify the **source file is valid and decodable**: right-click it and choose **Audio file info**. A 0-byte file, an empty duration, or an unknown codec means the source itself is the problem, not the conversion.
@@ -157,20 +118,7 @@ See also: [File operations](file-operations.md), [Formats and containers](format
 
 ### Recording is slow to save
 
-After you stop, the status bar shows a save sequence and the ribbon switches to a save icon before the embed link appears.
-
-Saving runs through these stages, shown as a percentage in the status bar:
-
-| Progress | Stage            |
-| -------- | ---------------- |
-| 0%       | Saving           |
-| 20%      | Flushing buffers |
-| 40%      | Assembling audio |
-| 60%      | Writing file     |
-| 80%      | Cleaning up      |
-| 100%     | Saved            |
-
-This is normal, and longer recordings naturally take longer to assemble and write. If saving is unusually slow:
+After you stop, the status bar counts through the save stages (Saving 0%, Flushing buffers 20%, Assembling audio 40%, Writing file 60%, Cleaning up 80%, Saved 100%) before the link appears. Longer recordings take longer. If saving is unusually slow:
 
 - For long recordings, prefer **WAV** (PCM streaming) - it is the most reliable for long sessions. Offline formats (MP3, FLAC) re-encode the whole recording after stop, which takes additional time and CPU.
 - Enable **automatic splitting** (**Settings > Audio splitting**) so long recordings are written as fixed-duration parts instead of one large file.
@@ -181,8 +129,6 @@ See also: [Recording](recording.md), [Splitting recordings](splitting.md).
 
 ### Waveform not showing or player not enhanced
 
-You see Obsidian's plain audio bar, or the enhanced player loads but the waveform is missing.
-
 - The enhanced player can be turned off. Check that **Enhanced audio player** is on under **Settings > Audio player**, and that **Show waveform** is on with it.
 - The enhanced player applies to **audio-only** files. A file that contains a **video track**, or a file the app cannot decode, keeps Obsidian's built-in player. Files are classified by their container metadata, not by extension, so renaming a file does not change this.
 - For very large or slowly decoding files, the player **falls back to a plain seekable bar** above a certain size or when the audio cannot be decoded. This is expected behaviour, not a bug - playback and seeking still work.
@@ -192,8 +138,6 @@ You see Obsidian's plain audio bar, or the enhanced player loads but the wavefor
 See also: [Enhanced audio player](audio-player.md), [Settings reference](settings-reference.md#audio-player).
 
 ### Transcription errors
-
-Transcription stops with an error, or the progress dialog reports a failure.
 
 | Symptom                                                        | Cause and fix                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -207,8 +151,8 @@ Transcription stops with an error, or the progress dialog reports a failure.
 | `Word-level timestamps` greyed out                             | Only **Whisper API** reads that request. **Deepgram** and **AssemblyAI** return per-word timing on every run, and **Gemini**, **Mistral Voxtral** and **Local whisper.cpp** return segment-level timing only, so on those five the switch shows what the engine does and cannot be changed.                                                                                                                                                                             |
 | Speaker names change in a long Gemini transcript               | Gemini transcribes a recording longer than 10 minutes in parts, and their speakers are matched on the 30 seconds neighbouring parts share. A stretch nobody speaks in leaves nothing to match on. Merge the labels with **Rename speakers**.                                                                                                                                                                                                                            |
 | One speaker detected as two (or more)                          | Diarization split one person across labels. In **Rename speakers**, give every row that is really that person the same name and confirm the merge; their lines become one speaker in every output. It cannot be reversed - merged lines read identically afterwards - so only a new transcription brings separate labels back.                                                                                                                                          |
-| Two speakers merged into one line                              | Diarization gave one person's words to another speaker. Select those words in the transcript line, right-click, and choose **Split selection into another speaker** to give them to the right speaker (or a new one) and fix their times. See [Splitting a line between speakers](transcription-speakers.md#splitting-a-line-between-speakers).                                                                                                                                  |
-| One turn cut into several lines                                | Diarization heard a pause as a change of speaker, or gave a few words in the middle of a turn to someone else. Select the lines, right-click, and choose **Merge selected lines into one**. Play the passage to check it and pick its speaker, and the lines become one in the note and the transcript files. See [Merging lines into one](transcription-speakers.md#merging-lines-into-one).                                                                                    |
+| Two speakers merged into one line                              | Diarization gave one person's words to another speaker. Select those words in the transcript line, right-click, and choose **Split selection into another speaker** to give them to the right speaker (or a new one) and fix their times. See [Splitting a line between speakers](transcription-speakers.md#splitting-a-line-between-speakers).                                                                                                                         |
+| One turn cut into several lines                                | Diarization heard a pause as a change of speaker, or gave a few words in the middle of a turn to someone else. Select the lines, right-click, and choose **Merge selected lines into one**. Play the passage to check it and pick its speaker, and the lines become one in the note and the transcript files. See [Merging lines into one](transcription-speakers.md#merging-lines-into-one).                                                                           |
 | Play buttons greyed out in **Rename speakers**                 | That recording's roster was stored before speaker samples existed, so it carries no timings. Transcribe it once more with **Speaker diarization** on and the buttons come back.                                                                                                                                                                                                                                                                                         |
 | Local `whisper.cpp` fails to start                             | Check the **binary path** and **model path** (an absolute path to a GGML `.bin` file). Make sure the binary is executable and the model file exists.                                                                                                                                                                                                                                                                                                                    |
 | Local `whisper.cpp` run stopped before it finished             | The process outlived **Local run timeout** (default 120 minutes, range 1-720). Raise it, or point the engine at a smaller model: a large model on a slow CPU can take longer than the recording itself.                                                                                                                                                                                                                                                                 |
@@ -224,8 +168,6 @@ See also: [Transcription](transcription.md), [LLM post-processing](llm-post-proc
 
 ### Audio cleanup errors
 
-The **Clean up audio** dialog refuses a file or fails during processing.
-
 - **"Audio file is too large to clean up here"** - the file exceeds the 1 GB on-disk limit, or it decodes to more samples than the working set allows. Split it first with **Split audio into parts** and clean each part.
 - **"Audio is too long to clean up here"** - the file exceeds the two-hour limit. Split it into parts and clean each part.
 - **"The file contains no decodable audio data"** - the file is empty or its container/codec cannot be decoded by the app. Check it with **Audio file info**, or convert it first.
@@ -234,8 +176,6 @@ The **Clean up audio** dialog refuses a file or fails during processing.
 For the full list of cleanup messages, parameter ranges, and quality tips, see [Audio cleanup > Troubleshooting](audio-cleanup.md#troubleshooting).
 
 ### Settings not saving
-
-Your changes do not persist, or you see a notice about the settings file.
 
 - If `data.json` is **missing**, the plugin auto-restores your settings from `data.json.bak` (a backup it refreshes on every successful load and save) and shows **"Settings were restored from the backup file."** No action is needed - `data.json` is recreated immediately.
 - If `data.json` **exists but cannot be read**, the plugin protects the stored file: it keeps the current session running on the backup (or on defaults), **disables saving**, and shows a notice ending with **"Restart Obsidian to recover."** Changes you make now will not persist until you restart.
@@ -252,45 +192,16 @@ See also: [Settings reference](settings-reference.md).
 
 The microphone icon of the [recording panel](recording-panel.md) is no longer among the sidebar tabs.
 
-The plugin puts the panel in the right sidebar only once per device, the first time it runs there. A panel that was closed, by its tab's close button or by **Close** in the tab's right-click menu, stays closed, just as a closed **Outline** or **Backlinks** pane does. Nothing is lost: the panel reads everything it shows from the recordings and their stored data.
-
-To bring it back:
-
-1. Open the command palette with `Ctrl+P` (`Cmd+P` on macOS).
-2. Run **Open the recording panel**.
-
-The panel opens in the right sidebar and is shown. From then on Obsidian keeps it in the layout of that device, wherever you drag it.
+The plugin places the panel in the right sidebar only the first time it runs on a device. A closed panel stays closed, like a closed **Outline** pane, and nothing is lost. Run **Open the recording panel** from the command palette to bring it back; Obsidian then keeps it in that device's layout.
 
 ---
 
 ## Collecting diagnostics for a bug report
 
-When you open an issue, attach the diagnostics below so the problem can be reproduced quickly. This mirrors the [Bug reporting guide](BUG_REPORTING_GUIDE.md), which has the full checklist and an example report.
-
-1. **Update and isolate.** Update the plugin to the latest version, restart Obsidian, and (if you can) temporarily disable other plugins to rule out conflicts.
-2. **Write reproduction steps.** Note the exact format and bitrate, single- vs multi-track, recording length, and what you clicked or which command you ran.
-3. **State expected vs actual** behaviour.
-4. **Capture System info.** Open **Settings > Advanced Audio Recorder > Diagnostics** and click the **System info** row, then click **Copy to clipboard** and paste the JSON into the report.
-5. **Capture Audio file info** (when a specific file is involved). Right-click the file, choose **Audio file info**, click **Copy as Markdown**, and paste it in.
-6. **Capture console logs** (optional, advanced). Enable **Debug mode**, reproduce the issue, open **View > Toggle Developer Tools**, and copy the `[AudioRecorder]` log lines.
-7. **Attach a screenshot or screen recording** if the problem is visual.
-
----
+The [Bug reporting guide](BUG_REPORTING_GUIDE.md) has the full checklist and an example. In short: update the plugin and restart Obsidian, write the steps with the format, track count and length you used, state expected versus actual behaviour, and attach the **System info** JSON, the **Audio file info** of the file involved (**Copy as Markdown**), the `[AudioRecorder]` console lines from **Debug mode** if you can, and a screenshot for visual problems.
 
 ## Where to report
 
-Report bugs and request features on GitHub: [Advanced Audio Recorder Issues](https://github.com/akhmialeuski/advanced-audio-recorder/issues). Use the **Bug report** template, which includes all the sections above.
-
-Before filing, it is worth a quick look at the relevant deep-dive guide - the fix is often a setting:
-
-- [Recording](recording.md) and [Crash recovery](recording.md#crash-recovery)
-- [Multi-track recording](multi-track-recording.md)
-- [Formats and containers](formats.md) and [File operations](file-operations.md)
-- [Splitting recordings](splitting.md)
-- [Enhanced audio player](audio-player.md)
-- [Audio cleanup](audio-cleanup.md)
-- [Transcription](transcription.md) and [LLM post-processing](llm-post-processing.md)
-- [Settings reference](settings-reference.md)
-- [Bug reporting guide](BUG_REPORTING_GUIDE.md)
+Use the **Bug report** template at [Advanced Audio Recorder Issues](https://github.com/akhmialeuski/advanced-audio-recorder/issues). The guide for the feature involved, linked from the [documentation index](index.md), often names the setting that fixes it.
 
 If the plugin saves you time, consider supporting its development: [Buy Me A Coffee](https://coff.ee/akhmelevskiy).
