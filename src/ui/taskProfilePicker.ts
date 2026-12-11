@@ -18,9 +18,8 @@ import { TEMPLATE_OUTPUT_OPTIONS } from '../settings/labels';
 import type { TemplateOutput } from '../transcription/llmPostProcess';
 import { optionLabel } from '../transcription/runOptionTables';
 import {
-	routeReasonText,
+	routeDescription,
 	type TemplateRoute,
-	unknownTemplateText,
 } from '../templates/templateRouting';
 import {
 	ProfileKindId,
@@ -57,8 +56,7 @@ function pickerDescription(
 		profile !== undefined &&
 		profile.id === route.templateId;
 	return [
-		routed ? unknownTemplateText(route, profile.name) : '',
-		routed ? `Applies, ${routeReasonText(route)}.` : '',
+		routed ? routeDescription(route, profile.name, 'Applies') : '',
 		profileText.status(profile),
 	]
 		.filter((sentence) => sentence !== '')

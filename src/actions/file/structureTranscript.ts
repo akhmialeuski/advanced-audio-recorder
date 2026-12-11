@@ -15,7 +15,7 @@ import {
 } from '../../obsidian/cliArgs';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../../settings/labels';
 import { TEMPLATE_PARAM } from '../../transcription/runOptionTables';
-import { isRefusal } from '../../utils/refusal';
+import { isRefusal, type Refusable } from '../../utils/refusal';
 import {
 	ProfileKindId,
 	findProfile,
@@ -129,7 +129,7 @@ async function cliTemplate(
 	settings: AudioRecorderSettings,
 	name: string | null,
 	notePath: string,
-): Promise<{ id: string; unknown: string } | { refusal: string }> {
+): Promise<Refusable<{ id: string; unknown: string }>> {
 	const templates = profilesOfKind(
 		settings.profiles,
 		ProfileKindId.LlmTemplate,
@@ -139,7 +139,7 @@ async function cliTemplate(
 			(template) => template.name.toLowerCase() === name.toLowerCase(),
 		);
 		return named
-			? { id: named.id, unknown: '' }
+			? { value: { id: named.id, unknown: '' } }
 			: {
 					refusal: `No note template is called "${name}". There are: ${templates.map((template) => template.name).join(', ') || 'none'}.`,
 				};
@@ -163,7 +163,9 @@ async function cliTemplate(
 	// A property naming no template falls back to the settings' selection,
 	// or past it to the template last applied when nothing is selected, and
 	// the answer names the one used before what the run did.
-	return { id: used.id, unknown: unknownTemplateText(route, used.name) };
+	return {
+		value: { id: used.id, unknown: unknownTemplateText(route, used.name) },
+	};
 }
 
 /**
@@ -200,15 +202,16 @@ async function structureOnSettings(
 		return output.refusal;
 	}
 	const notePath = targetNote(context);
-	const template = await cliTemplate(
+	const picked = await cliTemplate(
 		context,
 		settings,
 		cliText(args, TEMPLATE_PARAM),
 		notePath,
 	);
-	if ('refusal' in template) {
-		return template.refusal;
+	if (isRefusal(picked)) {
+		return picked.refusal;
 	}
+	const template = picked.value;
 	const source = await loadTranscriptLines(
 		services.app,
 		file,
