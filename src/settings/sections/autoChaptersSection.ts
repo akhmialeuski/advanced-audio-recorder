@@ -46,7 +46,7 @@ export function autoChaptersGroup(
 			},
 			engineChoiceRow(
 				optionLabel('chaptersllm'),
-				'Which engine divides a transcript into chapters. Set it up under Engines.',
+				optionHelp('chaptersllm', settings),
 				LLM_JOBS.autoChapters.key,
 				enabled,
 			),

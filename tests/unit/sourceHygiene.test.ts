@@ -9,7 +9,8 @@
  * escape, which is what this checks nobody has gone back on.
  */
 
-import { readFileSync, readdirSync } from 'fs';
+import { readFileSync } from 'fs';
+import { typeScriptFiles } from '../helpers/sourceFiles';
 import { join, relative } from 'path';
 
 /** The trees whose files are shipped or compiled, and so must stay text. */
@@ -26,25 +27,6 @@ const SOURCE_ROOT = join(__dirname, '../..', 'src');
  * makes git stop treating the file as text.
  */
 const ALLOWED_CONTROL_BYTES = new Set([0x09, 0x0a, 0x0d]);
-
-/**
- * Every TypeScript file under a directory, walked rather than globbed so the
- * check covers files added after it was written.
- * @param dir - Directory to walk
- * @returns Absolute paths of the TypeScript files below it
- */
-function typeScriptFiles(dir: string): string[] {
-	const found: string[] = [];
-	for (const entry of readdirSync(dir, { withFileTypes: true })) {
-		const full = join(dir, entry.name);
-		if (entry.isDirectory()) {
-			found.push(...typeScriptFiles(full));
-		} else if (entry.name.endsWith('.ts')) {
-			found.push(full);
-		}
-	}
-	return found;
-}
 
 describe('the source tree stays text', () => {
 	it('holds no control byte that would make git call a module binary', () => {

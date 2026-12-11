@@ -214,7 +214,10 @@ export class ChapterGenerationModal extends PluginModal {
 				),
 			)
 			.addDropdown((dropdown) => {
-				dropdown.addOption('', 'None (base prompt only)');
+				dropdown.addOption(
+					'',
+					profileKind(ProfileKindId.ChapterPrompt).noneLabel,
+				);
 				for (const profile of profiles) {
 					dropdown.addOption(profile.id, profile.name);
 				}

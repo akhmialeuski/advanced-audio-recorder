@@ -9,7 +9,8 @@
  */
 
 import { optionLabel } from 'src/transcription/runOptionTables';
-import { noSelectedProfiles } from 'src/settings/profiles';
+import { noSelectedProfiles, ProfileKindId } from 'src/settings/profiles';
+import { profileKind } from 'src/settings/profileKinds';
 import type { App, TFile } from 'obsidian';
 import { ChapterGenerationModal } from 'src/ui/ChapterGenerationModal';
 import { mergeSettings } from 'src/settings/settingsSerialization';
@@ -307,6 +308,17 @@ describe('ChapterGenerationModal run settings', () => {
 
 		expect(descriptionOf(modal, optionLabel('chaptersllm'))).toContain(
 			'the model picked here is the one transcription runs on too',
+		);
+	});
+
+	// The picker offers None under the kind's own label, as the settings and
+	// the Transcribe dialog do. It once read "None (base prompt only)".
+	it('offers None under the chapter guidance kind', async () => {
+		const { modal } = build();
+		await open(modal);
+
+		expect(at(dropdowns(modal), 0).options[0]?.textContent).toBe(
+			profileKind(ProfileKindId.ChapterPrompt).noneLabel,
 		);
 	});
 

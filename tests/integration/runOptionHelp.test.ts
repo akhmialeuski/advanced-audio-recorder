@@ -1,11 +1,13 @@
 /**
  * Tests that every row setting an option of a run says the same thing and is
- * disabled by the same rule, wherever it is drawn: the settings, the
- * Transcribe dialog, the chapter dialog and a preset's form.
+ * disabled by the same rule in the settings and the Transcribe dialog, that
+ * no surface under settings or ui words such a row or a None label by hand,
+ * and that a write moving a sentence rebuilds the settings tree.
  * @module tests/integration/runOptionHelp.test
  */
 
-import { readFileSync, readdirSync } from 'fs';
+import { readFileSync } from 'fs';
+import { typeScriptFiles } from '../helpers/sourceFiles';
 import { join, relative } from 'path';
 import {
 	HELPED_PARAMS,
@@ -14,6 +16,8 @@ import {
 } from 'src/transcription/runOptionHelp';
 import { RUN_PARAMS } from 'src/transcription/runOptionTables';
 import { mergeSettings } from 'src/settings/settingsSerialization';
+import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
+import { CONTROL_WRITE_EFFECTS } from 'src/settings/controlValues';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import {
 	diarizationUnavailableNote,
@@ -22,24 +26,10 @@ import {
 
 const ROOT = join(__dirname, '../..');
 
-/**
- * The TypeScript files under a directory of the source tree.
- * @param dir - The directory, relative to the repository
- */
-function sources(dir: string): string[] {
-	return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(
-		(entry) => {
-			const path = join(dir, entry.name);
-			if (entry.isDirectory()) {
-				return sources(path);
-			}
-			return entry.name.endsWith('.ts') ? [path] : [];
-		},
-	);
-}
-
 /** The files that draw rows of a run's options. */
-const SURFACES = [...sources('src/settings'), ...sources('src/ui')];
+const SURFACES = ['src/settings', 'src/ui'].flatMap((dir) =>
+	typeScriptFiles(join(ROOT, dir)),
+);
 
 describe('the sentences of the options of a run', () => {
 	it('are declared only for options a run has', () => {
@@ -88,11 +78,16 @@ describe('every surface reads them', () => {
 	// it. A row named for an option of a run takes its sentence from
 	// optionHelp, or from a profile's text, never from a literal of its own.
 	it('never gives a row named for an option a sentence of its own', () => {
-		const literal =
-			/name: (?:optionLabel|runOptionName)\([^)]*\),(?:\s*\/\/[^\n]*\n)*\s*(?:aliases:[^\n]*\n\s*)?desc:\s*['"`]/;
-		const offenders = SURFACES.filter((file) =>
-			literal.test(readFileSync(join(ROOT, file), 'utf-8')),
-		).map((file) => relative(ROOT, join(ROOT, file)));
+		// As a desc property, or as the argument after the label of a row
+		// helper such as engineChoiceRow.
+		const literals = [
+			/name: (?:optionLabel|runOptionName)\([^)]*\),(?:\s*\/\/[^\n]*\n)*\s*(?:aliases:[^\n]*\n\s*)?desc:\s*['"`]/,
+			/(?:optionLabel|runOptionName)\([^)]*\),\s*['"`]/,
+		];
+		const offenders = SURFACES.filter((file) => {
+			const text = readFileSync(file, 'utf-8');
+			return literals.some((literal) => literal.test(text));
+		}).map((file) => relative(ROOT, file));
 
 		expect(offenders).toEqual([]);
 	});
@@ -101,13 +96,60 @@ describe('every surface reads them', () => {
 	// chapter guidance picker of the dialog once said "None (base prompt)"
 	// while the settings said "None".
 	it('never labels None for a kind of profile by hand', () => {
-		const handLabel = /label: ['"`]None\b/;
+		// As a label property, or as the text of a dropdown's first option.
+		const handLabel = /(?:label:|addOption\(\s*''\s*,)\s*['"`]None\b/;
 		const offenders = SURFACES.filter(
 			(file) =>
 				!file.endsWith('profileKinds.ts') &&
-				handLabel.test(readFileSync(join(ROOT, file), 'utf-8')),
+				handLabel.test(readFileSync(file, 'utf-8')),
 		);
 
 		expect(offenders).toEqual([]);
+	});
+});
+
+// A row's sentence is a string the settings tab reads once per build of its
+// tree, so a write that changes a sentence must rebuild the tree: Include
+// speakers kept saying that nothing produces labels after diarization was
+// switched on. Every setting whose value moves a sentence is found here by
+// moving it, rather than listed by hand.
+describe('a write that changes a sentence', () => {
+	it('rebuilds the settings tree', () => {
+		const sentences = (settings: AudioRecorderSettings): string[] =>
+			HELPED_PARAMS.map((param) => optionHelp(param, settings));
+		const bases = Object.values(TRANSCRIPTION_PROVIDER_IDS).flatMap(
+			(provider) =>
+				[true, false].map((diarize) =>
+					mergeSettings({
+						transcriptionProvider: provider,
+						transcriptionDiarize: diarize,
+					}),
+				),
+		);
+		const moving = new Set<string>();
+		for (const base of bases) {
+			const before = sentences(base).join('\n');
+			for (const [key, value] of Object.entries(base)) {
+				const moved: unknown[] =
+					typeof value === 'boolean'
+						? [!value]
+						: key === 'transcriptionProvider'
+							? Object.values(TRANSCRIPTION_PROVIDER_IDS)
+							: [];
+				for (const next of moved) {
+					const after = sentences({ ...base, [key]: next });
+					if (after.join('\n') !== before) {
+						moving.add(key);
+					}
+				}
+			}
+		}
+
+		expect(moving.size).toBeGreaterThan(0);
+		expect(
+			[...moving].filter(
+				(key) => !CONTROL_WRITE_EFFECTS[key]?.reshapesTree,
+			),
+		).toEqual([]);
 	});
 });

@@ -57,7 +57,7 @@ export function llmGroup(
 				},
 				engineChoiceRow(
 					optionLabel('llm'),
-					'Which engine writes the post-processed transcript. Set it up under Engines.',
+					optionHelp('llm', settings),
 					LLM_JOBS.postProcess.key,
 					postProcessing,
 				),

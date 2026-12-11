@@ -67,7 +67,7 @@ export function transcriptionGroup(
 			// lists them by name alone.
 			transcriptionEngineChoiceRow(
 				optionLabel(ENGINE_PARAM),
-				'Which service transcribes a recording. Its endpoint, key and model are set on its page under Engines.',
+				optionHelp(ENGINE_PARAM, settings),
 				'transcriptionProvider',
 				enabled,
 			),

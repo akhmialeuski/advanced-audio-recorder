@@ -59,7 +59,7 @@ export function transcriptionAdvancedGroup(
 			},
 			engineChoiceRow(
 				optionLabel('agentsllm'),
-				'Which engine the context agents call between the two passes. Set it up under Engines.',
+				optionHelp('agentsllm', settings),
 				LLM_JOBS.contextAgents.key,
 				(): boolean =>
 					advanced() && settings.transcriptionAdvancedEnabled,

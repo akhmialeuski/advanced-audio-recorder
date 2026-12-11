@@ -2,13 +2,14 @@
  * What every row that sets an option of a run says under its name, and when
  * it cannot be changed.
  *
- * An option of a run is drawn in three places: its settings page, the
- * Transcribe dialog, and a preset's form. Each once wrote its own sentence and
- * its own rule for when the row is disabled, and the sentences drifted (the
- * dialog still said the length safeguard "stays in settings" after it became
- * an option of a run). The sentence and the rule are declared here, once per
- * option, and every surface reads them. A surface still decides whether it
- * shows a sentence at all: the dialog keeps most rows bare, so it stays short.
+ * The settings and the Transcribe dialog once each wrote their own sentence
+ * and their own rule for when a row is disabled, and the sentences drifted
+ * (the dialog still said the length safeguard "stays in settings" after it
+ * became an option of a run). Both read the sentence and the rule from here,
+ * once per option. A surface still decides whether it shows a sentence at
+ * all: the dialog keeps most rows bare, so it stays short. A preset's form
+ * shows every option, since a preset stores all of them, so it disables none
+ * and keeps its own placement notes.
  * @module transcription/runOptionHelp
  */
 
@@ -21,7 +22,14 @@ import {
 	wordTimestampsNote,
 	wordTimestampsSelectable,
 } from './providers/capabilities';
-import { POSTPROCESS_PARAM, TASK_PARAM } from './runOptionTables';
+import {
+	AGENTS_ENGINE_PARAM,
+	CHAPTERS_ENGINE_PARAM,
+	ENGINE_PARAM,
+	LLM_ENGINE_PARAM,
+	POSTPROCESS_PARAM,
+	TASK_PARAM,
+} from './runOptionTables';
 
 /** What the rows of one option say, and when they can be changed. */
 interface OptionHelp {
@@ -78,6 +86,18 @@ export const NO_SPEAKERS =
 
 /** Every option with a sentence of its own, by parameter. */
 const HELP: Readonly<Record<string, OptionHelp>> = {
+	[ENGINE_PARAM]: fixed(
+		'Which service transcribes a recording. Its endpoint, key and model are set on its page under Engines.',
+	),
+	[LLM_ENGINE_PARAM]: fixed(
+		'Which engine writes the post-processed transcript. Set it up under Engines.',
+	),
+	[CHAPTERS_ENGINE_PARAM]: fixed(
+		'Which engine divides a transcript into chapters. Set it up under Engines.',
+	),
+	[AGENTS_ENGINE_PARAM]: fixed(
+		'Which engine the context agents call between the two passes. Set it up under Engines.',
+	),
 	diarize: {
 		text: (settings) =>
 			canDiarize(settings)
