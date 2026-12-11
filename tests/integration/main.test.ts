@@ -1685,6 +1685,27 @@ describe('AudioRecorderPlugin transcription queue', () => {
 		}).not.toThrow();
 	});
 
+	// An action that grows a profile (a roster by a rename) changes the live
+	// settings outside the tab, and an open page still showing the old text
+	// would store it back over the change.
+	it('lets an action draw the open settings tab again', async () => {
+		const { plugin } = createPlugin([null]);
+		await plugin.onload();
+		const tab = at(asMockPlugin(plugin).settingTabs, 0);
+		const update = jest.spyOn(
+			tab as unknown as { update(): void },
+			'update',
+		);
+
+		internalsOf<{
+			createActionServices(): ActionServices;
+		}>(plugin)
+			.createActionServices()
+			.redrawSettings();
+
+		expect(update).toHaveBeenCalledTimes(1);
+	});
+
 	it('answers the folder menu before the queue has been built', async () => {
 		// The menu is wired during load, ahead of the queue, and its entries
 		// read the field when they are clicked rather than when they were

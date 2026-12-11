@@ -14,10 +14,18 @@
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { errorMessage } from '../errors';
-import { findProfile, ProfileKindId, type Profile } from '../settings/profiles';
+import { ProfileKindId } from '../settings/profiles';
 import { appendParticipantsToNote } from '../settings/ProfileNoteStore';
-import { ProfileTextSource } from '../settings/ProfileTextSource';
+import {
+	growProfile,
+	type ProfileGrowth,
+	type ProfileGrowthKind,
+} from '../settings/profileGrowth';
 import { addParticipantsToProfile } from '../settings/profileResolution';
+import {
+	mergeParticipantNames,
+	parseParticipantBody,
+} from './participantRoster';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type {
 	ParticipantUpdate,
@@ -78,6 +86,8 @@ export interface SpeakerRenameDeps {
 	readonly getSettings: () => AudioRecorderSettings;
 	/** Persists settings after a profile grew. */
 	readonly saveSettings: () => Promise<void>;
+	/** Draws the settings tab again after a profile grew. */
+	readonly redrawSettings: () => void;
 	/** Where a side note (a profile that could not grow) is told. */
 	readonly notify: Notify;
 }
@@ -320,6 +330,17 @@ export async function undoSpeakerRename(
 	return message;
 }
 
+/** How a roster grows: by names it does not hold yet, merged as typed. */
+export const PARTICIPANT_GROWTH: ProfileGrowthKind = {
+	kind: ProfileKindId.Participants,
+	fresh: (body, names) => {
+		const current = parseParticipantBody(body);
+		return mergeParticipantNames(current, names).slice(current.length);
+	},
+	appendToNote: appendParticipantsToNote,
+	addToProfiles: addParticipantsToProfile,
+};
+
 /**
  * Adds the typed names to a participant profile, so they are suggested for
  * the next recording that picks it. A no-op when no profile is picked or
@@ -343,77 +364,41 @@ async function rememberNames(
 	if (names.length === 0) {
 		return;
 	}
-	const settings = deps.getSettings();
-	const target = findProfile(settings.profiles, profileId);
-	if (!target) {
-		return;
-	}
+	const grown = await growProfile(
+		{
+			app: deps.app,
+			settings: deps.getSettings(),
+			saveSettings: deps.saveSettings,
+			redrawSettings: deps.redrawSettings,
+		},
+		profileId,
+		names,
+		PARTICIPANT_GROWTH,
+	);
 	// The roster only feeds the suggestions of the next recording, and the
 	// rename is what was applied: a roster that cannot be written is
 	// reported, and the rename goes ahead.
-	if (
-		target.kind === ProfileKindId.Participants &&
-		target.sourcePath !== undefined
-	) {
-		await rememberNamesInNote(deps, target, target.sourcePath, names);
-		return;
-	}
-	// Undefined is a roster that did not grow - every name typed was already
-	// in it - and there is then nothing to save.
-	const grown = addParticipantsToProfile(settings.profiles, profileId, names);
-	if (!grown) {
-		return;
-	}
-	// The live settings hold the names from here on: the next dialog suggests
-	// them, and the next save of any setting stores them. A failed save is
-	// reported as that, never as names that were not added.
-	settings.profiles = grown;
-	try {
-		await deps.saveSettings();
-	} catch (error) {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} Failed to save profile ${target.name}:`,
-			error,
-		);
-		deps.notify(
-			`The new names are in profile "${target.name}", but the settings could not be saved: ${errorMessage(error)}`,
-		);
+	const told = rosterNotGrown(grown);
+	if (told !== null) {
+		deps.notify(told);
 	}
 }
 
 /**
- * Adds names to a roster kept in a note. Its body is only the text last read
- * from there, so a name added to the body alone would be gone with the next
- * read.
- * @param deps - What the rename reaches
- * @param target - The participant profile
- * @param sourcePath - The note it is read from
- * @param names - The names typed
+ * What to tell the user about a roster that did not grow, or null when it
+ * did, or when no participant profile was picked.
+ * @param grown - How the growth ended
  */
-async function rememberNamesInNote(
-	deps: SpeakerRenameDeps,
-	target: Profile,
-	sourcePath: string,
-	names: readonly string[],
-): Promise<void> {
-	const profileText = new ProfileTextSource(deps.app.vault);
-	const note = profileText.note(target);
-	if (!note) {
-		deps.notify(
-			`${profileText.missingNote(target.name, sourcePath)}, so the new names were not added to it.`,
-		);
-		return;
-	}
-	try {
-		await appendParticipantsToNote(deps.app.vault, note, names);
-	} catch (error) {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} Failed to add names to profile ${target.name}:`,
-			error,
-		);
-		deps.notify(
-			`The new names were not added to profile "${target.name}": ${errorMessage(error)}`,
-		);
+function rosterNotGrown(grown: ProfileGrowth): string | null {
+	switch (grown.status) {
+		case 'noteMissing':
+			return `${grown.reason}, so the new names were not added to it.`;
+		case 'notWritten':
+			return `The new names were not added to profile "${grown.profile.name}": ${errorMessage(grown.error)}`;
+		case 'notSaved':
+			return `The new names are in profile "${grown.profile.name}", but the settings could not be saved: ${errorMessage(grown.error)}`;
+		default:
+			return null;
 	}
 }
 

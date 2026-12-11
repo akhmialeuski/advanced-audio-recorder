@@ -92,3 +92,20 @@ describe('every doc comment still describes the thing under it', () => {
 		expect(stranded).toEqual([]);
 	});
 });
+
+describe('one place says what a note-backed profile is', () => {
+	// Fourteen readers once asked `sourcePath === undefined` each for
+	// themselves, and two flows that grow a profile drifted apart under it:
+	// one drew the settings again after it grew, the other did not. The
+	// question now has one answer, isNoteBacked, so a reader that asks it
+	// differently, or a new meaning of "kept in a note", cannot creep in.
+	it('compares sourcePath with undefined only in settings/profiles', () => {
+		const asked = /\.sourcePath\s*[!=]==\s*undefined/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) => !file.endsWith(join('settings', 'profiles.ts')))
+			.filter((file) => asked.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});

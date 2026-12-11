@@ -72,6 +72,7 @@ import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
 import { renderLocalWhisperSettings } from './sections/transcriptionEngineSection';
 import {
+	isNoteBacked,
 	addProfile,
 	createProfile,
 	findProfile,
@@ -1064,7 +1065,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					: 'No note at this path.',
 			openSource: (id): void => {
 				const profile = findProfile(ofKind(), id);
-				if (profile?.sourcePath === undefined) {
+				if (profile === undefined || !isNoteBacked(profile)) {
 					return;
 				}
 				const note = this.profileText.note(profile);

@@ -175,6 +175,7 @@ export async function speakersFromCli(
 		sidecar: services.recordingSidecar,
 		getSettings: services.getSettings,
 		saveSettings: services.saveSettings,
+		redrawSettings: services.redrawSettings,
 		notify: notes.notify,
 	};
 	const allowBroad = cliFlag(args, BROAD_FLAG);

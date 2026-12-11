@@ -1180,6 +1180,9 @@ export default class AudioRecorderPlugin extends Plugin {
 			app: this.app,
 			getSettings: () => this.settings,
 			saveSettings: () => this.saveSettings(),
+			redrawSettings: () => {
+				this.redrawSettings();
+			},
 			createTranscriptionModalOptions: () =>
 				this.createTranscriptionModalOptions(),
 			primeForEnhancement: (paths) =>

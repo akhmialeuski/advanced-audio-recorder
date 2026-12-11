@@ -37,7 +37,7 @@
 import { getFrontMatterInfo, parseYaml } from 'obsidian';
 import { switchWord } from '../obsidian/cliArgs';
 import { errorMessage } from '../errors';
-import { type Profile, ProfileKindId } from './profiles';
+import { isNoteBacked, type Profile, ProfileKindId } from './profiles';
 
 /** The property of a template file that holds the preset's options. */
 export const PRESET_FILE_PROPERTY = 'aar';
@@ -187,7 +187,7 @@ export function isTemplateFile(
 	return (
 		profile?.kind === ProfileKindId.RunPreset &&
 		profile.noteTemplate !== undefined &&
-		profile.sourcePath !== undefined
+		isNoteBacked(profile)
 	);
 }
 

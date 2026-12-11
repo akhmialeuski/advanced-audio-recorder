@@ -76,6 +76,8 @@ export interface SpeakerRenameModalOptions {
 	getSettings: () => AudioRecorderSettings;
 	/** Persists settings after a profile was created or extended. */
 	saveSettings: () => Promise<void>;
+	/** Draws the settings tab again after a profile grew. */
+	redrawSettings: () => void;
 	/** Recording sidecar access: the roster and outputs to rename. */
 	sidecar: SpeakerRenameSidecarAccess;
 }
@@ -456,6 +458,7 @@ export class SpeakerRenameModal extends PluginModal {
 			sidecar: this.options.sidecar,
 			getSettings: this.options.getSettings,
 			saveSettings: this.options.saveSettings,
+			redrawSettings: this.options.redrawSettings,
 			notify: showNotice,
 		};
 	}

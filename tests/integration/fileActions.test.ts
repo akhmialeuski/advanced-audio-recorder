@@ -134,6 +134,7 @@ function createServices(
 			app,
 			getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }),
 			saveSettings: jest.fn().mockResolvedValue(undefined),
+			redrawSettings: jest.fn(),
 			createTranscriptionModalOptions: jest.fn(() => ({
 				transcriber: transcriberDouble(),
 			})),
