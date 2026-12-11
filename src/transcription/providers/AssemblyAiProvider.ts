@@ -29,7 +29,7 @@ import {
 } from '../httpClient';
 import { mapAssemblyAiResponse } from './assemblyAiResponse';
 import { ASSEMBLYAI_CAPABILITIES } from './capabilities';
-import { isRecord } from './responseUtils';
+import { isRecord } from '../../utils/objects';
 import type { WhisperResult } from './whisperResponse';
 import type {
 	AudioPayload,

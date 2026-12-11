@@ -81,8 +81,8 @@ export async function writeNoteProperties(
 	if (Object.keys(properties).length === 0) {
 		return;
 	}
-	const note = app.vault.getAbstractFileByPath(path);
-	if (!(note instanceof TFile)) {
+	const note = app.vault.getFileByPath(path);
+	if (!note) {
 		return;
 	}
 	try {

@@ -24,7 +24,7 @@ import {
 	uploadTimeoutMs,
 } from '../httpClient';
 import { delay } from '../../utils/TimeUtils';
-import { isRecord } from './responseUtils';
+import { isRecord } from '../../utils/objects';
 
 /**
  * Scales the processing wait with the uploaded size: a near-2 GB file can take

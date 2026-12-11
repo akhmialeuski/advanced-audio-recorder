@@ -89,6 +89,7 @@ import {
 import {
 	PROFILE_KINDS,
 	type ProfileKind,
+	findProfileKind,
 	profileKind,
 	type TemplateDialect,
 } from './profileKinds';
@@ -699,9 +700,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * @param profile - The profile whose body changed
 	 */
 	private recheckTemplate(profile: Profile): void {
-		const template = PROFILE_KINDS.find(
-			(kind) => kind.id === profile.kind,
-		)?.template;
+		const template = findProfileKind(profile.kind)?.template;
 		if (template) {
 			this.recheckTemplateDebounced(profile.id, profile.body, template);
 		}

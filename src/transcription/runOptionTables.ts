@@ -183,6 +183,12 @@ export const AGENTS_ENGINE_PARAM = 'agentsllm';
 /** Parameter that switches LLM post-processing on or off. */
 export const POSTPROCESS_PARAM = 'postprocess';
 
+/** Parameter of the switch that tells speakers apart. */
+export const DIARIZE_PARAM = 'diarize';
+
+/** Parameter of the switch that generates chapters after the run. */
+export const CHAPTERS_PARAM = 'chapters';
+
 /** Parameter that names the post-processing task. */
 export const TASK_PARAM = 'task';
 
@@ -279,7 +285,7 @@ export const CHOICES: readonly ChoiceOption[] = [
 export const SWITCHES: readonly SwitchOption[] = [
 	toggle(
 		{
-			param: 'diarize',
+			param: DIARIZE_PARAM,
 			label: 'Speaker diarization',
 			description: 'Speaker diarization.',
 		},
@@ -361,7 +367,7 @@ export const SWITCHES: readonly SwitchOption[] = [
 	),
 	toggle(
 		{
-			param: 'chapters',
+			param: CHAPTERS_PARAM,
 			label: 'Generate chapters after transcription',
 			description: 'Generate chapters after transcribing.',
 		},

@@ -23,11 +23,10 @@ import {
 } from './settingsSchema';
 import { type Profile, ProfileKindId } from './profiles';
 import { parseDictionary } from '../transcription/dictionary';
-import { LlmTask } from '../transcription/llmPostProcess';
 import { parseParticipantBody } from '../speakers/participantRoster';
 import { RUN_PARAMS } from '../transcription/runOptionTables';
 import { presetDigest } from '../transcription/presetEdit';
-import { findPartProfile } from './profileResolution';
+import { findPartProfile, PROMPT_KIND_OF_TASK } from './profileResolution';
 import { RUN_VARIABLES } from '../templates/runVariables';
 import type { TemplateCatalog } from '../templates/templateCatalog';
 import type { TemplateHelper } from '../templates/templateHelpers';
@@ -268,6 +267,22 @@ function postProcessing(settings: AudioRecorderSettings): boolean {
 }
 
 /**
+ * Whether a prompt kind's picker is shown: post-processing is on and its task
+ * is the one the kind holds the prompt of. Read from PROMPT_KIND_OF_TASK, the
+ * one map from a task to its kind, so a kind cannot be shown for a task that
+ * map does not give it.
+ * @param kind - The prompt kind
+ * @returns The visibility rule of its picker
+ */
+function runsTaskOf(
+	kind: ProfileKindId,
+): (settings: AudioRecorderSettings) => boolean {
+	return (settings) =>
+		postProcessing(settings) &&
+		PROMPT_KIND_OF_TASK[settings.llmPostProcessTask] === kind;
+}
+
+/**
  * The description of the row that picks a prompt for a task the plugin ships a
  * prompt for. Cleanup and summary run their built-in prompt when no profile
  * applies, so both say so in the same words.
@@ -389,9 +404,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		),
 		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
-		visible: (settings) =>
-			postProcessing(settings) &&
-			settings.llmPostProcessTask === LlmTask.Cleanup,
+		visible: runsTaskOf(ProfileKindId.LlmCleanup),
 	}),
 	defineKind({
 		id: ProfileKindId.LlmSummary,
@@ -407,9 +420,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		),
 		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
-		visible: (settings) =>
-			postProcessing(settings) &&
-			settings.llmPostProcessTask === LlmTask.Summary,
+		visible: runsTaskOf(ProfileKindId.LlmSummary),
 	}),
 	defineKind({
 		id: ProfileKindId.LlmTranslate,
@@ -425,9 +436,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		),
 		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
-		visible: (settings) =>
-			postProcessing(settings) &&
-			settings.llmPostProcessTask === LlmTask.Translate,
+		visible: runsTaskOf(ProfileKindId.LlmTranslate),
 	}),
 	defineKind({
 		id: ProfileKindId.LlmCustom,
@@ -447,9 +456,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		),
 		template: PROMPT_TEMPLATE,
 		summary: promptSummary,
-		visible: (settings) =>
-			postProcessing(settings) &&
-			settings.llmPostProcessTask === LlmTask.Custom,
+		visible: runsTaskOf(ProfileKindId.LlmCustom),
 	}),
 	defineKind({
 		id: ProfileKindId.LlmTemplate,
@@ -468,9 +475,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 		template: NOTE_TEMPLATE,
 		routes: true,
 		summary: templateSummary,
-		visible: (settings) =>
-			postProcessing(settings) &&
-			settings.llmPostProcessTask === LlmTask.Template,
+		visible: runsTaskOf(ProfileKindId.LlmTemplate),
 	}),
 	defineKind({
 		id: ProfileKindId.QuickNote,
@@ -492,12 +497,22 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 ];
 
 /**
+ * One kind of profile as declared, or undefined for a kind none declares:
+ * for a reader that should say less rather than fail on a profile whose kind
+ * a later version retired.
+ * @param id - The kind
+ */
+export function findProfileKind(id: ProfileKindId): ProfileKind | undefined {
+	return PROFILE_KINDS.find((item) => item.id === id);
+}
+
+/**
  * One kind of profile, as declared.
  * @param id - The kind
  * @throws When the kind is declared nowhere, which no id of the enum is
  */
 export function profileKind(id: ProfileKindId): ProfileKind {
-	const kind = PROFILE_KINDS.find((item) => item.id === id);
+	const kind = findProfileKind(id);
 	if (!kind) {
 		throw new Error(`No profile kind "${id}" is declared`);
 	}

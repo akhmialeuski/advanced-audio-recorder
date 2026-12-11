@@ -2,47 +2,16 @@
  * Tests for the narrowing helpers every provider response mapper parses
  * untrusted JSON through.
  *
- * They are two lines each, and they are shared by four mappers on purpose:
- * the module exists so that a change to the narrowing - dropping the array
- * exclusion, say - lands in one place. This suite is what makes such a change
- * visible instead of silently reshaping four transcripts.
+ * They are shared by every mapper on purpose, so a change to how a number or
+ * a billed duration is read lands in one place. The object narrowing they
+ * use is utils/objects isRecord, tested beside it.
  */
 
 import {
 	billedSeconds,
-	isRecord,
+	mapWords,
 	num,
 } from 'src/transcription/providers/responseUtils';
-
-describe('isRecord', () => {
-	it.each([
-		{ name: 'a plain object', value: { a: 1 } },
-		{ name: 'an empty object', value: {} },
-		{ name: 'an object with a null prototype', value: Object.create(null) },
-	])('accepts $name', ({ value }) => {
-		expect(isRecord(value)).toBe(true);
-	});
-
-	it.each([
-		{ name: 'null', value: null },
-		{ name: 'undefined', value: undefined },
-		{ name: 'a string', value: 'hello' },
-		{ name: 'a number', value: 1 },
-		{ name: 'a boolean', value: true },
-	])('rejects $name', ({ value }) => {
-		expect(isRecord(value)).toBe(false);
-	});
-
-	// Arrays are objects to `typeof`, and every mapper indexes `[0]` only
-	// after its own Array.isArray check; letting an array through here would
-	// make `body.results.channels[0]` reachable on a body that is a list.
-	it.each([
-		{ name: 'an empty array', value: [] },
-		{ name: 'a populated array', value: [{ a: 1 }] },
-	])('rejects $name, which typeof calls an object', ({ value }) => {
-		expect(isRecord(value)).toBe(false);
-	});
-});
 
 describe('num', () => {
 	it.each([
@@ -93,5 +62,49 @@ describe('billedSeconds', () => {
 		{ name: 'Infinity', value: Number.POSITIVE_INFINITY },
 	])('reports no usage for $name', ({ value }) => {
 		expect(billedSeconds(value)).toBeUndefined();
+	});
+});
+
+describe('mapWords', () => {
+	it('reads the first text field present, trimmed', () => {
+		expect(
+			mapWords(
+				[
+					{
+						punctuated_word: ' Hello, ',
+						word: 'hello',
+						start: 1,
+						end: 2,
+					},
+					{ word: 'there', start: 2, end: 3 },
+				],
+				['punctuated_word', 'word'],
+			),
+		).toEqual([
+			{ text: 'Hello,', start: 1, end: 2 },
+			{ text: 'there', start: 2, end: 3 },
+		]);
+	});
+
+	it('takes a missing end from the start, never from zero', () => {
+		expect(mapWords([{ word: 'a', start: 4 }], ['word'])).toEqual([
+			{ text: 'a', start: 4, end: 4 },
+		]);
+	});
+
+	it('converts times kept in milliseconds', () => {
+		expect(
+			mapWords([{ text: 'a', start: 950, end: 1500 }], ['text'], 1000),
+		).toEqual([{ text: 'a', start: 0.95, end: 1.5 }]);
+	});
+
+	it('skips entries with no text and answers undefined for none', () => {
+		expect(
+			mapWords(
+				[null, { start: 1 }, { word: 7, text: 'x' }, []],
+				['word', 'text'],
+			),
+		).toBeUndefined();
+		expect(mapWords('words', ['word'])).toBeUndefined();
 	});
 });

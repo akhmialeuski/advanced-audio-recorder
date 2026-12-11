@@ -9,7 +9,10 @@ import {
 	TASK_STYLE_LABELS,
 	TEMPLATE_OUTPUT_LABELS,
 } from '../labels';
-import { LlmTask } from '../../transcription/llmPostProcess';
+import {
+	LlmTask,
+	writesTemplateNote,
+} from '../../transcription/llmPostProcess';
 import {
 	SETTINGS_SECTION_CLASS,
 	type SettingsDefinitionContext,
@@ -88,8 +91,8 @@ export function llmGroup(
 					aliases: ['separate note', 'properties', 'frontmatter'],
 					desc: "Where the note a template writes goes: into the recording's note under the transcript heading, or into a note of its own next to the recording, with a link to it in the recording's note. A part with property= writes the frontmatter of whichever note that is.",
 					visible: (): boolean =>
-						postProcessing() &&
-						settings.llmPostProcessTask === LlmTask.Template,
+						settings.transcriptionEnabled &&
+						writesTemplateNote(settings),
 					control: {
 						type: 'dropdown',
 						key: 'llmTemplateOutput',
@@ -101,8 +104,8 @@ export function llmGroup(
 					aliases: ['dataview', 'tasks plugin', 'checklist'],
 					desc: 'How a tasks part of a note template writes who does it and by when. A part that sets style= keeps its own.',
 					visible: (): boolean =>
-						postProcessing() &&
-						settings.llmPostProcessTask === LlmTask.Template,
+						settings.transcriptionEnabled &&
+						writesTemplateNote(settings),
 					control: {
 						type: 'dropdown',
 						key: 'llmTemplateTaskStyle',
