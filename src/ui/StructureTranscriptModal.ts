@@ -34,7 +34,7 @@ import {
 } from '../transcription/api';
 import {
 	routedTemplateId,
-	routeReasonText,
+	routeAppliedText,
 	routeTemplate,
 	type TemplateRoute,
 	unknownTemplateText,
@@ -258,7 +258,7 @@ export class StructureTranscriptModal extends PluginModal {
 				? unknownTemplateText(route, name)
 				: '',
 			routedTemplateId(route) === this.templateId
-				? `Applies, ${routeReasonText(route)}.`
+				? routeAppliedText(route, 'Applies')
 				: '',
 		]
 			.filter((sentence) => sentence !== '')
