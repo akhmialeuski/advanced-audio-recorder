@@ -253,8 +253,6 @@ export interface ProfileCatalogue {
 	form(id: string): readonly PresetFieldGroup[];
 	/** Why a profile's text does not read as what its kind holds, or ''. */
 	problem(id: string): string;
-	/** Whether a profile of this kind can be copied under a new name. */
-	readonly duplicable: boolean;
 	/** Adds a copy of a profile under a free name. */
 	duplicate(id: string): void;
 	/** Adds an empty profile under a free name. */

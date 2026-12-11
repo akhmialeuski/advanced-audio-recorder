@@ -15,7 +15,7 @@ Dictionary profiles sit behind the **Advanced settings** master switch (**Settin
 A profile is a named glossary, one term per line, so standup, legal or medical meetings can each have their own list instead of one diluted glossary. A term may contain spaces. Blank lines and case-insensitive duplicates are ignored.
 
 - **Dictionary profiles** opens a list of the saved profiles with a filter, each entry showing its term count and whether it is in use, plus **Add profile**.
-- A profile's page holds its terms across the full width, a **Dictionary profile** switch that makes it the default, and **Rename profile** / **Delete profile**. Names are unique.
+- A profile's page holds its terms across the full width, a **Dictionary profile** switch that makes it the default, and **Rename profile**, **Duplicate profile** and **Delete profile**. Every kind of profile has these three. Names are unique.
 - In the **Transcribe audio** dialog you pick the profile for a run, or **None**. The last pick becomes the default for the next dialog and for transcribe-on-save.
 
 ![A dictionary profile page with Source set to Typed text and the terms typed into the settings](images/settings-dictionary-profiles.png)

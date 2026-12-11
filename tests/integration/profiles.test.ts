@@ -9,6 +9,7 @@
 
 import {
 	addProfile,
+	copyProfile,
 	createProfile,
 	effectiveProfileId,
 	findProfile,
@@ -496,5 +497,36 @@ describe.each(
 			expect(profilesOfKind(settings.profiles, other)).toHaveLength(1);
 			expect(selectedProfileId(settings, other)).not.toBe('');
 		}
+	});
+});
+
+describe('copyProfile', () => {
+	/** A profile with every field a profile can hold set. */
+	const FULL: Required<Profile> = {
+		id: 'original',
+		kind: ProfileKindId.LlmTemplate,
+		name: 'Daily',
+		body: 'options',
+		sourcePath: 'Templates/Daily.md',
+		noteTemplate: '# {{title}}',
+		routeTag: 'daily',
+		routeFolder: 'Meetings',
+	};
+
+	// Built from every field, so a field a kind adds later is copied too
+	// unless it is named here as one that stays behind.
+	it('keeps every field but the id, the name and the routing rules', () => {
+		const copy = copyProfile(FULL, ' Daily copy ');
+		const stays = new Set(['id', 'name', 'routeTag', 'routeFolder']);
+		const kept = Object.entries(FULL).filter(([key]) => !stays.has(key));
+
+		expect(Object.fromEntries(kept)).toEqual(
+			Object.fromEntries(
+				Object.entries(copy).filter(([key]) => !stays.has(key)),
+			),
+		);
+		expect(copy.name).toBe('Daily copy');
+		expect(copy.id).not.toBe(FULL.id);
+		expect('routeTag' in copy || 'routeFolder' in copy).toBe(false);
 	});
 });

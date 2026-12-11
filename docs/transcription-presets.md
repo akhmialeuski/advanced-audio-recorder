@@ -26,7 +26,7 @@ Presets live in **Settings > Advanced Audio Recorder > Transcription > Presets**
 ![The Presets block with Default preset set to Default (general settings) and the Transcription presets entry showing 1 preset](images/settings-presets.png)
 
 - The list shows each preset's engine, language, speaker labels, task and chapters. **Add profile** creates one holding the current settings.
-- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings. The model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page.
+- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings. The model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page. A copy of a template file preset reads the same file.
 - Renaming a participant, dictionary, prompt or chapter profile renames it in every preset. Deleting one leaves those presets with none of that kind.
 - A preset holds every option, so changing the general settings does not change it. A preset saved by an earlier version, which named only some options, is completed on load with what its run used then.
 
