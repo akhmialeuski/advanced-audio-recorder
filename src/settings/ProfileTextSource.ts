@@ -19,7 +19,7 @@ import {
 	type Profile,
 	ProfileKindId,
 } from './profiles';
-import { findProfileKind } from './profileKinds';
+import { profileKind } from './profileKinds';
 import { isTemplateFile } from './presetFile';
 
 /**
@@ -379,7 +379,7 @@ export class ProfileTextSource {
 		const line = [
 			inUse ? 'in use' : '',
 			ORIGIN_SUMMARY[this.origin(profile)],
-			findProfileKind(profile.kind)?.summary(profile) ?? '',
+			profileKind(profile.kind).summary(profile),
 		]
 			.filter((part) => part !== '')
 			.join(', ');
