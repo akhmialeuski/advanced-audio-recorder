@@ -72,7 +72,9 @@ import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
 import { renderLocalWhisperSettings } from './sections/transcriptionEngineSection';
 import {
+	isNoteBacked,
 	addProfile,
+	copyProfile,
 	createProfile,
 	findProfile,
 	freeProfileName,
@@ -89,6 +91,7 @@ import {
 import {
 	PROFILE_KINDS,
 	type ProfileKind,
+	findProfileKind,
 	profileKind,
 	type TemplateDialect,
 } from './profileKinds';
@@ -699,9 +702,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * @param profile - The profile whose body changed
 	 */
 	private recheckTemplate(profile: Profile): void {
-		const template = PROFILE_KINDS.find(
-			(kind) => kind.id === profile.kind,
-		)?.template;
+		const template = findProfileKind(profile.kind)?.template;
 		if (template) {
 			this.recheckTemplateDebounced(profile.id, profile.body, template);
 		}
@@ -1064,7 +1065,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					: 'No note at this path.',
 			openSource: (id): void => {
 				const profile = findProfile(ofKind(), id);
-				if (profile?.sourcePath === undefined) {
+				if (profile === undefined || !isNoteBacked(profile)) {
 					return;
 				}
 				const note = this.profileText.note(profile);
@@ -1121,7 +1122,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 							findProfile(ofKind(), id)?.body ?? '',
 						)
 					: '',
-			duplicable: isPreset,
 			duplicate: (id): void => {
 				const profile = findProfile(ofKind(), id);
 				if (!profile) {
@@ -1130,10 +1130,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				const settings = this.plugin.settings;
 				settings.profiles = addProfile(
 					settings.profiles,
-					createProfile(
-						kindId,
+					copyProfile(
+						profile,
 						freeProfileName(ofKind(), `${profile.name} copy`),
-						profile.body,
 					),
 				);
 				void this.commit().then(() => {

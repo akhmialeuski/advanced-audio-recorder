@@ -778,9 +778,11 @@ export class TranscriptionModal extends PluginModal {
 			rerender: true,
 		});
 		if (s.llmPostProcessEnabled) {
-			// Only the task is per-run here; the LLM provider, endpoint, key,
-			// and model stay in settings (a key cannot be entered safely in a
-			// transient dialog), so switching providers belongs in the tab.
+			// The dialog offers only the task. The LLM engine and model are
+			// per run as well, but a run takes them from its preset or from
+			// llm= and llmmodel=, and the endpoint and key behind them stay in
+			// the settings, since a key cannot be entered safely in a
+			// transient dialog.
 			addDropdown(advancedCtx, {
 				name: optionLabel('task'),
 				options: LLM_TASK_OPTIONS,

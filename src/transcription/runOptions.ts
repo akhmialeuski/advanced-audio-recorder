@@ -33,19 +33,18 @@ import { AUTO_LANGUAGE } from './providers/capabilities';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
 	CHOICES,
-	engineChoice,
 	LANGUAGE,
 	LANGUAGE_PARAM,
 	type ModelOption,
 	MODELS,
 	NUMBERS,
 	PROFILES,
-	statedEngine,
 	SWITCHES,
 	TEMPLATE_PARAM,
 	TEXTS,
 	type TextOption,
 } from './runOptionTables';
+import { engineChoice, statedEngine } from './engineModels';
 
 /** A profile choice the run makes, kept as the default the way the dialog keeps it. */
 export interface ProfilePick {
@@ -134,38 +133,65 @@ function readLines(
 const readLanguage: Reader = (_live, args) =>
 	readLines([[LANGUAGE, cliText(args, LANGUAGE_PARAM)]]);
 
-/** Reads the dropdowns. */
-const readChoices: Reader = (_live, args) => {
+/**
+ * Reads every option of a group, one at a time, into the changes they make.
+ * The first refusal stops the reading, and an option not stated makes no
+ * change. The one loop every group of single values shares, so a group read
+ * differently from the others cannot creep in.
+ * @param options - The options of the group
+ * @param read - Reads one option: its change, null for none, or a refusal
+ */
+function readEach<O>(
+	options: readonly O[],
+	read: (option: O) => Refusable<Change | null>,
+): Refusable<Reading> {
 	const changes: Change[] = [];
-	for (const option of CHOICES) {
-		const read = option.read(args);
-		if (isRefusal(read)) {
-			return read;
+	for (const option of options) {
+		const change = read(option);
+		if (isRefusal(change)) {
+			return change;
 		}
-		if (read.value !== null) {
-			changes.push(read.value);
+		if (change.value !== null) {
+			changes.push(change.value);
 		}
 	}
 	return changesOnly(changes);
-};
+}
+
+/**
+ * The change a value read for an option makes once the option applies it.
+ * @param read - The value read, null when it was not stated, or a refusal
+ * @param apply - How the option applies it to a run
+ */
+function applied<V>(
+	read: Refusable<V | null>,
+	apply: (run: AudioRecorderSettings, value: V) => void,
+): Refusable<Change | null> {
+	if (isRefusal(read)) {
+		return read;
+	}
+	if (read.value === null) {
+		return { value: null };
+	}
+	const { value } = read;
+	return {
+		value: (run) => {
+			apply(run, value);
+		},
+	};
+}
+
+/** Reads the dropdowns. */
+const readChoices: Reader = (_live, args) =>
+	readEach(CHOICES, (option) => option.read(args));
 
 /** Reads the switches. */
-const readSwitches: Reader = (_live, args) => {
-	const changes: Change[] = [];
-	for (const option of SWITCHES) {
-		const read = cliSwitch(args, option.param);
-		if (isRefusal(read)) {
-			return read;
-		}
-		const { value } = read;
-		if (value !== null) {
-			changes.push((run) => {
-				option.apply(run, value);
-			});
-		}
-	}
-	return changesOnly(changes);
-};
+const readSwitches: Reader = (_live, args) =>
+	readEach(SWITCHES, (option) =>
+		applied(cliSwitch(args, option.param), (run, value) => {
+			option.apply(run, value);
+		}),
+	);
 
 /** Reads the profile pickers, each by the name of a profile of its kind. */
 const readProfiles: Reader = (live, args) => {
@@ -199,22 +225,12 @@ const readTexts: Reader = (_live, args) =>
 	);
 
 /** Reads the numbers, each within its bounds. */
-const readNumbers: Reader = (_live, args) => {
-	const changes: Change[] = [];
-	for (const option of NUMBERS) {
-		const read = cliNumber(args, option.param, option);
-		if (isRefusal(read)) {
-			return read;
-		}
-		const { value } = read;
-		if (value !== null) {
-			changes.push((run) => {
-				option.apply(run, value);
-			});
-		}
-	}
-	return changesOnly(changes);
-};
+const readNumbers: Reader = (_live, args) =>
+	readEach(NUMBERS, (option) =>
+		applied(cliNumber(args, option.param, option), (run, value) => {
+			option.apply(run, value);
+		}),
+	);
 
 /** A model stated for an engine, and the parameter that stated it. */
 interface StatedModel {
@@ -273,18 +289,8 @@ function readModel(
  * up on for its job: the one typed beside it, or the one the settings name.
  */
 const readModels: Reader = (live, args) => {
-	const changes: Change[] = [];
 	const stated = new Map<string, StatedModel>();
-	for (const option of MODELS) {
-		const read = readModel(option, live, args, stated);
-		if (isRefusal(read)) {
-			return read;
-		}
-		if (read.value !== null) {
-			changes.push(read.value);
-		}
-	}
-	return changesOnly(changes);
+	return readEach(MODELS, (option) => readModel(option, live, args, stated));
 };
 
 /** The groups, in the order their changes are applied. */

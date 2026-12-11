@@ -15,6 +15,7 @@ import { SplitModal } from '../../ui/SplitModal';
 import { TranscriptionModal } from '../../ui/TranscriptionModal';
 import { SpeakerRenameModal } from '../../ui/SpeakerRenameModal';
 import { ChapterGenerationModal } from '../../ui/ChapterGenerationModal';
+import { settingsWithDefaultPreset } from '../../transcription/runPreset';
 import { ChapterExportModal } from '../../ui/ChapterExportModal';
 import type { PlayerMarker } from '../../markers/markerModel';
 import { timecodeLinkBuilder } from '../../obsidian/timecodeRefs';
@@ -235,6 +236,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			new SpeakerRenameModal(services.app, file, {
 				getSettings: services.getSettings,
 				saveSettings: services.saveSettings,
+				redrawSettings: services.redrawSettings,
 				sidecar: services.recordingSidecar,
 			}).open();
 		},
@@ -258,8 +260,16 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 		run: ({ file, services }: FileContext): void => {
 			// Open the dialog to pick the guidance profile and see the cost
 			// estimate before the run; it delegates to the shared service.
+			// The run starts from the default preset, as every run does.
+			const { settings, problem } = settingsWithDefaultPreset(
+				services.getSettings(),
+			);
+			if (problem !== null) {
+				new Notice(problem);
+			}
 			new ChapterGenerationModal(services.app, file, {
 				getSettings: services.getSettings,
+				startSettings: settings,
 				saveSettings: services.saveSettings,
 				autoChapters: services.autoChapters,
 				sidecar: services.recordingSidecar,

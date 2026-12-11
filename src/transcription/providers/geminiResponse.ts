@@ -17,7 +17,7 @@ import { parseTimecode } from '../../utils/TimeUtils';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import type { WhisperResult } from './whisperResponse';
 import { geminiCandidateText, usageFromGemini } from './geminiShared';
-import { isRecord } from './responseUtils';
+import { isRecord } from '../../utils/objects';
 
 /** Max characters of an unparseable candidate excerpt logged for diagnosis. */
 const RESPONSE_EXCERPT_LENGTH = 200;

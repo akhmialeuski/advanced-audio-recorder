@@ -30,12 +30,12 @@ import {
 	optionLabel,
 	POSTPROCESS_PARAM,
 	PROFILES,
-	statedEngine,
 	SWITCHES,
 	TASK_PARAM,
 	TEMPLATE_PARAM,
 	TEXTS,
 } from '../transcription/runOptionTables';
+import { statedEngine } from '../transcription/engineModels';
 import { isRefusal } from '../utils/refusal';
 
 /** How a row of the form is edited. */

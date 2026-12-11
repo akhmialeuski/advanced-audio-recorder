@@ -13,6 +13,12 @@
  * @module transcription/TranscriptionService
  */
 
+import {
+	isEmptyTemplate,
+	templateCameOutEmpty,
+	templateNotRendered,
+	templatePassCalls,
+} from './templatePassSetup';
 import { Notice } from 'obsidian';
 import type { App, TFile } from 'obsidian';
 import { NEVER_CANCELLED, type CancellationToken } from '../utils/cancellation';
@@ -78,6 +84,7 @@ import {
 	LlmTask,
 	postProcessFailureNotice,
 	type TextLlmTask,
+	writesTemplateNote,
 } from './llmPostProcess';
 import { TranscriptTranslator } from './llm/TranscriptTranslator';
 import { describeDictionaryOmission } from './dictionaryBias';
@@ -1035,7 +1042,7 @@ export class TranscriptionService {
 		const templated = await this.runTemplaterStep(
 			{ settings, unread },
 			options.notePathForLinks,
-			postProcessing && settings.llmPostProcessTask === LlmTask.Template,
+			postProcessing && writesTemplateNote(settings),
 			token,
 		);
 		const { notePath } = templated;
@@ -2265,17 +2272,16 @@ export class TranscriptionService {
 		};
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
-		if (!template || template.body.trim() === '') {
+		if (!template || isEmptyTemplate(template)) {
 			// A template its Templater commands left with no text is selected
 			// all the same, and the user is told which happened.
 			new Notice(
 				template
-					? `The note template "${template.name}" came out empty, so the transcript was saved as it is.`
+					? `${templateCameOutEmpty(template.name)}, so the transcript was saved as it is.`
 					: 'No note template is selected, so the transcript was saved as it is.',
 			);
 			return unchanged;
 		}
-		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		try {
 			return await new TemplatePass({
 				template: template.body,
@@ -2283,11 +2289,11 @@ export class TranscriptionService {
 				source,
 				transcriptMarkdown: markdown,
 				expandPrompt,
-				glossary: resolveDictionaryTermList(settings),
 				rendering,
-				llm: this.createLlm(settings, vendorId),
-				maxTokens: vendorMaxTokens(settings, vendorId),
-				costSink: this.costSink,
+				...templatePassCalls(settings, {
+					createLlm: this.createLlm,
+					costSink: this.costSink,
+				}),
 				signal: token.signal,
 			}).run();
 		} catch (error) {
@@ -2295,7 +2301,7 @@ export class TranscriptionService {
 				throw error;
 			}
 			new Notice(
-				`The note template "${template.name}" could not be rendered (${error.message}); the transcript was saved as it is.`,
+				`${templateNotRendered(template.name, error)}, so the transcript was saved as it is.`,
 			);
 			return unchanged;
 		}
@@ -2334,9 +2340,7 @@ export class TranscriptionService {
 		return source.lostNotesNotice(
 			settings,
 			kinds,
-			settings.llmPostProcessTask === LlmTask.Template
-				? templatePartProfiles(settings)
-				: [],
+			writesTemplateNote(settings) ? templatePartProfiles(settings) : [],
 		);
 	}
 
@@ -2349,8 +2353,7 @@ export class TranscriptionService {
 		const read = await readProfileNotes(this.app, this.getSettings());
 		// Only a run that builds the note from the template reads the
 		// profiles its parts name; the template stays selected for other tasks.
-		return read.settings.llmPostProcessEnabled &&
-			read.settings.llmPostProcessTask === LlmTask.Template
+		return writesTemplateNote(read.settings)
 			? withTemplateProfileNotes(this.app, read)
 			: read;
 	}

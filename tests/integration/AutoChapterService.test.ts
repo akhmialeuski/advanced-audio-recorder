@@ -7,7 +7,10 @@
 import { noSelectedProfiles } from 'src/settings/profiles';
 import { Notice } from 'obsidian';
 import type { App, TFile } from 'obsidian';
-import { AutoChapterService } from 'src/chapters/AutoChapterService';
+import {
+	AutoChapterService,
+	type ChapterGenerationOptions,
+} from 'src/chapters/AutoChapterService';
 import { AUTO_CHAPTER_ID_PREFIX } from 'src/chapters/chapterGeneration';
 import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import { MARKER_KIND, type PlayerMarker } from 'src/markers/markerModel';
@@ -79,6 +82,15 @@ function makeLlm(output: string | Error): LlmProvider {
 	};
 }
 
+/** The service as these tests drive it: every run on the settings given. */
+interface ChapterRun {
+	generate(
+		file: TFile,
+		transcript?: Transcript,
+		options?: Omit<ChapterGenerationOptions, 'runSettings'>,
+	): Promise<boolean>;
+}
+
 function makeService(options: {
 	llm: LlmProvider;
 	store: RecordingSidecarStore;
@@ -86,23 +98,22 @@ function makeService(options: {
 	app?: App;
 	settings?: Partial<AudioRecorderSettings>;
 	probeDuration?: () => Promise<number | null>;
-}): AutoChapterService {
+}): ChapterRun {
 	const app =
 		options.app ??
 		createMockApp({
 			vault: { getFiles: () => [] },
 			metadataCache: { resolvedLinks: {} },
 		}).app;
-	return new AutoChapterService(
+	const runSettings = partial<AudioRecorderSettings>({
+		llmMaxTokens: 4096,
+		transcriptionLanguage: 'auto',
+		profiles: [],
+		selectedProfileIds: noSelectedProfiles(),
+		...options.settings,
+	});
+	const service = new AutoChapterService(
 		app,
-		() =>
-			partial<AudioRecorderSettings>({
-				llmMaxTokens: 4096,
-				transcriptionLanguage: 'auto',
-				profiles: [],
-				selectedProfileIds: noSelectedProfiles(),
-				...options.settings,
-			}),
 		options.store,
 		options.onWritten,
 		{
@@ -111,6 +122,10 @@ function makeService(options: {
 				options.probeDuration ?? (() => Promise.resolve(null)),
 		},
 	);
+	return {
+		generate: (file, transcript, run = {}) =>
+			service.generate(file, transcript, { ...run, runSettings }),
+	};
 }
 
 /** The system prompt handed to the LLM on the first (only) request. */

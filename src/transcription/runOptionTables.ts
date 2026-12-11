@@ -184,6 +184,12 @@ export const AGENTS_ENGINE_PARAM = 'agentsllm';
 /** Parameter that switches LLM post-processing on or off. */
 export const POSTPROCESS_PARAM = 'postprocess';
 
+/** Parameter of the switch that tells speakers apart. */
+export const DIARIZE_PARAM = 'diarize';
+
+/** Parameter of the switch that generates chapters after the run. */
+export const CHAPTERS_PARAM = 'chapters';
+
 /** Parameter that names the post-processing task. */
 export const TASK_PARAM = 'task';
 
@@ -280,7 +286,7 @@ export const CHOICES: readonly ChoiceOption[] = [
 export const SWITCHES: readonly SwitchOption[] = [
 	toggle(
 		{
-			param: 'diarize',
+			param: DIARIZE_PARAM,
 			label: 'Speaker diarization',
 			description: 'Speaker diarization.',
 		},
@@ -362,7 +368,7 @@ export const SWITCHES: readonly SwitchOption[] = [
 	),
 	toggle(
 		{
-			param: 'chapters',
+			param: CHAPTERS_PARAM,
 			label: 'Generate chapters after transcription',
 			description: 'Generate chapters after transcribing.',
 		},
@@ -581,40 +587,6 @@ export const MODELS: readonly ModelOption[] = [
 		engine: llmEngine,
 	},
 ];
-
-/**
- * The dropdown that names a model's engine.
- * @param option - The model parameter
- */
-export function engineChoice(option: ModelOption): ChoiceOption {
-	const found = CHOICES.find((item) => item.param === option.engineParam);
-	if (!found) {
-		throw new Error(`No engine parameter "${option.engineParam}"`);
-	}
-	return found;
-}
-
-/**
- * The engine a model parameter is the model of in a run: the one stated
- * beside it, or the one the settings name.
- * @param option - The model parameter
- * @param live - The settings, read for an engine the arguments leave out
- * @param args - The arguments of the run
- * @returns The engine's id and descriptor, or the refusal of a wrong id
- */
-export function statedEngine(
-	option: ModelOption,
-	live: AudioRecorderSettings,
-	args: CliData,
-): Refusable<{ id: string; engine: EngineDescriptor | undefined }> {
-	const choiceOf = engineChoice(option);
-	const typed = cliChoice(args, option.engineParam, choiceOf.values);
-	if (isRefusal(typed)) {
-		return typed;
-	}
-	const id = typed.value ?? choiceOf.current(live);
-	return { value: { id, engine: option.engine(id) } };
-}
 
 /** Every option of a run that declares its own label: all but the profiles. */
 export const LABELED_OPTIONS: readonly RunOption[] = [

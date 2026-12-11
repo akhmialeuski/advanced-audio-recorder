@@ -38,7 +38,10 @@ const file = { name: 'rec.wav', path: 'rec.wav' } as TFile;
 const app = {} as App;
 
 /** Builds the dialog with stubbed collaborators and a settings object. */
-function build(overrides: Partial<AudioRecorderSettings> = {}) {
+function build(
+	overrides: Partial<AudioRecorderSettings> = {},
+	start: Partial<AudioRecorderSettings> = {},
+) {
 	const settings = mergeSettings({
 		llmProvider: LLM_PROVIDER_IDS.GEMINI,
 		geminiModel: 'gemini-2.5-flash',
@@ -55,6 +58,7 @@ function build(overrides: Partial<AudioRecorderSettings> = {}) {
 	} as unknown as AutoChapterService;
 	const modal = new ChapterGenerationModal(app, file, {
 		getSettings: () => settings,
+		startSettings: { ...settings, ...start },
 		saveSettings,
 		autoChapters,
 		sidecar: { getTranscript: jest.fn() },
@@ -186,6 +190,31 @@ describe('ChapterGenerationModal run settings', () => {
 		expect(generate).not.toHaveBeenCalled();
 	});
 
+	// The dialog starts from the default preset, as every run does. The
+	// preset's engine is the preset's, so generating keeps it out of the
+	// general settings when the user changed nothing.
+	it('generates with the engine the run started from and leaves the general settings alone', async () => {
+		const { modal, settings, saveSettings, generate } = build(
+			{},
+			{ chaptersLlmProvider: LLM_PROVIDER_IDS.ANTHROPIC },
+		);
+		await open(modal);
+
+		at(buttons(modal), 0).click();
+
+		expect(generate).toHaveBeenCalledWith(
+			file,
+			undefined,
+			expect.objectContaining({
+				runSettings: expect.objectContaining({
+					chaptersLlmProvider: LLM_PROVIDER_IDS.ANTHROPIC,
+				}),
+			}),
+		);
+		expect(settings.chaptersLlmProvider).toBe(LLM_PROVIDER_IDS.GEMINI);
+		expect(saveSettings).toHaveBeenCalled();
+	});
+
 	it("commits the run's engine and model when the user generates", async () => {
 		const { modal, settings, saveSettings, generate } = build();
 		await open(modal);
@@ -206,6 +235,9 @@ describe('ChapterGenerationModal run settings', () => {
 		expect(generate).toHaveBeenCalledWith(file, undefined, {
 			preloaded: SOURCE,
 			signal: expect.any(AbortSignal),
+			runSettings: expect.objectContaining({
+				chaptersLlmProvider: LLM_PROVIDER_IDS.ANTHROPIC,
+			}),
 		});
 	});
 
@@ -318,6 +350,7 @@ describe('ChapterGenerationModal run settings', () => {
 		expect(generate).toHaveBeenCalledWith(file, undefined, {
 			preloaded: SOURCE,
 			signal: expect.any(AbortSignal),
+			runSettings: expect.any(Object),
 		});
 		expect(loadTranscriptLines).toHaveBeenCalledTimes(1);
 	});

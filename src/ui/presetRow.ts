@@ -10,6 +10,7 @@ import { Setting } from 'obsidian';
 import type { App, DropdownComponent, ExtraButtonComponent } from 'obsidian';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
+	isNoteBacked,
 	freeProfileName,
 	type Profile,
 	ProfileKindId,
@@ -170,9 +171,7 @@ export function renderPresetRow(
 	// A preset read from a note is the note's to change, and one that could
 	// not be applied has nothing of this run to take.
 	const updatable =
-		picked !== undefined &&
-		picked.sourcePath === undefined &&
-		host.problem === null;
+		picked !== undefined && !isNoteBacked(picked) && host.problem === null;
 	let update: ExtraButtonComponent | null = null;
 	const row = new Setting(containerEl)
 		.setName('Preset')

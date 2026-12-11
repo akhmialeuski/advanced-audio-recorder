@@ -320,8 +320,7 @@ function profilePage(
 					},
 					{
 						name: 'Duplicate profile',
-						desc: 'Adds a copy of this profile under a new name and returns to the list.',
-						visible: () => catalogue.duplicable,
+						desc: 'Adds a copy of this profile under a new name and returns to the list. A copy reads the same note or template file as the original, and leaves its tag and folder rules behind.',
 						action: (): void => {
 							catalogue.duplicate(entry.id);
 						},

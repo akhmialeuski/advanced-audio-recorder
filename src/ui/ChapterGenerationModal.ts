@@ -79,6 +79,11 @@ function sharedCatalogueDesc(vendorId: LlmProviderId): string {
 export interface ChapterGenerationModalOptions {
 	/** Returns current plugin settings. */
 	getSettings: () => AudioRecorderSettings;
+	/**
+	 * The settings the run starts from: the default preset over the plugin's,
+	 * as every run starts.
+	 */
+	startSettings: AudioRecorderSettings;
 	/** Persists settings after the run's choices are committed. */
 	saveSettings: () => Promise<void>;
 	/** Shared service that validates and writes the chapters. */
@@ -126,8 +131,9 @@ export class ChapterGenerationModal extends PluginModal {
 		private readonly options: ChapterGenerationModalOptions,
 	) {
 		super(app);
-		// Shallow copy is enough: every field the pickers edit is a primitive.
-		this.runSettings = { ...options.getSettings() };
+		// Shallow copy is enough: every field the pickers edit is a primitive,
+		// and the profile selection is replaced, never edited in place.
+		this.runSettings = { ...options.startSettings };
 	}
 
 	override onOpen(): void {
@@ -329,10 +335,14 @@ export class ChapterGenerationModal extends PluginModal {
 	 * Staying open is what gives the run somewhere to be cancelled from.
 	 */
 	private runGeneration(): void {
-		// The shared service reads the LLM and profile from the plugin settings,
-		// so the run's choices become the stored defaults at this point - and
-		// only at this point, because the user committed to a run.
-		commitChapterRunSettings(this.options.getSettings(), this.runSettings);
+		// The choices made here become the stored defaults at this point - and
+		// only at this point, because the user committed to a run. The run
+		// itself reads its own copy, the default preset under the choices.
+		commitChapterRunSettings(
+			this.options.getSettings(),
+			this.options.startSettings,
+			this.runSettings,
+		);
 		void this.options.saveSettings();
 		const cancellation = new CancellationSource();
 		this.cancellation = cancellation;
@@ -343,6 +353,7 @@ export class ChapterGenerationModal extends PluginModal {
 			await this.options.autoChapters.generate(this.file, undefined, {
 				preloaded: this.source ?? undefined,
 				signal: cancellation.token.signal,
+				runSettings: this.runSettings,
 			});
 			// Dropped before the close, so the dialog's own teardown does not
 			// cancel a run that has already answered.

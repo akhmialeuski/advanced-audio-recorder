@@ -2,8 +2,8 @@
  * The choices one chapter generation is made with - the guidance profile, the
  * engine, and that engine's model - and how they become the stored defaults.
  *
- * The chapter service reads all three from the plugin settings, so a run made
- * with other choices writes them there first. The dialog and the command line
+ * A run starts from the default preset, as every run does, and the choices
+ * made for it become the next defaults. The dialog and the command line
  * both go through here, which is what keeps "the run used this model" and
  * "the next run defaults to this model" one fact rather than two that a
  * second surface could let drift apart.
@@ -31,31 +31,45 @@ import { isRefusal } from '../utils/refusal';
 const CHAPTERS_JOB = LlmJobId.AutoChapters;
 
 /**
- * Writes a run's choices into the live settings: the engine chapters are
- * generated with, that engine's model, and the guidance profile.
+ * Writes the choices a run changed into the live settings: the engine
+ * chapters are generated with, that engine's model, and the guidance profile.
  *
- * Only that engine's model is committed, so an engine the dialog was merely
- * switched through keeps the id it had. The engine that actually ran is a
- * different matter: where it serves one catalogue for both jobs, the model
+ * A run starts from the default preset, so its copy holds the preset's
+ * choices as well as the user's. Only what the user changed from where the
+ * run started becomes the next default: a preset's engine is the preset's,
+ * and written into the general settings it would outlive the preset.
+ *
+ * Each choice is judged on its own: the engine when it changed, and the
+ * model when it differs from the model the start held for the run's engine.
+ * Judged together, a run that changed only the model would also write the
+ * engine it started on, which under a default preset is the preset's. And a
+ * run that only switched to an engine the preset gave a model would write
+ * that model. Only the run's engine gets a model, so an engine the dialog was
+ * merely switched through keeps the id it had.
+ * Where the run's engine serves one catalogue for both jobs, the model
  * committed here is the one transcription reads, which is what the engine row
  * says before the choice is made rather than after.
  * @param live - The plugin's settings, updated in place
+ * @param start - The settings the run started from
  * @param run - The run's copy holding the choices
  */
 export function commitChapterRunSettings(
 	live: AudioRecorderSettings,
+	start: AudioRecorderSettings,
 	run: AudioRecorderSettings,
 ): void {
-	live.chaptersLlmProvider = run.chaptersLlmProvider;
+	if (run.chaptersLlmProvider !== start.chaptersLlmProvider) {
+		live.chaptersLlmProvider = run.chaptersLlmProvider;
+	}
 	const vendor = jobLlmVendor(run, CHAPTERS_JOB);
-	applyEngineSettings(live, vendorEngine(vendor.id).id, {
-		model: vendor.settings.model(run),
-	});
-	setSelectedProfileId(
-		live,
-		ProfileKindId.ChapterPrompt,
-		selectedProfileId(run, ProfileKindId.ChapterPrompt),
-	);
+	const model = vendor.settings.model(run);
+	if (model !== vendor.settings.model(start)) {
+		applyEngineSettings(live, vendorEngine(vendor.id).id, { model });
+	}
+	const profile = selectedProfileId(run, ProfileKindId.ChapterPrompt);
+	if (profile !== selectedProfileId(start, ProfileKindId.ChapterPrompt)) {
+		setSelectedProfileId(live, ProfileKindId.ChapterPrompt, profile);
+	}
 }
 
 /** Choices typed for one run, each optional. */

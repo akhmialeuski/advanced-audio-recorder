@@ -385,7 +385,7 @@ Tags and folders are declared on the template's own page, so a rule cannot outli
 
 **Structure transcript with a template** (context menu, embed menu, palette) applies a template to the existing transcript without transcribing again, so trying another template costs only its calls.
 
-![The Structure transcript with a template dialog for a recording, with the Note template row set to Weekly sync, the Template output row set to Into the recording's note, the note the result is inserted into, and the estimated cost of the template's calls for a ten-minute transcript above the Structure and Cancel buttons](images/dialog-structure-transcript.png)
+![The Structure transcript with a template dialog for a recording, with the Note template profile row set to Weekly sync, the Template output row set to Into the recording's note, the note the result is inserted into, and the estimated cost of the template's calls for a ten-minute transcript above the Structure and Cancel buttons](images/dialog-structure-transcript.png)
 
 - It finds the transcript as [Generate chapters](transcription.md#auto-chapters) does (recorded outputs first, then files and notes nearby).
 - It opens on the template the note calls for, else the one last used for this recording, else the selected one. Shows the cost. And writes where **Template output** says (into the note the recording was reached through, or a note of its own, a recording reached without a note always gets one).

@@ -578,12 +578,12 @@ describe('appendParticipantsToNote', () => {
 	 * Appends names to a roster note holding the given text.
 	 * @param content - The note before the append
 	 * @param names - Names applied in the rename dialog
-	 * @returns Whether a name was new, and the note after the append
+	 * @returns How many names were new, and the note after the append
 	 */
 	async function append(
 		content: string,
 		names: readonly string[],
-	): Promise<{ added: boolean; text: string }> {
+	): Promise<{ added: number; text: string }> {
 		const app = new App();
 		const file = at(
 			asMockVault(app.vault).seed([{ path: 'People/Team.md', content }]),
@@ -595,21 +595,21 @@ describe('appendParticipantsToNote', () => {
 
 	it('repeats the bullet the roster is written with', async () => {
 		expect(await append('# Team\n* Alex\n', ['Bob'])).toEqual({
-			added: true,
+			added: 1,
 			text: '# Team\n* Alex\n* Bob\n',
 		});
 	});
 
 	it('numbers the names on after an ordered roster', async () => {
 		expect(await append('1. Alex\n2) Bob\n', ['Cleo', 'Dana'])).toEqual({
-			added: true,
+			added: 2,
 			text: '1. Alex\n2) Bob\n3) Cleo\n4) Dana\n',
 		});
 	});
 
 	it('opens an empty checkbox after a roster of tasks', async () => {
 		expect(await append('- [x] Alex\n', ['Bob'])).toEqual({
-			added: true,
+			added: 1,
 			text: '- [x] Alex\n- [ ] Bob\n',
 		});
 	});
@@ -621,14 +621,14 @@ describe('appendParticipantsToNote', () => {
 				'Bob',
 			]),
 		).toEqual({
-			added: true,
+			added: 1,
 			text: '> [!info] Team\n> - [[People/Alex Smith|Alex]]\n> - Bob\n',
 		});
 	});
 
 	it('writes plain lines under a roster of plain lines', async () => {
 		expect(await append('Alex', ['Bob', 'Cleo'])).toEqual({
-			added: true,
+			added: 2,
 			text: 'Alex\nBob\nCleo\n',
 		});
 	});
@@ -641,21 +641,21 @@ describe('appendParticipantsToNote', () => {
 				'Bob',
 			]),
 		).toEqual({
-			added: true,
+			added: 1,
 			text: '---\nlead: Bob\n---\n- Alex\n- Bob\n',
 		});
 	});
 
 	it('leaves the note untouched when every name is already in it', async () => {
 		expect(await append('- Alex\n', ['Alex'])).toEqual({
-			added: false,
+			added: 0,
 			text: '- Alex\n',
 		});
 	});
 
 	it('starts an empty note with the names', async () => {
 		expect(await append('', ['Alex'])).toEqual({
-			added: true,
+			added: 1,
 			text: 'Alex\n',
 		});
 	});

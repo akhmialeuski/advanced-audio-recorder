@@ -8,9 +8,13 @@
  */
 
 import { MS_PER_SECOND } from '../../constants';
-import type { TranscriptSegment, TranscriptWord } from '../TranscriptTypes';
+import type { TranscriptSegment } from '../TranscriptTypes';
 import type { WhisperResult } from './whisperResponse';
-import { billedSeconds, isRecord, num } from './responseUtils';
+import { billedSeconds, mapWords, num } from './responseUtils';
+import { isRecord } from '../../utils/objects';
+
+/** Where a word's text is in an AssemblyAI sentence; times are milliseconds. */
+const WORD_TEXT_KEYS = ['text'] as const;
 
 /** A speaker AssemblyAI names with one capital letter, `A` being the first. */
 const LETTER_SPEAKER = /^[A-Z]$/;
@@ -33,30 +37,6 @@ function speakerLabel(value: unknown, diarize: boolean): string | undefined {
 	return LETTER_SPEAKER.test(value)
 		? `Speaker ${String(value.charCodeAt(0) - BEFORE_LETTER_A)}`
 		: `Speaker ${value}`;
-}
-
-/**
- * Maps the words of a sentence, whose times are in milliseconds.
- * @param value - The `words` field of a sentence
- * @returns The words in seconds, or undefined when there are none
- */
-function mapWords(value: unknown): TranscriptWord[] | undefined {
-	if (!Array.isArray(value)) {
-		return undefined;
-	}
-	const words: TranscriptWord[] = [];
-	for (const entry of value) {
-		if (!isRecord(entry) || typeof entry.text !== 'string') {
-			continue;
-		}
-		const start = num(entry.start) / MS_PER_SECOND;
-		words.push({
-			text: entry.text.trim(),
-			start,
-			end: num(entry.end, num(entry.start)) / MS_PER_SECOND,
-		});
-	}
-	return words.length > 0 ? words : undefined;
 }
 
 /**
@@ -83,7 +63,7 @@ function sentenceSegment(
 		return null;
 	}
 	const speaker = speakerLabel(entry.speaker, diarize);
-	const words = mapWords(entry.words);
+	const words = mapWords(entry.words, WORD_TEXT_KEYS, MS_PER_SECOND);
 	return {
 		start: num(entry.start) / MS_PER_SECOND,
 		end: num(entry.end, num(entry.start)) / MS_PER_SECOND,

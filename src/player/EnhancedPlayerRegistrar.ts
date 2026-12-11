@@ -325,10 +325,8 @@ export class EnhancedPlayerRegistrar {
 	async openMarkerSearch(): Promise<void> {
 		const hits = await this.markerSearch.all();
 		new MarkerSearchModal(this.app, hits, (hit) => {
-			const file = this.app.vault.getAbstractFileByPath(
-				hit.recordingPath,
-			);
-			if (file instanceof TFile) {
+			const file = this.app.vault.getFileByPath(hit.recordingPath);
+			if (file) {
 				this.playAt(file, hit.time);
 				return;
 			}

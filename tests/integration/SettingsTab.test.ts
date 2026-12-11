@@ -3167,15 +3167,13 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			expect(jest.mocked(closeSettingsPage)).toHaveBeenCalledTimes(1);
 		});
 
-		it('offers no copy of a profile of another kind', () => {
-			const page = everyItem(tab.getSettingDefinitions()).find(
-				(item) => item['name'] === 'Legal' && 'items' in item,
-			);
-			const row = everyItem((page?.['items'] ?? []) as unknown[]).find(
-				(item) => item['name'] === 'Duplicate profile',
-			);
+		it('copies a profile of any kind', async () => {
+			profileAction('Legal', 'Duplicate profile')();
+			await tick();
 
-			expect((row?.['visible'] as () => boolean)()).toBe(false);
+			expect(
+				glossaries(mockSettings).map((profile) => profile.name),
+			).toContain('Legal copy');
 		});
 
 		it('starts a new preset as the whole run the settings make', async () => {
@@ -3262,6 +3260,30 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 				expect(rowIn(lessonPage(), 'Source').desc).toBe(
 					`Uses the options and the note template of ${FILE}.`,
 				);
+			});
+
+			// A copy is the same kind of preset as its original: a template
+			// file preset copied must still read its file and its template.
+			it('copies the preset as a template file preset, reading the same file', async () => {
+				const preset = await pickFile();
+				preset.noteTemplate = '# {{title}}\n';
+
+				profileAction('Lesson', 'Duplicate profile')();
+				await tick();
+
+				const copy = at(
+					mockSettings.profiles.filter(
+						(profile) => profile.name === 'Lesson copy',
+					),
+					0,
+				);
+				expect(copy).toMatchObject({
+					kind: 'runPreset',
+					sourcePath: FILE,
+					noteTemplate: '# {{title}}\n',
+					body: preset.body,
+				});
+				expect(copy.id).not.toBe(preset.id);
 			});
 
 			it('checks the note template of the file as any note template is checked', async () => {

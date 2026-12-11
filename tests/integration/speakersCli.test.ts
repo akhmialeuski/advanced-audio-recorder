@@ -77,12 +77,17 @@ function createSut(
 ): {
 	sidecar: SpeakerSidecarDouble;
 	saveSettings: jest.SpyInstance;
+	redrawSettings: jest.SpyInstance;
 	team: () => Profile;
 	run: (args?: CliData) => Promise<string>;
 } {
 	const vault = recordingVault({ recordings: [TAKE] });
 	vault.settings.profiles = [...vault.settings.profiles, TEAM];
 	const sidecar = speakerSidecar(section, corrupt);
+	// Spied before the services are copied into the context, so the copy
+	// holds the spies.
+	const saveSettings = jest.spyOn(vault.services, 'saveSettings');
+	const redrawSettings = jest.spyOn(vault.services, 'redrawSettings');
 	const context: FileContext = {
 		file: vault.file(TAKE),
 		services: {
@@ -92,10 +97,10 @@ function createSut(
 		},
 		origin: RecordingOrigin.direct(),
 	};
-	const saveSettings = jest.spyOn(vault.services, 'saveSettings');
 	return {
 		sidecar,
 		saveSettings,
+		redrawSettings,
 		team: () => {
 			const found = vault.settings.profiles.find(
 				(profile) => profile.id === TEAM.id,
@@ -213,6 +218,19 @@ describe('renaming the speakers', () => {
 		);
 	});
 
+	it('counts the outputs it rewrote and the ones it could not, in the plural', async () => {
+		jest.mocked(applySpeakerRenamesWithSidecar).mockResolvedValue({
+			...REWROTE,
+			updatedNotes: 2,
+			updatedTranscriptFiles: 3,
+			failed: 2,
+		});
+
+		await expect(createSut().run({ map: 'Speaker 2=Bea' })).resolves.toBe(
+			'Renamed speakers in 2 notes and 3 transcript files. 2 outputs could not be updated.',
+		);
+	});
+
 	it('rewrites notes without timecodes only with broad', async () => {
 		const sut = createSut();
 
@@ -322,6 +340,21 @@ describe('the participant profile the names grow', () => {
 		expect(sut.sidecar.commitRename).toHaveBeenCalledTimes(1);
 		expect(sut.saveSettings).not.toHaveBeenCalled();
 		expect(sut.team().body).toBe('Ann');
+	});
+
+	// An open settings page stores its whole text area on every keystroke:
+	// one still showing the roster as it was would store it back over the
+	// names the rename just added, as a dictionary's page would its terms.
+	it('draws the settings again before saving the grown roster', async () => {
+		const sut = createSut();
+
+		await sut.run({ map: 'Speaker 2=Bea', profile: 'Team' });
+
+		expect(sut.team().body).toBe('Ann\nAlex\nBea');
+		expect(sut.redrawSettings).toHaveBeenCalledTimes(1);
+		expect(sut.redrawSettings.mock.invocationCallOrder[0]).toBeLessThan(
+			sut.saveSettings.mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 
 	it('refuses one that does not exist, writing nothing', async () => {

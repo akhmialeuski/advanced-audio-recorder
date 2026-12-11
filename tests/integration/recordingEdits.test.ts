@@ -19,6 +19,7 @@ import {
 } from 'src/actions/file/RecordingOrigin';
 import type { PlayerMarker } from 'src/markers/markerModel';
 import { ProfileKindId, createProfile } from 'src/settings/profiles';
+import { LLM_PROVIDER_IDS } from 'src/constants';
 import { recordingVault } from '../helpers/recordingVault';
 import { partial } from '../helpers/doubles';
 import { noticeMessages } from '../mocks/obsidian';
@@ -250,6 +251,76 @@ describe('generating chapters from the command line', () => {
 			sut.settings.selectedProfileIds[ProfileKindId.ChapterPrompt],
 		).toBe(profile.id);
 		expect(save).toHaveBeenCalledTimes(1);
+	});
+
+	// Chapters start from the default preset, as every run does, and what
+	// the preset chose stays the preset's: the general settings keep theirs.
+	describe('under a default preset', () => {
+		/**
+		 * A recording whose default preset reads as given.
+		 * @param body - The preset's options
+		 */
+		function withPreset(body: string): ReturnType<typeof createSut> {
+			const sut = createSut();
+			const preset = createProfile(ProfileKindId.RunPreset, 'Lesson');
+			preset.body = body;
+			sut.settings.profiles = [...sut.settings.profiles, preset];
+			sut.settings.selectedProfileIds = {
+				...sut.settings.selectedProfileIds,
+				[ProfileKindId.RunPreset]: preset.id,
+			};
+			return sut;
+		}
+
+		it("generates with the preset's engine and keeps it out of the general settings", async () => {
+			const sut = withPreset(
+				`chaptersllm: ${LLM_PROVIDER_IDS.ANTHROPIC}`,
+			);
+			const before = sut.settings.chaptersLlmProvider;
+			const { generate } = withChapters(sut, false);
+			const save = jest.spyOn(sut.services, 'saveSettings');
+
+			await generateChaptersFromCli(sut.context, {});
+
+			const options = generate.mock.calls.at(0)?.[2] as
+				ChapterGenerationOptions | undefined;
+			expect(options?.runSettings?.chaptersLlmProvider).toBe(
+				LLM_PROVIDER_IDS.ANTHROPIC,
+			);
+			expect(sut.settings.chaptersLlmProvider).toBe(before);
+			expect(save).not.toHaveBeenCalled();
+		});
+
+		it('keeps a profile typed over the preset as the default, and only that', async () => {
+			const sut = withPreset(
+				`chaptersllm: ${LLM_PROVIDER_IDS.ANTHROPIC}`,
+			);
+			const before = sut.settings.chaptersLlmProvider;
+			withChapters(sut, false);
+			const profile = createProfile(
+				ProfileKindId.ChapterPrompt,
+				'Lecture',
+			);
+			sut.settings.profiles = [...sut.settings.profiles, profile];
+
+			await generateChaptersFromCli(sut.context, { profile: 'lecture' });
+
+			expect(
+				sut.settings.selectedProfileIds[ProfileKindId.ChapterPrompt],
+			).toBe(profile.id);
+			expect(sut.settings.chaptersLlmProvider).toBe(before);
+		});
+
+		it('says why a default preset that does not read was left out', async () => {
+			const sut = withPreset('diarize: maybe');
+			withChapters(sut, false);
+
+			await expect(
+				generateChaptersFromCli(sut.context, {}),
+			).resolves.toMatch(
+				/^The default preset "Lesson" was not applied, so the run used the general settings: .* Generating chapters/,
+			);
+		});
 	});
 
 	it('refuses a profile nobody made', async () => {

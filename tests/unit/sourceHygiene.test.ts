@@ -92,3 +92,109 @@ describe('every doc comment still describes the thing under it', () => {
 		expect(stranded).toEqual([]);
 	});
 });
+
+describe('helpers that once had copies are declared once', () => {
+	// isRecord had three copies that disagreed on arrays, and the engine
+	// mappers each mapped their word lists. A new file that needs one imports
+	// it instead of writing another copy.
+	it.each([
+		['isRecord', join('utils', 'objects.ts')],
+		['mapWords', join('transcription', 'providers', 'responseUtils.ts')],
+	])('declares %s only in %s', (name, home) => {
+		const declared = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) =>
+				new RegExp(`function ${name}[(<]`).test(
+					readFileSync(file, 'utf-8'),
+				),
+			)
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(declared).toEqual([home]);
+	});
+});
+
+describe('a file is looked up as a file', () => {
+	// Obsidian has getFileByPath for a file. Looking up any item and then
+	// checking `instanceof TFile` is the older spelling of the same thing,
+	// and two copies of it outlived the API that replaced them. Only a lookup
+	// that may meet a folder asks for an abstract file.
+	it('never narrows getAbstractFileByPath to a TFile', () => {
+		const narrowed =
+			/getAbstractFileByPath\([^)]*\)[^]{0,80}?instanceof TFile/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) => narrowed.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});
+
+describe('rules that once had inline copies are asked through their helper', () => {
+	// Each rule below was written out again at its call sites, and the copies
+	// could drift from the helper that owns it. Only the owner spells it.
+	it.each([
+		[
+			'a run that writes a template note',
+			/llmPostProcessTask\s*===\s*LlmTask\.Template/,
+			join('transcription', 'llmPostProcess.ts'),
+		],
+		[
+			'the reason a template applies',
+			/routeReasonText\(/,
+			join('templates', 'templateRouting.ts'),
+		],
+		[
+			'whether post-processing runs',
+			/transcriptionEnabled\s*&&\s*[\w.]*llmPostProcessEnabled|llmPostProcessEnabled\s*&&\s*[\w.]*transcriptionEnabled/,
+			join('transcription', 'llmPostProcess.ts'),
+		],
+		[
+			'a profile kind looked up by id',
+			/PROFILE_KINDS\.find\(/,
+			join('settings', 'profileKinds.ts'),
+		],
+	])('spells %s only in its owner', (_rule, pattern, owner) => {
+		const spelled = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) => pattern.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(spelled).toEqual([owner]);
+	});
+});
+
+describe('one place says what a note-backed profile is', () => {
+	// Fourteen readers once asked `sourcePath === undefined` each for
+	// themselves, and two flows that grow a profile drifted apart under it:
+	// one drew the settings again after it grew, the other did not. The
+	// question now has one answer, isNoteBacked, so a reader that asks it
+	// differently, or a new meaning of "kept in a note", cannot creep in.
+	it('compares sourcePath with undefined only in settings/profiles', () => {
+		const asked = /\.sourcePath\s*[!=]==\s*undefined/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) => !file.endsWith(join('settings', 'profiles.ts')))
+			.filter((file) => asked.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});
+
+describe('one place says which entries of a profile are new', () => {
+	// A roster once answered "which names are new" in three places: the
+	// profile update compared lengths, the note append and the growth flow
+	// each sliced a merge. The count a caller reported and the write it made
+	// could then disagree. A dictionary and a roster now each answer it in
+	// one function in settings/profileResolution.
+	it('slices a merge at the current length only in settings/profileResolution', () => {
+		const sliced = /\.slice\(\s*current\.length\s*\)/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter(
+				(file) =>
+					!file.endsWith(join('settings', 'profileResolution.ts')),
+			)
+			.filter((file) => sliced.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});

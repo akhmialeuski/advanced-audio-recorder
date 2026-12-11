@@ -7,6 +7,8 @@
  * @module transcription/llm/jsonAnswer
  */
 
+import { isRecord } from '../../utils/objects';
+
 /** The brackets a JSON value of one kind opens and closes with. */
 const BRACKETS = {
 	array: ['[', ']'],
@@ -79,12 +81,4 @@ function parsedJson(text: string | null): unknown {
 	} catch {
 		return undefined;
 	}
-}
-
-/**
- * Whether a parsed value is a JSON object.
- * @param value - The value
- */
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

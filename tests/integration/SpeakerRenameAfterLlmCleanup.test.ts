@@ -336,6 +336,7 @@ describe('renaming speakers in an LLM-cleaned note', () => {
 		const modal = new SpeakerRenameModal(app, audioFile, {
 			getSettings: () => settings,
 			saveSettings: () => Promise.resolve(),
+			redrawSettings: () => undefined,
 			sidecar: store,
 		});
 		const internals = internalsOf<ModalInternals>(modal);

@@ -17,10 +17,9 @@ import {
 } from '../settings/profiles';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
-	routeReasonText,
+	routeDescription,
 	routeTemplate,
 	type TemplateRoute,
-	unknownTemplateText,
 } from '../templates/templateRouting';
 import { writesTemplateNote } from './llmPostProcess';
 import { routedNoteOf } from './runFacts';
@@ -47,10 +46,11 @@ export function routedTemplateText(
 	if (template?.kind !== ProfileKindId.LlmTemplate) {
 		return '';
 	}
-	const applied = `Structured with "${template.name}", ${routeReasonText(route)}.`;
-	return [unknownTemplateText(route, template.name), applied]
-		.filter((sentence) => sentence !== '')
-		.join(' ');
+	return routeDescription(
+		route,
+		template.name,
+		`Structured with "${template.name}"`,
+	);
 }
 
 /**

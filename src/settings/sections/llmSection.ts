@@ -10,7 +10,11 @@ import {
 	TASK_STYLE_LABELS,
 	TEMPLATE_OUTPUT_LABELS,
 } from '../labels';
-import { LlmTask } from '../../transcription/llmPostProcess';
+import {
+	LlmTask,
+	runsPostProcessing,
+	writesTemplateNote,
+} from '../../transcription/llmPostProcess';
 import {
 	SETTINGS_SECTION_CLASS,
 	type SettingsDefinitionContext,
@@ -37,8 +41,7 @@ export function llmGroup(
 	ctx: SettingsDefinitionContext,
 ): SettingDefinitionItem[] {
 	const settings = ctx.settings;
-	const postProcessing = (): boolean =>
-		settings.transcriptionEnabled && settings.llmPostProcessEnabled;
+	const postProcessing = (): boolean => runsPostProcessing(settings);
 	return [
 		{
 			type: 'group',
@@ -89,8 +92,7 @@ export function llmGroup(
 					aliases: ['separate note', 'properties', 'frontmatter'],
 					desc: optionHelp('output', settings),
 					visible: (): boolean =>
-						postProcessing() &&
-						settings.llmPostProcessTask === LlmTask.Template,
+						postProcessing() && writesTemplateNote(settings),
 					control: {
 						type: 'dropdown',
 						key: 'llmTemplateOutput',
@@ -102,8 +104,7 @@ export function llmGroup(
 					aliases: ['dataview', 'tasks plugin', 'checklist'],
 					desc: optionHelp('taskstyle', settings),
 					visible: (): boolean =>
-						postProcessing() &&
-						settings.llmPostProcessTask === LlmTask.Template,
+						postProcessing() && writesTemplateNote(settings),
 					control: {
 						type: 'dropdown',
 						key: 'llmTemplateTaskStyle',

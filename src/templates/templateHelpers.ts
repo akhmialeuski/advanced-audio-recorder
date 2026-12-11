@@ -16,6 +16,7 @@
 
 import { moment } from 'obsidian';
 import type { HelperDelegate, HelperOptions } from 'handlebars';
+import { formatTimecode } from '../utils/TimeUtils';
 
 /**
  * Obsidian's `moment`, typed as the namespace import of the moment package,
@@ -141,7 +142,8 @@ function momentAt(value: unknown): ReturnType<typeof momentOf> {
 
 /**
  * A number of seconds as a clock reading: `M:SS` under an hour and `H:MM:SS`
- * from one hour up, the way the transcript writes its timestamps.
+ * from one hour up, written by the same formatTimecode the transcript writes
+ * its timestamps with.
  * @param value - Seconds, as a number or numeric text
  * @returns The reading, or empty for something that is not a number
  */
@@ -150,14 +152,9 @@ export function formatDuration(value: unknown): string {
 	if (!Number.isFinite(seconds) || textOf(value) === '') {
 		return '';
 	}
-	const whole = Math.max(0, Math.round(seconds));
-	const hours = Math.floor(whole / 3600);
-	const minutes = Math.floor((whole % 3600) / 60);
-	const rest = String(whole % 60).padStart(2, '0');
-	if (hours === 0) {
-		return `${String(minutes)}:${rest}`;
-	}
-	return `${String(hours)}:${String(minutes).padStart(2, '0')}:${rest}`;
+	// The transcript's own clock, so a length and a timestamp of the same
+	// moment read the same: both cut the fraction rather than round it.
+	return formatTimecode(Math.max(0, seconds));
 }
 
 /**

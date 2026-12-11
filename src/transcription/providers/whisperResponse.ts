@@ -6,12 +6,12 @@
  * @module transcription/providers/whisperResponse
  */
 
-import type {
-	TranscriptSegment,
-	TranscriptWord,
-	TranscriptionUsage,
-} from '../TranscriptTypes';
-import { billedSeconds, isRecord, num } from './responseUtils';
+import type { TranscriptSegment, TranscriptionUsage } from '../TranscriptTypes';
+import { billedSeconds, mapWords, num } from './responseUtils';
+import { isRecord } from '../../utils/objects';
+
+/** Where a word's text is: `word` in OpenAI's answer, `text` in some hosts'. */
+const WORD_TEXT_KEYS = ['word', 'text'] as const;
 
 /** Parsed result of one transcription request. */
 export interface WhisperResult {
@@ -24,34 +24,6 @@ export interface WhisperResult {
 	 * with, line breaks kept. Absent from every other request.
 	 */
 	rewritten?: string;
-}
-
-/**
- * Maps word entries (OpenAI uses `word`, some providers use `text`).
- */
-function mapWords(value: unknown): TranscriptWord[] | undefined {
-	if (!Array.isArray(value)) {
-		return undefined;
-	}
-	const words: TranscriptWord[] = [];
-	for (const entry of value) {
-		if (!isRecord(entry)) {
-			continue;
-		}
-		const text = entry.word ?? entry.text;
-		if (typeof text !== 'string') {
-			continue;
-		}
-		words.push({
-			text: text.trim(),
-			start: num(entry.start),
-			// A missing end is taken from the word's own start, so the
-			// interval degenerates instead of pointing backwards as a zero
-			// would. Same rule as the segment below.
-			end: num(entry.end, num(entry.start)),
-		});
-	}
-	return words.length > 0 ? words : undefined;
 }
 
 /**
@@ -71,7 +43,7 @@ function mapSegment(entry: unknown): TranscriptSegment | null {
 	// Voxtral and Together use `speaker_id`. Both name the same thing.
 	const speakerValue = entry.speaker ?? entry.speaker_id;
 	const speaker = typeof speakerValue === 'string' ? speakerValue : undefined;
-	const words = mapWords(entry.words);
+	const words = mapWords(entry.words, WORD_TEXT_KEYS);
 	return {
 		start: num(entry.start),
 		end: num(entry.end, num(entry.start)),

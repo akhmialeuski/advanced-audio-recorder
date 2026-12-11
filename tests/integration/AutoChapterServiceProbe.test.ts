@@ -102,7 +102,6 @@ describe('AutoChapterService.hasExistingChapters', () => {
 	it('reports true when a generated chapter is already stored', async () => {
 		const service = new AutoChapterService(
 			{} as App,
-			() => settings,
 			makeStore([
 				{
 					id: `${AUTO_CHAPTER_ID_PREFIX}1`,
@@ -119,7 +118,6 @@ describe('AutoChapterService.hasExistingChapters', () => {
 	it('reports false when only manual markers exist', async () => {
 		const service = new AutoChapterService(
 			{} as App,
-			() => settings,
 			makeStore([
 				{
 					id: 'manual-1',
@@ -137,7 +135,6 @@ describe('AutoChapterService.hasExistingChapters', () => {
 	it('reports false rather than blocking the flow when the sidecar cannot be read', async () => {
 		const service = new AutoChapterService(
 			{} as App,
-			() => settings,
 			makeStore(new Error('sidecar corrupt')).store,
 		);
 
@@ -174,25 +171,29 @@ describe('AutoChapterService duration probe', () => {
 		return defined(audioMock.instances.at(-1), 'audio element');
 	}
 
-	/** A service using the real probe against a resource-path app. */
+	/**
+	 * A service using the real probe against a resource-path app, run on the
+	 * lines given.
+	 */
 	function makeService(llm: LlmProvider): {
-		service: AutoChapterService;
+		generate: (preloaded: TranscriptLinesSource) => Promise<boolean>;
 		written: () => PlayerMarker[] | null;
 	} {
 		const { store, written } = makeStore([]);
 		const app = createMockApp({
 			vault: { getResourcePath: () => 'app://talk.webm' },
 		}).app;
-		const service = new AutoChapterService(
-			app,
-			() => settings,
-			store,
-			undefined,
-			{
-				createLlm: () => llm,
-			},
-		);
-		return { service, written };
+		const service = new AutoChapterService(app, store, undefined, {
+			createLlm: () => llm,
+		});
+		return {
+			generate: (preloaded) =>
+				service.generate(file, undefined, {
+					runSettings: settings,
+					preloaded,
+				}),
+			written,
+		};
 	}
 
 	it('bounds generation by the probed media duration', async () => {
@@ -204,19 +205,17 @@ describe('AutoChapterService duration probe', () => {
 				],
 			}),
 		);
-		const { service, written: writtenMarkers } = makeService(llm);
-		const generated = service.generate(file, undefined, {
-			preloaded: {
-				origin: 'talk.transcript.json',
-				lines: [
-					{ time: 0, text: 'intro talk' },
-					{ time: 120, text: 'main topic' },
-					{
-						time: 400,
-						text: 'trailing line from an untrimmed transcript',
-					},
-				],
-			},
+		const { generate, written: writtenMarkers } = makeService(llm);
+		const generated = generate({
+			origin: 'talk.transcript.json',
+			lines: [
+				{ time: 0, text: 'intro talk' },
+				{ time: 120, text: 'main topic' },
+				{
+					time: 400,
+					text: 'trailing line from an untrimmed transcript',
+				},
+			],
 		});
 
 		// The metadata load answers with a recording shorter than the transcript
@@ -240,10 +239,8 @@ describe('AutoChapterService duration probe', () => {
 		const llm = makeLlm(
 			JSON.stringify({ chapters: [{ time: 0, title: 'Intro' }] }),
 		);
-		const { service } = makeService(llm);
-		const generated = service.generate(file, undefined, {
-			preloaded: ONE_LINE,
-		});
+		const { generate } = makeService(llm);
+		const generated = generate(ONE_LINE);
 
 		(await untilProbeStarted()).emit('error');
 
@@ -255,10 +252,8 @@ describe('AutoChapterService duration probe', () => {
 		const llm = makeLlm(
 			JSON.stringify({ chapters: [{ time: 0, title: 'Intro' }] }),
 		);
-		const { service } = makeService(llm);
-		const generated = service.generate(file, undefined, {
-			preloaded: ONE_LINE,
-		});
+		const { generate } = makeService(llm);
+		const generated = generate(ONE_LINE);
 		await untilProbeStarted();
 
 		jest.advanceTimersByTime(15000);
@@ -276,15 +271,13 @@ describe('AutoChapterService duration probe', () => {
 				],
 			}),
 		);
-		const { service, written: writtenMarkers } = makeService(llm);
-		const generated = service.generate(file, undefined, {
-			preloaded: {
-				origin: 'talk.transcript.json',
-				lines: [
-					{ time: 0, text: 'intro talk' },
-					{ time: 400, text: 'trailing line' },
-				],
-			},
+		const { generate, written: writtenMarkers } = makeService(llm);
+		const generated = generate({
+			origin: 'talk.transcript.json',
+			lines: [
+				{ time: 0, text: 'intro talk' },
+				{ time: 400, text: 'trailing line' },
+			],
 		});
 
 		// This plugin's own recordings load reporting Infinity, so the probe
@@ -307,10 +300,8 @@ describe('AutoChapterService duration probe', () => {
 		const llm = makeLlm(
 			JSON.stringify({ chapters: [{ time: 0, title: 'Intro' }] }),
 		);
-		const { service } = makeService(llm);
-		const generated = service.generate(file, undefined, {
-			preloaded: ONE_LINE,
-		});
+		const { generate } = makeService(llm);
+		const generated = generate(ONE_LINE);
 
 		const audio = await untilProbeStarted();
 		audio.duration = Number.POSITIVE_INFINITY;
@@ -343,13 +334,14 @@ describe('AutoChapterService transcript discovery', () => {
 		);
 		const service = new AutoChapterService(
 			{} as App,
-			() => settings,
 			makeStore([]).store,
 			undefined,
 			{ createLlm: () => llm, probeDuration: () => Promise.resolve(300) },
 		);
 
-		expect(await service.generate(file)).toBe(true);
+		expect(
+			await service.generate(file, undefined, { runSettings: settings }),
+		).toBe(true);
 		// The sidecar's language rides along, so the titles are requested in the
 		// transcript's language rather than left to the model to guess.
 		const call = at((llm.complete as jest.Mock).mock.calls, 0) as [
@@ -363,13 +355,14 @@ describe('AutoChapterService transcript discovery', () => {
 		const llm = makeLlm('{}');
 		const service = new AutoChapterService(
 			{} as App,
-			() => settings,
 			makeStore([]).store,
 			undefined,
 			{ createLlm: () => llm },
 		);
 
-		expect(await service.generate(file)).toBe(false);
+		expect(
+			await service.generate(file, undefined, { runSettings: settings }),
+		).toBe(false);
 		// Nothing to chapter means no paid request.
 		expect(llm.complete).not.toHaveBeenCalled();
 	});

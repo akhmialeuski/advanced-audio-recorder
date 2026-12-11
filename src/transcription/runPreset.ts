@@ -41,7 +41,7 @@ import {
 	presetTemplateProfile,
 	templateFileProblem,
 } from '../settings/presetFile';
-import { LlmTask } from './llmPostProcess';
+import { LlmTask, writesTemplateNote } from './llmPostProcess';
 import { cliText } from '../obsidian/cliArgs';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
@@ -49,13 +49,13 @@ import {
 	transcriptionRun,
 	type TranscriptionRun,
 } from './runOptions';
+import { modelEngineId } from './engineModels';
 import {
 	EMPTY_PARAMS,
 	MODELS,
 	POSTPROCESS_PARAM,
 	PROFILES,
 	RUN_PARAMS,
-	statedEngine,
 	TASK_PARAM,
 	TEMPLATE_PARAM,
 } from './runOptionTables';
@@ -296,8 +296,7 @@ export function withPresetTemplate(
  */
 export function structuresWithPresetFile(run: AudioRecorderSettings): boolean {
 	return (
-		run.llmPostProcessEnabled &&
-		run.llmPostProcessTask === LlmTask.Template &&
+		writesTemplateNote(run) &&
 		isPresetTemplateId(selectedProfileId(run, ProfileKindId.LlmTemplate))
 	);
 }
@@ -364,23 +363,6 @@ function presetOutcome(
 export const PRESET_PARAM = 'preset';
 
 /**
- * The engine a model parameter belongs to in a list of arguments, by id; ''
- * when the arguments name an engine there is none of.
- * @param live - The plugin's settings, which name an engine left unstated
- * @param param - The model parameter
- * @param args - The arguments
- */
-function engineIdOf(
-	live: AudioRecorderSettings,
-	param: string,
-	args: CliData,
-): string {
-	const option = MODELS.find((model) => model.param === param);
-	const named = option ? statedEngine(option, live, args) : null;
-	return named && !isRefusal(named) ? (named.value.engine?.id ?? '') : '';
-}
-
-/**
  * What a preset states that still holds beside the typed arguments. A model
  * belongs to its engine, so a model of the preset is left out when another
  * engine is typed for its job - that engine then takes the model typed with
@@ -401,15 +383,15 @@ function heldBeside(
 	const merged = { ...stated, ...args };
 	const typedEngines = new Set(
 		MODELS.filter((model) => cliText(args, model.param) !== null).map(
-			(model) => engineIdOf(live, model.param, merged),
+			(model) => modelEngineId(model, live, merged),
 		),
 	);
 	const dropped = new Set(
-		MODELS.map((model) => model.param).filter((param) => {
-			const before = engineIdOf(live, param, stated);
-			const after = engineIdOf(live, param, merged);
+		MODELS.filter((model) => {
+			const before = modelEngineId(model, live, stated);
+			const after = modelEngineId(model, live, merged);
 			return before !== after || typedEngines.has(after);
-		}),
+		}).map((model) => model.param),
 	);
 	return Object.fromEntries(
 		Object.entries(stated).filter(([param]) => !dropped.has(param)),
