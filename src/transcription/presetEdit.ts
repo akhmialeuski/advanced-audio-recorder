@@ -16,6 +16,7 @@
 import type { CliData } from 'obsidian';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import {
+	isNoteBacked,
 	NO_PROFILE_NAME,
 	type Profile,
 	ProfileKindId,
@@ -206,10 +207,7 @@ export function changedRunOptions(
  * @param profile - Any profile
  */
 function isStoredPreset(profile: Profile): boolean {
-	return (
-		profile.kind === ProfileKindId.RunPreset &&
-		profile.sourcePath === undefined
-	);
+	return profile.kind === ProfileKindId.RunPreset && !isNoteBacked(profile);
 }
 
 /**

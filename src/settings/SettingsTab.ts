@@ -72,7 +72,9 @@ import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
 import { renderLocalWhisperSettings } from './sections/transcriptionEngineSection';
 import {
+	isNoteBacked,
 	addProfile,
+	copyProfile,
 	createProfile,
 	findProfile,
 	freeProfileName,
@@ -1063,7 +1065,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					: 'No note at this path.',
 			openSource: (id): void => {
 				const profile = findProfile(ofKind(), id);
-				if (profile?.sourcePath === undefined) {
+				if (profile === undefined || !isNoteBacked(profile)) {
 					return;
 				}
 				const note = this.profileText.note(profile);
@@ -1120,7 +1122,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 							findProfile(ofKind(), id)?.body ?? '',
 						)
 					: '',
-			duplicable: isPreset,
 			duplicate: (id): void => {
 				const profile = findProfile(ofKind(), id);
 				if (!profile) {
@@ -1129,10 +1130,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				const settings = this.plugin.settings;
 				settings.profiles = addProfile(
 					settings.profiles,
-					createProfile(
-						kindId,
+					copyProfile(
+						profile,
 						freeProfileName(ofKind(), `${profile.name} copy`),
-						profile.body,
 					),
 				);
 				void this.commit().then(() => {

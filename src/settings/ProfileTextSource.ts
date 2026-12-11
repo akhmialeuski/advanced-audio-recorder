@@ -13,7 +13,12 @@
 
 import type { TFile, Vault } from 'obsidian';
 import type { AudioRecorderSettings } from './settingsSchema';
-import { selectedProfile, type Profile, ProfileKindId } from './profiles';
+import {
+	isNoteBacked,
+	selectedProfile,
+	type Profile,
+	ProfileKindId,
+} from './profiles';
 import { findProfileKind } from './profileKinds';
 import { isTemplateFile } from './presetFile';
 
@@ -101,7 +106,7 @@ const LOST_NOTE_STATE: Record<
  * @returns Whether it was read from one, so stored settings changed
  */
 function detachFile(profile: Profile): boolean {
-	const bound = profile.sourcePath !== undefined;
+	const bound = isNoteBacked(profile);
 	delete profile.sourcePath;
 	delete profile.noteTemplate;
 	return bound;
@@ -181,7 +186,7 @@ export class ProfileTextSource {
 	 * @returns The note, or null for typed text and for a note that is missing
 	 */
 	note(profile: Profile): TFile | null {
-		return profile.sourcePath === undefined
+		return !isNoteBacked(profile)
 			? null
 			: this.vault.getFileByPath(profile.sourcePath);
 	}
@@ -192,7 +197,7 @@ export class ProfileTextSource {
 	 * @returns The origin of the text a run would apply
 	 */
 	origin(profile: Profile): ProfileTextOrigin {
-		if (profile.sourcePath === undefined) {
+		if (!isNoteBacked(profile)) {
 			return ProfileTextChoice.Typed;
 		}
 		if (this.note(profile) === null) {
@@ -217,10 +222,9 @@ export class ProfileTextSource {
 		if (isTemplateFile(profile)) {
 			return ProfileTextChoice.TemplateFile;
 		}
-		const bound =
-			profile.sourcePath === undefined
-				? ProfileTextChoice.Typed
-				: ProfileTextChoice.Note;
+		const bound = !isNoteBacked(profile)
+			? ProfileTextChoice.Typed
+			: ProfileTextChoice.Note;
 		return this.awaiting.get(profile.id) ?? bound;
 	}
 
@@ -294,7 +298,7 @@ export class ProfileTextSource {
 		// template as its text, so the typed options have no place in its
 		// text: the file's take theirs, as the page says.
 		if (
-			profile.sourcePath !== undefined ||
+			isNoteBacked(profile) ||
 			this.choice(profile) === ProfileTextChoice.TemplateFile ||
 			typed === '' ||
 			held === typed
@@ -435,8 +439,7 @@ export class ProfileTextSource {
 		const used = [...new Set([...selected, ...others])];
 		const sentences = Object.values(LostNoteOrigin).flatMap((origin) => {
 			const lost = used.flatMap((profile) => {
-				return profile.sourcePath !== undefined &&
-					this.origin(profile) === origin
+				return isNoteBacked(profile) && this.origin(profile) === origin
 					? [{ name: profile.name, path: profile.sourcePath }]
 					: [];
 			});

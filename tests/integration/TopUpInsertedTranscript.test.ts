@@ -609,7 +609,11 @@ describe('topping up a transcript inserted into a note', () => {
 		expect(notice).toBe('Recovered 1 segment and updated 1 note.');
 		// No transcript is handed over, so the chapters are cut from the
 		// lines the note holds now, the recovered one among them.
-		expect(generate).toHaveBeenCalledWith(world.audio, undefined);
+		expect(generate).toHaveBeenCalledWith(
+			world.audio,
+			undefined,
+			expect.objectContaining({ runSettings: expect.any(Object) }),
+		);
 		const source = await loadTranscriptLines(
 			world.app,
 			world.audio,

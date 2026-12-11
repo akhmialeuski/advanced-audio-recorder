@@ -321,7 +321,7 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 			'Named sets of every option of a run: the engines and their models, the language, the switches and the profiles. Pick one in the Transcribe dialog to set them all at once.',
 		selectionName: 'Default preset',
 		selectionDesc:
-			'Preset every run starts from: the Transcribe dialog, a run after recording, the queue, the command line, Transcribe the parts that failed and Structure transcript. Default runs on the general settings.',
+			'Preset every run starts from: the Transcribe dialog, a run after recording, the queue, the command line, Transcribe the parts that failed, Structure transcript and Generate chapters. Default runs on the general settings.',
 		noneLabel: 'Default (general settings)',
 		// The Default preset row right above already names the one in use;
 		// the entry says what the list holds instead of repeating it.
