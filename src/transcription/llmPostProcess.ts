@@ -54,6 +54,18 @@ export const TemplateOutput = {
 } as const;
 
 /**
+ * Whether the LLM post-processing pass runs at all, as configured: the one
+ * spelling of the rule every row, picker and engine list asks.
+ * @param settings - Whether transcription and post-processing are on
+ */
+export function runsPostProcessing(settings: {
+	readonly transcriptionEnabled: boolean;
+	readonly llmPostProcessEnabled: boolean;
+}): boolean {
+	return settings.transcriptionEnabled && settings.llmPostProcessEnabled;
+}
+
+/**
  * Whether a run's note is written by a note template, as its settings stand.
  * @param settings - Whether post-processing runs, and its task
  */

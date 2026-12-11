@@ -28,6 +28,7 @@ import { RUN_PARAMS } from '../transcription/runOptionTables';
 import { presetDigest } from '../transcription/presetEdit';
 import { findPartProfile, PROMPT_KIND_OF_TASK } from './profileResolution';
 import { RUN_VARIABLES } from '../templates/runVariables';
+import { runsPostProcessing } from '../transcription/llmPostProcess';
 import type { TemplateCatalog } from '../templates/templateCatalog';
 import type { TemplateHelper } from '../templates/templateHelpers';
 import type { TemplateProblem } from '../templates/templateAnalysis';
@@ -261,11 +262,6 @@ function withVariables(desc: string): string {
 	return `${desc} Facts of the run such as {{title}} or {{participants}} are filled in; Template variables lists them.`;
 }
 
-/** Whether the LLM post-processing pass runs at all, as configured. */
-function postProcessing(settings: AudioRecorderSettings): boolean {
-	return settings.transcriptionEnabled && settings.llmPostProcessEnabled;
-}
-
 /**
  * Whether a prompt kind's picker is shown: post-processing is on and its task
  * is the one the kind holds the prompt of. Read from PROMPT_KIND_OF_TASK, the
@@ -278,7 +274,7 @@ function runsTaskOf(
 	kind: ProfileKindId,
 ): (settings: AudioRecorderSettings) => boolean {
 	return (settings) =>
-		postProcessing(settings) &&
+		runsPostProcessing(settings) &&
 		PROMPT_KIND_OF_TASK[settings.llmPostProcessTask] === kind;
 }
 

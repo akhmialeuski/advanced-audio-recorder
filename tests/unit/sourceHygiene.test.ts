@@ -139,6 +139,11 @@ describe('rules that once had inline copies are asked through their helper', () 
 			join('transcription', 'llmPostProcess.ts'),
 		],
 		[
+			'whether post-processing runs',
+			/transcriptionEnabled\s*&&\s*[\w.]*llmPostProcessEnabled|llmPostProcessEnabled\s*&&\s*[\w.]*transcriptionEnabled/,
+			join('transcription', 'llmPostProcess.ts'),
+		],
+		[
 			'a profile kind looked up by id',
 			/PROFILE_KINDS\.find\(/,
 			join('settings', 'profileKinds.ts'),
