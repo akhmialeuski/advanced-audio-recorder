@@ -92,3 +92,40 @@ describe('every doc comment still describes the thing under it', () => {
 		expect(stranded).toEqual([]);
 	});
 });
+
+describe('one place says what a note-backed profile is', () => {
+	// Fourteen readers once asked `sourcePath === undefined` each for
+	// themselves, and two flows that grow a profile drifted apart under it:
+	// one drew the settings again after it grew, the other did not. The
+	// question now has one answer, isNoteBacked, so a reader that asks it
+	// differently, or a new meaning of "kept in a note", cannot creep in.
+	it('compares sourcePath with undefined only in settings/profiles', () => {
+		const asked = /\.sourcePath\s*[!=]==\s*undefined/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter((file) => !file.endsWith(join('settings', 'profiles.ts')))
+			.filter((file) => asked.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});
+
+describe('one place says which entries of a profile are new', () => {
+	// A roster once answered "which names are new" in three places: the
+	// profile update compared lengths, the note append and the growth flow
+	// each sliced a merge. The count a caller reported and the write it made
+	// could then disagree. A dictionary and a roster now each answer it in
+	// one function in settings/profileResolution.
+	it('slices a merge at the current length only in settings/profileResolution', () => {
+		const sliced = /\.slice\(\s*current\.length\s*\)/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter(
+				(file) =>
+					!file.endsWith(join('settings', 'profileResolution.ts')),
+			)
+			.filter((file) => sliced.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});

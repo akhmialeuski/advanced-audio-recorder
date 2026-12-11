@@ -307,6 +307,20 @@ export function moveProfile(
 }
 
 /**
+ * Whether a profile reads its text from a note in the vault rather than from
+ * the text typed into the settings. The one place that says what "kept as a
+ * note" means, so every reader, editor and growth step asks the same question
+ * instead of comparing `sourcePath` itself.
+ * @param profile - The profile asked about
+ * @returns True, with the note's path known, for a note-backed profile
+ */
+export function isNoteBacked(
+	profile: Profile,
+): profile is Profile & { sourcePath: string } {
+	return profile.sourcePath !== undefined;
+}
+
+/**
  * Finds a profile by id.
  * @param profiles - Current profiles
  * @param id - Id to look up

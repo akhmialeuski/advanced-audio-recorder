@@ -236,6 +236,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			new SpeakerRenameModal(services.app, file, {
 				getSettings: services.getSettings,
 				saveSettings: services.saveSettings,
+				redrawSettings: services.redrawSettings,
 				sidecar: services.recordingSidecar,
 			}).open();
 		},
