@@ -1,10 +1,10 @@
 /**
  * Which engine a job's model belongs to in a run, the dropdown that names it,
- * and which other jobs share that engine. An engine keeps one model, and two places keep that rule: the
- * preset form, which writes the model of every job on an engine when one
- * changes, and a preset laid under typed arguments, which drops the models a
- * typed engine or model overrides. Both read the engines here, so they cannot
- * disagree on whose model a line is.
+ * and which other jobs share that engine. An engine keeps one model, and two
+ * places keep that rule: the preset form, which writes the model of every job
+ * on an engine when one changes, and a preset laid under typed arguments,
+ * which drops the models a typed engine or model overrides. Both read the
+ * engines here, so they cannot disagree on whose model a line is.
  * @module transcription/engineModels
  */
 

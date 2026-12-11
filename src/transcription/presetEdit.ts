@@ -30,7 +30,6 @@ import type { LlmTask } from './llmPostProcess';
 import { isRefusal } from '../utils/refusal';
 import { cliSwitch } from '../obsidian/cliArgs';
 import { currentRunOptions } from './runOptions';
-import { modelsSharingEngine } from './engineModels';
 import {
 	ENGINE_PARAM,
 	LANGUAGE_PARAM,
@@ -42,7 +41,7 @@ import {
 	CHAPTERS_PARAM,
 	TASK_PARAM,
 } from './runOptionTables';
-import { statedEngine } from './engineModels';
+import { modelsSharingEngine, statedEngine } from './engineModels';
 import {
 	completePresetBody,
 	presetArgs,
