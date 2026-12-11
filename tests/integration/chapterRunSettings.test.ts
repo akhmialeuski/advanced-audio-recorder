@@ -124,10 +124,29 @@ describe('making a run the default', () => {
 			profile: 'none',
 		});
 
-		commitChapterRunSettings(live, run);
+		commitChapterRunSettings(live, createSut(), run);
 
 		expect(live.chaptersLlmProvider).toBe(LLM_PROVIDER_IDS.ANTHROPIC);
 		expect(chapterModel(live)).toBe(chapterModel(run));
 		expect(selectedProfileId(live, ProfileKindId.ChapterPrompt)).toBe('');
+	});
+	// A run starts from the default preset, so its copy holds the preset's
+	// choices too. Those are the preset's, and the general settings keep
+	// their own: only what was changed for the run becomes the default.
+	it('keeps what the run started from out of the settings, and writes only what changed', () => {
+		const live = createSut();
+		const general = { ...live };
+		const start = { ...live };
+		applyChapterRunChoices(start, { llm: LLM_PROVIDER_IDS.ANTHROPIC });
+		const run = { ...start };
+		applyChapterRunChoices(run, { profile: 'lecture' });
+
+		commitChapterRunSettings(live, start, run);
+
+		expect(live.chaptersLlmProvider).toBe(general.chaptersLlmProvider);
+		expect(chapterModel(live)).toBe(chapterModel(general));
+		expect(selectedProfileId(live, ProfileKindId.ChapterPrompt)).toBe(
+			selectedProfileId(run, ProfileKindId.ChapterPrompt),
+		);
 	});
 });

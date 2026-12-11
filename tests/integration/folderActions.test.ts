@@ -212,6 +212,66 @@ describe('queueing a folder from the command line', () => {
 		).not.toHaveBeenCalled();
 	});
 
+	// The queue runs on the default preset, so the command asks it of that
+	// preset: its engine may hold the key the general settings lack.
+	describe('under a default preset', () => {
+		/**
+		 * A folder of two recordings, with a default preset that reads as
+		 * given.
+		 * @param body - The preset's options
+		 * @param settings - The general settings beneath it
+		 */
+		function withPreset(
+			body: string,
+			settings: Record<string, unknown>,
+		): ReturnType<typeof createSut> {
+			const sut = createSut({
+				...settings,
+				profiles: [
+					{
+						id: 'preset-m',
+						kind: 'runPreset',
+						name: 'Meeting',
+						body,
+					},
+				],
+				selectedProfileIds: { runPreset: 'preset-m' },
+			});
+			sut.services.transcriptionQueue.enqueueFolder.mockResolvedValue({
+				found: 2,
+				added: 2,
+			});
+			return sut;
+		}
+
+		it("queues the folder when the preset's engine can run and the general one cannot", async () => {
+			const sut = withPreset('engine: deepgram', {
+				...RUNNABLE,
+				whisperApiKey: '',
+				deepgramApiKey: 'dg-test',
+			});
+
+			await expect(sut.execute()).resolves.toMatch(/^Queued /);
+		});
+
+		it("refuses when the preset's engine cannot run, though the general one can", async () => {
+			const sut = withPreset('engine: deepgram', RUNNABLE);
+
+			await expect(sut.execute()).resolves.toMatch(/Deepgram/);
+			expect(
+				sut.services.transcriptionQueue.enqueueFolder,
+			).not.toHaveBeenCalled();
+		});
+
+		it('says why a default preset that does not read was left out', async () => {
+			const sut = withPreset('diarize: maybe', RUNNABLE);
+
+			await expect(sut.execute()).resolves.toMatch(
+				/^The default preset "Meeting" was not applied, so the run used the general settings: .* Queued /,
+			);
+		});
+	});
+
 	it('says transcription is off where the action is not offered', () => {
 		expect(
 			at(FOLDER_ACTIONS, 0).cli.unavailable?.(

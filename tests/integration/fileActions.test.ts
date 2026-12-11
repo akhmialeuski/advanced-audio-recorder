@@ -382,6 +382,33 @@ describe('FILE_ACTIONS dialogs', () => {
 		},
 	);
 
+	// The chapters dialog starts from the default preset, as every run does,
+	// and says so when that preset cannot be applied.
+	it('opens the chapters dialog on the default preset, and says why one was left out', async () => {
+		const { services } = createServices({
+			profiles: [
+				{
+					id: 'preset-lesson',
+					kind: 'runPreset',
+					name: 'Lesson',
+					body: 'diarize: maybe',
+				},
+			],
+			selectedProfileIds: { runPreset: 'preset-lesson' },
+		} as Partial<AudioRecorderSettings>);
+
+		await action(COMMAND_IDS.generateChapters).run({
+			file,
+			services,
+			origin,
+		});
+
+		expect(noticeMessages().join(' ')).toContain(
+			'The default preset "Lesson" was not applied',
+		);
+		expect(ChapterGenerationModal).toHaveBeenCalledTimes(1);
+	});
+
 	it('primes the converted file so its embed becomes the enhanced player', async () => {
 		const { services, primeForEnhancement } = createServices();
 		await action(COMMAND_IDS.convertAudioFormat).run({
