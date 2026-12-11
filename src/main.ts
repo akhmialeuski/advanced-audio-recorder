@@ -352,7 +352,6 @@ export default class AudioRecorderPlugin extends Plugin {
 		// created later, so the refresh closure resolves it lazily.
 		this.autoChapterService = new AutoChapterService(
 			this.app,
-			() => this.settings,
 			this.sidecarStore,
 			(path) => {
 				this.playerRegistrar.reloadMarkersFor(path);

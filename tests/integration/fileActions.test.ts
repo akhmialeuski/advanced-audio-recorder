@@ -19,7 +19,11 @@ import {
 import { describeRetryOutcome } from 'src/actions/file/recordingEdits';
 import type { RetryOutcome } from 'src/transcription/retryFailedParts';
 import type { ActionServices } from 'src/actions/core/actionServices';
-import { COMMAND_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
+import {
+	COMMAND_IDS,
+	LLM_PROVIDER_IDS,
+	TRANSCRIPTION_PROVIDER_IDS,
+} from 'src/constants';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { at, defined } from '../helpers/assertions';
@@ -407,6 +411,37 @@ describe('FILE_ACTIONS dialogs', () => {
 			'The default preset "Lesson" was not applied',
 		);
 		expect(ChapterGenerationModal).toHaveBeenCalledTimes(1);
+	});
+
+	it("opens the chapters dialog on the default preset's choices, over the general settings", async () => {
+		const { services } = createServices({
+			profiles: [
+				{
+					id: 'preset-lesson',
+					kind: 'runPreset',
+					name: 'Lesson',
+					body: `chaptersllm: ${LLM_PROVIDER_IDS.ANTHROPIC}`,
+				},
+			],
+			selectedProfileIds: { runPreset: 'preset-lesson' },
+		} as Partial<AudioRecorderSettings>);
+
+		await action(COMMAND_IDS.generateChapters).run({
+			file,
+			services,
+			origin,
+		});
+
+		const options = at(
+			jest.mocked(ChapterGenerationModal).mock.calls,
+			0,
+		)[2];
+		expect(services.getSettings().chaptersLlmProvider).not.toBe(
+			LLM_PROVIDER_IDS.ANTHROPIC,
+		);
+		expect(options.startSettings.chaptersLlmProvider).toBe(
+			LLM_PROVIDER_IDS.ANTHROPIC,
+		);
 	});
 
 	it('primes the converted file so its embed becomes the enhanced player', async () => {

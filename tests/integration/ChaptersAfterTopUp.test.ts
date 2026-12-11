@@ -170,16 +170,10 @@ async function transcribedWithAGap({
 	const sidecar = new RecordingSidecarStore(app);
 	await sidecar.updateMarkers(AUDIO_PATH, () => BY_HAND);
 	const prompts: LlmPrompt[] = [];
-	const autoChapters = new AutoChapterService(
-		app,
-		() => settings,
-		sidecar,
-		undefined,
-		{
-			createLlm: () => chapterPerLineLlm(prompts),
-			probeDuration: () => Promise.resolve(150),
-		},
-	);
+	const autoChapters = new AutoChapterService(app, sidecar, undefined, {
+		createLlm: () => chapterPerLineLlm(prompts),
+		probeDuration: () => Promise.resolve(150),
+	});
 	const costs = { recordLlmCall: jest.fn(), recordRun: () => 0.02 };
 	mockEngineRun
 		.mockResolvedValueOnce(engineAnswer([OPENING, CLOSING], [LOST]))
