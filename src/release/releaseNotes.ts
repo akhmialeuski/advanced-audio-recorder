@@ -34,6 +34,73 @@ export const MAX_SHOWN_VERSIONS = 10;
  * version cannot be titled one thing here and another there.
  */
 export const RELEASE_NOTES: Readonly<Record<string, string>> = {
+	'2.7.0': `
+This release lets a note be described once and built the same way every time, and lets one pick set up a whole transcription run. A **note template** is your own Markdown with parts a model fills from the transcript, so every recording of one kind gives a note of the same shape, the plugin writes the Markdown itself, and a template can be applied to a transcript you already have without paying for recognition again. A **transcription preset** keeps every option of a run under a name, so a language lesson and a team meeting are each one pick in the **Transcribe audio** dialog, and every way of starting a run begins from the **Default preset**. A long recording sent to **Google Gemini** is uploaded once and transcribed four parts at a time, and a self-hosted **Whisper API** server that labels speakers can now be used with **Speaker diarization**.
+
+## New: Note templates
+
+The **Structure with a template** task of LLM post-processing writes the note from a note template profile: Markdown with parts, where each part stands where its result goes and its body is the instruction for it ([#197](https://github.com/akhmialeuski/advanced-audio-recorder/pull/197)).
+
+- A part is written as prose, bullets, a numbered list, tasks, decisions, terms, an outline, quotes, a table or a callout. The plugin renders the Markdown itself, so what the model wrote cannot create links or break a table, and a part with nothing to say drops out together with its heading.
+- \`{{transcript}}\` places the transcript where the template asks, for instance in a folded callout without timestamps, which covers the template case of [#180](https://github.com/akhmialeuski/advanced-audio-recorder/issues/180). Renaming a speaker, splitting or merging a line and filling in failed parts keep working on a transcript written this way.
+- A part can write a property of the note instead of its text, and **Template output** can send the result to a note of its own next to the recording, linked from the recording's note.
+- The template a run applies is the one picked for the run, then the one named by the note's \`note-template\` property, then the one set for a tag or a folder of the note, and last the one selected in the settings or the preset. A run without a dialog names the template and what chose it in a notice.
+- With the Templater plugin enabled, a template's \`<% %>\` commands run before its parts are read. Templater runs JavaScript from the template, so read a template from someone else before using it.
+- **Structure transcript with a template**, in the recording's menus, the command palette and the \`structure\` command, applies a template to a transcript that already exists without transcribing the recording again.
+- After a run, the terms a \`terms\` part collected can be added to the dictionary profile. Each term stays off until you pick it.
+- The prompts of every post-processing task and of chapters can name facts of the run, such as \`{{title}}\`, \`{{duration}}\` or \`{{participants}}\`. Only the note properties a prompt names reach the provider.
+- Five templates ship, none of them selected: Daily sync, Architecture discussion, Lecture, Interview and One-on-one, together with an Action items custom profile.
+
+The [Note templates](https://github.com/akhmialeuski/advanced-audio-recorder/blob/2.7.0/docs/note-templates.md) guide describes the notation and every part format.
+
+## New: Transcription presets
+
+A preset keeps every option of a run under a name: the engine and model, the language, speaker labels and participants, the dictionary, the destination and layout, the post-processing engine, task and prompt profiles, the note template, and the chapters with their engine and guidance ([#189](https://github.com/akhmialeuski/advanced-audio-recorder/pull/189), [#198](https://github.com/akhmialeuski/advanced-audio-recorder/pull/198), [#199](https://github.com/akhmialeuski/advanced-audio-recorder/pull/199)).
+
+- The **Preset** row of the **Transcribe audio** dialog sets every row at once, **More options** included. The row names the options changed since the pick, **Update preset** stores those changes, and **Save as a new preset** stores the dialog as it stands.
+- Presets live in a **Presets** block under **Settings > Advanced Audio Recorder > Transcription**. A preset's page is a form with a row for every option, and every kind of profile now offers **Duplicate profile**, which copies the profile whole ([#206](https://github.com/akhmialeuski/advanced-audio-recorder/pull/206)).
+- Every run that offers no pick starts from the **Default preset**: the dialog, the run a recording starts on its own, the folder queue, \`transcribe\` and \`chapters\` on the command line, **Transcribe the parts that failed**, **Structure transcript with a template** and **Generate chapters from transcript** ([#204](https://github.com/akhmialeuski/advanced-audio-recorder/pull/204), [#205](https://github.com/akhmialeuski/advanced-audio-recorder/pull/205)). \`preset=none\` runs on the general settings, and a default preset that cannot be applied is left out with a notice saying why.
+- A preset can be kept as a **template file**: a note whose \`aar\` property holds the options and whose text is the note template, so the two are edited together ([#202](https://github.com/akhmialeuski/advanced-audio-recorder/pull/202)). The plugin never writes to that file.
+- The command line's \`transcribe\` takes \`preset=\` and every option a preset holds.
+- A **Language lesson** preset ships with the plugin.
+
+The [Transcription presets](https://github.com/akhmialeuski/advanced-audio-recorder/blob/2.7.0/docs/transcription-presets.md) guide describes them in full.
+
+## New: Long recordings on Google Gemini
+
+A recording is now uploaded to Gemini once, in its own container when that is \`webm\`, \`mp4\` or \`m4a\`, and its ten-minute parts are cut out of that upload and sent four at a time ([#189](https://github.com/akhmialeuski/advanced-audio-recorder/pull/189)). On \`gemini-4-hydrogen\`, a 59-minute lesson took 97 s for $0.76 and a 24-minute one 46 s for $0.23, with no part missing.
+
+- With speaker labels on, each part after the first shares 30 s with the part before it, so the speakers keep the names they had, and the warning that labels may differ between parts is no longer shown for Gemini.
+- A part whose timecodes drifted late is moved back when the lines both neighbouring parts heard agree on the drift.
+- Each part's answer is limited to 60 output tokens per second of audio, at least 4096, so an answer that loops stops early instead of being billed in full.
+
+## New: Speaker labels from a Whisper API server
+
+The Whisper API engine reaches whatever server its **Base URL** names, and some self-hosted servers label speakers. A new **Endpoint returns speaker labels** row on the engine's page declares that, and **Speaker diarization** can then be turned on for it ([#182](https://github.com/akhmialeuski/advanced-audio-recorder/pull/182), [#181](https://github.com/akhmialeuski/advanced-audio-recorder/issues/181)). A diarized run sends \`diarize=true\`, and when the server answers with no speaker label at all, a notice says so and keeps the transcript. OpenAI's own \`gpt-4o-transcribe-diarize\` is not supported.
+
+## Fixed
+
+- A clean-up, translation or other LLM step whose answer was cut at the output limit no longer replaces the transcript with its first minutes ([#189](https://github.com/akhmialeuski/advanced-audio-recorder/pull/189)). A clean-up of an hour-long lesson on \`deepseek-flash\` used to leave only its first 8:57. Such an answer is now refused, the raw transcript is kept, and the notice says how large the limit has to be. The refused answer was billed, so it still counts in the session total. A new install starts DeepSeek at 64000 output tokens, and a stored limit is kept.
+- The **Transcription engine** row named only four of the six engines, and a settings search for "voxtral" or "assemblyai" found nothing. The row and its search terms now follow the list of engines ([#201](https://github.com/akhmialeuski/advanced-audio-recorder/pull/201)).
+- A participant profile page left open in the settings could store its old text over the names a speaker rename had just added. A rename now redraws the settings before it saves, as adding terms to a dictionary does ([#207](https://github.com/akhmialeuski/advanced-audio-recorder/pull/207)).
+
+## Changed
+
+- The sentence under each run option and the rule that disables it are now the same in the settings, the **Transcribe audio** dialog, the chapter dialog and a preset's form ([#210](https://github.com/akhmialeuski/advanced-audio-recorder/pull/210)). The **Include speakers** row no longer says it needs speaker diarization while diarization is on.
+- The largest guides are split by topic into Transcription, Speakers, Dictionary, Presets, LLM post-processing and Note templates, and the settings reference is rewritten as a reference with refreshed figures ([#200](https://github.com/akhmialeuski/advanced-audio-recorder/pull/200), [#203](https://github.com/akhmialeuski/advanced-audio-recorder/pull/203)).
+- Templates are rendered with \`handlebars\` 4.7.10, a new runtime dependency that adds about 0.12 MB to \`main.js\`.
+
+## Internal
+
+- Each shared helper and rule is declared once and asked through its owner: the object check, the per-word timing reader, the rule of a run that writes a template note, the setup of a template pass and the way a route is described ([#207](https://github.com/akhmialeuski/advanced-audio-recorder/pull/207), [#208](https://github.com/akhmialeuski/advanced-audio-recorder/pull/208), [#209](https://github.com/akhmialeuski/advanced-audio-recorder/pull/209), [#211](https://github.com/akhmialeuski/advanced-audio-recorder/pull/211)). Source scans in the test suite refuse a second copy.
+- The suite is 9609 tests across 396 suites.
+
+## Compatibility
+
+Requires Obsidian 1.14.4+, unchanged. Existing recordings, the recorder, and the players are unaffected. The shipped templates, the Action items profile and the Language lesson preset are added once and none of them is selected. Going back to an earlier version drops your note templates and presets from \`data.json\` as soon as that version saves its settings, so back up \`data.json\` before a downgrade.
+
+**Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.6.1...2.7.0
+`,
 	'2.6.1': `
 This release fixes a transcript that was lost when its note was open in Reading view. The plugin showed **"Transcript inserted into the note."**, wrote nothing, and skipped the sidecar file that exists to keep a finished transcript, so the paid run was gone. A note in **Reading view** now takes the transcript like a note being edited, and the same holds for the link of a finished recording, a quick note and the chapter outline.
 
@@ -194,41 +261,6 @@ The command line's \`transcribe\` now runs the same transcription the dialog run
 Requires Obsidian 1.14.4+, unchanged. Existing recordings, stored settings, the recorder, and the players are unaffected. Settings written by an earlier version carry no file name template and read as the default, so nothing migrates.
 
 **Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.4.1...2.5.0
-`,
-	'2.4.1': `
-This release records the other side of a call on a Mac without extra software, and fixes transcription retries that failed on a WebM recording. **Include system audio** and a **System audio (this computer)** track now capture this computer's own output on **macOS 14.2 or later**, in an Obsidian installer built on Electron 39.6 or later, so BlackHole and a Multi-Output device are no longer needed. A Google Gemini or Mistral Voxtral run that waited out a temporary refusal no longer ends with **"Cannot decode detached ArrayBuffer"**. Files the plugin removes on its own now go where **Settings > Files and links > Deleted files** sends them.
-
-## New: System audio on macOS
-
-Recording this computer's own output was granted on Windows only, and a Mac had to route it through a loopback device such as BlackHole. On macOS 14.2 or later, in an Obsidian installer built on Electron 39.6 or later, **Include system audio** and a **System audio (this computer)** track now capture it directly through the audio tap of macOS ([#137](https://github.com/akhmialeuski/advanced-audio-recorder/issues/137)).
-
-- The capture needs Obsidian to be allowed under **System Settings > Privacy & Security > Screen & System Audio Recording**, which macOS 14 calls **Screen Recording**. macOS may never prompt for it on this path, so when the grant fails the plugin names that permission, says to add Obsidian with the **+** button if it is not listed, and to quit and reopen Obsidian.
-- A Mac below either version is refused before any permission prompt appears, and the message names the version that falls short. Obsidian's in-app updates do not replace its Electron, so an old Electron is fixed by installing the current Obsidian installer.
-- The **Include system audio** and **Track N source** rows show why the capture is unavailable on this computer, or which macOS permission it needs.
-- On a Mac the failure messages offer BlackHole as the fallback, where Windows offers Stereo Mix or VB-CABLE.
-- The troubleshooting guide gains **This computer's output is not recorded**, with one entry per reason, and the meeting-notes guide covers the macOS route step by step.
-
-## Fixed
-
-- A WebM recording transcribed with Google Gemini or Mistral Voxtral failed with "Cannot decode detached ArrayBuffer" whenever the first request met a temporary refusal, such as a 503, and the advanced second pass of such a run was silently discarded ([#136](https://github.com/akhmialeuski/advanced-audio-recorder/issues/136)). A recording the engine cannot read as it stands is now decoded once per run, and every retry and the second pass send the same converted audio. The refusal behind each retry is written to the developer console.
-
-## Changed
-
-- A recording decoded for Mistral Voxtral that runs past three hours is now split into parts of up to three hours and stitched back onto one timeline, instead of being refused. Speaker numbering can reset between the parts.
-- The parts a split already wrote before it starts over, and a marker sidecar left with nothing in it, now go where **Settings > Files and links > Deleted files** sends deleted files instead of being deleted outright. A sidecar that only kept a playback position empties when a recording is played to the end, so each finished listen leaves one small \`.markers.json\` file in that trash.
-- The README gains a **Privacy and permissions** section on what the plugin does with the network, with files, and with the clipboard.
-
-## Internal
-
-- The changes asked for by the community plugin review: no \`:has\` selectors in the stylesheet, with the status-bar progress surface and the catalogue lists looking as before, and chapter generation reading only the recording's own folder to find its transcript instead of listing every file in the vault.
-- Converting a container for an engine moves out of the Gemini and Voxtral providers into audio preparation, and each engine's capabilities declare which original containers it reads.
-- The suite is 7797 tests across 325 suites.
-
-## Compatibility
-
-Requires Obsidian 1.14.4+, unchanged. Existing recordings, stored settings, the recorder, and the players are unaffected. System audio on macOS also needs macOS 14.2 or later and an Obsidian installer built on Electron 39.6 or later: the 1.12.4 installer qualifies, while the 1.11.4 installer, on Electron 39.2.6, is refused with advice to install the current one.
-
-**Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.4.0...2.4.1
 `,
 };
 
