@@ -202,7 +202,7 @@ describe('routedTemplateId', () => {
 		).toBe('preset-daily#template');
 	});
 
-	it('gives the template only when a rule of the note chose it', () => {
+	it("gives a note rule's template, and none for the settings' own selection", () => {
 		expect(
 			routedTemplateId(routeTemplate(settings, note('Meetings/a.md'))),
 		).toBe('Meetings');

@@ -13,11 +13,9 @@
 import type { CliData, CliFlags } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import { errorMessage } from '../../errors';
+import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import { TranscriptionService } from '../../transcription/TranscriptionService';
-import {
-	settingsWithDefaultPreset,
-	withPresetProblem,
-} from '../../transcription/runPreset';
+import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
 	FailedPartRetry,
 	serviceRunner,
@@ -107,11 +105,24 @@ export async function retryFailedParts(
 	// that offers no pick does. The failed-parts record keeps no trace of the
 	// preset or the engine of the run that lost them, so a transcript made
 	// with another preset gets its parts from the default preset's engine.
-	// Read once: the service, the retry, the cost and the chapters see one
-	// copy.
-	const { settings, problem } = settingsWithDefaultPreset(
-		services.getSettings(),
+	return answerOnDefaultPreset(services.getSettings(), (settings) =>
+		retryOnSettings(file, services, settings),
 	);
+}
+
+/**
+ * Transcribes the parts that failed on the settings given.
+ * @param file - The recording
+ * @param services - The action services
+ * @param settings - The settings, read once: the service, the retry, the
+ *   cost and the chapters see one copy
+ * @returns What happened, in one sentence; never throws
+ */
+async function retryOnSettings(
+	file: TFile,
+	services: ActionServices,
+	settings: AudioRecorderSettings,
+): Promise<string> {
 	const retry = new FailedPartRetry(
 		services.app,
 		file,
@@ -156,16 +167,13 @@ export async function retryFailedParts(
 		) {
 			void services.autoChapters.generate(file, outcome.transcript);
 		}
-		return withPresetProblem(problem, describeRetryOutcome(outcome));
+		return describeRetryOutcome(outcome);
 	} catch (error) {
 		console.error(
 			`${PLUGIN_LOG_PREFIX} Failed to transcribe the missing parts of ${file.path}:`,
 			error,
 		);
-		return withPresetProblem(
-			problem,
-			`Could not transcribe the missing parts: ${errorMessage(error)}`,
-		);
+		return `Could not transcribe the missing parts: ${errorMessage(error)}`;
 	}
 }
 

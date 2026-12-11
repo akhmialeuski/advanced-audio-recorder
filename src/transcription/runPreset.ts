@@ -628,3 +628,20 @@ export function settingsWithDefaultPreset(
 		problem,
 	};
 }
+
+/**
+ * Answers a command that offers no choice of preset, on the default preset:
+ * the settings are read once and every answer the command gives, a refusal
+ * included, says why the default preset was left out. A refusal is often
+ * the reason itself: the general engine it falls back to has no key.
+ * @param live - The plugin's settings
+ * @param answer - The command, on the settings it runs on
+ * @returns The command's answer
+ */
+export async function answerOnDefaultPreset(
+	live: AudioRecorderSettings,
+	answer: (settings: AudioRecorderSettings) => Promise<string>,
+): Promise<string> {
+	const { settings, problem } = settingsWithDefaultPreset(live);
+	return withPresetProblem(problem, await answer(settings));
+}

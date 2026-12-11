@@ -38,6 +38,7 @@ import {
 	PRESET_PARAM,
 	runWithPreset,
 	withPresetProblem,
+	type PresetRun,
 } from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 import {
@@ -192,13 +193,36 @@ export async function transcribeFromCli(
 	context: FileContext,
 	args: CliData,
 ): Promise<string> {
-	const { file, services } = context;
-	const live = services.getSettings();
-	const read = runWithPreset(live, args);
+	const read = runWithPreset(context.services.getSettings(), args);
 	if (isRefusal(read)) {
 		return read.refusal;
 	}
-	const run = read.value;
+	// Every answer past the preset says why the default one was left out,
+	// a refusal most of all: it names the general engine the run fell to.
+	return withPresetProblem(
+		read.value.presetProblem,
+		await transcribePresetRun(
+			context,
+			read.value,
+			cliFlag(args, WAIT_FLAG),
+		),
+	);
+}
+
+/**
+ * Runs a transcription on the preset it was read with.
+ * @param context - The recording and the note it was reached through
+ * @param run - The run, with the preset under it
+ * @param wait - Whether the answer waits for the run to end
+ * @returns The answer, without the preset's problem
+ */
+async function transcribePresetRun(
+	context: FileContext,
+	run: PresetRun,
+	wait: boolean,
+): Promise<string> {
+	const { file, services } = context;
+	const live = services.getSettings();
 	// Asked before anything opens: the same conditions the run refuses on, so
 	// a job that cannot work is answered with its reason rather than started.
 	const refusal = transcriptionRefusal(run.apply(live));
@@ -244,8 +268,7 @@ export async function transcribeFromCli(
 			return outcome;
 		},
 	);
-	const answer = cliFlag(args, WAIT_FLAG)
+	return wait
 		? describeTranscriptionOutcome(file.path, await settled)
 		: `Started transcribing ${file.path} in Obsidian.`;
-	return withPresetProblem(run.presetProblem, answer);
 }

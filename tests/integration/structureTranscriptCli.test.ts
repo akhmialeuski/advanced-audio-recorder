@@ -255,6 +255,32 @@ describe('structuring a transcript from the command line', () => {
 		);
 	});
 
+	it.each([
+		[
+			'an unknown template',
+			WITH_TRANSCRIPT,
+			'nonesuch',
+			'No note template',
+		],
+		['no transcript', '', 'plain', 'No transcript found'],
+	])(
+		'says why the default preset was left out in front of the refusal for %s',
+		async (_case, meeting, template, refusal) => {
+			const sut = createSut(meeting);
+			withBrokenDefaultPreset(sut);
+
+			const answer = await structureTranscriptFromCli(sut.context, {
+				template,
+			});
+
+			expect(answer).toMatch(
+				new RegExp(
+					`^The default preset "Broken" was not applied, so the run used the general settings: .* ${refusal}`,
+				),
+			);
+		},
+	);
+
 	// The note holds the transcript already, and the reader takes every line
 	// that links the recording as a transcript line: a turn, a quote or a
 	// chapter written as a link would come back as speech of its own.

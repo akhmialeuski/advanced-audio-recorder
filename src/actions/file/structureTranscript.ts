@@ -35,8 +35,8 @@ import {
 import type { ActionServices } from '../core/actionServices';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import {
+	answerOnDefaultPreset,
 	settingsWithDefaultPreset,
-	withPresetProblem,
 } from '../../transcription/runPreset';
 import { type FileContext, actionNotePath } from './FileContext';
 
@@ -67,22 +67,17 @@ function presetSettings(services: ActionServices): AudioRecorderSettings {
 }
 
 /**
- * Why the default preset is left out of a structuring, or null when it is
- * applied or there is none.
- * @param services - The action services
- */
-function presetProblem(services: ActionServices): string | null {
-	return settingsWithDefaultPreset(services.getSettings()).problem;
-}
-
-/**
  * The structurer an action runs, over the services every action shares.
  * @param services - The action services
+ * @param getSettings - The settings it runs on
  */
-function structurerOf(services: ActionServices): TranscriptStructurer {
+function structurerOf(
+	services: ActionServices,
+	getSettings: () => AudioRecorderSettings,
+): TranscriptStructurer {
 	return new TranscriptStructurer(
 		services.app,
-		() => presetSettings(services),
+		getSettings,
 		services.recordingSidecar,
 		{ costSink: services.transcriptionCosts },
 	);
@@ -105,13 +100,14 @@ function targetNote(context: FileContext): string {
  */
 export function openStructureTranscript(context: FileContext): void {
 	const { file, services } = context;
-	const problem = presetProblem(services);
+	const { problem } = settingsWithDefaultPreset(services.getSettings());
 	if (problem !== null) {
 		new Notice(problem);
 	}
+	const getSettings = (): AudioRecorderSettings => presetSettings(services);
 	new StructureTranscriptModal(services.app, file, {
-		getSettings: () => presetSettings(services),
-		structurer: structurerOf(services),
+		getSettings,
+		structurer: structurerOf(services, getSettings),
 		sidecar: services.recordingSidecar,
 		notePath: targetNote(context),
 	}).open();
@@ -121,6 +117,7 @@ export function openStructureTranscript(context: FileContext): void {
  * The template a command line run applies: the one named, matched without
  * regard to case, else the dialog's default.
  * @param context - The recording
+ * @param settings - The settings the run is on
  * @param name - The name typed, null for none
  * @param notePath - The note whose rules choose the template; '' for none
  * @returns The template's id with the sentence saying the note's property
@@ -129,10 +126,10 @@ export function openStructureTranscript(context: FileContext): void {
  */
 async function cliTemplate(
 	context: FileContext,
+	settings: AudioRecorderSettings,
 	name: string | null,
 	notePath: string,
 ): Promise<{ id: string; unknown: string } | { refusal: string }> {
-	const settings = presetSettings(context.services);
 	const templates = profilesOfKind(
 		settings.profiles,
 		ProfileKindId.LlmTemplate,
@@ -180,6 +177,23 @@ export async function structureTranscriptFromCli(
 	context: FileContext,
 	args: CliData,
 ): Promise<string> {
+	return answerOnDefaultPreset(context.services.getSettings(), (settings) =>
+		structureOnSettings(context, args, settings),
+	);
+}
+
+/**
+ * Structures a transcript from the command line on the settings given.
+ * @param context - The recording and the note
+ * @param args - The arguments as typed
+ * @param settings - The settings, read once, the default preset over them
+ * @returns The answer
+ */
+async function structureOnSettings(
+	context: FileContext,
+	args: CliData,
+	settings: AudioRecorderSettings,
+): Promise<string> {
 	const { file, services } = context;
 	const output = cliChoice(args, 'output', OUTPUT_VALUES);
 	if (isRefusal(output)) {
@@ -188,6 +202,7 @@ export async function structureTranscriptFromCli(
 	const notePath = targetNote(context);
 	const template = await cliTemplate(
 		context,
+		settings,
 		cliText(args, TEMPLATE_PARAM),
 		notePath,
 	);
@@ -202,17 +217,14 @@ export async function structureTranscriptFromCli(
 	if (!source || source.lines.length === 0) {
 		return `No transcript found for ${file.path}. Transcribe it first.`;
 	}
-	const outcome = await structurerOf(services).structure({
+	const outcome = await structurerOf(services, () => settings).structure({
 		file,
 		notePath,
 		templateId: template.id,
 		output: output.value ?? undefined,
 		source,
 	});
-	return withPresetProblem(
-		presetProblem(services),
-		[template.unknown, outcome.message]
-			.filter((sentence) => sentence !== '')
-			.join(' '),
-	);
+	return [template.unknown, outcome.message]
+		.filter((sentence) => sentence !== '')
+		.join(' ');
 }
