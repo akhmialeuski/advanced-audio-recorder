@@ -38,16 +38,12 @@ import {
 	AUTO_LANGUAGE,
 	buildCostEstimate,
 	costEstimateNeedsDuration,
-	diarizationUnavailableNote,
 	effectiveDiarize,
 	effectiveWordTimestamps,
 	effectiveTranscriptDestination,
 	formatUsd,
 	isProviderAvailableOnPlatform,
 	languageNote,
-	providerSupportsDiarization,
-	wordTimestampsNote,
-	wordTimestampsSelectable,
 	providerSupportsDictionary,
 	CostEstimateUnpricedReason,
 	type CostEstimate,
@@ -61,6 +57,9 @@ import {
 	type TranscriptionRunOutcome,
 	writesTemplateNote,
 	routedNoteOf,
+	labelsSpeakers,
+	optionHelp,
+	optionUnsettable,
 } from '../transcription/api';
 import {
 	routeTemplate,
@@ -68,7 +67,6 @@ import {
 } from '../templates/templateRouting';
 import { CancellationSource } from '../utils/cancellation';
 import {
-	profilesOfKind,
 	selectedProfile,
 	selectedProfileId,
 	setSelectedProfileId,
@@ -84,14 +82,16 @@ import {
 } from '../transcription/presetEdit';
 import { focusPlace, restoreFocus } from './focusAcrossRender';
 import { createProgressBar, type ProgressBar } from './progressBar';
-import { addTaskProfilePicker } from './taskProfilePicker';
+import {
+	addProfilePicker,
+	addTaskProfilePicker,
+	type ProfilePicked,
+} from './taskProfilePicker';
 import {
 	ENGINE_PARAM,
 	LANGUAGE,
 	optionLabel,
 } from '../transcription/runOptionTables';
-import { profileKind } from '../settings/profileKinds';
-import { runOptionName } from '../settings/presetForm';
 
 /** Default status label shown before the engine reports a finer-grained stage. */
 const DEFAULT_TRANSCRIBE_LABEL = 'Transcribing...';
@@ -556,17 +556,14 @@ export class TranscriptionModal extends PluginModal {
 			},
 		};
 
-		const canDiarize = providerSupportsDiarization(
-			s.transcriptionProvider,
-			s,
-		);
 		// Whether speaker labels will actually be produced for this run; gates the
 		// Include speakers toggle below the same way it gates the toggle itself.
-		const diarizes = effectiveDiarize(
-			s.transcriptionProvider,
-			s.transcriptionDiarize,
-			s,
-		);
+		const diarizes = labelsSpeakers(s);
+		// A profile picked here applies to this run and is remembered as the
+		// next one's.
+		const onPicked: ProfilePicked = (kind, id) => {
+			void this.options.onProfileSelected?.(kind, id);
+		};
 		this.presetRow = renderPresetRow(container, {
 			app: this.app,
 			settings: s,
@@ -607,46 +604,15 @@ export class TranscriptionModal extends PluginModal {
 			// Only meaningful with diarization: the roster this profile fills is
 			// written alongside the speakers the run detects, and there are none
 			// without it.
-			const speakerProfiles = profilesOfKind(
-				s.profiles,
+			addProfilePicker(
+				ctx,
 				ProfileKindId.Participants,
-			);
-			// A stored id whose profile was removed reads as None here.
-			const selectedSpeakerProfileId = selectedProfileId(
-				s,
-				ProfileKindId.Participants,
-			);
-			addDropdown(ctx, {
-				name: runOptionName('participants'),
-				desc: profileText.describe(
+				profileText.describe(
 					'Names saved with this recording, so the Rename speakers dialog suggests them. Profiles are created there.',
 					selectedProfile(s, ProfileKindId.Participants),
 				),
-				options: [
-					{
-						value: '',
-						label: profileKind(ProfileKindId.Participants)
-							.noneLabel,
-					},
-					...speakerProfiles.map((profile) => ({
-						value: profile.id,
-						label: profile.name,
-					})),
-				],
-				get: () => selectedSpeakerProfileId,
-				set: (v) => {
-					// Affects this run (runSettings clone); persist as the
-					// remembered choice for the next dialog and transcribe-on-save.
-					setSelectedProfileId(s, ProfileKindId.Participants, v);
-					void this.options.onProfileSelected?.(
-						ProfileKindId.Participants,
-						v,
-					);
-				},
-				// Re-render so the line naming the picked roster's text follows
-				// the pick.
-				rerender: true,
-			});
+				onPicked,
+			);
 		}
 		addDropdown(ctx, {
 			name: optionLabel('destination'),
@@ -701,9 +667,7 @@ export class TranscriptionModal extends PluginModal {
 		});
 		addToggle(advancedCtx, {
 			name: optionLabel('diarize'),
-			desc: canDiarize
-				? 'Request speaker labels (providers detect the speaker count automatically).'
-				: diarizationUnavailableNote(s.transcriptionProvider),
+			desc: optionHelp('diarize', s),
 			// Reflect the effective state: a stored "on" from a diarizing engine
 			// must read as off here when the chosen engine cannot diarize.
 			get: () =>
@@ -713,14 +677,14 @@ export class TranscriptionModal extends PluginModal {
 					s,
 				),
 			set: (v) => (s.transcriptionDiarize = v),
-			disabled: !canDiarize,
+			disabled: optionUnsettable('diarize', s),
 			// Re-render so the Include speakers toggle below tracks this one:
 			// without diarization there are no speaker labels to include.
 			rerender: true,
 		});
 		addToggle(advancedCtx, {
 			name: optionLabel('words'),
-			desc: wordTimestampsNote(s.transcriptionProvider),
+			desc: optionHelp('words', s),
 			// Reflect what this run will produce: a stored "off" reads as on
 			// for an engine that returns the words anyway, and a stored "on"
 			// as off for one that never does.
@@ -730,7 +694,7 @@ export class TranscriptionModal extends PluginModal {
 					s.transcriptionWordTimestamps,
 				),
 			set: (v) => (s.transcriptionWordTimestamps = v),
-			disabled: !wordTimestampsSelectable(s.transcriptionProvider),
+			disabled: optionUnsettable('words', s),
 		});
 
 		// Advanced settings: a per-run master switch mirroring the settings tab.
@@ -739,54 +703,24 @@ export class TranscriptionModal extends PluginModal {
 		// and, like every dialog control, never persists to plugin data.
 		addToggle(advancedCtx, {
 			name: optionLabel('advanced'),
-			desc: 'Reveal the dictionary and the experimental two-pass mode for this run. Off keeps a single plain pass with no term biasing.',
+			desc: optionHelp('advanced', s),
 			get: () => s.transcriptionAdvancedSettingsEnabled,
 			set: (v) => (s.transcriptionAdvancedSettingsEnabled = v),
 			// Re-render so the dictionary and two-pass controls appear or hide.
 			rerender: true,
 		});
 		if (s.transcriptionAdvancedSettingsEnabled) {
-			const profiles = profilesOfKind(
-				s.profiles,
+			addProfilePicker(
+				advancedCtx,
 				ProfileKindId.Dictionary,
-			);
-			// A stored id whose profile was removed reads as None here.
-			const selectedDictionaryProfileId = selectedProfileId(
-				s,
-				ProfileKindId.Dictionary,
-			);
-			addDropdown(advancedCtx, {
-				name: runOptionName('dictionary'),
-				desc: profileText.describe(
+				profileText.describe(
 					providerSupportsDictionary(s.transcriptionProvider)
 						? 'Bias recognition toward a named glossary, or None.'
 						: 'The selected engine cannot bias recognition; the dictionary is ignored.',
 					selectedProfile(s, ProfileKindId.Dictionary),
 				),
-				options: [
-					{
-						value: '',
-						label: profileKind(ProfileKindId.Dictionary).noneLabel,
-					},
-					...profiles.map((profile) => ({
-						value: profile.id,
-						label: profile.name,
-					})),
-				],
-				get: () => selectedDictionaryProfileId,
-				set: (v) => {
-					// Affects this run (runSettings clone); persist as the
-					// remembered choice for the next dialog and transcribe-on-save.
-					setSelectedProfileId(s, ProfileKindId.Dictionary, v);
-					void this.options.onProfileSelected?.(
-						ProfileKindId.Dictionary,
-						v,
-					);
-				},
-				// Re-render so the line naming the picked glossary's text
-				// follows the pick.
-				rerender: true,
-			});
+				onPicked,
+			);
 
 			// Advanced two-pass mode: the sub-toggle under the advanced settings,
 			// a per-run override of the saved setting so a pricier context-biased
@@ -795,7 +729,7 @@ export class TranscriptionModal extends PluginModal {
 			// settings tab, so only the on/off decision is per-run here.
 			addToggle(advancedCtx, {
 				name: optionLabel('twopass'),
-				desc: 'Transcribe twice and bias the second pass with LLM-generated context (names, jargon, English acronyms), reusing the Dictionary terms above. Roughly 2x the engine cost plus LLM calls. The length safeguard stays in settings.',
+				desc: optionHelp('twopass', s),
 				get: () => s.transcriptionAdvancedEnabled,
 				set: (v) => (s.transcriptionAdvancedEnabled = v),
 			});
@@ -824,18 +758,18 @@ export class TranscriptionModal extends PluginModal {
 			});
 			addToggle(advancedCtx, {
 				name: optionLabel('speakers'),
-				desc: diarizes
-					? undefined
-					: 'Available only with speaker diarization.',
+				// Bare while it can be set, so the section stays short: only
+				// why it cannot is said.
+				desc: diarizes ? undefined : optionHelp('speakers', s),
 				get: () => s.transcriptIncludeSpeakers,
 				set: (v) => (s.transcriptIncludeSpeakers = v),
-				disabled: !diarizes,
+				disabled: optionUnsettable('speakers', s),
 			});
 		}
 
 		addToggle(advancedCtx, {
 			name: optionLabel('postprocess'),
-			desc: 'Clean up, summarize, or apply a custom instruction with an LLM.',
+			desc: optionHelp('postprocess', s),
 			get: () => s.llmPostProcessEnabled,
 			set: (v) => {
 				s.llmPostProcessEnabled = v;
@@ -861,17 +795,14 @@ export class TranscriptionModal extends PluginModal {
 			addTaskProfilePicker(
 				advancedCtx,
 				profileText,
-				(kind, id) => {
-					// Affects this run and is remembered as the next one's.
-					void this.options.onProfileSelected?.(kind, id);
-				},
+				onPicked,
 				this.route,
 			);
 		}
 		if (s.transcriptionAutoChaptersEnabled) {
 			addToggle(advancedCtx, {
 				name: optionLabel('chapters'),
-				desc: 'After transcribing, ask the LLM to add titled chapters to the enhanced player.',
+				desc: optionHelp('chapters', s),
 				get: () => s.transcriptionAutoChaptersOnTranscribe,
 				set: (v) => (s.transcriptionAutoChaptersOnTranscribe = v),
 				// Re-render so the chapter-profile picker below appears or
@@ -879,41 +810,16 @@ export class TranscriptionModal extends PluginModal {
 				rerender: true,
 			});
 			if (s.transcriptionAutoChaptersOnTranscribe) {
-				const chapterProfiles = profilesOfKind(
-					s.profiles,
-					ProfileKindId.ChapterPrompt,
-				);
-				// A stored id whose profile was removed reads as None here.
-				const selectedChapterProfileId = selectedProfileId(
-					s,
-					ProfileKindId.ChapterPrompt,
-				);
 				// Compact picker whose only description is the line naming the
 				// picked guidance's text, so the section does not grow tall.
-				addDropdown(advancedCtx, {
-					name: runOptionName('guidance'),
-					desc: profileText.status(
+				addProfilePicker(
+					advancedCtx,
+					ProfileKindId.ChapterPrompt,
+					profileText.status(
 						selectedProfile(s, ProfileKindId.ChapterPrompt),
 					),
-					options: [
-						{ value: '', label: 'None (base prompt)' },
-						...chapterProfiles.map((profile) => ({
-							value: profile.id,
-							label: profile.name,
-						})),
-					],
-					get: () => selectedChapterProfileId,
-					set: (v) => {
-						// Affects this run and, persisted, the after-transcription
-						// generation which reads the plugin settings.
-						setSelectedProfileId(s, ProfileKindId.ChapterPrompt, v);
-						void this.options.onProfileSelected?.(
-							ProfileKindId.ChapterPrompt,
-							v,
-						);
-					},
-					rerender: true,
-				});
+					onPicked,
+				);
 			}
 		}
 		restoreFocus(container, focus);

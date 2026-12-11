@@ -13,16 +13,13 @@ export type {
 } from './RecordingTranscriber';
 export {
 	AUTO_LANGUAGE,
-	diarizationUnavailableNote,
 	effectiveDiarize,
 	effectiveWordTimestamps,
 	isProviderAvailableOnPlatform,
 	languageNote,
-	providerSupportsDiarization,
 	providerSupportsDictionary,
-	wordTimestampsNote,
-	wordTimestampsSelectable,
 } from './providers/capabilities';
+export { labelsSpeakers, optionHelp, optionUnsettable } from './runOptionHelp';
 export { effectiveTranscriptDestination } from './transcriptOutput';
 export { TranscriptionCancelledError } from './TranscriptionService';
 export type {

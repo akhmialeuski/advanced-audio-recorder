@@ -25,6 +25,7 @@ import {
 	rowSelect,
 	rowToggle,
 	rowToggleOn,
+	settingNames,
 	settingRow,
 	pickInRow,
 } from '../helpers/settingRows';
@@ -537,14 +538,9 @@ describe('TranscriptionModal participant profile selection', () => {
 function chapterProfileSelect(
 	modal: TranscriptionModal,
 ): HTMLSelectElement | null {
-	const selects = Array.from(modal.contentEl.querySelectorAll('select'));
-	return (
-		selects.find((el) =>
-			Array.from(el.options).some(
-				(option) => option.textContent === 'None (base prompt)',
-			),
-		) ?? null
-	);
+	return settingNames(modal.contentEl).includes('Chapter guidance profile')
+		? rowSelect(settingRow(modal.contentEl, 'Chapter guidance profile'))
+		: null;
 }
 
 describe('TranscriptionModal chapter profile selection', () => {
@@ -624,7 +620,9 @@ describe('TranscriptionModal chapter profile selection', () => {
 		expect(select).not.toBeNull();
 		expect(
 			Array.from(select?.options ?? []).map((o) => o.textContent),
-		).toEqual(['None (base prompt)', 'Agenda', 'Topic']);
+			// None under the kind's own label, as every picker of the dialog and
+			// the settings offer it.
+		).toEqual(['None', 'Agenda', 'Topic']);
 		(select as HTMLSelectElement).value = 'c1';
 		select?.dispatchEvent(new Event('change'));
 

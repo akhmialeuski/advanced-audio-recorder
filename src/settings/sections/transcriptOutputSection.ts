@@ -3,7 +3,12 @@
  * @module settings/sections/transcriptOutputSection
  */
 
-import { effectiveDiarize } from '../../transcription/providers/capabilities';
+import {
+	labelsSpeakers,
+	NO_SPEAKERS,
+	optionHelp,
+	optionUnsettable,
+} from '../../transcription/runOptionHelp';
 import {
 	TRANSCRIPT_DESTINATION_LABELS,
 	TRANSCRIPT_FILE_FORMAT_LABELS,
@@ -23,14 +28,7 @@ import { optionLabel } from '../../transcription/runOptionTables';
 export function transcriptOutputGroup(
 	settings: AudioRecorderSettings,
 ): SettingDefinitionItem {
-	const diarizes = (): boolean =>
-		effectiveDiarize(
-			settings.transcriptionProvider,
-			settings.transcriptionDiarize,
-			settings,
-		);
-	const speakerHint =
-		'Available only with speaker diarization; the current engine and settings produce no speaker labels.';
+	const diarizes = (): boolean => labelsSpeakers(settings);
 	const template = (
 		key: string,
 		name: string,
@@ -38,7 +36,7 @@ export function transcriptOutputGroup(
 		speakerOnly = false,
 	): SettingDefinition => ({
 		name,
-		desc: speakerOnly && !diarizes() ? speakerHint : desc,
+		desc: speakerOnly && !diarizes() ? NO_SPEAKERS : desc,
 		control: {
 			type: 'text',
 			key,
@@ -55,7 +53,7 @@ export function transcriptOutputGroup(
 		items: [
 			{
 				name: optionLabel('destination'),
-				desc: 'Insert into the note, save as a sidecar file, both, or save a file and link it.',
+				desc: optionHelp('destination', settings),
 				control: {
 					type: 'dropdown',
 					key: 'transcriptDestination',
@@ -64,7 +62,7 @@ export function transcriptOutputGroup(
 			},
 			{
 				name: optionLabel('format'),
-				desc: 'Format for the transcript sidecar file.',
+				desc: optionHelp('format', settings),
 				visible: (): boolean =>
 					settings.transcriptDestination !==
 					TranscriptDestination.Note,
@@ -76,7 +74,7 @@ export function transcriptOutputGroup(
 			},
 			{
 				name: optionLabel('heading'),
-				desc: 'Heading inserted above the transcript (empty for none).',
+				desc: optionHelp('heading', settings),
 				control: { type: 'text', key: 'transcriptHeading' },
 			},
 			{
@@ -88,25 +86,27 @@ export function transcriptOutputGroup(
 			},
 			{
 				name: optionLabel('links'),
-				desc: 'Render each timestamp as a #t= link that jumps the enhanced player.',
+				desc: optionHelp('links', settings),
 				control: { type: 'toggle', key: 'transcriptTimestampLinks' },
 			},
 			{
 				name: optionLabel('speakers'),
-				desc: speakerHint,
+				desc: optionHelp('speakers', settings),
 				control: {
 					type: 'toggle',
 					key: 'transcriptIncludeSpeakers',
-					disabled: (): boolean => !diarizes(),
+					disabled: (): boolean =>
+						optionUnsettable('speakers', settings),
 				},
 			},
 			{
 				name: optionLabel('merge'),
-				desc: 'Combine consecutive segments from the same speaker into one line.',
+				desc: optionHelp('merge', settings),
 				control: {
 					type: 'toggle',
 					key: 'transcriptMergeConsecutiveSpeaker',
-					disabled: (): boolean => !diarizes(),
+					disabled: (): boolean =>
+						optionUnsettable('merge', settings),
 				},
 			},
 			template(

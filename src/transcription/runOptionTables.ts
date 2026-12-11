@@ -37,6 +37,7 @@ import {
 	vendorEngine,
 } from '../providers/providers';
 import {
+	ADVANCED_SECOND_PASS_RATIO_STEP,
 	MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
 	MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 } from '../constants';
@@ -459,7 +460,8 @@ export const LANGUAGE: TextOption = textOption(
 	{
 		param: LANGUAGE_PARAM,
 		label: 'Language',
-		description: 'Language of the recording, or auto.',
+		description:
+			'Language code of the recording, several separated by commas, or auto.',
 		placeholder: AUTO_LANGUAGE,
 		reject: languageRejection,
 	},
@@ -493,6 +495,8 @@ export const TEXTS: readonly TextOption[] = [
 export interface NumberOption extends SettingOption {
 	readonly min: number;
 	readonly max: number;
+	/** What one step of a number field adds, on every row that sets it. */
+	readonly step: number;
 	readonly apply: (run: AudioRecorderSettings, value: number) => void;
 	readonly current: (settings: AudioRecorderSettings) => number;
 }
@@ -507,6 +511,7 @@ export const NUMBERS: readonly NumberOption[] = [
 		setting: 'advancedSecondPassMinRatio',
 		min: MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 		max: MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
+		step: ADVANCED_SECOND_PASS_RATIO_STEP,
 		apply: (run, value) => {
 			run.advancedSecondPassMinRatio = value;
 		},

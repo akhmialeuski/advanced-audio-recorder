@@ -12,7 +12,7 @@
  */
 
 import type { ProfileTextSource } from '../settings/ProfileTextSource';
-import { PROFILE_KINDS } from '../settings/profileKinds';
+import { profileKind } from '../settings/profileKinds';
 import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../settings/labels';
 import type { TemplateOutput } from '../transcription/llmPostProcess';
@@ -66,6 +66,47 @@ function pickerDescription(
 }
 
 /**
+ * Adds a row of the dialog that picks a profile of one kind for the run. Every
+ * picker of the dialog is this row, so each is named for its kind, offers None
+ * under the kind's own label, and remembers the pick the same way.
+ * @param ctx - The dialog's controls, over the run's settings
+ * @param kindId - The kind the row picks
+ * @param desc - What the row says under its name
+ * @param onPicked - Told of each pick
+ */
+export function addProfilePicker(
+	ctx: SettingsSectionContext,
+	kindId: ProfileKindId,
+	desc: string | DocumentFragment,
+	onPicked: ProfilePicked,
+): void {
+	const s = ctx.settings;
+	const kind = profileKind(kindId);
+	addDropdown(ctx, {
+		name: kind.selectionName,
+		desc,
+		options: [
+			{ value: '', label: kind.noneLabel },
+			...profilesOfKind(s.profiles, kindId).map((profile) => ({
+				value: profile.id,
+				label: profile.name,
+			})),
+		],
+		// A stored id whose profile was removed reads as None.
+		get: () => selectedProfileId(s, kindId),
+		set: (id) => {
+			// Affects this run, and is reported so it is remembered as the
+			// next one's.
+			setSelectedProfileId(s, kindId, id);
+			onPicked(kindId, id);
+		},
+		// Drawn again so the line naming the profile's text and the estimate,
+		// which counts a template's calls, follow the pick.
+		rerender: true,
+	});
+}
+
+/**
  * Adds the row picking the profile of the run's post-processing task.
  * @param ctx - The dialog's controls, over the run's settings
  * @param profileText - Says where the picked profile's text comes from
@@ -80,29 +121,12 @@ export function addTaskProfilePicker(
 ): void {
 	const s = ctx.settings;
 	const kindId = PROMPT_KIND_OF_TASK[s.llmPostProcessTask];
-	const kind = PROFILE_KINDS.find((candidate) => candidate.id === kindId);
-	if (!kind) {
-		return;
-	}
-	addDropdown(ctx, {
-		name: kind.selectionName,
-		desc: pickerDescription(ctx, profileText, kindId, route),
-		options: [
-			{ value: '', label: kind.noneLabel },
-			...profilesOfKind(s.profiles, kindId).map((profile) => ({
-				value: profile.id,
-				label: profile.name,
-			})),
-		],
-		get: () => selectedProfileId(s, kindId),
-		set: (id) => {
-			setSelectedProfileId(s, kindId, id);
-			onPicked(kindId, id);
-		},
-		// Drawn again so the line naming the profile's text and the estimate,
-		// which counts a template's calls, follow the pick.
-		rerender: true,
-	});
+	addProfilePicker(
+		ctx,
+		kindId,
+		pickerDescription(ctx, profileText, kindId, route),
+		onPicked,
+	);
 	if (kindId === ProfileKindId.LlmTemplate) {
 		// For this run only, as the destination row above is.
 		addDropdown(ctx, {

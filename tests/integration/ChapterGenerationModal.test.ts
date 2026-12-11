@@ -8,6 +8,7 @@
  * @module tests/unit/ChapterGenerationModal.test
  */
 
+import { optionLabel } from 'src/transcription/runOptionTables';
 import { noSelectedProfiles } from 'src/settings/profiles';
 import type { App, TFile } from 'obsidian';
 import { ChapterGenerationModal } from 'src/ui/ChapterGenerationModal';
@@ -242,7 +243,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const { modal } = build();
 		await open(modal);
 
-		expect(descriptionOf(modal, 'LLM')).toContain(
+		expect(descriptionOf(modal, optionLabel('chaptersllm'))).toContain(
 			'the model picked here is the one transcription runs on too',
 		);
 	});
@@ -255,7 +256,7 @@ describe('ChapterGenerationModal run settings', () => {
 		});
 		await open(modal);
 
-		expect(descriptionOf(modal, 'LLM')).not.toContain(
+		expect(descriptionOf(modal, optionLabel('chaptersllm'))).not.toContain(
 			'transcription runs on too',
 		);
 	});
@@ -272,7 +273,7 @@ describe('ChapterGenerationModal run settings', () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(descriptionOf(modal, 'LLM')).toContain(
+		expect(descriptionOf(modal, optionLabel('chaptersllm'))).toContain(
 			'the model picked here is the one transcription runs on too',
 		);
 	});

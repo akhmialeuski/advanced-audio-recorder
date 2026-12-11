@@ -3,6 +3,7 @@
  * @module settings/sections/transcriptionAdvancedSection
  */
 
+import { optionHelp } from '../../transcription/runOptionHelp';
 import {
 	ADVANCED_SECOND_PASS_RATIO_STEP,
 	MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
@@ -41,7 +42,7 @@ export function transcriptionAdvancedGroup(
 		items: [
 			{
 				name: optionLabel('advanced'),
-				desc: 'Reveal dictionary term biasing and the experimental two-pass mode. Off by default: a recording then transcribes in a single plain pass.',
+				desc: optionHelp('advanced', settings),
 				control: {
 					type: 'toggle',
 					key: 'transcriptionAdvancedSettingsEnabled',
@@ -49,7 +50,7 @@ export function transcriptionAdvancedGroup(
 			},
 			{
 				name: optionLabel('twopass'),
-				desc: 'Experimental. Transcribe twice: LLM agents mine the first draft for names and jargon, and the second pass re-decodes biased toward them. Roughly twice the engine cost and time, plus several LLM calls per file.',
+				desc: optionHelp('twopass', settings),
 				visible: advanced,
 				control: {
 					type: 'toggle',
@@ -65,7 +66,7 @@ export function transcriptionAdvancedGroup(
 			),
 			{
 				name: optionLabel('safeguard'),
-				desc: 'Keep the second pass only when its text is at least this fraction of the first. A shorter biased decode lost content, so the run falls back.',
+				desc: optionHelp('safeguard', settings),
 				visible: (): boolean =>
 					advanced() && settings.transcriptionAdvancedEnabled,
 				control: {
