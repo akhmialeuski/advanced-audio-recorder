@@ -468,12 +468,10 @@ export class TranscriptStructurer {
 		if (request.signal?.aborted) {
 			return { written: false, message: 'Structuring cancelled.' };
 		}
-		if (!(error instanceof TemplateRenderError)) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Structuring ${request.file.path} failed:`,
-				error,
-			);
-		}
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Structuring ${request.file.path} failed:`,
+			error,
+		);
 		return {
 			written: false,
 			message: `Could not structure the transcript: ${errorMessage(error)}`,

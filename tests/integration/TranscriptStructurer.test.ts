@@ -332,6 +332,12 @@ describe('TranscriptStructurer', () => {
 			{ answer: new Error('timeout') },
 			'Could not structure the transcript: timeout',
 		],
+		[
+			'a template that cannot be rendered',
+			{},
+			{ body: '{{#part "a"}}x{{/part}}{{#part "a"}}y{{/part}}' },
+			'The note template "Sync" could not be rendered (Two parts are named "a"',
+		],
 	])(
 		'says so for %s, and records nothing',
 		async (_case, request, options, message) => {
@@ -341,10 +347,7 @@ describe('TranscriptStructurer', () => {
 				.mockImplementation(() => undefined);
 
 			const outcome = await structurer.structure({
-				file: recording,
-				notePath: NOTE_PATH,
-				templateId: 'tpl',
-				source: SOURCE,
+				...REQUEST,
 				...request,
 			});
 
@@ -485,24 +488,6 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 		expect(await noteText(app)).toBe('Notes');
 		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
 		expect(llm.complete).not.toHaveBeenCalled();
-	});
-
-	// A run that builds the note while transcribing names the template that
-	// could not be rendered and says what it did instead. Structure transcript
-	// once said only "Could not structure the transcript", naming neither.
-	it('names a template that could not be rendered, and writes nothing', async () => {
-		const { app, structurer, sidecar } = build({
-			body: '{{#part "a"}}x{{/part}}{{#part "a"}}y{{/part}}',
-		});
-
-		const outcome = await structurer.structure(REQUEST);
-
-		expect(outcome.written).toBe(false);
-		expect(outcome.message).toMatch(
-			/^The note template "Sync" could not be rendered \(Two parts are named "a".*\), so nothing was written\.$/,
-		);
-		expect(await noteText(app)).toBe('Notes');
-		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
 	});
 
 	it('names a missing template note when the template came out empty', async () => {
