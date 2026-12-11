@@ -73,6 +73,7 @@ import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
 import { renderLocalWhisperSettings } from './sections/transcriptionEngineSection';
 import {
 	addProfile,
+	copyProfile,
 	createProfile,
 	findProfile,
 	freeProfileName,
@@ -1121,7 +1122,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 							findProfile(ofKind(), id)?.body ?? '',
 						)
 					: '',
-			duplicable: isPreset,
 			duplicate: (id): void => {
 				const profile = findProfile(ofKind(), id);
 				if (!profile) {
@@ -1130,10 +1130,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				const settings = this.plugin.settings;
 				settings.profiles = addProfile(
 					settings.profiles,
-					createProfile(
-						kindId,
+					copyProfile(
+						profile,
 						freeProfileName(ofKind(), `${profile.name} copy`),
-						profile.body,
 					),
 				);
 				void this.commit().then(() => {
