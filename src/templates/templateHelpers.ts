@@ -17,6 +17,7 @@
 import { moment } from 'obsidian';
 import type { HelperDelegate, HelperOptions } from 'handlebars';
 import { formatTimecode } from '../utils/TimeUtils';
+import { isRecord } from '../utils/objects';
 
 /**
  * Obsidian's `moment`, typed as the namespace import of the moment package,
@@ -82,10 +83,11 @@ function textOf(value: unknown): string {
 	if (value === undefined || value === null) {
 		return '';
 	}
-	if (typeof value === 'object') {
-		return Array.isArray(value)
-			? value.map(textOf).join(', ')
-			: JSON.stringify(value);
+	if (Array.isArray(value)) {
+		return value.map(textOf).join(', ');
+	}
+	if (isRecord(value)) {
+		return JSON.stringify(value);
 	}
 	return typeof value === 'string' ? value : `${value as number}`;
 }

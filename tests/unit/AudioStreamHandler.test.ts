@@ -498,6 +498,17 @@ describe('AudioStreamHandler', () => {
 						channelCount: {},
 					}),
 				],
+				[
+					'a range whose max is zero',
+					fakeInputDevice({
+						deviceId: 'silent',
+						channelCount: { max: 0 },
+					}),
+				],
+				[
+					'a numeric count of zero',
+					fakeInputDevice({ deviceId: 'none', channelCount: 0 }),
+				],
 				['a missing device', undefined],
 			])('returns null for %s', (_case, device) => {
 				expect(deviceMaxChannels(device)).toBeNull();

@@ -111,6 +111,11 @@ describe('a file is looked up as a file', () => {
 	});
 });
 
+// Every inline copy of the isRecord rule compares a typeof result with the
+// object type name, whatever order and operators surround it, so the row
+// refuses that comparison rather than listing the spellings around it.
+const OBJECT_CHECK = /typeof\s+[\w.?[\]]+\s*[!=]==?\s*['"]object['"]/;
+
 describe('rules that once had inline copies are asked through their helper', () => {
 	// Each rule below was written out again at its call sites, and the copies
 	// could drift from the helper that owns it. Only the owner spells it.
@@ -119,6 +124,11 @@ describe('rules that once had inline copies are asked through their helper', () 
 			'a run that writes a template note',
 			/llmPostProcessTask\s*===\s*LlmTask\.Template/,
 			join('transcription', 'llmPostProcess.ts'),
+		],
+		[
+			'a value narrowed to an object',
+			OBJECT_CHECK,
+			join('utils', 'objects.ts'),
 		],
 		[
 			'the reason a template applies',
@@ -141,6 +151,21 @@ describe('rules that once had inline copies are asked through their helper', () 
 			.map((file) => relative(SOURCE_ROOT, file));
 
 		expect(spelled).toEqual([owner]);
+	});
+});
+
+describe('the object-check row sees every spelling of the check', () => {
+	it.each([
+		"typeof x === 'object' && x !== null",
+		"x !== null && typeof x === 'object'",
+		"x && typeof x === 'object'",
+		"typeof x !== 'object' || x === null",
+		"x === null || typeof x !== 'object'",
+		"typeof parsed?.entries !== 'object' || parsed?.entries === null",
+		"typeof list[0] == 'object'",
+		'typeof x === "object"',
+	])('refuses %s', (spelling) => {
+		expect(OBJECT_CHECK.test(spelling)).toBe(true);
 	});
 });
 

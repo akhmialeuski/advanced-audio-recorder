@@ -124,6 +124,8 @@ describe('MediaKindStore', () => {
 				entries: {
 					'bad-kind.webm': { kind: 'noise', mtime: 1, size: 1 },
 					'bad-stat.webm': { kind: 'audio', mtime: 'x', size: 1 },
+					'number.webm': 5,
+					'list.webm': ['audio', 1, 1],
 					'good.webm': { kind: 'audio', mtime: 1, size: 1 },
 				},
 			}),
@@ -132,7 +134,25 @@ describe('MediaKindStore', () => {
 		await second.load();
 		expect(second.get(fileWithStat('bad-kind.webm', 1, 1))).toBeNull();
 		expect(second.get(fileWithStat('bad-stat.webm', 1, 1))).toBeNull();
+		expect(second.get(fileWithStat('number.webm', 1, 1))).toBeNull();
+		expect(second.get(fileWithStat('list.webm', 1, 1))).toBeNull();
 		expect(second.get(fileWithStat('good.webm', 1, 1))).toBe('audio');
+	});
+
+	it('reads nothing from a cache whose entries are a list', async () => {
+		const { app, files } = makeApp();
+		files.set(
+			STORE_PATH,
+			JSON.stringify({
+				version: 1,
+				entries: [{ kind: 'audio', mtime: 1, size: 1 }],
+			}),
+		);
+		const store = new MediaKindStore(app, STORE_PATH);
+
+		await store.load();
+
+		expect(store.get(fileWithStat('0', 1, 1))).toBeNull();
 	});
 
 	it('moves an entry on rename and drops it on delete', () => {

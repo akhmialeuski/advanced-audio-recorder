@@ -480,6 +480,47 @@ describe('PcmStreamRecorder', () => {
 		});
 	});
 
+	// Only the flushed sentinel ends the flush. Anything else the worklet
+	// says meanwhile, a status object or a bare value, leaves the flush
+	// handler installed and goes to the handler that was listening before,
+	// or is dropped when nothing was. The messages are delivered by hand,
+	// so the assertions see the port while the flush is still running:
+	// after stop() the port handler is cleared whatever the filter did.
+	it.each([
+		{ data: { type: 'status' }, listening: true },
+		{ data: 'ready', listening: true },
+		{ data: { type: 'status' }, listening: false },
+	])(
+		'keeps flushing past $data, a message that is not the sentinel (listening before: $listening)',
+		async ({ data, listening }) => {
+			mockWorkletPort.postMessage.mockImplementationOnce(() => undefined);
+			const recorder = new PcmStreamRecorder(
+				createMockStream(),
+				44100,
+				onChunkMock,
+			);
+			await recorder.start();
+			const previous = jest.fn();
+			mockWorkletPort.onmessage = listening ? previous : null;
+
+			const stopping = recorder.stop();
+			const flushHandler = mainPortOnMessage;
+			flushHandler?.(new MessageEvent('message', { data }));
+			const stillFlushing = mainPortOnMessage === flushHandler;
+			flushHandler?.(
+				new MessageEvent('message', { data: { type: 'flushed' } }),
+			);
+			await stopping;
+
+			expect(stillFlushing).toBe(true);
+			expect(
+				previous.mock.calls.map(
+					([event]) => (event as MessageEvent).data,
+				),
+			).toEqual(listening ? [data] : []);
+		},
+	);
+
 	describe('message filtering', () => {
 		it('ignores non-ArrayBuffer messages from worklet', async () => {
 			const stream = createMockStream();

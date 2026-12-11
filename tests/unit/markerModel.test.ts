@@ -363,6 +363,13 @@ describe('activeMarkerIndex', () => {
 		expect(activeMarkerIndex(later, 1)).toBe(-1);
 		expect(activeMarkerIndex([], 5)).toBe(-1);
 	});
+
+	it('stops at a hole in the list', () => {
+		const holed: PlayerMarker[] = [...sorted];
+		delete holed[1];
+
+		expect(activeMarkerIndex(holed, 100)).toBe(0);
+	});
 });
 
 describe('editing a marker time', () => {

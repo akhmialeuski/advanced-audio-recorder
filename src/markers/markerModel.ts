@@ -10,6 +10,8 @@
  * @module markers/markerModel
  */
 
+import { isRecord } from '../utils/objects';
+
 /**
  * The marker kinds the player supports, as named constants so call sites
  * reference MARKER_KIND.bookmark instead of repeating the literal - which
@@ -277,14 +279,13 @@ export function parseMarkers(value: unknown): PlayerMarker[] {
 	}
 	const result: PlayerMarker[] = [];
 	for (const entry of value) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const time = record.time;
-		const label = record.label;
-		const id = record.id;
-		const kind = record.kind;
+		const time = entry.time;
+		const label = entry.label;
+		const id = entry.id;
+		const kind = entry.kind;
 		if (
 			typeof time !== 'number' ||
 			!Number.isFinite(time) ||
@@ -294,10 +295,8 @@ export function parseMarkers(value: unknown): PlayerMarker[] {
 			continue;
 		}
 		const note =
-			typeof record.note === 'string'
-				? storedNote(record.note)
-				: undefined;
-		const color = record.color;
+			typeof entry.note === 'string' ? storedNote(entry.note) : undefined;
+		const color = entry.color;
 		result.push({
 			id,
 			time: Math.max(0, time),

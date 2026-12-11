@@ -21,6 +21,7 @@ import {
 import { normalizeParticipantNames } from '../speakers/participantRoster';
 import type { PartFailure } from '../transcription/partFailure';
 import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
+import { isRecord } from '../utils/objects';
 
 /** Current on-disk sidecar schema version. */
 const SIDECAR_VERSION = 2;
@@ -333,28 +334,26 @@ function offsetSeconds(value: unknown): number | null {
  * @param value - Raw `failedParts` value from the parsed JSON
  */
 function parseFailedParts(value: unknown): FailedPartsSection | null {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return null;
 	}
-	const record = value as Record<string, unknown>;
-	const recordedAt = trimmedString(record.recordedAt);
-	if (!recordedAt || !Array.isArray(record.parts)) {
+	const recordedAt = trimmedString(value.recordedAt);
+	if (!recordedAt || !Array.isArray(value.parts)) {
 		return null;
 	}
 	const parts: PartFailure[] = [];
-	for (const entry of record.parts) {
-		if (typeof entry !== 'object' || entry === null) {
+	for (const entry of value.parts) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const part = entry as Record<string, unknown>;
-		const startSeconds = offsetSeconds(part.startSeconds);
+		const startSeconds = offsetSeconds(entry.startSeconds);
 		if (startSeconds === null) {
 			continue;
 		}
-		const endSeconds = offsetSeconds(part.endSeconds);
+		const endSeconds = offsetSeconds(entry.endSeconds);
 		parts.push({
-			label: trimmedString(part.label) ?? '',
-			message: trimmedString(part.message) ?? '',
+			label: trimmedString(entry.label) ?? '',
+			message: trimmedString(entry.message) ?? '',
 			startSeconds,
 			...(endSeconds === null || endSeconds <= startSeconds
 				? {}
@@ -372,12 +371,11 @@ function parseFailedParts(value: unknown): FailedPartsSection | null {
  * @param value - Raw `playback` value from the parsed JSON
  */
 function parsePlaybackState(value: unknown): PlaybackState | null {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return null;
 	}
-	const record = value as Record<string, unknown>;
-	const position = offsetSeconds(record.position);
-	const updatedAt = trimmedString(record.updatedAt);
+	const position = offsetSeconds(value.position);
+	const updatedAt = trimmedString(value.updatedAt);
 	if (position === null || position <= 0 || !updatedAt) {
 		return null;
 	}
@@ -398,18 +396,17 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 	const seen = new Set<string>();
 	const result: SpeakerEntry[] = [];
 	for (const entry of value) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const label = trimmedString(record.label);
+		const label = trimmedString(entry.label);
 		if (!label || seen.has(label)) {
 			continue;
 		}
 		seen.add(label);
-		const name = trimmedString(record.name);
-		const firstStart = offsetSeconds(record.firstStart);
-		const firstEnd = offsetSeconds(record.firstEnd);
+		const name = trimmedString(entry.name);
+		const firstStart = offsetSeconds(entry.firstStart);
+		const firstEnd = offsetSeconds(entry.firstEnd);
 		result.push({
 			label,
 			...(name && name !== label ? { name } : {}),
@@ -444,12 +441,11 @@ function flag(
 
 /** Parses one note output's templates, or null when not template-shaped. */
 function parseTemplates(value: unknown): NoteOutputTemplates | null {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return null;
 	}
-	const record = value as Record<string, unknown>;
 	const { lineFormat, speakerFormat, timestampFormat, includeSpeakers } =
-		record;
+		value;
 	if (typeof lineFormat !== 'string' || typeof speakerFormat !== 'string') {
 		return null;
 	}
@@ -460,10 +456,10 @@ function parseTemplates(value: unknown): NoteOutputTemplates | null {
 		lineFormat,
 		speakerFormat,
 		...(typeof timestampFormat === 'string' ? { timestampFormat } : {}),
-		includeTimestamps: flag(record, 'includeTimestamps', true),
+		includeTimestamps: flag(value, 'includeTimestamps', true),
 		...(typeof includeSpeakers === 'boolean' ? { includeSpeakers } : {}),
-		timestampLinks: flag(record, 'timestampLinks', true),
-		mergeConsecutiveSpeaker: flag(record, 'mergeConsecutiveSpeaker', true),
+		timestampLinks: flag(value, 'timestampLinks', true),
+		mergeConsecutiveSpeaker: flag(value, 'mergeConsecutiveSpeaker', true),
 	};
 }
 
@@ -475,12 +471,11 @@ function parseNoteOutputs(value: unknown): NoteOutput[] {
 	const seen = new Set<string>();
 	const result: NoteOutput[] = [];
 	for (const entry of value) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const path = trimmedString(record.path);
-		const templates = parseTemplates(record.templates);
+		const path = trimmedString(entry.path);
+		const templates = parseTemplates(entry.templates);
 		if (!path || !templates || seen.has(path)) {
 			continue;
 		}
@@ -488,9 +483,9 @@ function parseNoteOutputs(value: unknown): NoteOutput[] {
 		result.push({
 			path,
 			templates,
-			heading: typeof record.heading === 'string' ? record.heading : '',
+			heading: typeof entry.heading === 'string' ? entry.heading : '',
 			writtenAt:
-				typeof record.writtenAt === 'string' ? record.writtenAt : '',
+				typeof entry.writtenAt === 'string' ? entry.writtenAt : '',
 		});
 	}
 	return result;
@@ -505,22 +500,21 @@ function parseFileOutputs(value: unknown): FileOutput[] {
 	const formats: readonly string[] = Object.values(TranscriptFileFormat);
 	const result: FileOutput[] = [];
 	for (const entry of value) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const path = trimmedString(record.path);
-		const format = record.format;
+		const path = trimmedString(entry.path);
+		const format = entry.format;
 		if (!path || seen.has(path) || !formats.includes(format as string)) {
 			continue;
 		}
 		seen.add(path);
-		const language = trimmedString(record.language);
+		const language = trimmedString(entry.language);
 		result.push({
 			path,
 			format: format as TranscriptFileFormat,
 			writtenAt:
-				typeof record.writtenAt === 'string' ? record.writtenAt : '',
+				typeof entry.writtenAt === 'string' ? entry.writtenAt : '',
 			...(language ? { language } : {}),
 		});
 	}
@@ -534,12 +528,11 @@ function parseHistory(value: unknown): RenameHistoryEntry[] {
 	}
 	const result: RenameHistoryEntry[] = [];
 	for (const entry of value) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const names = record.names;
-		if (typeof names !== 'object' || names === null) {
+		const names = entry.names;
+		if (!isRecord(names)) {
 			continue;
 		}
 		// A null-prototype object keeps hostile labels ("__proto__",
@@ -551,7 +544,7 @@ function parseHistory(value: unknown): RenameHistoryEntry[] {
 			}
 		}
 		result.push({
-			at: typeof record.at === 'string' ? record.at : '',
+			at: typeof entry.at === 'string' ? entry.at : '',
 			names: mapping,
 		});
 	}
@@ -564,22 +557,21 @@ function parseHistory(value: unknown): RenameHistoryEntry[] {
  * independently so one broken part never discards the others.
  */
 export function parseTranscriptSection(value: unknown): TranscriptSection {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return emptyTranscriptSection();
 	}
-	const record = value as Record<string, unknown>;
-	const provenance = parseProvenance(record.provenance);
-	const appliedTemplate = parseAppliedTemplate(record.appliedTemplate);
-	const profileId = trimmedString(record.participantProfileId);
+	const provenance = parseProvenance(value.provenance);
+	const appliedTemplate = parseAppliedTemplate(value.appliedTemplate);
+	const profileId = trimmedString(value.participantProfileId);
 	return {
-		speakers: parseSpeakers(record.speakers),
-		participants: Array.isArray(record.participants)
-			? normalizeParticipantNames(record.participants)
+		speakers: parseSpeakers(value.speakers),
+		participants: Array.isArray(value.participants)
+			? normalizeParticipantNames(value.participants)
 			: [],
 		...(profileId ? { participantProfileId: profileId } : {}),
-		noteOutputs: parseNoteOutputs(record.noteOutputs),
-		fileOutputs: parseFileOutputs(record.fileOutputs),
-		history: parseHistory(record.history),
+		noteOutputs: parseNoteOutputs(value.noteOutputs),
+		fileOutputs: parseFileOutputs(value.fileOutputs),
+		history: parseHistory(value.history),
 		...(provenance ? { provenance } : {}),
 		...(appliedTemplate ? { appliedTemplate } : {}),
 	};
@@ -591,13 +583,12 @@ export function parseTranscriptSection(value: unknown): TranscriptSection {
  * @param value - The stored record
  */
 function parseAppliedTemplate(value: unknown): AppliedTemplate | null {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return null;
 	}
-	const record = value as Record<string, unknown>;
-	const profileId = trimmedString(record.profileId);
-	const name = trimmedString(record.name);
-	const appliedAt = trimmedString(record.appliedAt);
+	const profileId = trimmedString(value.profileId);
+	const name = trimmedString(value.name);
+	const appliedAt = trimmedString(value.appliedAt);
 	return profileId && name && appliedAt
 		? { profileId, name, appliedAt }
 		: null;
@@ -605,14 +596,13 @@ function parseAppliedTemplate(value: unknown): AppliedTemplate | null {
 
 /** Parses the run provenance, or null when absent or not object-shaped. */
 function parseProvenance(value: unknown): TranscriptProvenance | null {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return null;
 	}
-	const record = value as Record<string, unknown>;
 	const provenance: TranscriptProvenance = {};
-	const language = trimmedString(record.language);
-	const model = trimmedString(record.model);
-	const createdAt = trimmedString(record.createdAt);
+	const language = trimmedString(value.language);
+	const model = trimmedString(value.model);
+	const createdAt = trimmedString(value.createdAt);
 	if (language) {
 		provenance.language = language;
 	}
@@ -674,15 +664,14 @@ export function cloneTranscriptSection(
  * @param value - Raw parsed JSON value
  */
 export function parseRecordingSidecar(value: unknown): RecordingSidecar {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return emptyRecordingSidecar();
 	}
-	const record = value as Record<string, unknown>;
-	const playback = parsePlaybackState(record.playback);
-	const failedParts = parseFailedParts(record.failedParts);
+	const playback = parsePlaybackState(value.playback);
+	const failedParts = parseFailedParts(value.failedParts);
 	return {
-		markers: parseMarkers(record.markers),
-		transcript: parseTranscriptSection(record.transcript),
+		markers: parseMarkers(value.markers),
+		transcript: parseTranscriptSection(value.transcript),
 		...(playback ? { playback } : {}),
 		...(failedParts ? { failedParts } : {}),
 	};

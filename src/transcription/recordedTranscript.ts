@@ -17,6 +17,7 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { FileOutput } from '../sidecar/recordingSidecarModel';
 import { serializeTranscriptFile } from './transcriptFormat';
 import { TranscriptFileFormat, type Transcript } from './TranscriptTypes';
+import { isRecord } from '../utils/objects';
 
 /** A transcript read back from its recorded JSON output. */
 export interface RecordedTranscript {
@@ -115,8 +116,8 @@ export async function rewriteRecordedTranscriptFiles(
  * @returns True when it carries a segment list
  */
 function isTranscript(value: unknown): value is Transcript {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return false;
 	}
-	return Array.isArray((value as { segments?: unknown }).segments);
+	return Array.isArray(value.segments);
 }

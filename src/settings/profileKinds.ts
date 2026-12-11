@@ -493,22 +493,12 @@ export const PROFILE_KINDS: readonly ProfileKind[] = [
 ];
 
 /**
- * One kind of profile as declared, or undefined for a kind none declares:
- * for a reader that should say less rather than fail on a profile whose kind
- * a later version retired.
- * @param id - The kind
- */
-export function findProfileKind(id: ProfileKindId): ProfileKind | undefined {
-	return PROFILE_KINDS.find((item) => item.id === id);
-}
-
-/**
  * One kind of profile, as declared.
  * @param id - The kind
  * @throws When the kind is declared nowhere, which no id of the enum is
  */
 export function profileKind(id: ProfileKindId): ProfileKind {
-	const kind = findProfileKind(id);
+	const kind = PROFILE_KINDS.find((item) => item.id === id);
 	if (!kind) {
 		throw new Error(`No profile kind "${id}" is declared`);
 	}

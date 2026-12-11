@@ -11,6 +11,7 @@
  */
 
 import { neutralizeWikilinks } from './markdownSafety';
+import { isRecord } from '../utils/objects';
 
 /** One item of a list of records, by field name. */
 export type PartRecord = Readonly<Record<string, string>>;
@@ -127,7 +128,7 @@ function fieldText(value: unknown): string {
  * @param item - One element of the answer
  */
 function itemText(item: unknown): string {
-	if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+	if (isRecord(item)) {
 		return (
 			Object.values(item).find(
 				(value): value is string => typeof value === 'string',
@@ -203,7 +204,7 @@ function recordOf(
 	if (main === undefined) {
 		return undefined;
 	}
-	if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+	if (!isRecord(item)) {
 		return textRecord(item, fields, reading.splitsAtColon ?? false);
 	}
 	return reading.needsMain === false

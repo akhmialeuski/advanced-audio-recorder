@@ -17,6 +17,7 @@
 import { debounce } from 'obsidian';
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { isRecord } from '../utils/objects';
 
 /** Queue file name inside the plugin folder. */
 export const TRANSCRIPTION_QUEUE_FILE = 'transcription-queue.json';
@@ -77,7 +78,7 @@ export interface QueueFileShape {
  * @returns True for a structurally valid queue
  */
 function isValidQueue(value: unknown): value is QueueFileShape {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return false;
 	}
 	const candidate = value as Partial<QueueFileShape>;
@@ -94,7 +95,7 @@ function isValidQueue(value: unknown): value is QueueFileShape {
 	}
 	const states: readonly string[] = Object.values(QueueEntryState);
 	return candidate.entries.every((entry: unknown) => {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			return false;
 		}
 		const item = entry as Partial<QueueEntry>;
