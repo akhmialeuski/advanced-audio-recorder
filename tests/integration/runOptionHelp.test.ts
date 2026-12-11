@@ -89,7 +89,7 @@ describe('every surface reads them', () => {
 	// optionHelp, or from a profile's text, never from a literal of its own.
 	it('never gives a row named for an option a sentence of its own', () => {
 		const literal =
-			/name: (?:optionLabel|runOptionName)\([^)]*\),\s*(?:\/\/[^\n]*\s*)*(?:aliases:[^\n]*\s*)?desc:\s*['"`]/;
+			/name: (?:optionLabel|runOptionName)\([^)]*\),(?:\s*\/\/[^\n]*\n)*\s*(?:aliases:[^\n]*\n\s*)?desc:\s*['"`]/;
 		const offenders = SURFACES.filter((file) =>
 			literal.test(readFileSync(join(ROOT, file), 'utf-8')),
 		).map((file) => relative(ROOT, join(ROOT, file)));
