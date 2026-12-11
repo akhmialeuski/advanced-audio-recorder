@@ -14,14 +14,14 @@ A preset keeps every option of one kind of recording under a name: the engine an
 - A row changed after the pick applies to this run only, and the **Preset** row names what changed. **Update preset** (save icon) stores those changes in the preset.
 - **Save as a new preset** (copy icon) stores the dialog's options under a new name. The quickest way to make a preset: set the dialog up once, then save.
 - **Edit presets** (gear icon) opens the settings.
-- The pick is remembered and the dialog opens on it next time, including the run a recording starts on its own.
+- The pick is remembered as the **Default preset**, and every run that offers no pick starts from it: the dialog next time, the run a recording starts on its own, the [queue](transcription.md#transcribing-a-folder), the [transcribe command](command-line.md) without `preset=`, [Transcribe the parts that failed](transcription.md#transcribing-the-parts-that-failed) and **Structure transcript with a template**. A default preset that cannot be applied is left out with a notice saying why, and the run uses the general settings.
 - A preset that cannot be applied (for example naming a profile deleted by hand in its text) says why on the row and changes nothing.
 
 What the dialog fits to the note at hand is not counted as a change: with no note open it writes a file, and a note's tag, folder or `note-template` property picks its template (see [Which template a run applies](note-templates.md#which-template-a-run-applies)).
 
 ## Managing presets
 
-Presets live in **Settings > Advanced Audio Recorder > Transcription > Presets**: **Default preset** is the one the dialog opens with, and **Transcription presets** shows how many exist.
+Presets live in **Settings > Advanced Audio Recorder > Transcription > Presets**: **Default preset** is the one every run starts from, and **Transcription presets** shows how many exist.
 
 ![The Presets block with Default preset set to Default (general settings) and the Transcription presets entry showing 1 preset](images/settings-presets.png)
 

@@ -199,6 +199,54 @@ describe('what the queue is quoted at', () => {
 	});
 });
 
+describe('the queue quoted on the default preset', () => {
+	it('prices each recording at the run the default preset makes, as the runner runs it', () => {
+		const general = {
+			transcriptionAutoChaptersEnabled: true,
+			transcriptionAutoChaptersOnTranscribe: false,
+		};
+		const { coordinator } = createSut(
+			[{ path: 'a.webm', state: 'waiting' }],
+			{
+				...general,
+				profiles: [
+					...mergeSettings({}).profiles,
+					{
+						id: 'preset-lesson',
+						kind: 'runPreset',
+						name: 'Lesson',
+						body: 'chapters: on',
+					},
+				],
+				selectedProfileIds: {
+					...mergeSettings({}).selectedProfileIds,
+					runPreset: 'preset-lesson',
+				},
+			},
+		);
+		// The preset turns on the chapters the general settings leave off,
+		// so the price carries them only when it is read from the preset.
+		const priced = mergeSettings({
+			transcriptionEnabled: true,
+			...general,
+			transcriptionAutoChaptersOnTranscribe: true,
+		});
+		const usd = [RunCostStepId.Transcription, RunCostStepId.AutoChapters]
+			.map(
+				(step) =>
+					estimateStepCost(step, priced, ASSUMED_SECONDS).usd ?? 0,
+			)
+			.reduce((sum, one) => sum + one, 0);
+
+		coordinator.open();
+
+		const dialog = at(modalInstances, modalInstances.length - 1);
+		expect(el(dialog.contentEl, QUEUE.cost).textContent).toBe(
+			`1 recording, about ${formatUsd(usd)}.`,
+		);
+	});
+});
+
 describe('a queue a previous session left', () => {
 	it('asks before spending money on it', async () => {
 		const { coordinator, transcribed } = createSut([

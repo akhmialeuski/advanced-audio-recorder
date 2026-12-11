@@ -13,7 +13,9 @@
 import type { CliData, CliFlags } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import { errorMessage } from '../../errors';
+import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import { TranscriptionService } from '../../transcription/TranscriptionService';
+import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
 	FailedPartRetry,
 	serviceRunner,
@@ -99,12 +101,34 @@ export async function retryFailedParts(
 	file: TFile,
 	services: ActionServices,
 ): Promise<string> {
+	// A top-up starts from the default preset as it stands now, as every run
+	// that offers no pick does. The failed-parts record keeps no trace of the
+	// preset or the engine of the run that lost them, so a transcript made
+	// with another preset gets its parts from the default preset's engine.
+	return answerOnDefaultPreset(services.getSettings(), (settings) =>
+		retryOnSettings(file, services, settings),
+	);
+}
+
+/**
+ * Transcribes the parts that failed on the settings given.
+ * @param file - The recording
+ * @param services - The action services
+ * @param settings - The settings, read once: the service, the retry, the
+ *   cost and the chapters see one copy
+ * @returns What happened, in one sentence; never throws
+ */
+async function retryOnSettings(
+	file: TFile,
+	services: ActionServices,
+	settings: AudioRecorderSettings,
+): Promise<string> {
 	const retry = new FailedPartRetry(
 		services.app,
 		file,
 		services.recordingSidecar,
 		serviceRunner(
-			new TranscriptionService(services.app, services.getSettings, {
+			new TranscriptionService(services.app, () => settings, {
 				costSink: services.transcriptionCosts,
 			}),
 			// The same sidecar the retry reads its failed parts from, so the
@@ -112,7 +136,7 @@ export async function retryFailedParts(
 			// assigned rather than the engine's own labels.
 			services.recordingSidecar,
 		),
-		services.getSettings(),
+		settings,
 	);
 	try {
 		const outcome = await retry.retry();
@@ -122,7 +146,7 @@ export async function retryFailedParts(
 			// stretches it actually sent rather than the whole recording.
 			services.transcriptionCosts?.recordRun(
 				outcome.cost,
-				services.getSettings(),
+				settings,
 				outcome.sentSeconds,
 			);
 		}
@@ -138,7 +162,7 @@ export async function retryFailedParts(
 		// generator then reads the note's lines, the recovered ones included.
 		if (
 			outcome.recovered > 0 &&
-			services.getSettings().transcriptionAutoChaptersEnabled &&
+			settings.transcriptionAutoChaptersEnabled &&
 			(await services.autoChapters.hasExistingChapters(file))
 		) {
 			void services.autoChapters.generate(file, outcome.transcript);

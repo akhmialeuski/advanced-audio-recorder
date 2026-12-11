@@ -17,8 +17,11 @@ import { emptyTranscriptSection } from 'src/sidecar/recordingSidecarModel';
 import { loadTranscriptLines } from 'src/chapters/transcriptSources';
 import { noteReferences } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
-import { modalInstances } from '../mocks/obsidian';
+import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { asMockApp } from '../helpers/obsidianMock';
+import { waitFor } from '../helpers/async';
+import { allEls, textsOf } from '../helpers/dom';
+import { at } from '../helpers/assertions';
 
 const STANDUP = 'Recordings/standup.webm';
 const MEETING = 'Meetings/standup.md';
@@ -70,6 +73,61 @@ const WITH_TRANSCRIPT = [
 	'',
 	'[[standup.webm#t=65|1:05]] Bye.',
 ].join('\n');
+
+/**
+ * Records in the sidecar that the recording was last structured with Plain.
+ * @param sut - The recording's vault
+ */
+function lastStructuredWithPlain(sut: ReturnType<typeof createSut>): void {
+	jest.mocked(sut.services.recordingSidecar.getTranscript).mockResolvedValue({
+		...emptyTranscriptSection(),
+		appliedTemplate: { profileId: PLAIN.id, name: 'Plain', appliedAt: 't' },
+	});
+}
+
+/**
+ * Makes a preset kept as a template file, with a note template, the default
+ * one.
+ * @param sut - The recording's vault
+ */
+async function withTemplateFileDefaultPreset(
+	sut: ReturnType<typeof createSut>,
+): Promise<void> {
+	const template = '### From the preset\n\n{{transcript}}';
+	await sut.app.vault.create(
+		'Templates/Daily.md',
+		`---\naar:\n  language: en\n---\n${template}`,
+	);
+	sut.settings.profiles = [
+		...sut.settings.profiles,
+		{
+			id: 'preset-daily',
+			kind: 'runPreset',
+			name: 'Daily',
+			body: 'language: en',
+			sourcePath: 'Templates/Daily.md',
+			noteTemplate: template,
+		},
+	];
+	sut.settings.selectedProfileIds.runPreset = 'preset-daily';
+}
+
+/**
+ * Makes a preset whose text does not read the default one.
+ * @param sut - The recording's vault
+ */
+function withBrokenDefaultPreset(sut: ReturnType<typeof createSut>): void {
+	sut.settings.profiles = [
+		...sut.settings.profiles,
+		{
+			id: 'preset-broken',
+			kind: 'runPreset',
+			name: 'Broken',
+			body: 'speed: fast',
+		},
+	];
+	sut.settings.selectedProfileIds.runPreset = 'preset-broken';
+}
 
 describe('structuring a transcript from the command line', () => {
 	it('writes into the note open in Obsidian when no note is named', async () => {
@@ -169,6 +227,60 @@ describe('structuring a transcript from the command line', () => {
 		expect(text).toContain('### Structured\n\n0:00 Hello.\n\n1:05 Bye.');
 	});
 
+	it('runs on the default preset, whose template file it can name by the preset', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await withTemplateFileDefaultPreset(sut);
+
+		const answer = await structureTranscriptFromCli(sut.context, {
+			template: 'daily',
+		});
+
+		expect(answer).toBe(
+			`Structured standup.webm with "Daily" into ${MEETING}.`,
+		);
+		const text = await sut.app.vault.read(sut.file(MEETING));
+		expect(text).toContain('### From the preset\n\n0:00 Hello.');
+	});
+
+	it('says why a default preset that does not read was left out', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		withBrokenDefaultPreset(sut);
+
+		const answer = await structureTranscriptFromCli(sut.context, {
+			template: 'plain',
+		});
+
+		expect(answer).toMatch(
+			/^The default preset "Broken" was not applied, so the run used the general settings: .* Structured standup\.webm with "Plain"/,
+		);
+	});
+
+	it.each([
+		[
+			'an unknown template',
+			WITH_TRANSCRIPT,
+			'nonesuch',
+			'No note template',
+		],
+		['no transcript', '', 'plain', 'No transcript found'],
+	])(
+		'says why the default preset was left out in front of the refusal for %s',
+		async (_case, meeting, template, refusal) => {
+			const sut = createSut(meeting);
+			withBrokenDefaultPreset(sut);
+
+			const answer = await structureTranscriptFromCli(sut.context, {
+				template,
+			});
+
+			expect(answer).toMatch(
+				new RegExp(
+					`^The default preset "Broken" was not applied, so the run used the general settings: .* ${refusal}`,
+				),
+			);
+		},
+	);
+
 	// The note holds the transcript already, and the reader takes every line
 	// that links the recording as a transcript line: a turn, a quote or a
 	// chapter written as a link would come back as speech of its own.
@@ -204,19 +316,22 @@ describe('structuring a transcript from the command line', () => {
 
 	it('applies the template the recording was last structured with when none is named', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);
-		jest.mocked(
-			sut.services.recordingSidecar.getTranscript,
-		).mockResolvedValue({
-			...emptyTranscriptSection(),
-			appliedTemplate: {
-				profileId: PLAIN.id,
-				name: 'Plain',
-				appliedAt: 't',
-			},
-		});
+		lastStructuredWithPlain(sut);
 
 		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
+		);
+	});
+
+	// The order of note-templates.md: a template-file preset is second only
+	// to a pick for the run, so it outranks the recording's last template.
+	it("applies the default preset's template file over the template the recording was last structured with", async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await withTemplateFileDefaultPreset(sut);
+		lastStructuredWithPlain(sut);
+
+		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
+			`Structured standup.webm with "Daily" into ${MEETING}.`,
 		);
 	});
 
@@ -311,6 +426,33 @@ describe('opening the dialog', () => {
 
 		openStructureTranscript(sut.context);
 
+		expect(modalInstances.at(-1)).toBeInstanceOf(StructureTranscriptModal);
+	});
+
+	it('offers the template that the file of the default preset carries, among the others', async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await withTemplateFileDefaultPreset(sut);
+
+		openStructureTranscript(sut.context);
+		const dialog = at(modalInstances, modalInstances.length - 1);
+		await waitFor(
+			() => allEls(dialog.contentEl, 'select option').length > 0,
+			{ message: 'the dialog never showed its templates' },
+		);
+
+		const offered = textsOf(dialog.contentEl, 'select option');
+		expect(offered).toEqual(expect.arrayContaining(['Plain', 'Daily']));
+	});
+
+	it('says why a default preset that does not read is left out', () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		withBrokenDefaultPreset(sut);
+
+		openStructureTranscript(sut.context);
+
+		expect(noticeMessages().join(' ')).toContain(
+			'The default preset "Broken" was not applied',
+		);
 		expect(modalInstances.at(-1)).toBeInstanceOf(StructureTranscriptModal);
 	});
 });

@@ -15,6 +15,7 @@ import { CancellationSource } from '../utils/cancellation';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type { RecordingTranscriber } from './RecordingTranscriber';
 import { QueueEntryState, type TranscriptionQueue } from './TranscriptionQueue';
+import { settingsWithDefaultPreset } from './runPreset';
 
 /** What the runner needs to drain a queue. */
 export interface QueueRunnerDeps {
@@ -45,6 +46,12 @@ export class QueueRunner {
 	 * able to run.
 	 */
 	private cancellation = new CancellationSource();
+
+	/**
+	 * The default preset's problem this drain already told of, so a folder of
+	 * recordings tells it once rather than once a recording.
+	 */
+	private toldPresetProblem: string | null = null;
 
 	/**
 	 * @param deps - The queue, the app, and how to transcribe one recording
@@ -87,6 +94,7 @@ export class QueueRunner {
 		}
 		this.deps.queue.setPaused(false);
 		this.cancellation = new CancellationSource();
+		this.toldPresetProblem = null;
 		this.draining = true;
 		try {
 			let entry = this.deps.queue.next();
@@ -118,7 +126,7 @@ export class QueueRunner {
 		this.deps.queue.setState(path, QueueEntryState.Running);
 		const outcome = await this.deps.transcriber.transcribe({
 			file,
-			settings: this.deps.getSettings(),
+			settings: this.runSettings(),
 			// A queued run has no note to write links against, so the
 			// recording stands in for one: the transcript is written to its
 			// own file, which is what a batch is for.
@@ -152,5 +160,22 @@ export class QueueRunner {
 		}
 		new Notice(`Could not transcribe ${file.name}: ${outcome.message}`);
 		this.deps.queue.setState(path, QueueEntryState.Failed, outcome.message);
+	}
+
+	/**
+	 * The settings one queued recording runs on: the default preset over the
+	 * plugin's, as the dialog opens on it, read again for each recording so a
+	 * change made while the queue runs reaches the next one. A default preset
+	 * that cannot be applied leaves the general settings, and is told of once.
+	 */
+	private runSettings(): AudioRecorderSettings {
+		const { settings, problem } = settingsWithDefaultPreset(
+			this.deps.getSettings(),
+		);
+		if (problem !== null && problem !== this.toldPresetProblem) {
+			this.toldPresetProblem = problem;
+			new Notice(problem);
+		}
+		return settings;
 	}
 }

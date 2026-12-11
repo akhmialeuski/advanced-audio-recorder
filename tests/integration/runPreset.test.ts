@@ -12,6 +12,7 @@ import {
 	presetBodyOf,
 	presetRun,
 	runWithPreset,
+	settingsWithDefaultPreset,
 	withPresetOption,
 } from 'src/transcription/runPreset';
 import {
@@ -653,5 +654,131 @@ describe('completePresetBody', () => {
 		expect(completePresetBody(EVERYDAY, 'cleanup: Lectures')).toBe(
 			'cleanup: Lectures',
 		);
+	});
+});
+
+describe('the default preset of a run that offers no pick', () => {
+	/**
+	 * Everyday settings with a default preset.
+	 * @param body - The default preset's text
+	 */
+	function withDefault(body: string): typeof EVERYDAY {
+		return {
+			...EVERYDAY,
+			profiles: [
+				...EVERYDAY.profiles,
+				{
+					id: 'preset-lesson',
+					kind: 'runPreset' as const,
+					name: 'Lesson',
+					body,
+				},
+				{
+					id: 'preset-lecture',
+					kind: 'runPreset' as const,
+					name: 'Lecture',
+					body: 'language: de',
+				},
+			],
+			selectedProfileIds: {
+				...EVERYDAY.selectedProfileIds,
+				runPreset: 'preset-lesson',
+			},
+		};
+	}
+	const lesson = withDefault('language: pl, uk\ndiarize: on');
+	const broken = withDefault('speed: fast');
+
+	it('starts a command line run that names no preset from the default one', () => {
+		const run = valueOrThrow(runWithPreset(lesson, {})).apply(lesson);
+
+		expect([run.transcriptionLanguage, run.transcriptionDiarize]).toEqual([
+			'pl, uk',
+			true,
+		]);
+	});
+
+	it('lets what was typed win over the default preset', () => {
+		const run = valueOrThrow(runWithPreset(lesson, { language: 'de' }));
+
+		expect(run.apply(lesson).transcriptionLanguage).toBe('de');
+		expect(run.apply(lesson).transcriptionDiarize).toBe(true);
+	});
+
+	it('runs on the general settings for preset=none', () => {
+		const run = valueOrThrow(runWithPreset(lesson, { preset: 'none' }));
+
+		expect(run.apply(lesson).transcriptionLanguage).toBe('auto');
+		expect(run.presetProblem).toBeNull();
+	});
+
+	it('starts from another preset when one is named', () => {
+		const run = valueOrThrow(runWithPreset(lesson, { preset: 'lecture' }));
+
+		expect(run.apply(lesson).transcriptionLanguage).toBe('de');
+		expect(run.apply(lesson).transcriptionDiarize).toBe(false);
+	});
+
+	it('leaves out a default preset that does not read, and says why', () => {
+		const run = valueOrThrow(runWithPreset(broken, {}));
+
+		expect(run.apply(broken).transcriptionLanguage).toBe('auto');
+		expect(run.presetProblem).toContain(
+			'The default preset "Lesson" was not applied',
+		);
+		expect(run.presetProblem).toContain('is not an option of a run');
+	});
+
+	// A preset that does not read is one presetRun refuses: a line that is
+	// no option, and a line whose value its option refuses. Both must be
+	// left out alike by every run that starts from the default preset.
+	it.each([
+		['a line that is no option', 'speed: fast'],
+		['a value its option refuses', 'diarize: maybe'],
+		['a profile nobody saved', 'cleanup: Lectures'],
+	])(
+		'leaves out a default preset with %s in every run, in the same words',
+		(_case, body) => {
+			const settings = withDefault(body);
+
+			const run = valueOrThrow(runWithPreset(settings, {}));
+			const { problem } = settingsWithDefaultPreset(settings);
+
+			expect(run.apply(settings).transcriptionLanguage).toBe('auto');
+			expect(run.presetProblem).toContain(
+				'The default preset "Lesson" was not applied',
+			);
+			expect(problem).toBe(run.presetProblem);
+		},
+	);
+
+	it('still refuses a named preset that does not read', () => {
+		expect(runWithPreset(broken, { preset: 'lesson' })).toEqual({
+			refusal: expect.stringContaining('is not an option of a run'),
+		});
+	});
+
+	it('makes the run the dialog opens on, for the queue and the structuring', () => {
+		const { settings, problem } = settingsWithDefaultPreset(lesson);
+		const typed = valueOrThrow(runWithPreset(lesson, {})).apply(lesson);
+
+		expect(problem).toBeNull();
+		expect(currentRunOptions(settings)).toEqual(currentRunOptions(typed));
+	});
+
+	it('runs the queue and the structuring on the general settings when the default preset does not read', () => {
+		const { settings, problem } = settingsWithDefaultPreset(broken);
+
+		expect(settings.transcriptionLanguage).toBe('auto');
+		expect(problem).toContain(
+			'The default preset "Lesson" was not applied',
+		);
+	});
+
+	it('leaves the settings as they are when no preset is the default', () => {
+		expect(settingsWithDefaultPreset(EVERYDAY)).toEqual({
+			settings: { ...EVERYDAY, selectedProfileIds: expect.anything() },
+			problem: null,
+		});
 	});
 });
