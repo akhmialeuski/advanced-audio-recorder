@@ -255,7 +255,7 @@ obsidian advanced-audio-recorder:chapters file=standup
 obsidian advanced-audio-recorder:structure file=standup template="Daily sync"
 ```
 
-`template=` names a template (any case; an unknown name is answered with the existing ones). Without it, the note's template is used ([Which template a run applies](note-templates.md#which-template-a-run-applies)), else the recording's last, else the selected one. `output=note|separate` chooses where it goes; with no note named it becomes a note of its own. It runs on the **Default preset**, like a transcription, so that preset's engine, model and template file apply. A template-file preset's template is named by the preset's name. A recording without a transcript is told to transcribe first.
+`template=` names a template (any case; an unknown name is answered with the existing ones). Without it, the template file of the Default preset is used, else the note's template ([Which template a run applies](note-templates.md#which-template-a-run-applies)), else the recording's last, else the selected one. `output=note|separate` chooses where it goes; with no note named it becomes a note of its own. It runs on the **Default preset**, like a transcription, so that preset's engine, model and template file apply. A template-file preset's template is named by the preset's name. A recording without a transcript is told to transcribe first.
 
 ## Transcript lines
 

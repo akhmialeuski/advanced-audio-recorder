@@ -75,6 +75,17 @@ const WITH_TRANSCRIPT = [
 ].join('\n');
 
 /**
+ * Records in the sidecar that the recording was last structured with Plain.
+ * @param sut - The recording's vault
+ */
+function lastStructuredWithPlain(sut: ReturnType<typeof createSut>): void {
+	jest.mocked(sut.services.recordingSidecar.getTranscript).mockResolvedValue({
+		...emptyTranscriptSection(),
+		appliedTemplate: { profileId: PLAIN.id, name: 'Plain', appliedAt: 't' },
+	});
+}
+
+/**
  * Makes a preset kept as a template file, with a note template, the default
  * one.
  * @param sut - The recording's vault
@@ -279,19 +290,22 @@ describe('structuring a transcript from the command line', () => {
 
 	it('applies the template the recording was last structured with when none is named', async () => {
 		const sut = createSut(WITH_TRANSCRIPT);
-		jest.mocked(
-			sut.services.recordingSidecar.getTranscript,
-		).mockResolvedValue({
-			...emptyTranscriptSection(),
-			appliedTemplate: {
-				profileId: PLAIN.id,
-				name: 'Plain',
-				appliedAt: 't',
-			},
-		});
+		lastStructuredWithPlain(sut);
 
 		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
 			`Structured standup.webm with "Plain" into ${MEETING}.`,
+		);
+	});
+
+	// The order of note-templates.md: a template-file preset is second only
+	// to a pick for the run, so it outranks the recording's last template.
+	it("applies the default preset's template file over the template the recording was last structured with", async () => {
+		const sut = createSut(WITH_TRANSCRIPT);
+		await withTemplateFileDefaultPreset(sut);
+		lastStructuredWithPlain(sut);
+
+		await expect(structureTranscriptFromCli(sut.context, {})).resolves.toBe(
+			`Structured standup.webm with "Daily" into ${MEETING}.`,
 		);
 	});
 

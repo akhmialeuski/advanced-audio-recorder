@@ -103,9 +103,12 @@ export async function retryFailedParts(
 	file: TFile,
 	services: ActionServices,
 ): Promise<string> {
-	// A top-up sends its parts to the engine the rest of the transcript came
-	// from, so it starts from the default preset as every run does, read
-	// once: the service, the retry, the cost and the chapters see one copy.
+	// A top-up starts from the default preset as it stands now, as every run
+	// that offers no pick does. The failed-parts record keeps no trace of the
+	// preset or the engine of the run that lost them, so a transcript made
+	// with another preset gets its parts from the default preset's engine.
+	// Read once: the service, the retry, the cost and the chapters see one
+	// copy.
 	const { settings, problem } = settingsWithDefaultPreset(
 		services.getSettings(),
 	);

@@ -23,7 +23,7 @@ import {
 } from '../../settings/profiles';
 import { routedNoteOf } from '../../transcription/runFacts';
 import {
-	noteRuleTemplateId,
+	routedTemplateId,
 	routeTemplate,
 	unknownTemplateText,
 } from '../../templates/templateRouting';
@@ -155,7 +155,7 @@ async function cliTemplate(
 		settings,
 		context.services.recordingSidecar,
 		context.file.path,
-		noteRuleTemplateId(route),
+		routedTemplateId(route),
 	);
 	// The id is '' when there is no template at all; any other is one of
 	// them, so finding it is the one check for both.

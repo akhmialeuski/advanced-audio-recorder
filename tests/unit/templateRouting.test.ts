@@ -9,7 +9,7 @@ import {
 	type ProfileSettings,
 } from 'src/settings/profiles';
 import {
-	noteRuleTemplateId,
+	routedTemplateId,
 	routeReasonText,
 	routeTemplate,
 	type RoutedNote,
@@ -191,13 +191,21 @@ describe('routeReasonText', () => {
 	});
 });
 
-describe('noteRuleTemplateId', () => {
+describe('routedTemplateId', () => {
+	it('gives the template a preset file carries, which outranks the recording', () => {
+		expect(
+			routedTemplateId({
+				templateId: 'preset-daily#template',
+				reason: TemplateRouteReason.Preset,
+				matched: '',
+			}),
+		).toBe('preset-daily#template');
+	});
+
 	it('gives the template only when a rule of the note chose it', () => {
 		expect(
-			noteRuleTemplateId(routeTemplate(settings, note('Meetings/a.md'))),
+			routedTemplateId(routeTemplate(settings, note('Meetings/a.md'))),
 		).toBe('Meetings');
-		expect(
-			noteRuleTemplateId(routeTemplate(settings, null)),
-		).toBeUndefined();
+		expect(routedTemplateId(routeTemplate(settings, null))).toBeUndefined();
 	});
 });

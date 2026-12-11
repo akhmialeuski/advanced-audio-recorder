@@ -33,7 +33,7 @@ import {
 	routedNoteOf,
 } from '../transcription/api';
 import {
-	noteRuleTemplateId,
+	routedTemplateId,
 	routeReasonText,
 	routeTemplate,
 	type TemplateRoute,
@@ -60,12 +60,13 @@ export interface StructureTranscriptModalOptions {
 }
 
 /**
- * The template the dialog opens on: the one a rule of the note calls for,
- * else the one this recording was structured with, else the selected one,
+ * The template the dialog opens on: the one the run's preset file or a rule
+ * of the note calls for, else the one this recording was structured with, else the selected one,
  * else the first; each only while it still exists.
  * @param settings - The current settings
  * @param applied - Id of the template last applied to the recording
- * @param routed - Id of the template a rule of the note calls for
+ * @param routed - Id of the template the preset file or a rule of the note
+ *   calls for
  * @returns The id, '' when there is no template at all
  */
 export function initialTemplateId(
@@ -95,7 +96,8 @@ export function initialTemplateId(
  * @param settings - The current settings
  * @param sidecar - The recordings' sidecar store
  * @param path - The recording's path
- * @param routed - Id of the template a rule of the note calls for
+ * @param routed - Id of the template the preset file or a rule of the note
+ *   calls for
  * @returns The id, '' when there is no template at all
  */
 export async function openingTemplateId(
@@ -194,7 +196,7 @@ export class StructureTranscriptModal extends PluginModal {
 			settings,
 			sidecar,
 			this.file.path,
-			noteRuleTemplateId(this.route),
+			routedTemplateId(this.route),
 		);
 		this.openedOn = this.templateId;
 		this.output = settings.llmTemplateOutput;
@@ -253,7 +255,7 @@ export class StructureTranscriptModal extends PluginModal {
 			this.templateId === this.openedOn
 				? unknownTemplateText(route, name)
 				: '',
-			noteRuleTemplateId(route) === this.templateId
+			routedTemplateId(route) === this.templateId
 				? `Applies, ${routeReasonText(route)}.`
 				: '',
 		]
