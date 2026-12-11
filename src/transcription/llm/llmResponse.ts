@@ -6,7 +6,7 @@
  * @module transcription/llm/llmResponse
  */
 
-import { isRecord } from '../providers/responseUtils';
+import { isRecord } from '../../utils/objects';
 import {
 	GEMINI_FINISH_MAX_TOKENS,
 	geminiCandidateText,

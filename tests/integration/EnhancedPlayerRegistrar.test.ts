@@ -1825,7 +1825,7 @@ describe('EnhancedPlayerRegistrar searching the vault for a marker', () => {
 
 	it('says so when the chosen recording is no longer in the vault', async () => {
 		const { registrar, markerStore, app } = setup(true);
-		jest.spyOn(app.vault, 'getAbstractFileByPath').mockReturnValue(null);
+		jest.spyOn(app.vault, 'getFileByPath').mockReturnValue(null);
 		markerStore.allRecordings.mockResolvedValue(
 			vaultOfOneMarker('gone.mp4'),
 		);

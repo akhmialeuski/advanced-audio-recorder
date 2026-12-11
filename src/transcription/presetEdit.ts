@@ -30,12 +30,18 @@ import type { LlmTask } from './llmPostProcess';
 import { isRefusal } from '../utils/refusal';
 import { cliSwitch } from '../obsidian/cliArgs';
 import { currentRunOptions } from './runOptions';
+import { modelsSharingEngine } from './engineModels';
 import {
+	ENGINE_PARAM,
+	LANGUAGE_PARAM,
 	MODELS,
 	type ModelOption,
 	POSTPROCESS_PARAM,
 	PROFILES,
 	statedEngine,
+	DIARIZE_PARAM,
+	CHAPTERS_PARAM,
+	TASK_PARAM,
 } from './runOptionTables';
 import {
 	completePresetBody,
@@ -62,22 +68,6 @@ export function presetOptionValues(
 }
 
 /**
- * The id of the engine a model parameter belongs to in a preset; '' for an
- * engine there is none of.
- * @param live - The plugin's settings, for an engine the preset leaves out
- * @param option - The model parameter
- * @param args - What the preset states
- */
-function engineIdIn(
-	live: AudioRecorderSettings,
-	option: ModelOption,
-	args: CliData,
-): string {
-	const named = statedEngine(option, live, args);
-	return isRefusal(named) ? '' : (named.value.engine?.id ?? '');
-}
-
-/**
  * The model an engine newly named for a job takes: the one another job of the
  * preset already states for that engine, else the one the settings have for
  * it; null for an engine with no model to choose or none picked.
@@ -95,15 +85,11 @@ function modelOfNewEngine(
 	if (!engine?.models) {
 		return null;
 	}
-	const sharing = MODELS.find(
-		(other) =>
-			other !== option &&
-			args[other.param] !== undefined &&
-			engineIdIn(live, other, args) === engine.id,
-	);
-	const model = sharing
-		? (args[sharing.param] ?? '')
-		: engine.models.model(live);
+	const model =
+		modelsSharingEngine(option, live, args)
+			.map((other) => args[other.param])
+			.find((stated) => stated !== undefined) ??
+		engine.models.model(live);
 	return model.trim() === '' ? null : model;
 }
 
@@ -149,12 +135,10 @@ function withSharedModel(
 	if (isRefusal(args)) {
 		return body;
 	}
-	const engineId = engineIdIn(live, option, args.value);
-	return MODELS.filter(
-		(other) =>
-			other !== option &&
-			engineIdIn(live, other, args.value) === engineId,
-	).reduce((text, other) => withPresetOption(text, other.param, model), body);
+	return modelsSharingEngine(option, live, args.value).reduce(
+		(text, other) => withPresetOption(text, other.param, model),
+		body,
+	);
 }
 
 /**
@@ -338,7 +322,7 @@ function postProcessDigest(args: CliData): string[] {
 	if (!postprocess) {
 		return ['no post-processing'];
 	}
-	const task = args.task ?? '';
+	const task = args[TASK_PARAM] ?? '';
 	const label =
 		task === '' ? 'post-processing' : labelOf(LLM_TASK_LABELS, task);
 	const profile = taskProfile(args, task);
@@ -360,12 +344,12 @@ export function presetDigest(body: string): string | null {
 	}
 	const args = read.value;
 	return [
-		...(args.engine === undefined
+		...(args[ENGINE_PARAM] === undefined
 			? []
-			: [labelOf(TRANSCRIPTION_PROVIDER_LABELS, args.engine)]),
-		...(args.language === undefined ? [] : [args.language]),
-		...(switchStated(args, 'diarize') === true ? ['speakers'] : []),
+			: [labelOf(TRANSCRIPTION_PROVIDER_LABELS, args[ENGINE_PARAM])]),
+		...(args[LANGUAGE_PARAM] === undefined ? [] : [args[LANGUAGE_PARAM]]),
+		...(switchStated(args, DIARIZE_PARAM) === true ? ['speakers'] : []),
 		...postProcessDigest(args),
-		...(switchStated(args, 'chapters') === true ? ['chapters'] : []),
+		...(switchStated(args, CHAPTERS_PARAM) === true ? ['chapters'] : []),
 	].join(DIGEST_SEPARATOR);
 }

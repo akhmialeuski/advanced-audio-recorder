@@ -12,7 +12,7 @@
  */
 
 import type { ProfileTextSource } from '../settings/ProfileTextSource';
-import { PROFILE_KINDS } from '../settings/profileKinds';
+import { profileKind } from '../settings/profileKinds';
 import { PROMPT_KIND_OF_TASK } from '../settings/profileResolution';
 import { TEMPLATE_OUTPUT_OPTIONS } from '../settings/labels';
 import type { TemplateOutput } from '../transcription/llmPostProcess';
@@ -80,10 +80,7 @@ export function addTaskProfilePicker(
 ): void {
 	const s = ctx.settings;
 	const kindId = PROMPT_KIND_OF_TASK[s.llmPostProcessTask];
-	const kind = PROFILE_KINDS.find((candidate) => candidate.id === kindId);
-	if (!kind) {
-		return;
-	}
+	const kind = profileKind(kindId);
 	addDropdown(ctx, {
 		name: kind.selectionName,
 		desc: pickerDescription(ctx, profileText, kindId, route),
