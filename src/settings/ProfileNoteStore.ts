@@ -19,13 +19,13 @@
 import { TFile, debounce } from 'obsidian';
 import type { App, Plugin, TAbstractFile, Vault } from 'obsidian';
 import type { AudioRecorderSettings } from './settingsSchema';
-import type { Profile } from './profiles';
-import {
-	mergeParticipantNames,
-	parseParticipantBody,
-} from '../speakers/participantRoster';
+import { isNoteBacked, type Profile } from './profiles';
 import { nextEntryPrefix } from '../utils/listLines';
-import { dictionaryLine, newDictionaryTerms } from './profileResolution';
+import {
+	dictionaryLine,
+	newDictionaryTerms,
+	newParticipantNames,
+} from './profileResolution';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { isTemplateFile, noteBody, noteFields } from './presetFile';
@@ -175,7 +175,7 @@ export class ProfileNoteStore {
 	async reconcile(): Promise<boolean> {
 		const paths = new Set<string>();
 		for (const profile of this.getSettings().profiles) {
-			if (profile.sourcePath === undefined) {
+			if (!isNoteBacked(profile)) {
 				this.readFrom.delete(profile);
 			} else if (
 				this.readFrom.get(profile) !==
@@ -304,23 +304,20 @@ function withEntriesAppended(
  * @param vault - The vault holding the note
  * @param file - The note the roster is read from
  * @param names - Names to add
- * @returns Whether any name was new
+ * @returns How many names were new
  */
 export async function appendParticipantsToNote(
 	vault: Vault,
 	file: TFile,
 	names: readonly string[],
-): Promise<boolean> {
-	let added = false;
+): Promise<number> {
+	let added = 0;
 	await vault.process(file, (content) => {
-		const current = parseParticipantBody(noteBody(content));
-		const fresh = mergeParticipantNames(current, names).slice(
-			current.length,
-		);
+		const fresh = newParticipantNames(noteBody(content), names);
+		added = fresh.length;
 		if (fresh.length === 0) {
 			return content;
 		}
-		added = true;
 		return withEntriesAppended(content, fresh);
 	});
 	return added;
@@ -424,7 +421,7 @@ export async function readProfileNotes(
 	const profiles = await Promise.all(
 		settings.profiles.map(async (profile): Promise<Profile> => {
 			const file =
-				wanted.has(profile.id) && profile.sourcePath !== undefined
+				wanted.has(profile.id) && isNoteBacked(profile)
 					? app.vault.getFileByPath(profile.sourcePath)
 					: null;
 			if (!file) {

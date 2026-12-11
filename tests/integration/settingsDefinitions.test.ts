@@ -104,7 +104,6 @@ describe('settings definitions', () => {
 	let profileReadsNote: boolean;
 	let profileForm: ReturnType<ProfileCatalogue['form']>;
 	let profileProblem: string;
-	let profileDuplicable: boolean;
 	let duplicateProfile: jest.Mock;
 	let profileEntries: ReturnType<ProfileCatalogue['entries']>;
 	let selectedProfileId: string;
@@ -134,7 +133,6 @@ describe('settings definitions', () => {
 		profileReadsNote = false;
 		profileForm = [];
 		profileProblem = '';
-		profileDuplicable = false;
 		duplicateProfile = jest.fn();
 		profileEntries = [
 			{
@@ -249,7 +247,6 @@ describe('settings definitions', () => {
 		optionKey: `${heading}.option`,
 		form: () => profileForm,
 		problem: () => profileProblem,
-		duplicable: profileDuplicable,
 		duplicate: duplicateProfile as (id: string) => void,
 		add: addProfile as () => void,
 		rename: renameProfile as (id: string) => void,
@@ -1784,19 +1781,15 @@ describe('settings definitions', () => {
 				);
 			});
 
-			it('offers a copy only for a kind that can be copied', () => {
-				const duplicate = (): RowDefinition =>
-					rowIn(
-						profilePageOf('Dictionary profiles', 'Standup'),
-						'Duplicate profile',
-					);
+			it('offers a copy of every profile', () => {
+				const duplicate = rowIn(
+					profilePageOf('Dictionary profiles', 'Standup'),
+					'Duplicate profile',
+				);
 
-				expect((duplicate().visible as () => boolean)()).toBe(false);
+				duplicate.action?.(createDiv(), 0);
 
-				profileDuplicable = true;
-				duplicate().action?.(createDiv(), 0);
-
-				expect((duplicate().visible as () => boolean)()).toBe(true);
+				expect(duplicate.visible).toBeUndefined();
 				expect(duplicateProfile).toHaveBeenCalledWith('a');
 			});
 		});

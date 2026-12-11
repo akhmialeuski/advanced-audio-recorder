@@ -1,5 +1,6 @@
 import { TemplateEngine } from 'src/templates/TemplateEngine';
 import { formatDuration, yamlQuote } from 'src/templates/templateHelpers';
+import { formatTimecode } from 'src/utils/TimeUtils';
 
 /**
  * Renders one template through the shared helpers.
@@ -136,6 +137,15 @@ describe('formatDuration', () => {
 	])('reads %p as %p', (value, expected) => {
 		expect(formatDuration(value)).toBe(expected);
 	});
+
+	// A length and a transcript timestamp of the same moment once differed by
+	// a second: the duration rounded, the timestamps cut the fraction.
+	it.each([0.5, 59.6, 119.99, 3599.5, 3725.7])(
+		'reads %p seconds as the transcript clock does',
+		(seconds) => {
+			expect(formatDuration(seconds)).toBe(formatTimecode(seconds));
+		},
+	);
 });
 
 describe('yamlQuote', () => {

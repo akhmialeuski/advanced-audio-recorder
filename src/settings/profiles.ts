@@ -149,6 +149,22 @@ export function createProfile(
 }
 
 /**
+ * A copy of a profile under a new name and a fresh id: everything the
+ * profile holds comes along, whatever fields a kind adds, so a copy is never
+ * a different kind of profile than its original. A preset kept as a template
+ * file stays one, and a profile read from a note reads the same note. Only
+ * the routing rules stay behind: a tag or a folder claims notes for one
+ * template, and the original, listed first, keeps the claim.
+ * @param profile - The profile to copy
+ * @param name - The copy's name
+ * @returns The copy
+ */
+export function copyProfile(profile: Profile, name: string): Profile {
+	const { routeTag: _tag, routeFolder: _folder, ...kept } = profile;
+	return { ...kept, id: crypto.randomUUID(), name: name.trim() };
+}
+
+/**
  * The profiles of one kind, in stored order. The one place a catalogue, a
  * picker, or a resolver turns the single stored list into one kind's list, so
  * all three see the same profiles in the same order.
@@ -288,6 +304,20 @@ export function moveProfile(
 	// resolved slot cannot fail to hold.
 	reordered.splice(target, 0, ...reordered.splice(source, 1));
 	return reordered;
+}
+
+/**
+ * Whether a profile reads its text from a note in the vault rather than from
+ * the text typed into the settings. The one place that says what "kept as a
+ * note" means, so every reader, editor and growth step asks the same question
+ * instead of comparing `sourcePath` itself.
+ * @param profile - The profile asked about
+ * @returns True, with the note's path known, for a note-backed profile
+ */
+export function isNoteBacked(
+	profile: Profile,
+): profile is Profile & { sourcePath: string } {
+	return profile.sourcePath !== undefined;
 }
 
 /**

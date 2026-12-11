@@ -42,6 +42,7 @@ import {
 	quickNoteTranscriptionSettings,
 } from './settingsSchema';
 import { resolveQuickNotePrompt } from './profileResolution';
+import { runsPostProcessing } from '../transcription/llmPostProcess';
 
 /**
  * The indicator a page entry can carry. The one member is the framework's own
@@ -130,10 +131,7 @@ export function enginesInUse(
 		}
 	}
 	const jobs: Array<[boolean, LlmProviderId]> = [
-		[
-			settings.transcriptionEnabled && settings.llmPostProcessEnabled,
-			settings.llmProvider,
-		],
+		[runsPostProcessing(settings), settings.llmProvider],
 		[
 			settings.transcriptionEnabled &&
 				settings.transcriptionAdvancedEnabled,

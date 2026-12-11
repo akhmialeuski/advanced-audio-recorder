@@ -7,7 +7,7 @@
  * @module transcription/providers/geminiShared
  */
 
-import { isRecord } from './responseUtils';
+import { isRecord } from '../../utils/objects';
 import { trimTrailingSlash } from '../httpClient';
 import {
 	GEMINI_LOW_THINKING_LEVEL,

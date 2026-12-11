@@ -33,6 +33,12 @@ export interface ActionServices {
 	readonly getSettings: () => AudioRecorderSettings;
 	/** Persists the (mutated) settings, e.g. after registry updates. */
 	readonly saveSettings: () => Promise<void>;
+	/**
+	 * Draws the settings tab again from the live settings, after an action
+	 * changed them outside it (a profile that grew), so an open page shows
+	 * the new text instead of storing its old one over it.
+	 */
+	readonly redrawSettings: () => void;
 	readonly createTranscriptionModalOptions: () => TranscriptionModalOptions;
 	readonly primeForEnhancement: EnhancementPrimer;
 	readonly getWorkerClient: () => EncodingWorkerClient | null;

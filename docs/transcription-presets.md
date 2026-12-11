@@ -14,7 +14,7 @@ A preset keeps every option of one kind of recording under a name: the engine an
 - A row changed after the pick applies to this run only, and the **Preset** row names what changed. **Update preset** (save icon) stores those changes in the preset.
 - **Save as a new preset** (copy icon) stores the dialog's options under a new name. The quickest way to make a preset: set the dialog up once, then save.
 - **Edit presets** (gear icon) opens the settings.
-- The pick is remembered as the **Default preset**, and every run that offers no pick starts from it: the dialog next time, the run a recording starts on its own, the [queue](transcription.md#transcribing-a-folder), the [transcribe command](command-line.md) without `preset=`, [Transcribe the parts that failed](transcription.md#transcribing-the-parts-that-failed) and **Structure transcript with a template**. A default preset that cannot be applied is left out with a notice saying why, and the run uses the general settings.
+- The pick is remembered as the **Default preset**, and every run that offers no pick starts from it: the dialog next time, the run a recording starts on its own, the [queue](transcription.md#transcribing-a-folder), the [transcribe command](command-line.md) without `preset=`, [Transcribe the parts that failed](transcription.md#transcribing-the-parts-that-failed), **Structure transcript with a template** and **Generate chapters from transcript**. A default preset that cannot be applied is left out with a notice saying why, and the run uses the general settings.
 - A preset that cannot be applied (for example naming a profile deleted by hand in its text) says why on the row and changes nothing.
 
 What the dialog fits to the note at hand is not counted as a change: with no note open it writes a file, and a note's tag, folder or `note-template` property picks its template (see [Which template a run applies](note-templates.md#which-template-a-run-applies)).
@@ -26,7 +26,7 @@ Presets live in **Settings > Advanced Audio Recorder > Transcription > Presets**
 ![The Presets block with Default preset set to Default (general settings) and the Transcription presets entry showing 1 preset](images/settings-presets.png)
 
 - The list shows each preset's engine, language, speaker labels, task and chapters. **Add profile** creates one holding the current settings.
-- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings. The model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page.
+- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings. The model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page. A copy of a template file preset reads the same file.
 - Renaming a participant, dictionary, prompt or chapter profile renames it in every preset. Deleting one leaves those presets with none of that kind.
 - A preset holds every option, so changing the general settings does not change it. A preset saved by an earlier version, which named only some options, is completed on load with what its run used then.
 

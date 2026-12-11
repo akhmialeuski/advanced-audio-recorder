@@ -8,13 +8,13 @@
  * @module transcription/providers/deepgramResponse
  */
 
-import type {
-	TranscriptSegment,
-	TranscriptWord,
-	TranscriptionUsage,
-} from '../TranscriptTypes';
+import type { TranscriptSegment, TranscriptionUsage } from '../TranscriptTypes';
 import type { WhisperResult } from './whisperResponse';
-import { billedSeconds, isRecord, num } from './responseUtils';
+import { billedSeconds, mapWords, num } from './responseUtils';
+import { isRecord } from '../../utils/objects';
+
+/** Where a word's text is: the punctuated form first, the bare one else. */
+const WORD_TEXT_KEYS = ['punctuated_word', 'word'] as const;
 
 /**
  * Reads the billed audio duration from Deepgram's `metadata.duration`
@@ -38,29 +38,6 @@ function speakerLabel(value: unknown, diarize: boolean): string | undefined {
 	return `Speaker ${String(value + 1)}`;
 }
 
-/** Maps Deepgram word entries (prefers `punctuated_word`) to words. */
-function mapWords(value: unknown): TranscriptWord[] | undefined {
-	if (!Array.isArray(value)) {
-		return undefined;
-	}
-	const words: TranscriptWord[] = [];
-	for (const entry of value) {
-		if (!isRecord(entry)) {
-			continue;
-		}
-		const text = entry.punctuated_word ?? entry.word;
-		if (typeof text !== 'string') {
-			continue;
-		}
-		words.push({
-			text: text.trim(),
-			start: num(entry.start),
-			end: num(entry.end, num(entry.start)),
-		});
-	}
-	return words.length > 0 ? words : undefined;
-}
-
 /** Builds a segment from a Deepgram utterance object. */
 function utteranceSegment(
 	entry: unknown,
@@ -75,7 +52,7 @@ function utteranceSegment(
 		return null;
 	}
 	const speaker = speakerLabel(entry.speaker, diarize);
-	const words = mapWords(entry.words);
+	const words = mapWords(entry.words, WORD_TEXT_KEYS);
 	return {
 		start: num(entry.start),
 		end: num(entry.end, num(entry.start)),

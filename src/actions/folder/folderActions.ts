@@ -11,6 +11,8 @@ import type { App, CliData } from 'obsidian';
 import { COMMAND_IDS } from '../../constants';
 import { isAudioFile } from '../../utils/audioFile';
 import { transcriptionRefusal } from '../../settings/settingsAttention';
+import type { AudioRecorderSettings } from '../../settings/settingsSchema';
+import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
 	cliFlag,
 	cliText,
@@ -51,10 +53,31 @@ async function queueFolderFromCli(
 	context: FolderContext,
 	args: CliData,
 ): Promise<string> {
+	// The queue runs on the default preset, so it is asked of that: a
+	// preset's engine may have the key the general settings lack, or the
+	// other way round.
+	return answerOnDefaultPreset(context.services.getSettings(), (settings) =>
+		queueFolderOnSettings(context, args, settings),
+	);
+}
+
+/**
+ * Queues a folder's recordings, refused when the settings the queue runs on
+ * cannot transcribe.
+ * @param context - The folder
+ * @param args - The arguments as typed
+ * @param settings - The settings the queue runs on
+ * @returns The answer, without the preset's problem
+ */
+async function queueFolderOnSettings(
+	context: FolderContext,
+	args: CliData,
+	settings: AudioRecorderSettings,
+): Promise<string> {
 	const { folder, services } = context;
 	// Asked before anything is queued: a queue that cannot run is a queue
 	// that would only fail each recording in turn.
-	const refusal = transcriptionRefusal(services.getSettings());
+	const refusal = transcriptionRefusal(settings);
 	if (refusal) {
 		return refusal;
 	}

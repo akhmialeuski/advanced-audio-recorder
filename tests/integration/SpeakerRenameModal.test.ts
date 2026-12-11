@@ -91,6 +91,7 @@ function makeModal(
 	const modal = new SpeakerRenameModal(app, audioFile, {
 		getSettings: () => settings,
 		saveSettings,
+		redrawSettings: () => undefined,
 		sidecar,
 	});
 	return {
@@ -1238,6 +1239,7 @@ describe('SpeakerRenameModal', () => {
 			const modal = new SpeakerRenameModal(noteApp, audioFile, {
 				getSettings: () => settings,
 				saveSettings: jest.fn().mockResolvedValue(undefined),
+				redrawSettings: () => undefined,
 				sidecar,
 			});
 			return {

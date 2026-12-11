@@ -84,6 +84,7 @@ import {
 	LlmTask,
 	postProcessFailureNotice,
 	type TextLlmTask,
+	writesTemplateNote,
 } from './llmPostProcess';
 import { TranscriptTranslator } from './llm/TranscriptTranslator';
 import { describeDictionaryOmission } from './dictionaryBias';
@@ -1041,7 +1042,7 @@ export class TranscriptionService {
 		const templated = await this.runTemplaterStep(
 			{ settings, unread },
 			options.notePathForLinks,
-			postProcessing && settings.llmPostProcessTask === LlmTask.Template,
+			postProcessing && writesTemplateNote(settings),
 			token,
 		);
 		const { notePath } = templated;
@@ -2339,9 +2340,7 @@ export class TranscriptionService {
 		return source.lostNotesNotice(
 			settings,
 			kinds,
-			settings.llmPostProcessTask === LlmTask.Template
-				? templatePartProfiles(settings)
-				: [],
+			writesTemplateNote(settings) ? templatePartProfiles(settings) : [],
 		);
 	}
 
@@ -2354,8 +2353,7 @@ export class TranscriptionService {
 		const read = await readProfileNotes(this.app, this.getSettings());
 		// Only a run that builds the note from the template reads the
 		// profiles its parts name; the template stays selected for other tasks.
-		return read.settings.llmPostProcessEnabled &&
-			read.settings.llmPostProcessTask === LlmTask.Template
+		return writesTemplateNote(read.settings)
 			? withTemplateProfileNotes(this.app, read)
 			: read;
 	}

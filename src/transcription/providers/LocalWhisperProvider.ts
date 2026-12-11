@@ -23,7 +23,8 @@ import { whisperPromptValue } from '../dictionaryBias';
 import type { TranscriptSegment } from '../TranscriptTypes';
 import { LOCAL_WHISPER_CAPABILITIES } from './capabilities';
 import type { WhisperResult } from './whisperResponse';
-import { isRecord, num } from './responseUtils';
+import { num } from './responseUtils';
+import { isRecord } from '../../utils/objects';
 import { randomToken } from '../../utils/ids';
 import type {
 	AudioPayload,

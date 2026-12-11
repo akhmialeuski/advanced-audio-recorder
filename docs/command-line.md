@@ -247,7 +247,7 @@ With `map` it renames exactly as the [rename dialog](transcription-speakers.md#n
 obsidian advanced-audio-recorder:chapters file=standup
 ```
 
-`chapters` generates chapters as [Generate chapters from transcript](transcription.md#auto-chapters) does. A recording with generated chapters is refused unless `replace` is given. Hand-made markers are always kept. `profile=`, `llm=` and `model=` choose what the dialog's pickers would and are kept as defaults.
+`chapters` generates chapters as [Generate chapters from transcript](transcription.md#auto-chapters) does. A recording with generated chapters is refused unless `replace` is given. Hand-made markers are always kept. It runs on the **Default preset**, like a transcription. `profile=`, `llm=` and `model=` choose what the dialog's pickers would and are kept as defaults. A preset's own choices are not.
 
 `structure` applies a note template to the existing transcript, as [Structure transcript with a template](note-templates.md#structuring-a-transcript-you-already-have) does, inserting under the transcript heading of the named note:
 
@@ -287,7 +287,7 @@ obsidian advanced-audio-recorder:transcribe-folder folder=Recordings/2026 start
 obsidian advanced-audio-recorder:queue
 ```
 
-`transcribe-folder` adds every recording in the folder and subfolders to the [transcription queue](transcription.md#transcribing-a-folder) and says how many. `folder=/` is the whole vault. `start` starts the queue. `queue` reports running, paused or stopped and the count, then one tab-separated line per recording with its state. `start`, `pause`, `clear` and `remove=<vault path>` do what the dialog's buttons do.
+`transcribe-folder` adds every recording in the folder and subfolders to the [transcription queue](transcription.md#transcribing-a-folder) and says how many. It checks the **Default preset** the queue runs on, not the general settings, before it queues anything. `folder=/` is the whole vault. `start` starts the queue. `queue` reports running, paused or stopped and the count, then one tab-separated line per recording with its state. `start`, `pause`, `clear` and `remove=<vault path>` do what the dialog's buttons do.
 
 ## Search, panel and release notes
 

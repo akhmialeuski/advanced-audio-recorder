@@ -74,11 +74,6 @@ describe('the settings getter every collaborator reads through', () => {
 				at(jest.mocked(EnhancedPlayerRegistrar).mock.calls, 0)[2],
 		},
 		{
-			name: 'the chapter service',
-			getter: (): (() => unknown) =>
-				at(jest.mocked(AutoChapterService).mock.calls, 0)[1],
-		},
-		{
 			name: 'the file actions',
 			getter: (): (() => unknown) => actionServices().getSettings,
 		},
@@ -101,7 +96,7 @@ describe('the chapter service writing markers', () => {
 		// to be reopened before the chapters appear under the player.
 		await loadPlugin();
 		const refresh = defined(
-			at(jest.mocked(AutoChapterService).mock.calls, 0)[3],
+			at(jest.mocked(AutoChapterService).mock.calls, 0)[2],
 			'the chapter service refresh callback',
 		);
 
