@@ -25,7 +25,6 @@ import {
 	rowSelect,
 	rowToggle,
 	rowToggleOn,
-	settingNames,
 	settingRow,
 	pickInRow,
 } from '../helpers/settingRows';
@@ -538,7 +537,7 @@ describe('TranscriptionModal participant profile selection', () => {
 function chapterProfileSelect(
 	modal: TranscriptionModal,
 ): HTMLSelectElement | null {
-	return settingNames(modal.contentEl).includes('Chapter guidance profile')
+	return hasSettingRow(modal.contentEl, 'Chapter guidance profile')
 		? rowSelect(settingRow(modal.contentEl, 'Chapter guidance profile'))
 		: null;
 }
