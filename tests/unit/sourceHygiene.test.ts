@@ -144,6 +144,11 @@ describe('rules that once had inline copies are asked through their helper', () 
 			join('utils', 'objects.ts'),
 		],
 		[
+			'the reason a template applies',
+			/routeReasonText\(/,
+			join('templates', 'templateRouting.ts'),
+		],
+		[
 			'whether post-processing runs',
 			/transcriptionEnabled\s*&&\s*[\w.]*llmPostProcessEnabled|llmPostProcessEnabled\s*&&\s*[\w.]*transcriptionEnabled/,
 			join('transcription', 'llmPostProcess.ts'),

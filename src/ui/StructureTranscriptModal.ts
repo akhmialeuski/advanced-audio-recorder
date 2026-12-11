@@ -34,7 +34,7 @@ import {
 } from '../transcription/api';
 import {
 	routedTemplateId,
-	routeReasonText,
+	routeAppliedText,
 	routeTemplate,
 	type TemplateRoute,
 	unknownTemplateText,
@@ -43,6 +43,8 @@ import type { TranscriptStructurer } from '../transcription/TranscriptStructurer
 import { CancellationSource } from '../utils/cancellation';
 import { formatTimecode } from '../utils/TimeUtils';
 import { PluginModal } from './PluginModal';
+import { optionLabel } from '../transcription/runOptionTables';
+import { profileKind } from '../settings/profileKinds';
 
 /** Collaborators the dialog needs, injected by the action registry. */
 export interface StructureTranscriptModalOptions {
@@ -220,7 +222,7 @@ export class StructureTranscriptModal extends PluginModal {
 			ProfileKindId.LlmTemplate,
 		);
 		new Setting(this.contentEl)
-			.setName('Note template')
+			.setName(profileKind(ProfileKindId.LlmTemplate).selectionName)
 			.setDesc(this.templateDescription())
 			.addDropdown((dropdown) => {
 				for (const template of templates) {
@@ -256,7 +258,7 @@ export class StructureTranscriptModal extends PluginModal {
 				? unknownTemplateText(route, name)
 				: '',
 			routedTemplateId(route) === this.templateId
-				? `Applies, ${routeReasonText(route)}.`
+				? routeAppliedText(route, 'Applies')
 				: '',
 		]
 			.filter((sentence) => sentence !== '')
@@ -272,7 +274,7 @@ export class StructureTranscriptModal extends PluginModal {
 			return;
 		}
 		new Setting(this.contentEl)
-			.setName('Template output')
+			.setName(optionLabel('output'))
 			.addDropdown((dropdown) => {
 				for (const option of TEMPLATE_OUTPUT_OPTIONS) {
 					dropdown.addOption(option.value, option.label);

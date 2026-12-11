@@ -302,6 +302,38 @@ export function unknownTemplateText(
 }
 
 /**
+ * The sentence that says a template applies and why: the lead with the
+ * route's reason. Every surface that says so words it here, Structure
+ * transcript included, whose own conditions decide only whether it shows.
+ * @param route - The route
+ * @param lead - What happened to the template, e.g. `Applies`
+ * @returns The sentence
+ */
+export function routeAppliedText(route: TemplateRoute, lead: string): string {
+	return `${lead}, ${routeReasonText(route)}.`;
+}
+
+/**
+ * What chose a template, in the words every surface shows it with: the
+ * sentence about a property naming no template, if it did, then the applied
+ * sentence. The Transcribe dialog and the notice of a run describe a route
+ * through here, so they cannot word or order it differently.
+ * @param route - The route
+ * @param name - The name of the template the route chose
+ * @param lead - What happened to it, e.g. `Applies` or `Structured with "X"`
+ * @returns The sentences, joined
+ */
+export function routeDescription(
+	route: TemplateRoute,
+	name: string,
+	lead: string,
+): string {
+	return [unknownTemplateText(route, name), routeAppliedText(route, lead)]
+		.filter((sentence) => sentence !== '')
+		.join(' ');
+}
+
+/**
  * The template the route chose by something other than the settings' own
  * selection, for a caller that weighs it against choices of its own before
  * that selection: a rule of the note, or the template file of the run's
