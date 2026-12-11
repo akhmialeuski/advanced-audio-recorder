@@ -170,16 +170,10 @@ async function transcribedWithAGap({
 	const sidecar = new RecordingSidecarStore(app);
 	await sidecar.updateMarkers(AUDIO_PATH, () => BY_HAND);
 	const prompts: LlmPrompt[] = [];
-	const autoChapters = new AutoChapterService(
-		app,
-		() => settings,
-		sidecar,
-		undefined,
-		{
-			createLlm: () => chapterPerLineLlm(prompts),
-			probeDuration: () => Promise.resolve(150),
-		},
-	);
+	const autoChapters = new AutoChapterService(app, sidecar, undefined, {
+		createLlm: () => chapterPerLineLlm(prompts),
+		probeDuration: () => Promise.resolve(150),
+	});
 	const costs = { recordLlmCall: jest.fn(), recordRun: () => 0.02 };
 	mockEngineRun
 		.mockResolvedValueOnce(engineAnswer([OPENING, CLOSING], [LOST]))
@@ -440,6 +434,27 @@ describe('a top-up under a default preset', () => {
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
 			transcriptionLanguage: 'pl, uk',
 		});
+	});
+
+	// The chapters a top-up generates again are part of the run it repairs,
+	// so they start from the same default preset the parts were sent on.
+	it('generates the chapters again with the guidance the default preset picks', async () => {
+		const stored = withDefaultPreset('guidance: Agenda');
+		const { file, services, prompts } = await transcribedWithAGap({
+			stored: {
+				...stored,
+				...CHAPTERS_AFTER_RUN,
+				profiles: [...(stored.profiles ?? []), AGENDA],
+			},
+		});
+		expect(at(prompts, 0).system).not.toContain(AGENDA.body);
+
+		await retryFailedParts(file, services);
+		await waitFor(() => prompts.length === 2, {
+			message: 'the chapters after the top-up were never asked for',
+		});
+
+		expect(at(prompts, 1).system).toContain(AGENDA.body);
 	});
 
 	it('runs on the general settings and says why when the default preset does not read', async () => {

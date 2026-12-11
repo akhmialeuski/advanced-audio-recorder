@@ -129,16 +129,10 @@ async function chapterPromptOf(
 		getMarkers: jest.fn(() => Promise.resolve([])),
 		updateMarkers: jest.fn(() => Promise.resolve([])),
 	});
-	const service = new AutoChapterService(
-		app,
-		() => settings,
-		store,
-		undefined,
-		{
-			createLlm: () => llm,
-			probeDuration: () => Promise.resolve(null),
-		},
-	);
+	const service = new AutoChapterService(app, store, undefined, {
+		createLlm: () => llm,
+		probeDuration: () => Promise.resolve(null),
+	});
 	await service.generate(
 		recording,
 		{ segments: [{ start: 0, end: 62, text: 'Hi' }], speakers: [] },

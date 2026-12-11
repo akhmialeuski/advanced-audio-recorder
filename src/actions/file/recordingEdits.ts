@@ -165,7 +165,9 @@ async function retryOnSettings(
 			settings.transcriptionAutoChaptersEnabled &&
 			(await services.autoChapters.hasExistingChapters(file))
 		) {
-			void services.autoChapters.generate(file, outcome.transcript);
+			void services.autoChapters.generate(file, outcome.transcript, {
+				runSettings: settings,
+			});
 		}
 		return describeRetryOutcome(outcome);
 	} catch (error) {
@@ -194,9 +196,10 @@ export const CHAPTER_PARAMS: CliFlags = {
 /**
  * Generates a recording's chapters from its transcript.
  *
- * The choices are the dialog's and, as there, become the stored defaults: the
- * service reads them from the settings. Chapters generated before are kept
- * unless `replace` is typed, the answer the dialog asks for before replacing.
+ * The run starts from the default preset, as every run does. The choices are
+ * the dialog's and, as there, the ones typed become the stored defaults.
+ * Chapters generated before are kept unless `replace` is typed, the answer
+ * the dialog asks for before replacing.
  * @param context - The recording
  * @param args - The arguments as typed
  * @returns The answer
@@ -204,6 +207,23 @@ export const CHAPTER_PARAMS: CliFlags = {
 export async function generateChaptersFromCli(
 	context: FileContext,
 	args: CliData,
+): Promise<string> {
+	return answerOnDefaultPreset(context.services.getSettings(), (start) =>
+		generateChaptersOnSettings(context, args, start),
+	);
+}
+
+/**
+ * Generates a recording's chapters on the settings given.
+ * @param context - The recording
+ * @param args - The arguments as typed
+ * @param start - The settings, read once, the default preset over them
+ * @returns The answer, without the preset's problem
+ */
+async function generateChaptersOnSettings(
+	context: FileContext,
+	args: CliData,
+	start: AudioRecorderSettings,
 ): Promise<string> {
 	const { file, services } = context;
 	if (
@@ -217,23 +237,19 @@ export async function generateChaptersFromCli(
 		llm: cliText(args, 'llm'),
 		model: cliText(args, 'model'),
 	};
-	if (
-		choices.profile !== null ||
-		choices.llm !== null ||
-		choices.model !== null
-	) {
-		const live = services.getSettings();
-		const run = { ...live };
-		const refusal = applyChapterRunChoices(run, choices);
-		if (refusal) {
-			return refusal;
-		}
-		commitChapterRunSettings(live, run);
+	const run = { ...start };
+	const refusal = applyChapterRunChoices(run, choices);
+	if (refusal) {
+		return refusal;
+	}
+	if (Object.values(choices).some((choice) => choice !== null)) {
+		commitChapterRunSettings(services.getSettings(), start, run);
 		await services.saveSettings();
 	}
 	const said = collectingNotify();
 	await services.autoChapters.generate(file, undefined, {
 		notify: said.notify,
+		runSettings: run,
 	});
 	return said.messages.join('\n');
 }

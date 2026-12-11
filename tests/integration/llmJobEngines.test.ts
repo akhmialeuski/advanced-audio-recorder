@@ -145,7 +145,6 @@ describe('AutoChapterService engine choice', () => {
 				vault: { getFiles: () => [] },
 				metadataCache: { resolvedLinks: {} },
 			}).app,
-			() => settings,
 			store,
 			undefined,
 			{
@@ -156,7 +155,7 @@ describe('AutoChapterService engine choice', () => {
 				probeDuration: () => Promise.resolve(300),
 			},
 		);
-		await service.generate(file, TRANSCRIPT);
+		await service.generate(file, TRANSCRIPT, { runSettings: settings });
 		return { vendorIds, maxTokens };
 	}
 

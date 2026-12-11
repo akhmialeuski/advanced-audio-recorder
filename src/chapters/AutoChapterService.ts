@@ -84,11 +84,12 @@ export interface ChapterGenerationOptions {
 	 */
 	readonly notify?: Notify;
 	/**
-	 * The copy of the settings a transcription run was started with, for the
-	 * chapters that follow it: a preset or a pick made for that run alone
-	 * chose its guidance there. Omitted, the plugin's settings as they stand.
+	 * The settings this run is made with: the default preset over the
+	 * plugin's, or the copy of the run that started it, with that run's
+	 * choices. Required, so a caller cannot fall back to the general settings
+	 * and skip the preset every run starts from.
 	 */
-	readonly runSettings?: AudioRecorderSettings;
+	readonly runSettings: AudioRecorderSettings;
 	/**
 	 * Vault path of the note the run wrote to, so guidance that names the
 	 * note or its properties reads them. Absent for chapters generated from a
@@ -117,7 +118,6 @@ export class AutoChapterService {
 
 	/**
 	 * @param app - Obsidian App
-	 * @param getSettings - Returns current plugin settings
 	 * @param markerStore - Marker sidecar store shared with the player
 	 * @param onChaptersWritten - Called with the recording path after a
 	 *   successful write, so open players can re-read their markers
@@ -125,7 +125,6 @@ export class AutoChapterService {
 	 */
 	constructor(
 		private readonly app: App,
-		private readonly getSettings: () => AudioRecorderSettings,
 		private readonly markerStore: RecordingSidecarStore,
 		private readonly onChaptersWritten?: (path: string) => void,
 		deps: AutoChapterServiceDeps = {},
@@ -173,8 +172,8 @@ export class AutoChapterService {
 	 */
 	async generate(
 		file: TFile,
-		transcript?: Transcript,
-		options: ChapterGenerationOptions = {},
+		transcript: Transcript | undefined,
+		options: ChapterGenerationOptions,
 	): Promise<boolean> {
 		const {
 			preloaded,
@@ -344,7 +343,7 @@ export class AutoChapterService {
 			preloaded: options.preloaded,
 			signal: options.signal,
 			notify: options.notify ?? showNotice,
-			settings: options.runSettings ?? this.getSettings(),
+			settings: options.runSettings,
 		};
 	}
 
@@ -358,7 +357,7 @@ export class AutoChapterService {
 	 */
 	private async resolveLines(
 		file: TFile,
-		transcript?: Transcript,
+		transcript: Transcript | undefined,
 		preloaded?: TranscriptLinesSource,
 	): Promise<ResolvedLines | null> {
 		if (transcript) {
