@@ -13,13 +13,18 @@
  * @module transcription/TranscriptStructurer
  */
 
+import {
+	isEmptyTemplate,
+	templateCameOutEmpty,
+	templateNotRendered,
+	templatePassCalls,
+} from './templatePassSetup';
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { errorMessage } from '../errors';
 import { formatChapterOutline } from '../chapters/chapterExport';
 import type { TranscriptLinesSource } from '../chapters/transcriptSources';
 import { MARKER_KIND, type PlayerMarker } from '../markers/markerModel';
-import { vendorMaxTokens } from '../providers/providers';
 import {
 	type ProfileNotesRead,
 	readProfileNotes,
@@ -42,7 +47,6 @@ import type { Transcript, TranscriptSegment } from './TranscriptTypes';
 import { createLlmProvider } from './factories';
 import type { LlmProvider } from './llm/LlmProvider';
 import type { LlmCostSink } from './llm/llmStep';
-import { jobVendorId, LlmJobId } from './llm/vendors';
 import { promptExpander } from './runFacts';
 import {
 	formatTranscriptMarkdown,
@@ -240,13 +244,24 @@ export class TranscriptStructurer {
 		const { run, notePath, settings, template } = prepared;
 		// Its Templater commands may leave a template with no text, which
 		// would insert an empty heading and record a template as applied.
-		if (template.body.trim() === '') {
+		if (isEmptyTemplate(template)) {
 			return {
 				written: false,
-				message: `The note template "${template.name}" came out empty, so nothing was written.`,
+				message: `${templateCameOutEmpty(template.name)}, so nothing was written.`,
 			};
 		}
-		const note = await this.buildNote(run, notePath, settings, template);
+		let note: TemplateNote;
+		try {
+			note = await this.buildNote(run, notePath, settings, template);
+		} catch (error) {
+			if (!(error instanceof TemplateRenderError)) {
+				throw error;
+			}
+			return {
+				written: false,
+				message: `${templateNotRendered(template.name, error)}, so nothing was written.`,
+			};
+		}
 		// Read again: a rename a command left running may have finished while
 		// the model answered.
 		return this.insert(
@@ -365,7 +380,6 @@ export class TranscriptStructurer {
 			},
 			transcript,
 		};
-		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		const chapterMarkers = chaptersOf(
 			await this.sidecar.getMarkers(file.path),
 		);
@@ -379,7 +393,6 @@ export class TranscriptStructurer {
 				links,
 			),
 			expandPrompt: promptExpander(facts),
-			glossary: resolveDictionaryTermList(settings),
 			rendering: noteRendering(
 				transcript,
 				options,
@@ -387,9 +400,10 @@ export class TranscriptStructurer {
 				transcriptChapters(chapterMarkers),
 			),
 			chapters: formatChapterOutline(chapterMarkers, links),
-			llm: this.createLlm(settings, vendorId),
-			maxTokens: vendorMaxTokens(settings, vendorId),
-			costSink: this.costSink,
+			...templatePassCalls(settings, {
+				createLlm: this.createLlm,
+				costSink: this.costSink,
+			}),
 			signal,
 		}).run();
 	}

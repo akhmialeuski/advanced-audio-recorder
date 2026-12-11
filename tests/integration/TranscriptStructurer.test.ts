@@ -45,6 +45,14 @@ const SOURCE: TranscriptLinesSource = {
 	origin: NOTE_PATH,
 };
 
+/** Structures the recording's transcript into its note with the template. */
+const REQUEST = {
+	file: recording,
+	notePath: NOTE_PATH,
+	templateId: 'tpl',
+	source: SOURCE,
+};
+
 /** A template that writes the chapters it is given and a summary. */
 const TEMPLATE: Profile = {
 	id: 'tpl',
@@ -168,12 +176,7 @@ describe('TranscriptStructurer', () => {
 	it('inserts the note under the transcript heading, with the chapters the recording has', async () => {
 		const { app, structurer, sidecar, llm } = build({ markers: MARKERS });
 
-		const outcome = await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		const outcome = await structurer.structure(REQUEST);
 
 		expect(outcome).toEqual({
 			written: true,
@@ -255,12 +258,7 @@ describe('TranscriptStructurer', () => {
 		async (_case, profiles) => {
 			const { structurer } = build({ profiles, templater: includePart });
 
-			const outcome = await structurer.structure({
-				file: recording,
-				notePath: NOTE_PATH,
-				templateId: 'tpl',
-				source: SOURCE,
-			});
+			const outcome = await structurer.structure(REQUEST);
 
 			expect(outcome.written).toBe(true);
 			expect(outcome.message).toMatch(
@@ -278,12 +276,7 @@ describe('TranscriptStructurer', () => {
 			.spyOn(console, 'warn')
 			.mockImplementation(() => undefined);
 
-		const outcome = await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		const outcome = await structurer.structure(REQUEST);
 
 		expect(outcome).toEqual({
 			written: true,
@@ -303,12 +296,7 @@ describe('TranscriptStructurer', () => {
 			body: '{{transcript chapters=2}}',
 		});
 
-		await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		await structurer.structure(REQUEST);
 
 		expect(await noteText(app)).toContain(
 			'0:00 Anna: The deck is late.\n\n## Deck\n\n1:05 Ben: I send it Friday.',
@@ -318,12 +306,7 @@ describe('TranscriptStructurer', () => {
 	it('writes no chapters for a recording without them', async () => {
 		const { app, structurer } = build();
 
-		await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		await structurer.structure(REQUEST);
 
 		const text = await noteText(app);
 		expect(text).not.toContain('Chapters');
@@ -448,12 +431,7 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 				return answer?.(...args);
 			});
 
-			const outcome = await structurer.structure({
-				file: recording,
-				notePath: NOTE_PATH,
-				templateId: 'tpl',
-				source: SOURCE,
-			});
+			const outcome = await structurer.structure(REQUEST);
 
 			expect(outcome).toEqual({
 				written: true,
@@ -483,12 +461,7 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			return answer?.(...args);
 		});
 
-		await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		await structurer.structure(REQUEST);
 
 		const note = app.vault.getFileByPath(moved);
 		expect(note && (await app.vault.read(note))).toContain(
@@ -502,12 +475,7 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			templater: () => Promise.resolve(''),
 		});
 
-		const outcome = await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		const outcome = await structurer.structure(REQUEST);
 
 		expect(outcome).toEqual({
 			written: false,
@@ -517,6 +485,24 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 		expect(await noteText(app)).toBe('Notes');
 		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
 		expect(llm.complete).not.toHaveBeenCalled();
+	});
+
+	// A run that builds the note while transcribing names the template that
+	// could not be rendered and says what it did instead. Structure transcript
+	// once said only "Could not structure the transcript", naming neither.
+	it('names a template that could not be rendered, and writes nothing', async () => {
+		const { app, structurer, sidecar } = build({
+			body: '{{#part "a"}}x{{/part}}{{#part "a"}}y{{/part}}',
+		});
+
+		const outcome = await structurer.structure(REQUEST);
+
+		expect(outcome.written).toBe(false);
+		expect(outcome.message).toMatch(
+			/^The note template "Sync" could not be rendered \(Two parts are named "a".*\), so nothing was written\.$/,
+		);
+		expect(await noteText(app)).toBe('Notes');
+		expect(sidecar.recordAppliedTemplate).not.toHaveBeenCalled();
 	});
 
 	it('names a missing template note when the template came out empty', async () => {
@@ -530,12 +516,7 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			},
 		});
 
-		const outcome = await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		const outcome = await structurer.structure(REQUEST);
 
 		expect(outcome.written).toBe(false);
 		expect(outcome.message).toMatch(
@@ -558,12 +539,7 @@ describe('TranscriptStructurer with Templater commands in the template', () => {
 			},
 		]);
 
-		await structurer.structure({
-			file: recording,
-			notePath: NOTE_PATH,
-			templateId: 'tpl',
-			source: SOURCE,
-		});
+		await structurer.structure(REQUEST);
 
 		const prompt = JSON.stringify(llm.complete.mock.calls[0]?.[0]);
 		expect(prompt).toContain('The prompt as the note has it.');
