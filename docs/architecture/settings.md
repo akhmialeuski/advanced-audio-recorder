@@ -1,0 +1,80 @@
+# Settings
+
+[Architecture](../architecture.md) › Settings
+
+For every individual setting and its default, see the [Settings reference](../settings-reference.md).
+
+## Load and backup
+
+Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. The load path in `main.ts` tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
+
+```mermaid
+flowchart TD
+    LOAD([loadSettings]) --> READ[Read data.json]
+    READ --> OK{Read succeeded?}
+    OK -->|Yes| MERGE[Merge with defaults<br/>+ write backup]
+    OK -->|No| EXISTS{data.json exists<br/>on disk?}
+
+    EXISTS -->|No, no backup| DEFAULTS[First install:<br/>use defaults, saving enabled]
+    EXISTS -->|No, backup present| RESTORE[Restore from backup,<br/>recreate data.json]
+    EXISTS -->|Yes| RETRY[Wait + retry once]
+
+    RETRY --> OK2{Read succeeded?}
+    OK2 -->|Yes| MERGE
+    OK2 -->|No| BLOCK[Use backup or defaults in memory,<br/>BLOCK saving, show notice,<br/>restart to recover]
+
+    DEFAULTS --> DONE([Session ready])
+    RESTORE --> DONE
+    MERGE --> DONE
+    BLOCK --> DONE
+```
+
+- **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
+- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy.
+- **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
+- **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
+- **API keys leave `data.json` after a restart.** See [API keys and the keychain](api-keys.md).
+
+## The settings tab as definitions
+
+Obsidian renders the tab from `getSettingDefinitions()` and owns the DOM around every definition: after each pass it resets each group to exactly the rows it tracks, so anything drawn beside a row is discarded and a removed row comes back. The deprecated `display()` is not implemented, because Obsidian never calls it for a tab that declares its settings (the plugin requires 1.14.4, which renders every shape used).
+
+The tab is described once, as data, in `settingsDefinitions.ts`. That tree _is_ the tab: the framework renders it, indexes every setting for settings search by its name and declared `aliases`, reads and writes values, runs validators and re-evaluates `visible`/`disabled` predicates after every change. Aliases let users find a row by the thing ("microphone" reaches the input device, "speech to text" reaches transcription) and are the only way fields inside a hand-rendered block become searchable.
+
+**A control's declaration is its whole value space**: a number's bounds and its grid of `min + n * step`, plus whatever `validate` adds. The framework refuses a change outside it and says why, and checks the stored value once on mount, so a config from an older version or another device is reported, not silently taken. The tab never rewrites a stored value it disagrees with: the value is the user's and works again on the device it came from. Tests check every number control for a bound no grid point reaches.
+
+### Shapes
+
+- **Lists** (`type: 'list'`) hold the saved model ids and the profile catalogues. The framework draws rows, the add affordance (a plus icon in the group header on desktop, moved onto the filter's line by the stylesheet when the list has no heading, a tappable row on mobile), the empty state, and a `search` filter over the collection. A list is where entries are managed, not chosen: which model an engine runs is a dropdown over the saved ids on the engine's page. Adding opens a dialog rather than growing a form. Plain strings use the framework's delete button. Entities with a page of their own are deleted on that page, so the profile catalogues declare no `onDelete`.
+- **Pages** (`type: 'page'`) are used at every level. Transcription is a page (forty-odd settings), and each collection is a page inside it: with Deepgram selected and six profiles of each kind, the transcription page shows 40 rows instead of 96. Audio splitting, multi-track recording, the audio player, audio processing and feedback, the cleanup defaults and diagnostics are pages too, since they are set once and then passed over. The main tab keeps inline only what a recording needs before a session: input, output format and where the file goes.
+- **Every page entry declares a `displayValue`.** A page with one master switch reports it (transcription, the player). A value behind a switch reports the value (audio splitting says how often it cuts). A page of independent switches reports how many are on, counted from its own rows. The cleanup defaults name their enabled stages.
+- **Render callbacks** remain only where no control type fits: the documentation callout, the recording format (options blocked one by one by an async encoder probe), the audio bitrate (options depend on format, sample rate and that probe, hidden for lossless formats), the output summary (derived), the diagnostics test capture (reports into its row, owns a cleanup) and the local engine's binary and model paths (file pickers). API keys are `secret` controls, rendered by Obsidian as its keychain picker, one per account on its engine's page.
+- **A class on every group** lets the stylesheet switch the row divider off (`--setting-items-divider-width`) and draw a line between blocks instead, since a background alone reads as one long list in low-contrast themes. The class also scopes the rules to this tab. A page whose rows are one block declares that group itself.
+
+### Profiles and presets
+
+Every profile of every kind is one entry of a single stored list, `profiles`, carrying its kind. The profile a kind applies is an entry of the `selectedProfileIds` map. A kind is a description in `profileKinds.ts` (its copy, what an entry says about itself, which block shows it), and one builder turns any description into a list of pages, so glossaries, participant rosters, chapter guidance and the post-processing prompts differ only in copy. What a run makes of a body lives in `profileResolution.ts`: a glossary parses terms, a roster parses names, a prompt is the text. Each profile page shows its body across the full row, a switch for whether the Transcribe dialog offers it, and rename and delete. Row control keys carry the profile id, so one page cannot write to another profile.
+
+A **transcription preset** is the one kind shown as a form:
+
+- `transcription/runOptionTables` declares every option a run can be stated with, once, including its label and the rule for what it takes. The command line's parameters, a preset's lines (`transcription/runPreset`) and the rows of its page (`settings/presetForm`, bound through `settings/presetControls`) are built from these tables, and the settings and Transcribe dialog rows read the same labels, so no two surfaces can name one option differently or refuse what another accepts. Switch words belong to `obsidian/cliArgs`.
+- In storage a preset stays text, one line per option. `transcription/presetEdit` keeps the lines consistent: a model follows its engine, jobs on one engine share its model, and a renamed or deleted profile is renamed or dropped in every preset. A preset states its whole run. Loading completes an older preset from the run it made then.
+- **Template-file presets** (`settings/presetFile`): the note's `aar` property is read into the preset's lines (so every reader treats it like a typed preset) and its body into `noteTemplate`. `ProfileNoteStore` reads both, again when a preset switches between a note and a template file. A run that picks it gets the body as a transient note template profile `<preset id>#template` via `withPresetTemplate`, which also turns on the template task unless the file or the run states a task. `templateRouting` puts that template before the note's rules, `currentRunOptions` leaves it out of a preset saved from the run, and it is never stored as a selection. The file is never written: its page shows the form read-only.
+- Every run starts from the default preset the same way: the dialog opens on it through `settingsWithPreset`, the command line falls back to it in `runWithPreset` when no `preset=` is typed, and the queue, its estimate, the top-up of failed parts and the structuring of a transcript read `settingsWithDefaultPreset`. Whether the default preset reads is one test, `presetRun`, for all of them. A default preset that does not read is left out everywhere and reported. A command answers through `answerOnDefaultPreset` (the transcribe command through `withPresetProblem` once, around the whole run), so every answer, a refusal included, starts with that report. A preset named on the command line that does not read refuses the run.
+- Names are taken in a dialog, because the framework addresses an open page by its name path: rename and delete apply and return to the list.
+
+### Engines and their configuration
+
+Services are declared once in `src/providers/providers.ts`. A provider is one account with one endpoint and key. Some answer several kinds of request (Gemini, OpenAI and Mistral transcribe and post-process, Deepgram only transcribes, Anthropic only writes, the local engine has neither endpoint nor key). Mistral has two catalogues on one account (`voxtral-*` transcribe, `mistral-*` write). Each provider has a page under **Engines** holding its connection and catalogues. The transcription and post-processing blocks only choose which provider does the work. (Before this, a dual-purpose provider had its key on two rows and switching vendors rewrote a shared base URL.)
+
+All engine configuration is written by `applyEngineSettings` (`src/providers/engineSettings.ts`), which never branches on the engine: the fields come from the engine's descriptor, so adding an engine to the registry gives it configuration, catalogue edits and save. Two rules hold for every change: a field the engine does not declare is not written, and catalogue and selection stay consistent (an id outside its own list would be a selection the user cannot see). Loading applies the empty change to every engine so a config from disk meets the same rule. `engineSettingsStore` binds the function to one engine and one way of persisting. The settings tab, the transcribe dialog and the chapters dialog each hold one, so a settings row and a dialog edit are the same write.
+
+### Writing values
+
+The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettings()`:
+
+- text writes are debounced (they fire per keystroke) and flushed in `hide()`.
+- per-track sources use `track.<n>.<field>` keys, since they live in a Map.
+- two platform-gated switches read their effective value, so a feature synced on from a capable device reads as off where it cannot run, without rewriting what is stored.
+
+Almost nothing re-renders: revealing a setting is a `visible` predicate, and a setting an engine or platform cannot honour is `disabled`. Re-renders remain only where the tree itself changes: the input device list (enumerated asynchronously, compared by content), a list that gained or lost an entry, the recording format (the output summary derives from it), and a newly linked keychain secret. A re-render is `SettingTab.update()`. Leaving the tab is `hide()`, which runs each render row's cleanup.

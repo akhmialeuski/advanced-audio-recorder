@@ -107,7 +107,7 @@ The **Post-processing task** dropdown selects what Claude does with the transcri
 | **Translate** | Rewrites the transcript in the language named in **Translate into**, keeping the original. | Ships with a default prompt, and the target language is appended automatically. |
 | **Custom**    | Follows your own instruction verbatim.                                                     | Sent exactly as written - no language clause is added, so you control language. |
 
-- The cleanup, summary, and translation profiles are editable but ship with sensible defaults. The plugin appends the transcript's language to the first two automatically, so the result stays in the source language, and the target language to the third.
+- The cleanup and summary profiles are editable and ship with a **Default** profile. Translation ships none and uses the built-in prompt until you add one. The plugin appends the transcript's language to the first two automatically, so the result stays in the source language, and the target language to the third.
 - The custom instruction is sent **verbatim** - include any language, tone, or formatting directives yourself.
 
 For a deeper explanation of the tasks and prompts, see [LLM post-processing](../llm-post-processing.md).
@@ -156,7 +156,7 @@ If transcription itself fails before Claude runs, fix that first - see the engin
 ## Related pages
 
 - [LLM post-processing](../llm-post-processing.md) - the full reference for tasks, prompts, providers, shared keys, base URLs, and token limits.
-- [Transcription](../transcription.md) - engines, [diarization](../transcription.md#speakers-and-diarization), output formats, and destinations.
+- [Transcription](../transcription.md) - engines, [diarization](../transcription-speakers.md#speakers-and-diarization), output formats, and destinations.
 - [Use cases & how-tos](index.md) - all the API-key and setup guides in one place.
 - [OpenAI / Whisper API key](openai-whisper-api-key.md), [Google Gemini key](gemini-api-key.md), and [Mistral key](mistral-api-key.md) - the three accounts whose keys are **shared** with transcription, unlike Anthropic.
 - [Settings reference](../settings-reference.md) - every setting, option, and default in one table.

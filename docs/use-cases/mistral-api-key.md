@@ -18,7 +18,7 @@ Voxtral is the engine to reach for when a long recording has several speakers in
 - **Three hours in one request.** The whole meeting is transcribed in one piece, so speaker numbering stays consistent from the first minute to the last. Files are sent whole up to **1 GB**, which is a separate ceiling from the three hours and is reached first only by an uncompressed recording.
 - **Speaker diarization.** Turn on **Speaker diarization** to get per-speaker labels, which you can then rename like any other engine's.
 - **Cheap per minute.** About **$0.003 per audio minute**, which undercuts Deepgram and OpenAI-hosted Whisper for a whole-file diarizing run.
-- **Term biasing.** A [custom dictionary](../transcription.md#biasing-recognition-toward-your-own-terms) is sent as `context_bias`, up to 100 terms per request, which helps the model spell names, jargon, and acronyms the way you do.
+- **Term biasing.** A [custom dictionary](../transcription-dictionary.md#how-each-engine-uses-the-list) is sent as `context_bias`, up to 100 terms per request, which helps the model spell names, jargon, and acronyms the way you do.
 - **One key, two features.** The same key transcribes audio **and** drives Mistral-based [LLM post-processing](../llm-post-processing.md).
 
 | Property                | Value                                                               |

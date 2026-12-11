@@ -154,7 +154,7 @@ Both open the same **Transcribe audio** dialog - the difference is that you pres
 
 - **Closing cancels.** Closing the dialog (the **Close**/**Cancel** button or the modal's close action) while a job is running cancels that job. To keep it running out of the way, use **Minimize**, not **Close**.
 
-- **Override per run when you need to.** Even on an automatic run, the dialog lets you change the engine, language, diarization, destination, file format, and the LLM task for that one run before it finishes - without touching your saved settings. Handy when one recording needs a different language or a summary that the rest do not.
+- **Override per run when you need to.** Even on an automatic run, the dialog lets you change the engine, language, diarization, destination, file format, and the post-processing task for that one run before it finishes - without touching your saved settings. Handy when one recording needs a different language or a summary that the rest do not.
 
 - **Add an automatic LLM clean-up or summary.** Turn on **LLM post-processing** so every automatic transcript is also cleaned up, summarized, or run through your custom instruction in the same pass. See [LLM post-processing](../llm-post-processing.md).
 

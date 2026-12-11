@@ -15,7 +15,7 @@ import { formatTimecode } from 'src/utils/TimeUtils';
 
 /** The page that shows every format by example. */
 const PAGE = readFileSync(
-	join(__dirname, '..', '..', 'docs', 'llm-post-processing.md'),
+	join(__dirname, '..', '..', 'docs', 'note-templates.md'),
 	'utf8',
 );
 

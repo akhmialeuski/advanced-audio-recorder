@@ -18,6 +18,7 @@ import {
 	type QueueEntry,
 	type TranscriptionQueue,
 } from './TranscriptionQueue';
+import { settingsWithDefaultPreset } from './runPreset';
 
 /** What the coordinator needs. */
 export interface QueueCoordinatorDeps {
@@ -137,7 +138,9 @@ export class QueueCoordinator {
 	 * over it.
 	 */
 	open(): void {
-		const settings = this.deps.getSettings();
+		// Priced on the settings each recording runs on: the default preset
+		// over the plugin's, as the runner reads them.
+		const { settings } = settingsWithDefaultPreset(this.deps.getSettings());
 		// Priced per recording and multiplied by the dialog, which reads how
 		// many are still to run from the live queue: a queue reopened after it
 		// drained has nothing left to bill for, and one edited while it is

@@ -1,0 +1,95 @@
+# Transcription pipeline
+
+[Architecture](../architecture.md) › Transcription pipeline
+
+`TranscriptionService` (`src/transcription/`) reads the audio, prepares provider-ready payloads, transcribes them through the configured engine, stitches the results onto one timeline, optionally post-processes with an LLM and renders the output. `runTranscription.ts` runs it and writes the configured destinations.
+
+## One way to start a run
+
+`RecordingTranscriber` starts every run, from the dialog, the transcription queue and the command line alike. The plugin builds it once with the sidecar store, the session cost tracker and the chapter generator, so no surface can forget one. Around the pipeline it:
+
+- refuses an engine this device cannot run before reading the file.
+- adds what the engine billed to the session total, even for a failed or cancelled run.
+- starts the chapters the settings ask for after every finished run, under the run's cancellation.
+- ends every run in one `TranscriptionRunOutcome`. A finished outcome carries the chapters in progress: the dialog and command line let them finish in the background, the queue waits for them so its paid calls stay one at a time. `runOutcomeNotice` gives the dialog and command line the same sentence.
+
+## Top-up of failed parts
+
+`FailedPartRetry` runs beside `RecordingTranscriber`, because it sends only the missing stretches and splices them into the transcript already written. It completes the run's JSON transcript and rewrites every transcript file from it, and `TranscriptNoteTopUp` fills in the notes that run inserted into.
+
+- A note is the only copy of such a transcript and may have been edited, so `spliceTranscriptNote` replaces only the lines whose timecode link lies inside a retried stretch, and only within the section the run inserted (from its heading or callout to the next heading), since the user's text and the translation below also link into the recording.
+- The run's notes are told from older ones by the sidecar's `writtenAt` against the failed parts' `recordedAt`. Both are checked before the engine is called, so a top-up with nowhere to write is never billed.
+- Its action, `retryFailedParts` (called by every menu, the palette, the panel and the command line), adds the billed cost to the session total and, when any segment was recovered, regenerates chapters in the background. A top-up that completed only a note carries no transcript, so the chapter service reads the recording's outputs itself. Whether the run made chapters is read from the generated chapters the recording holds, since the dialog and command line decide it per run.
+
+## Flow
+
+```mermaid
+flowchart TD
+    READ[Read audio bytes] --> PREP{Provider reads<br/>container and fits limit?}
+
+    PREP -->|Yes| WHOLE[Send original container untouched]
+    PREP -->|No| DECODE[Decode to 16 kHz mono WAV]
+    DECODE --> CHUNK[Split into upload-sized / time-bounded parts]
+
+    WHOLE --> PROVIDER{Engine}
+    CHUNK --> PROVIDER
+
+    PROVIDER -->|Whisper API| W[Chunked uploads<br/>25 MB per request]
+    PROVIDER -->|Deepgram| D[Whole file up to 2 GB]
+    PROVIDER -->|Gemini| G[Whole up to 14 MB, or 10-min parts of one upload]
+    PROVIDER -->|Voxtral| V[Whole up to 1 GB, split past 3 h]
+    PROVIDER -->|AssemblyAI| A[Job, whole up to 2.2 GB]
+    PROVIDER -->|whisper.cpp| L[Local binary, offline]
+
+    W --> STITCH[Stitch parts onto one timeline]
+    D --> STITCH
+    G --> STITCH
+    V --> STITCH
+    A --> STITCH
+    L --> STITCH
+
+    STITCH --> POST{LLM post-process?}
+    POST -->|Yes| LLM[Clean up / Summarize / Translate / Custom / Template]
+    POST -->|No| FMT
+    LLM --> FMT[Format: JSON / SRT / VTT / TXT]
+
+    FMT --> DEST{Destination}
+    DEST --> NOTE[Insert into note]
+    DEST --> FILE[Save sidecar file]
+    DEST --> BOTH[Note and file]
+    DEST --> LINK[Save file + link in note]
+```
+
+## Preparing the audio
+
+- **Lazy preparation.** When the engine reads the original container and the file fits its limit, the bytes go untouched, so peak memory stays at the file size. Otherwise the service decodes to 16 kHz mono WAV and splits it into upload-sized or time-bounded parts, each materialized just before upload, so at most one chunk is in memory.
+- **Preparation is the only decode.** Each engine declares which containers it reads (`originalContainers`, by MIME type for Gemini, by extension for Voxtral), and `audioPrep` makes every conversion before the first request. Providers only upload what they are lent. This matters because a part is sent more than once (after a refusal the run waits out, and for the advanced second pass), and `decodeAudioData` detaches the buffer it gets: decoding inside a provider once broke the retry after a 503 with "Cannot decode detached ArrayBuffer" ([#136](https://github.com/akhmialeuski/advanced-audio-recorder/issues/136)). The service also refuses to send a detached payload, naming the defect, and logs it behind every retry.
+- **Two kinds of duration cap.** Gemini's 10-minute cap is about how much one request answers reliably, so a file goes whole only when its byte size proves it short (`DurationCapCheck.ProvenByBytes`) or its container states a length within the cap. Voxtral's three-hour cap is the endpoint's own, so a readable container is sent whole and the endpoint enforces it (`DurationCapCheck.LeftToEndpoint`). A decoded recording has its exact length and is split at the cap.
+- **Parts of one upload.** An engine with `clipsUploadedFile` gets the recording's own bytes for every part, plus the stretch it covers (`AudioPayload.clip`). `audioPrep` plans parts from the length the container states (`probeDurationSeconds`, no decode) and falls back to decoding when the length is unknown. The provider uploads once, shares the upload between parts and deletes it in `dispose()` when the run ends. `maxParallelRequests` limits parts in flight, enforced by `runBounded`.
+
+## Engines
+
+| Engine            | Behaviour                                                                                                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whisper API       | 25 MB per request. Larger files are resampled, chunked and stitched. An endpoint declared as diarizing labels speakers per chunk, so labels can differ between chunks.                                                                        |
+| Deepgram          | Whole file up to 2 GB, consistent diarization.                                                                                                                                                                                                |
+| Gemini            | Up to 14 MB inline in `generateContent`. Longer recordings are uploaded once through the File API and asked for in 10-minute parts cut from the upload (`Part.audioMetadata`), four at a time. Unreadable containers are sent as decoded WAV. |
+| Mistral Voxtral   | Whole upload up to 1 GB, consistent diarization. Unreadable containers go as decoded WAV. A decoded recording over three hours is split and stitched.                                                                                         |
+| AssemblyAI        | Works as a job: uploads up to 2.2 GB in the original container, queues a transcript, polls until it completes within the request timeout, reads segments back as sentences.                                                                   |
+| Local whisper.cpp | Runs a local binary, fully offline.                                                                                                                                                                                                           |
+
+See [Transcription](../transcription.md#engines) and the setup guides under [Use cases](../use-cases/index.md).
+
+## Joining parts
+
+- **Seams.** An engine with `partLeadInSeconds` gets every later part with that much of the previous part. `seamDrift` compares the lines both parts transcribed there (matching openings with `similarity`). When two agree on a drift of 3 seconds or more, `withoutDrift` moves the earlier part's lines back along a ramp to the seam. `joinSeams` then renames each later part's speakers to whoever speaks at the same seconds in the earlier one, pairs one leftover label on each side by elimination, and keeps the shared stretch once, taking the sentence the cut fell in from the part that heard it whole.
+- **Stitching.** Successful parts are merged onto the original timeline. A part that overruns the output-token budget is subdivided and retried. A part that fails outright is recorded as missing. The run keeps the good parts and warns.
+- **Model-written timecodes are checked.** An engine whose timecodes are JSON fields its model writes declares `estimatesTimecodes` (only Gemini). `transcribePart` judges each answer with `partTimeline`: a line starting more than 5 s past the part, or a silent tail over 60 s on any part but the last, sends the part once more (the rejected answer stays in the cost). Lines that only _end_ past the part are trimmed to it by `trimToPart`. If the second answer fails too, lines that start inside the part are kept and the part goes into `failedParts` with the reason, so it is both in the transcript and in the failure record read by the incomplete-transcription callout and the top-up. The recording's end comes from the whole plan, so a top-up of some parts still judges them correctly.
+
+## Speakers, dictation and output
+
+- **Diarization is one gate for the whole run.** The effective diarize flag decides both whether labels are requested and whether returned labels are stripped, so the two can never diverge. Deepgram, Gemini, Voxtral and AssemblyAI diarize natively (`DiarizationSupport.Native`). Whisper API is `DiarizationSupport.Declared`: it diarizes only while the user declares the endpoint returns labels (`EngineDescriptor.endpointDiarization`). whisper.cpp never does (`DiarizationSupport.None`). `providerSupportsDiarization` and `effectiveDiarize` in `capabilities.ts` resolve all three. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
+- **A dictation can be rewritten in its transcription request.** An engine that declares `rewritesInRequest` (only Gemini) takes the quick note instruction in `TranscribeOptions.rewrite` and answers with `WhisperResult.rewritten`. `TranscriptionService.dictate` uses that when the quick note rewrite engine is the same engine (`sameEngine`) and the dictation fits one part. Otherwise it makes a separate rewrite request. The rewrite rides through the same pass as a transcript, so retries, cost and truncation splitting apply unchanged.
+- **LLM post-processing is best-effort.** A failure falls back to the raw transcript rather than discarding billed work. See [LLM post-processing](../llm-post-processing.md).
+- **Output is rendered, then written.** Markdown gets optional `#t=` timecode links. `runTranscription.ts` writes the file and/or inserts into the note per `Destination`. A note open for editing is written through its editor at the cursor. A note in Reading view or not open through `vault.process`, under the recording's embed or at the end. If insertion is the only destination and fails, a sidecar file is written so a finished transcript is never dropped.
+- **Only `utils/noteViews.ts` reads `MarkdownView.editor`.** A view keeps a hidden editor in Reading view, and writes to it vanish silently. `findNoteEditor`, `activeNote` and `editorOf` return the editor only in editing mode, so every writer must handle "no editor" through the vault. The `local/no-markdown-view-editor` lint rule fails the build on any other read.

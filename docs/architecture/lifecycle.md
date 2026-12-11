@@ -1,0 +1,37 @@
+# Plugin lifecycle
+
+[Architecture](../architecture.md) › Plugin lifecycle
+
+`onload()` runs once when the plugin is enabled. It loads settings (with backup restore), builds the managers, registers commands and UI, and defers the release-notes announcement and the crash-recovery check until the workspace is ready, so plugin load is never delayed. `onunload()` tears everything down.
+
+```mermaid
+flowchart TD
+    START([onload]) --> LS[loadSettings: read data.json,<br/>restore from backup, write backup]
+    LS --> EW[Create encoding Web Worker client]
+    EW --> JR[Create SessionJournal + RecordingSidecarStore]
+    JR --> MGR[Build RecordingManager, RecordingBanner<br/>+ QuickNoteController]
+    MGR --> TAB[Add settings tab]
+    TAB --> CMDS[Register commands]
+    CMDS --> RIB[Add ribbon microphone icon,<br/>and the quick note button when on]
+    RIB --> SBAR[Set up status bar + live-stats interval]
+    SBAR --> CTX[Register context menu]
+    CTX --> PLR[Build + register EnhancedPlayerRegistrar]
+    PLR --> READY[workspace.onLayoutReady]
+    READY --> NOTES[announceReleaseNotes:<br/>release notes dialog after an update]
+    NOTES --> RECCHK[checkForInterruptedSessions:<br/>recovery modal if any]
+
+    UNLOAD([onunload]) --> C1[RecordingManager.cleanup]
+    C1 --> C1B[QuickNoteController.cancel:<br/>close the microphone, drop the run]
+    C1B --> C2[Hide recording banner]
+    C2 --> C3[EnhancedPlayerRegistrar.dispose:<br/>restore native embeds]
+    C3 --> C4[Terminate encoding worker]
+    C4 --> C5[Reset status bar + ribbon]
+```
+
+- **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `data.json.bak` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
+- **Streaming conversions run in a Web Worker** when the build injected its source, and fall back to the main thread otherwise.
+- **The audio engine ships once and runs on first use.** mediabunny with its FLAC and MP3 encoders is carried in `main.js` as one classic script that is not compiled at load. The first caller of `loadAudioEngine()` (`src/audio/audioEngine.ts`) runs it from a Blob URL through a script element, as Obsidian loads Prism and Mermaid. The encoding worker runs the same script before its own code. The production build fails if engine code leaks into the plugin bundle or the worker, which keeps a second copy out.
+- **Commands come from the action registry**, which resolves each command's context afresh on every palette check and hides a command whose context does not resolve. No default hotkeys are assigned. The command families are listed in [Actions](actions.md#families-and-their-commands).
+- **What an update changed is announced once**, from the layout-ready callback and before the recovery check, because both can open a dialog and a lost recording must be answered first. The version is recorded whether or not the dialog opens. A config that has announced nothing yet records the running version silently, so neither a first install nor the upgrade into the first build with this dialog shows the whole history. See [After an update](../getting-started.md#after-an-update).
+- **Recovery runs after layout is ready**, never during load, and its failures are caught and logged.
+- **Unload restores Obsidian's native embeds first**, then flushes recording buffers best-effort. The crash-recovery journal is deliberately _not_ ended on unload: an unload mid-recording is exactly what the next launch should offer to recover.

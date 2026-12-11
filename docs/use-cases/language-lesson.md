@@ -43,7 +43,7 @@ Add a third code when the lesson regularly uses one, for example `pl, uk, be`. T
 
 ### 3. Turn on speaker labels
 
-Turn on **Speaker diarization**, so the tutor's lines and the student's lines are told apart. After the first transcription, give the two speakers their names with **Rename speakers**, as [Naming speakers](../transcription.md#naming-speakers) describes. A **Participant profile** holding the tutor's and your own name offers both names for every later lesson.
+Turn on **Speaker diarization**, so the tutor's lines and the student's lines are told apart. After the first transcription, give the two speakers their names with **Rename speakers**, as [Naming speakers](../transcription-speakers.md#naming-speakers) describes. A **Participant profile** holding the tutor's and your own name offers both names for every later lesson.
 
 ### 4. Clean up with the Language lesson profile
 
@@ -59,7 +59,7 @@ Record the lesson, or right-click an existing recording and choose **Transcribe 
 
 ### 6. Keep the setup as a preset
 
-Steps 1 to 4 change the engine, the language, the speaker labels and the cleanup profile, and a recording that is no lesson wants them back. A [transcription preset](../transcription.md#transcription-presets) keeps the lesson's options under one name, so the settings can stay on whatever the other recordings need.
+Steps 1 to 4 change the engine, the language, the speaker labels and the cleanup profile, and a recording that is no lesson wants them back. A [transcription preset](../transcription-presets.md) keeps the lesson's options under one name, so the settings can stay on whatever the other recordings need.
 
 Open the Transcribe dialog on a lesson, set it up as above, and press **Save as a new preset** (the copy icon) beside **Preset**. From then on a lesson is one pick in that row, and **Default (general settings)** returns the dialog to your settings. The plugin also ships a **Language lesson** preset with Google Gemini, speaker labels and the Language lesson cleanup profile: open it under **Transcription presets** and set its **Language** row to the languages of your own lessons.
 

@@ -17,7 +17,7 @@ AssemblyAI is the engine to reach for when a meeting has many speakers in it:
 - **Speaker diarization.** Turn on **Speaker diarization** to get per-speaker labels, which you can then rename like any other engine's.
 - **No decode before upload.** The recording goes up in the container it was recorded in, the default `webm` included.
 - **Per-word timing on every run**, recorded in the JSON file output.
-- **Term biasing.** A [custom dictionary](../transcription.md#biasing-recognition-toward-your-own-terms) is sent as `keyterms_prompt`, which helps the model spell names, jargon, and acronyms the way you do. AssemblyAI bills it as an extra.
+- **Term biasing.** A [custom dictionary](../transcription-dictionary.md#how-each-engine-uses-the-list) is sent as `keyterms_prompt`, which helps the model spell names, jargon, and acronyms the way you do. AssemblyAI bills it as an extra.
 
 | Property                | Value                                                              |
 | ----------------------- | ------------------------------------------------------------------ |

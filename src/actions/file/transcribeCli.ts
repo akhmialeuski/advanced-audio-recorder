@@ -6,8 +6,9 @@
  * shows its progress in a notice with a Cancel, as a conversion or a split
  * started from the command line does. What the dialog lets the user change for
  * one run, the command line takes as parameters, so the run is the one the
- * dialog would have made with the same choices; the `dialog` flag opens the
- * dialog instead, for choices made in the app.
+ * dialog would have made with the same choices - starting, as the dialog
+ * does, from the default preset unless another one or none is named; the
+ * `dialog` flag opens the dialog instead, for choices made in the app.
  *
  * The answer comes back at once by default, saying the run was started. With
  * `wait` the command answers once the run is over, with where the transcript
@@ -33,7 +34,12 @@ import {
 	SWITCHES,
 	TEXTS,
 } from '../../transcription/runOptionTables';
-import { PRESET_PARAM, runWithPreset } from '../../transcription/runPreset';
+import {
+	PRESET_PARAM,
+	runWithPreset,
+	withPresetProblem,
+	type PresetRun,
+} from '../../transcription/runPreset';
 import { JobProgressNotice } from '../../ui/JobProgressNotice';
 import {
 	choiceParam,
@@ -61,7 +67,7 @@ export const TRANSCRIBE_PARAMS: CliFlags = {
 	),
 	[PRESET_PARAM]: valueParam(
 		'<preset>',
-		'Transcription preset the run starts from, by name. Other parameters override it.',
+		'Transcription preset the run starts from, by name; the default preset when left out, none for the general settings. Other parameters override it.',
 	),
 	...Object.fromEntries(
 		CHOICES.map((option) => [
@@ -187,13 +193,36 @@ export async function transcribeFromCli(
 	context: FileContext,
 	args: CliData,
 ): Promise<string> {
-	const { file, services } = context;
-	const live = services.getSettings();
-	const read = runWithPreset(live, args);
+	const read = runWithPreset(context.services.getSettings(), args);
 	if (isRefusal(read)) {
 		return read.refusal;
 	}
-	const run = read.value;
+	// Every answer past the preset says why the default one was left out,
+	// a refusal most of all: it names the general engine the run fell to.
+	return withPresetProblem(
+		read.value.presetProblem,
+		await transcribePresetRun(
+			context,
+			read.value,
+			cliFlag(args, WAIT_FLAG),
+		),
+	);
+}
+
+/**
+ * Runs a transcription on the preset it was read with.
+ * @param context - The recording and the note it was reached through
+ * @param run - The run, with the preset under it
+ * @param wait - Whether the answer waits for the run to end
+ * @returns The answer, without the preset's problem
+ */
+async function transcribePresetRun(
+	context: FileContext,
+	run: PresetRun,
+	wait: boolean,
+): Promise<string> {
+	const { file, services } = context;
+	const live = services.getSettings();
 	// Asked before anything opens: the same conditions the run refuses on, so
 	// a job that cannot work is answered with its reason rather than started.
 	const refusal = transcriptionRefusal(run.apply(live));
@@ -201,6 +230,11 @@ export async function transcribeFromCli(
 		return refusal;
 	}
 	await keepPicks(context, run.picks);
+	// Told where the run is seen, as the dialog shows it on its Preset row,
+	// and in the answer, for a script that reads no notice.
+	if (run.presetProblem !== null) {
+		new Notice(run.presetProblem);
+	}
 	const settled = JobProgressNotice.around(
 		`Transcribing "${file.name}"`,
 		async (onProgress, token) => {
@@ -234,8 +268,7 @@ export async function transcribeFromCli(
 			return outcome;
 		},
 	);
-	if (!cliFlag(args, WAIT_FLAG)) {
-		return `Started transcribing ${file.path} in Obsidian.`;
-	}
-	return describeTranscriptionOutcome(file.path, await settled);
+	return wait
+		? describeTranscriptionOutcome(file.path, await settled)
+		: `Started transcribing ${file.path} in Obsidian.`;
 }

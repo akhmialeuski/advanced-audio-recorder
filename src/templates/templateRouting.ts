@@ -302,18 +302,19 @@ export function unknownTemplateText(
 }
 
 /**
- * The template a rule of the note chose, for a caller that weighs it against
- * choices of its own before the settings' selection. A property naming no
- * template is the note deciding too: it falls back to the settings'
- * selection, which the caller then names with the reason.
+ * The template the route chose by something other than the settings' own
+ * selection, for a caller that weighs it against choices of its own before
+ * that selection: a rule of the note, or the template file of the run's
+ * preset, which outranks every rule of the note and so every choice ranked
+ * below them. A property naming no template is the note deciding too: it
+ * falls back to the settings' selection, which the caller then names with
+ * the reason.
  * @param route - The route
- * @returns The id; undefined when only the settings decided
+ * @returns The id; undefined when only the settings' selection decided
  */
-export function noteRuleTemplateId(route: TemplateRoute): string | undefined {
-	const noteDecided =
-		route.reason !== TemplateRouteReason.Settings &&
-		route.reason !== TemplateRouteReason.Preset;
-	return noteDecided || route.unknownName !== undefined
+export function routedTemplateId(route: TemplateRoute): string | undefined {
+	return route.reason !== TemplateRouteReason.Settings ||
+		route.unknownName !== undefined
 		? route.templateId
 		: undefined;
 }
