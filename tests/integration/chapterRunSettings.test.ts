@@ -32,6 +32,63 @@ function createSut(): ReturnType<typeof mergeSettings> {
 const chapterModel = (settings: ReturnType<typeof mergeSettings>): string =>
 	jobLlmVendor(settings, LlmJobId.AutoChapters).settings.model(settings);
 
+/** The chapter fields a preset sets in these tests. */
+const PRESET_FIELDS = [
+	'chaptersLlmProvider',
+	'llmAnthropicModel',
+	'llmMistralModel',
+] as const;
+
+/**
+ * The given chapter fields of some settings.
+ * @param settings - The settings
+ * @param fields - The fields to read
+ */
+const pick = (
+	settings: ReturnType<typeof mergeSettings>,
+	fields: readonly (typeof PRESET_FIELDS)[number][],
+): Record<string, string> =>
+	Object.fromEntries(fields.map((field) => [field, settings[field]]));
+
+/**
+ * The model at a place in an engine's list.
+ * @param settings - The settings whose lists are read
+ * @param engine - The engine
+ * @param at - The place in its list
+ */
+function modelOf(
+	settings: ReturnType<typeof mergeSettings>,
+	engine: string,
+	at: number,
+): string {
+	const probe = { ...settings };
+	applyChapterRunChoices(probe, { llm: engine });
+	return jobLlmVendor(probe, LlmJobId.AutoChapters).settings.models(probe)[
+		at
+	] as string;
+}
+
+/**
+ * Where a run starts under a default preset that runs chapters on Anthropic
+ * and gives Anthropic and Mistral models of its own.
+ * @param general - The general settings
+ */
+function presetStart(
+	general: ReturnType<typeof mergeSettings>,
+): ReturnType<typeof mergeSettings> {
+	const start = { ...general };
+	for (const engine of [
+		LLM_PROVIDER_IDS.MISTRAL,
+		LLM_PROVIDER_IDS.ANTHROPIC,
+	]) {
+		applyChapterRunChoices(start, {
+			llm: engine,
+			model: modelOf(start, engine, 1),
+		});
+	}
+	return start;
+}
+
 describe('applying typed choices to a run', () => {
 	it('picks the profile by its name, whatever the case', () => {
 		const run = createSut();
@@ -149,4 +206,58 @@ describe('making a run the default', () => {
 			selectedProfileId(run, ProfileKindId.ChapterPrompt),
 		);
 	});
+	// Under a default preset the run starts on the preset's engine with the
+	// preset's models. Each choice the run changed is committed on its own,
+	// and nothing the run kept from the preset reaches the general settings.
+	it.each([
+		{
+			name: 'only the model',
+			choices: { model: 2 },
+			written: { llmAnthropicModel: 2 },
+		},
+		{
+			name: 'only the engine, to one the preset gave a model',
+			choices: { llm: LLM_PROVIDER_IDS.MISTRAL },
+			written: { chaptersLlmProvider: LLM_PROVIDER_IDS.MISTRAL },
+		},
+		{
+			name: 'the engine and its model',
+			choices: { llm: LLM_PROVIDER_IDS.MISTRAL, model: 2 },
+			written: {
+				chaptersLlmProvider: LLM_PROVIDER_IDS.MISTRAL,
+				llmMistralModel: 2,
+			},
+		},
+		{ name: 'nothing', choices: {}, written: {} },
+	])(
+		'commits $name and keeps the rest of the preset out',
+		({ choices, written }) => {
+			const live = createSut();
+			const start = presetStart(live);
+			const run = { ...start };
+			const engine = choices.llm ?? start.chaptersLlmProvider;
+			applyChapterRunChoices(run, {
+				llm: engine,
+				...(choices.model === undefined
+					? {}
+					: { model: modelOf(run, engine, choices.model) }),
+			});
+			const expected: Record<string, string> = Object.fromEntries(
+				Object.entries(written).map(([field, value]) => [
+					field,
+					typeof value === 'number'
+						? modelOf(run, engine, value)
+						: value,
+				]),
+			);
+			const general = { ...live };
+
+			commitChapterRunSettings(live, start, run);
+
+			expect(pick(live, PRESET_FIELDS)).toEqual({
+				...pick(general, PRESET_FIELDS),
+				...expected,
+			});
+		},
+	);
 });

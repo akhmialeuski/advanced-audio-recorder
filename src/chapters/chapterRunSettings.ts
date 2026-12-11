@@ -31,14 +31,6 @@ import { isRefusal } from '../utils/refusal';
 const CHAPTERS_JOB = LlmJobId.AutoChapters;
 
 /**
- * The model the chapters engine of some settings runs with.
- * @param settings - The settings
- */
-function chaptersModelOf(settings: AudioRecorderSettings): string {
-	return jobLlmVendor(settings, CHAPTERS_JOB).settings.model(settings);
-}
-
-/**
  * Writes the choices a run changed into the live settings: the engine
  * chapters are generated with, that engine's model, and the guidance profile.
  *
@@ -47,9 +39,14 @@ function chaptersModelOf(settings: AudioRecorderSettings): string {
  * run started becomes the next default: a preset's engine is the preset's,
  * and written into the general settings it would outlive the preset.
  *
- * Only that engine's model is committed, so an engine the dialog was merely
- * switched through keeps the id it had. The engine that actually ran is a
- * different matter: where it serves one catalogue for both jobs, the model
+ * Each choice is judged on its own: the engine when it changed, and the
+ * model when it differs from the model the start held for the run's engine.
+ * Judged together, a run that changed only the model would also write the
+ * engine it started on, which under a default preset is the preset's. And a
+ * run that only switched to an engine the preset gave a model would write
+ * that model. Only the run's engine gets a model, so an engine the dialog was
+ * merely switched through keeps the id it had.
+ * Where the run's engine serves one catalogue for both jobs, the model
  * committed here is the one transcription reads, which is what the engine row
  * says before the choice is made rather than after.
  * @param live - The plugin's settings, updated in place
@@ -61,15 +58,13 @@ export function commitChapterRunSettings(
 	start: AudioRecorderSettings,
 	run: AudioRecorderSettings,
 ): void {
-	if (
-		run.chaptersLlmProvider !== start.chaptersLlmProvider ||
-		chaptersModelOf(run) !== chaptersModelOf(start)
-	) {
+	if (run.chaptersLlmProvider !== start.chaptersLlmProvider) {
 		live.chaptersLlmProvider = run.chaptersLlmProvider;
-		const vendor = jobLlmVendor(run, CHAPTERS_JOB);
-		applyEngineSettings(live, vendorEngine(vendor.id).id, {
-			model: chaptersModelOf(run),
-		});
+	}
+	const vendor = jobLlmVendor(run, CHAPTERS_JOB);
+	const model = vendor.settings.model(run);
+	if (model !== vendor.settings.model(start)) {
+		applyEngineSettings(live, vendorEngine(vendor.id).id, { model });
 	}
 	const profile = selectedProfileId(run, ProfileKindId.ChapterPrompt);
 	if (profile !== selectedProfileId(start, ProfileKindId.ChapterPrompt)) {
