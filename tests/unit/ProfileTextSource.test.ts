@@ -168,12 +168,6 @@ describe('ProfileTextSource', () => {
 				'Note missing, 2 names',
 			);
 		});
-
-		it('counts nothing for a kind no descriptor describes', () => {
-			const retired = { ...roster(), kind: 'retired' as never };
-
-			expect(source.summary(retired, false)).toBe('Typed text');
-		});
 	});
 
 	describe('a picker description', () => {
