@@ -210,18 +210,34 @@ export function addParticipantsToProfile(
 	if (!target || target.kind !== ProfileKindId.Participants) {
 		return undefined;
 	}
-	const current = parseParticipantBody(target.body);
-	const merged = mergeParticipantNames(current, names);
-	// A merge that added nothing comes back the same length, and a roster that
-	// did not grow is nothing to write.
-	if (merged.length === current.length) {
+	const fresh = newParticipantNames(target.body, names);
+	// A roster that did not grow is nothing to write.
+	if (fresh.length === 0) {
 		return undefined;
 	}
+	const body = formatParticipantBody([
+		...parseParticipantBody(target.body),
+		...fresh,
+	]);
 	return profiles.map((profile) =>
-		profile.id === id
-			? { ...profile, body: formatParticipantBody(merged) }
-			: profile,
+		profile.id === id ? { ...profile, body } : profile,
 	);
+}
+
+/**
+ * The names a roster's text does not hold yet, merged as typed. The one
+ * answer to "which names are new" for a roster, as {@link newDictionaryTerms}
+ * is for a dictionary: the profile update, the note append and the count a
+ * caller reports all read it, so they cannot disagree.
+ * @param body - The roster's text
+ * @param names - Names to add
+ */
+export function newParticipantNames(
+	body: string,
+	names: readonly string[],
+): string[] {
+	const current = parseParticipantBody(body);
+	return mergeParticipantNames(current, names).slice(current.length);
 }
 
 /**

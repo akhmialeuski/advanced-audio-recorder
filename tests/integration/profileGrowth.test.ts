@@ -20,6 +20,9 @@ import {
 } from 'src/settings/profiles';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { PARTICIPANT_GROWTH } from 'src/speakers/speakerRenameFlow';
+import { parseParticipantBody } from 'src/speakers/participantRoster';
+import { parseDictionary } from 'src/transcription/dictionary';
+import { noteBody } from 'src/settings/presetFile';
 import { asMockVault } from '../helpers/obsidianMock';
 import { silenceConsole } from '../helpers/doubles';
 
@@ -30,11 +33,23 @@ interface GrowingKind {
 	readonly way: ProfileGrowthKind;
 	readonly held: string;
 	readonly added: readonly string[];
+	/** Reads the entries a text of the kind holds. */
+	readonly read: (body: string) => string[];
 }
 
 const KINDS: readonly GrowingKind[] = [
-	{ way: DICTIONARY_GROWTH, held: 'Helm', added: ['Argo CD', 'SLO'] },
-	{ way: PARTICIPANT_GROWTH, held: 'Ann', added: ['Bea', 'Cid'] },
+	{
+		way: DICTIONARY_GROWTH,
+		held: 'Helm',
+		added: ['Argo CD', 'SLO'],
+		read: parseDictionary,
+	},
+	{
+		way: PARTICIPANT_GROWTH,
+		held: 'Ann',
+		added: ['Bea', 'Cid'],
+		read: parseParticipantBody,
+	},
 ];
 
 /**
@@ -132,6 +147,37 @@ describe.each(KINDS.map((kind) => [kind.way.kind, kind] as const))(
 			}
 			expect(sut.saveSettings).not.toHaveBeenCalled();
 		});
+
+		// The count a caller reports, the profile it stores and the note it
+		// appends to read one answer to "which items are new", so a repeat or
+		// an item held in another case is counted as the profile counts it.
+		it.each([
+			{ where: 'typed in the settings', sourcePath: undefined },
+			{ where: 'kept in a note', sourcePath: NOTE },
+		])(
+			'$where counts exactly the entries it gained',
+			async ({ sourcePath }) => {
+				const sut = createSut(kind, sourcePath);
+				const items = [
+					kind.held.toUpperCase(),
+					...kind.added,
+					...kind.added,
+				];
+				const entries = async (): Promise<number> =>
+					kind.read(
+						sourcePath === undefined
+							? (sut.settings.profiles[0]?.body ?? '')
+							: noteBody(await sut.noteText()),
+					).length;
+				const before = await entries();
+
+				const outcome = await sut.grow(items);
+
+				expect(outcome).toMatchObject({
+					added: (await entries()) - before,
+				});
+			},
+		);
 
 		it('kept in a note that is gone says so', async () => {
 			const sut = createSut(kind, 'Gone.md');

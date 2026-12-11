@@ -20,12 +20,12 @@ import { TFile, debounce } from 'obsidian';
 import type { App, Plugin, TAbstractFile, Vault } from 'obsidian';
 import type { AudioRecorderSettings } from './settingsSchema';
 import { isNoteBacked, type Profile } from './profiles';
-import {
-	mergeParticipantNames,
-	parseParticipantBody,
-} from '../speakers/participantRoster';
 import { nextEntryPrefix } from '../utils/listLines';
-import { dictionaryLine, newDictionaryTerms } from './profileResolution';
+import {
+	dictionaryLine,
+	newDictionaryTerms,
+	newParticipantNames,
+} from './profileResolution';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { isTemplateFile, noteBody, noteFields } from './presetFile';
@@ -313,10 +313,7 @@ export async function appendParticipantsToNote(
 ): Promise<number> {
 	let added = 0;
 	await vault.process(file, (content) => {
-		const current = parseParticipantBody(noteBody(content));
-		const fresh = mergeParticipantNames(current, names).slice(
-			current.length,
-		);
+		const fresh = newParticipantNames(noteBody(content), names);
 		added = fresh.length;
 		if (fresh.length === 0) {
 			return content;

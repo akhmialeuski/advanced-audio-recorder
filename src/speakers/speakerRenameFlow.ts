@@ -21,11 +21,10 @@ import {
 	type ProfileGrowth,
 	type ProfileGrowthKind,
 } from '../settings/profileGrowth';
-import { addParticipantsToProfile } from '../settings/profileResolution';
 import {
-	mergeParticipantNames,
-	parseParticipantBody,
-} from './participantRoster';
+	addParticipantsToProfile,
+	newParticipantNames,
+} from '../settings/profileResolution';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type {
 	ParticipantUpdate,
@@ -333,10 +332,7 @@ export async function undoSpeakerRename(
 /** How a roster grows: by names it does not hold yet, merged as typed. */
 export const PARTICIPANT_GROWTH: ProfileGrowthKind = {
 	kind: ProfileKindId.Participants,
-	fresh: (body, names) => {
-		const current = parseParticipantBody(body);
-		return mergeParticipantNames(current, names).slice(current.length);
-	},
+	fresh: newParticipantNames,
 	appendToNote: appendParticipantsToNote,
 	addToProfiles: addParticipantsToProfile,
 };

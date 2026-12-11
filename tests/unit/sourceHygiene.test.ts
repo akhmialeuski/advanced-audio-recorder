@@ -109,3 +109,23 @@ describe('one place says what a note-backed profile is', () => {
 		expect(offenders).toEqual([]);
 	});
 });
+
+describe('one place says which entries of a profile are new', () => {
+	// A roster once answered "which names are new" in three places: the
+	// profile update compared lengths, the note append and the growth flow
+	// each sliced a merge. The count a caller reported and the write it made
+	// could then disagree. A dictionary and a roster now each answer it in
+	// one function in settings/profileResolution.
+	it('slices a merge at the current length only in settings/profileResolution', () => {
+		const sliced = /\.slice\(\s*current\.length\s*\)/;
+		const offenders = typeScriptFiles(SOURCE_ROOT)
+			.filter(
+				(file) =>
+					!file.endsWith(join('settings', 'profileResolution.ts')),
+			)
+			.filter((file) => sliced.test(readFileSync(file, 'utf-8')))
+			.map((file) => relative(SOURCE_ROOT, file));
+
+		expect(offenders).toEqual([]);
+	});
+});
