@@ -38,6 +38,7 @@ import { getFrontMatterInfo, parseYaml } from 'obsidian';
 import { switchWord } from '../obsidian/cliArgs';
 import { errorMessage } from '../errors';
 import { isNoteBacked, type Profile, ProfileKindId } from './profiles';
+import { isRecord } from '../utils/objects';
 
 /** The property of a template file that holds the preset's options. */
 export const PRESET_FILE_PROPERTY = 'aar';
@@ -118,9 +119,7 @@ function properties(frontmatter: string): Record<string, unknown> | string {
 	try {
 		const read: unknown =
 			frontmatter.trim() === '' ? {} : parseYaml(frontmatter);
-		return typeof read === 'object' && read !== null && !Array.isArray(read)
-			? (read as Record<string, unknown>)
-			: {};
+		return isRecord(read) ? read : {};
 	} catch (error) {
 		return problemLine(
 			`${FILE_PROBLEM}'s properties are not valid YAML: ${errorMessage(error)}`,

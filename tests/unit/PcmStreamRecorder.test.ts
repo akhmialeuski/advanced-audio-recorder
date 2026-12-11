@@ -480,6 +480,50 @@ describe('PcmStreamRecorder', () => {
 		});
 	});
 
+	// Only the flushed sentinel ends the flush. Anything else the worklet
+	// says meanwhile, a status object or a bare value, goes to the handler
+	// that was listening before, which keeps only audio, or is dropped when
+	// nothing was.
+	it.each([
+		{ data: { type: 'status' }, listening: true },
+		{ data: 'ready', listening: true },
+		{ data: { type: 'status' }, listening: false },
+	])(
+		'keeps flushing past $data, a message that is not the sentinel (listening before: $listening)',
+		async ({ data, listening }) => {
+			mockWorkletPort.postMessage.mockImplementation(
+				(msg: { type: string }) => {
+					if (msg.type === 'flush') {
+						queueMicrotask(() => {
+							mainPortOnMessage?.(
+								new MessageEvent('message', { data }),
+							);
+							mainPortOnMessage?.(
+								new MessageEvent('message', {
+									data: { type: 'flushed' },
+								}),
+							);
+						});
+					}
+				},
+			);
+			const recorder = new PcmStreamRecorder(
+				createMockStream(),
+				44100,
+				onChunkMock,
+			);
+
+			await recorder.start();
+			if (!listening) {
+				mockWorkletPort.onmessage = null;
+			}
+			await recorder.stop();
+
+			expect(onChunkMock).not.toHaveBeenCalled();
+			expect(mainPortOnMessage).toBeNull();
+		},
+	);
+
 	describe('message filtering', () => {
 		it('ignores non-ArrayBuffer messages from worklet', async () => {
 			const stream = createMockStream();

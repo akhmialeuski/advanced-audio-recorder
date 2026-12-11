@@ -24,6 +24,7 @@ import {
 	isDeviceSelectionSupported,
 	isMultiTrackCaptureSupported,
 } from '../platform/capabilities';
+import { isRecord } from '../utils/objects';
 
 export interface TrackAudioSource {
 	trackNumber: number;
@@ -114,8 +115,7 @@ export function deviceMaxChannels(
 			return channelCount;
 		}
 		if (
-			channelCount &&
-			typeof channelCount === 'object' &&
+			isRecord(channelCount) &&
 			typeof channelCount.max === 'number' &&
 			channelCount.max > 0
 		) {
@@ -333,16 +333,16 @@ export function trackProcessingConstraints(
 /**
  * Gets a MediaStream for the specified audio device.
  * Implements retry logic for temporary access errors.
- * @param deviceId - Optional device ID to use
+ * @param deviceId - The device to open, or undefined for the default one
  * @param sampleRate - Audio sample rate
- * @param processing - Optional audio-processing constraints
+ * @param processing - The audio-processing constraints, always stated
  * @returns Promise resolving to MediaStream
  * @throws AudioStreamError if device access fails after all retries
  */
 async function getAudioStream(
-	deviceId?: string,
-	sampleRate?: number,
-	processing?: AudioProcessingConstraints,
+	deviceId: string | undefined,
+	sampleRate: number,
+	processing: Readonly<AudioProcessingConstraints>,
 ): Promise<MediaStream> {
 	let lastError: Error | null = null;
 
@@ -351,14 +351,10 @@ async function getAudioStream(
 			return await navigator.mediaDevices.getUserMedia({
 				audio: {
 					...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-					...(sampleRate === undefined ? {} : { sampleRate }),
-					...(processing
-						? {
-								noiseSuppression: processing.noiseSuppression,
-								echoCancellation: processing.echoCancellation,
-								autoGainControl: processing.autoGainControl,
-							}
-						: {}),
+					sampleRate,
+					noiseSuppression: processing.noiseSuppression,
+					echoCancellation: processing.echoCancellation,
+					autoGainControl: processing.autoGainControl,
 				},
 			});
 		} catch (error) {

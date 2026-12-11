@@ -12,6 +12,7 @@
  */
 
 import type { App, Component, TFile } from 'obsidian';
+import { isRecord } from '../utils/objects';
 
 /**
  * Context Obsidian passes to an embed creator. Only the fields the player
@@ -94,11 +95,7 @@ export class EmbedRegistryOverride {
 	static isAvailable(
 		registry: EmbedRegistry | null,
 	): registry is EmbedRegistry {
-		return (
-			registry !== null &&
-			typeof registry.embedByExtension === 'object' &&
-			registry.embedByExtension !== null
-		);
+		return registry !== null && isRecord(registry.embedByExtension);
 	}
 
 	/**

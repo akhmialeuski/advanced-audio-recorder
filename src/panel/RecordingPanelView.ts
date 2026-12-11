@@ -55,6 +55,7 @@ import {
 	summarizeRecording,
 	type RecordingPanelSummary,
 } from './recordingPanelModel';
+import { isRecord } from '../utils/objects';
 
 /** What a length nothing could read is shown as. */
 const UNKNOWN_VALUE = 'unknown';
@@ -309,9 +310,7 @@ export class RecordingPanelView extends ItemView {
 		result: ViewStateResult,
 	): Promise<void> {
 		const saved =
-			typeof state === 'object' && state !== null && 'collapsed' in state
-				? state.collapsed
-				: [];
+			isRecord(state) && 'collapsed' in state ? state.collapsed : [];
 		this.collapsed.clear();
 		for (const section of Object.values(PanelSection)) {
 			if (Array.isArray(saved) && saved.includes(section)) {
