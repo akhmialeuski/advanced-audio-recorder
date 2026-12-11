@@ -120,6 +120,6 @@ flowchart TB
 What to notice:
 
 - **The plugin object is a thin coordinator.** `main.ts` builds the managers, wires their callbacks and forwards UI events. The work lives in the subsystem classes.
-- **One `RecordingSidecarStore` is shared** by recording (markers captured live), the player (reads and edits them), auto chapters and transcription (speaker roster, participant names, written outputs), so they share one cache and one serialized write chain. The marker model is its own domain (`src/markers/`); persistence is in `src/sidecar/`. See [Recording sidecar](architecture/sidecar.md).
+- **One `RecordingSidecarStore` is shared** by recording (markers captured live), the player (reads and edits them), auto chapters and transcription (speaker roster, participant names, written outputs), so they share one cache and one serialized write chain. The marker model is its own domain (`src/markers/`). Persistence is in `src/sidecar/`. See [Recording sidecar](architecture/sidecar.md).
 - **Every action is defined once**, in a family under `src/actions/`, and reaches every surface from there. See [Actions](architecture/actions.md).
 - **Settings persist to `data.json`** with an automatic `data.json.bak`. See [Settings](architecture/settings.md).

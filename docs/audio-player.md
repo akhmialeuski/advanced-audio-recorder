@@ -45,7 +45,7 @@ Only the master toggle, the two windows and **Skip step** are settings. Everythi
 
 ### Waveform seek bar
 
-- **Click or drag** to seek; a drag that leaves the bar still tracks.
+- **Click or drag** to seek. A drag that leaves the bar still tracks.
 - **Keyboard:** arrow keys move **5 seconds** (`ArrowRight`/`ArrowUp` forward, `ArrowLeft`/`ArrowDown` back), `Home` and `End` jump to the start and end. Screen readers see a slider.
 - The **played portion** uses the theme accent color.
 - Waveforms are **cached** per file revision (path, modification time, size), so scrolling, resizing and switching views redraw without decoding again. Decoding waits until the player nears the viewport and fills in progressively, so even an hour-long recording never blocks the interface.
@@ -74,10 +74,10 @@ The **volume slider** goes from 0 to 1, and dragging it above 0 while muted unmu
 **Voice boost** applies the [audio cleanup](audio-cleanup.md) chain to the recording **while it plays**, so a quiet passage becomes intelligible without writing a processed copy. It uses the stages under **Audio cleanup defaults** and never touches the file: switching it off restores the original sound.
 
 - Every player on screen follows the one switch, including players rendered later. It lasts for the session and is not saved, so Obsidian starts with it off.
-- Only stages switched on in the defaults are applied. With the stock defaults (high-pass on, gate and leveling off) the change is subtle; with every stage off the button says there is nothing to apply.
+- Only stages switched on in the defaults are applied. With the stock defaults (high-pass on, gate and leveling off) the change is subtle. With every stage off the button says there is nothing to apply.
 - Stages run in the offline order, and the gate uses the same window, threshold and hysteresis, so a threshold tuned in the cleanup dialog behaves the same live.
 - There is no decoding and no size or length limit, so it works on recordings far too long to clean up as a file.
-- It needs Web Audio nodes; without them the button is not offered. A recording the app will not hand over for processing keeps playing normally, outside the chain.
+- It needs Web Audio nodes. Without them the button is not offered. A recording the app will not hand over for processing keeps playing normally, outside the chain.
 
 ![The enhanced player control row with the voice boost button pressed, between the volume slider and the loop button](images/player-voice-boost.png)
 
@@ -99,7 +99,7 @@ The **link** button copies a [timecode link](#timecode-links) to the current pos
 
 ## Resuming where you left off
 
-A part-heard recording starts next time where you stopped. The position is saved when playback pauses and when the note closes. A position in the **first 15 seconds** is not saved; one in the **last 15 seconds**, or playing to the end, clears it so the next play starts from the beginning.
+A part-heard recording starts next time where you stopped. The position is saved when playback pauses and when the note closes. A position in the **first 15 seconds** is not saved. One in the **last 15 seconds**, or playing to the end, clears it so the next play starts from the beginning.
 
 The position lives in the recording's [sidecar](#markers-and-chapters), so it follows renames and goes to the trash with the recording. A sidecar created only for the position is deleted, without a trip to the trash, once the position is cleared. An embed with a [timecode link](#timecode-links) such as `![[recording#t=1:30]]` starts where the link says, not at the remembered position.
 
@@ -115,7 +115,7 @@ While an enhanced player is playing, a compact strip of controls appears in the 
 - **Repeat chapter**, shown whenever **Markers and chapters** is on, including in Reading view.
 - The **elapsed / total** readout.
 
-Speed is left out to keep the strip compact; use the embed or the [speed commands](#playback-commands-and-hotkeys). The buttons are Obsidian icon buttons with names for keyboard, screen-reader and tooltip use. Both surfaces drive the same shared audio element, so an action in one shows in the other.
+Speed is left out to keep the strip compact. Use the embed or the [speed commands](#playback-commands-and-hotkeys). The buttons are Obsidian icon buttons with names for keyboard, screen-reader and tooltip use. Both surfaces drive the same shared audio element, so an action in one shows in the other.
 
 The strip appears when playback starts and disappears on stop (its own stop button or the **Stop playback** command) or at the end of the recording. Pausing keeps it, so you can resume from it. Recording takes the slot while it runs, and the strip comes back afterwards if audio is still active.
 
@@ -123,7 +123,7 @@ The strip appears when playback starts and disappears on stop (its own stop butt
 
 While a recording plays, it is announced to the operating system, so the **lock screen, media keys and headset buttons** can drive it. The announcement names the recording and the current chapter and reports the position for a scrubber.
 
-The system gets **play**, **pause**, **stop**, **skip back**, **skip forward** and **seek to a position**, plus **previous** and **next track** (which move between chapters) when **Markers and chapters** is on. Skips use **Skip step** unless the system asks for its own offset. A scrubber drag seeks to a position and moves the chapter repeat with it. All of these drive the same element as the embed and the status bar. The announcement is withdrawn when playback stops or the plugin unloads; platforms without media-session support are unaffected.
+The system gets **play**, **pause**, **stop**, **skip back**, **skip forward** and **seek to a position**, plus **previous** and **next track** (which move between chapters) when **Markers and chapters** is on. Skips use **Skip step** unless the system asks for its own offset. A scrubber drag seeks to a position and moves the chapter repeat with it. All of these drive the same element as the embed and the status bar. The announcement is withdrawn when playback stops or the plugin unloads. Platforms without media-session support are unaffected.
 
 ## Playback commands and hotkeys
 
@@ -136,14 +136,14 @@ Every playback action is a **command**. No hotkeys are assigned by default: bind
 | Skip playback back / Skip playback forward       | Moves by **Skip step**.                                                    |
 | Mute/unmute playback                             | Toggles output without changing the volume level.                          |
 | Increase / Decrease playback speed               | Steps through the speed button's presets, stopping at either end.          |
-| Go to previous chapter / Go to next chapter      | Jumps between chapters; previous goes to the start when there is none.     |
+| Go to previous chapter / Go to next chapter      | Jumps between chapters. Previous goes to the start when there is none.     |
 | Repeat current chapter                           | Toggles the chapter repeat.                                                |
 | Search markers and chapters                      | Opens the [vault-wide marker search](#searching-markers-across-the-vault). |
 | Add bookmark at current playback position        | Drops a bookmark where playback stands.                                    |
 | Add chapter at current playback position         | Drops a chapter where playback stands.                                     |
 | Copy timestamp link at current playback position | Copies a link to where playback stands.                                    |
 
-The marker search is always offered. Every other command exists **only while something is playing** (pausing keeps them), so a bound hotkey stays inert otherwise and the key is free for other uses. The chapter commands also need **Markers and chapters** on; the two add commands additionally need an editable view, as in the embed and status bar. The player menu's **Add marker here**, **Add chapter here** and **Copy timestamp link here** do the same at a clicked point, and the [command line](command-line.md#playback-markers-and-links) does them at a named time.
+The marker search is always offered. Every other command exists **only while something is playing** (pausing keeps them), so a bound hotkey stays inert otherwise and the key is free for other uses. The chapter commands also need **Markers and chapters** on. The two add commands additionally need an editable view, as in the embed and status bar. The player menu's **Add marker here**, **Add chapter here** and **Copy timestamp link here** do the same at a clicked point, and the [command line](command-line.md#playback-markers-and-links) does them at a named time.
 
 ## Markers and chapters
 
@@ -160,17 +160,17 @@ With **Markers and chapters** on, each recording can carry **bookmarks** (jump p
 **The marker list** shows every entry in time order. You can:
 
 - **Jump** with its play button (or by clicking the row in Reading view).
-- **Rename** inline; saved shortly after you stop typing.
-- **Move** it by typing a time in any timecode form (`90`, `1:30`, `0:01:30`), or to the current position with the crosshair button, the quickest fix for a marker pressed a beat late. A meaningless time is reverted; one outside the recording is refused with a notice.
+- **Rename** inline. Saved shortly after you stop typing.
+- **Move** it by typing a time in any timecode form (`90`, `1:30`, `0:01:30`), or to the current position with the crosshair button, the quickest fix for a marker pressed a beat late. A meaningless time is reverted. One outside the recording is refused with a notice.
 - **Note** it in the field under the title. An empty note field stays hidden until you focus the row.
-- **Colour** it; the colour shows as an edge on the row and on its seek-bar tick.
+- **Colour** it. The colour shows as an edge on the row and on its seek-bar tick.
 - **Delete** it with the trash button.
 
 The segment playback is inside is highlighted, each row shows its segment length, and moving a marker re-sorts the list. In Reading view the note is shown under the row and is part of its accessible name.
 
-**Chapter navigation.** **Previous chapter** within **2 seconds** of a boundary goes to the chapter before, so a double press walks backwards; later it restarts the current chapter. **Next chapter** goes to the following one.
+**Chapter navigation.** **Previous chapter** within **2 seconds** of a boundary goes to the chapter before, so a double press walks backwards. Later it restarts the current chapter. **Next chapter** goes to the following one.
 
-**Right-click menu.** Right-click the player to add a **marker** or **chapter**, or copy a **timestamp link**, at the clicked position, alongside the [file actions](file-operations.md#where-the-menu-appears) for the recording. The add items need **Markers and chapters** and an editable note; copying a link always works. Because the player belongs to a note, the menu ends with **Delete recording & link to file**, which also removes the embed. The menu opens in the window it was clicked in, pop-outs included.
+**Right-click menu.** Right-click the player to add a **marker** or **chapter**, or copy a **timestamp link**, at the clicked position, alongside the [file actions](file-operations.md#where-the-menu-appears) for the recording. The add items need **Markers and chapters** and an editable note. Copying a link always works. Because the player belongs to a note, the menu ends with **Delete recording & link to file**, which also removes the embed. The menu opens in the window it was clicked in, pop-outs included.
 
 ![The player's right-click menu in a note, with Add marker here, Add chapter here and Copy timestamp link here above the file actions, from Audio file info through Structure transcript with a template to Delete recording & link to file](images/player-context-menu.png)
 
@@ -178,18 +178,18 @@ A player embedded at a timestamp, such as `![[standup.webm#t=90]]`, stands for o
 
 ![The right-click menu of a player embedded at a timestamp, with the same entries from Add marker here through to Export chapters and markers and no delete entry at the end](images/player-context-menu-timestamp.png)
 
-**Editing versus read-only.** Markers are editable in Live Preview. In Reading view they are shown and clickable but read-only; the player starts read-only and enables editing only once it knows it is inside the editor.
+**Editing versus read-only.** Markers are editable in Live Preview. In Reading view they are shown and clickable but read-only. The player starts read-only and enables editing only once it knows it is inside the editor.
 
 **Storage and portability.** Markers live in a **sidecar** next to the recording, `<recording>.markers.json` (for example `recording.webm.markers.json`). It is the recording's **shared sidecar** (format version 2), which also holds the [speaker roster and rename history](transcription-speakers.md#naming-speakers) and the playback position. A marker's note and colour are written only when set, so an unchanged sidecar stays byte-identical. Version 1 files (markers only) are read as-is and upgraded on the next write.
 
 - Markers **survive a plugin reinstall** and **travel with the vault**.
-- Renaming or moving the recording **moves the sidecar**; a leftover sidecar already at the new name goes to the trash.
+- Renaming or moving the recording **moves the sidecar**. A leftover sidecar already at the new name goes to the trash.
 - Deleting the recording sends the sidecar to the **same trash** (per **Settings > Files and links > Deleted files**). To restore markers, chapters and speaker names, restore **both** files.
 - When the last marker is deleted and nothing else remains, the sidecar is removed the same way.
 - A sidecar that **sync delivers late** is not overwritten: the plugin reads the arriving file and applies the pending change to it.
 - A sidecar that **cannot be read** (damaged JSON, sync conflict) is never overwritten. Writes pause, the file is re-read on every access so a fix needs no restart, and a refused marker edit says why and rolls the view back.
 
-Markers can also be added [while recording](recording.md#marking-moments-while-recording); they attach to the sidecar at save.
+Markers can also be added [while recording](recording.md#marking-moments-while-recording). They attach to the sidecar at save.
 
 ## Searching markers across the vault
 
@@ -205,7 +205,7 @@ The vault is scanned **once per session** on the first search, reading each side
 - A **cue sheet**, `recording.cue`, for players and audio editors. Chapters only, since a bookmark is a point, not a track.
 - A **Markdown outline** with **clickable** timecodes into the recording, inserted into the open note (Reading view too) or copied to the clipboard.
 
-Timecodes share one width, so a recording over an hour reads as an `h:mm:ss` column. Marker notes follow a dash in the list and the outline; the cue sheet has no field for them. The action is offered on every recording, and one with no markers says so.
+Timecodes share one width, so a recording over an hour reads as an `h:mm:ss` column. Marker notes follow a dash in the list and the outline. The cue sheet has no field for them. The action is offered on every recording, and one with no markers says so.
 
 ## Timecode links
 
@@ -235,7 +235,7 @@ The enhanced player takes **audio-only** files. Files with a **video track** kee
 
 The kind comes from the file's **container metadata, not its extension**, probed once and cached, so an audio-only `.mp4` or `.webm` still gets the enhanced player. An unprobed file renders natively for a moment and is upgraded in place. The probe reads only the track list from the headers. If that gives no answer within a second, or the app does not claim to play the audio type, a hidden media element tries the file, and a load error means it cannot be played. With no answer after four seconds, the file is treated as audio for this session only.
 
-The waveform is drawn up to the decode ceiling (**1 GB** desktop, **256 MB** mobile); beyond it the [plain bar](#waveform-seek-bar) is used.
+The waveform is drawn up to the decode ceiling (**1 GB** desktop, **256 MB** mobile). Beyond it the [plain bar](#waveform-seek-bar) is used.
 
 ## Related settings
 
@@ -244,7 +244,7 @@ Under **Settings > Advanced Audio Recorder > Audio player**:
 | Setting                   | Description                                                                                                             | Default |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------- |
 | **Enhanced audio player** | Replace the built-in audio embed. Reveals the rows below. Applies to notes rendered after the change.                   | On      |
-| **Show waveform**         | Draw a waveform behind the seek bar; when off, a plain seekable bar is shown and no audio is decoded. Applies in place. | On      |
+| **Show waveform**         | Draw a waveform behind the seek bar. When off, a plain seekable bar is shown and no audio is decoded. Applies in place. | On      |
 | **Markers and chapters**  | Show the marker list and the marker and chapter controls. Markers are stored in a sidecar next to each recording.       | On      |
 | **Skip step**             | Seconds the skip controls move by, **1 to 120**, in the embed, the status bar and the commands. Applies in place.       | 10      |
 

@@ -12,7 +12,7 @@ This workflow records a meeting and gives you, in one note, a **diarized transcr
 
 ## Goal
 
-You configure this **once**; after that every meeting is: record, talk, stop, read the summary. Markers dropped during the meeting let you jump back to any agenda item. The result looks like this:
+You configure this **once**. After that every meeting is: record, talk, stop, read the summary. Markers dropped during the meeting let you jump back to any agenda item. The result looks like this:
 
 ```markdown
 ![[team-standup.webm]]
@@ -72,8 +72,8 @@ The in-note defaults (**Note heading** `## Transcript`, **Include timestamps** a
 
 ### 4. Turn on LLM post-processing with the Summarize task
 
-1. Turn on **LLM post-processing** and set **Post-processing task** to **Summarize**. Its **Default** prompt profile appends the transcript language; edit it or add your own for a specific structure (for example "decisions, then action items with owners").
-2. Pick the **Post-processing engine** (OpenAI, Anthropic, Google Gemini, Mistral or DeepSeek) and set it up under **Engines**. OpenAI, Gemini and Mistral share the key their transcription engine uses; Anthropic ([guide](anthropic-api-key.md)) and DeepSeek have their own.
+1. Turn on **LLM post-processing** and set **Post-processing task** to **Summarize**. Its **Default** prompt profile appends the transcript language. Edit it or add your own for a specific structure (for example "decisions, then action items with owners").
+2. Pick the **Post-processing engine** (OpenAI, Anthropic, Google Gemini, Mistral or DeepSeek) and set it up under **Engines**. OpenAI, Gemini and Mistral share the key their transcription engine uses. Anthropic ([guide](anthropic-api-key.md)) and DeepSeek have their own.
 3. Leave **Max output tokens** at **4096** unless summaries are cut off.
 
 A practical pairing is **Gemini** for both jobs on one key, or **Deepgram** for the transcript plus **OpenAI** or **Anthropic** for the summary. Default models and the other tasks are in [LLM post-processing](../llm-post-processing.md).
@@ -88,7 +88,7 @@ With a microphone per participant, turn on **Settings > Multi-track recording**,
 
 On a Zoom, Teams or Meet call, the other participants arrive as **playback** on an output device, so a recording of the microphone alone holds only your side.
 
-**Windows and macOS 14.2+:** turn on **Include system audio** under **Settings > Audio input**. The next recording mixes your microphone and the machine's output into one file, with nothing to install. The row explains itself where the output cannot be captured: Linux, a Mac older than 14.2, an Obsidian installer built on Electron older than 39.6 (in-app updates do not replace Electron; get the current installer from [obsidian.md](https://obsidian.md/download)), or mobile.
+**Windows and macOS 14.2+:** turn on **Include system audio** under **Settings > Audio input**. The next recording mixes your microphone and the machine's output into one file, with nothing to install. The row explains itself where the output cannot be captured: Linux, a Mac older than 14.2, an Obsidian installer built on Electron older than 39.6 (in-app updates do not replace Electron, get the current installer from [obsidian.md](https://obsidian.md/download)), or mobile.
 
 On a Mac, before the first call, open **System Settings > Privacy & Security > Screen & System Audio Recording** (**Screen Recording** on macOS 14), turn **Obsidian** on (add it with **+** if it is not listed, since macOS may never prompt), then quit and reopen Obsidian. Without it the recording refuses to start and the notice names this pane. **Settings > Diagnostics > System info** shows the macOS and Electron versions and why the output is refused.
 
@@ -116,9 +116,9 @@ Then, under **Multi-track recording** (leave **Include system audio** off):
 1. **Open the note** and place the cursor where the recording should go.
 2. **Start recording** with the ribbon microphone or **Start/stop recording**. The status bar shows the level meter and elapsed time.
 3. **Mark agenda items.** With **Markers and chapters** on (under **Audio player**), run **Add marker/chapter at current position** at each new topic. They become seek-bar ticks and a jump list. See [Markers and chapters](../audio-player.md#markers-and-chapters).
-4. **Pause** with **Pause/resume recording** during a break; the same file continues.
+4. **Pause** with **Pause/resume recording** during a break. The same file continues.
 5. **Stop.** The recording is saved and its embed inserted at the cursor.
-6. **Transcribe.** It starts by itself with **Transcribe after recording** on; otherwise run **Transcribe audio**. **Minimize** sends the job to the status bar; closing the dialog cancels it.
+6. **Transcribe.** It starts by itself with **Transcribe after recording** on. Otherwise run **Transcribe audio**. **Minimize** sends the job to the status bar. Closing the dialog cancels it.
 7. **Review the transcript.** Play the recording and click any timestamp to jump there. The [status-bar controls](../audio-player.md#playback-controls-in-the-status-bar) let you pause, skip, or drop a marker without scrolling back.
 
     ![Status-bar playback controls shown while reviewing a meeting recording, with skip, play or pause, stop, volume, marker, chapter, and the elapsed over total time](../images/status-bar-playback-controls.png)
@@ -162,9 +162,9 @@ A meeting can also be processed from a script: transcribed, named, chaptered and
 - **One person came back as two speakers** - give both rows the same name in **Rename speakers** and confirm the merge. It cannot be undone except by transcribing again.
 - **Play buttons in Rename speakers are greyed out** - the roster predates speaker samples. Transcribe again with diarization on.
 - **No summary** - check **LLM post-processing**, the **Summarize** task, and the engine's key under **Engines**.
-- **Summary cut off** - raise **Max output tokens**; the service names its own maximum if you go too high.
+- **Summary cut off** - raise **Max output tokens**. The service names its own maximum if you go too high.
 - **Poor accuracy in a noisy room** - [clean up the audio](../audio-cleanup.md) first, or use a better microphone.
-- **The job stopped when the dialog closed** - closing cancels; use **Minimize**.
+- **The job stopped when the dialog closed** - closing cancels. Use **Minimize**.
 - **Include system audio refuses to start on a Mac** - grant the Screen & System Audio Recording permission as described [above](#recording-a-call-with-its-remote-participants), or update macOS or the Obsidian installer as the row says. Until then, record through BlackHole.
 
 For System info and Debug mode, see [Troubleshooting](../troubleshooting.md).

@@ -1,6 +1,6 @@
 # Features overview
 
-Advanced Audio Recorder is a recording plugin for [Obsidian](https://obsidian.md) on desktop and mobile. It captures audio from one or many input devices, saves it in the format you choose, and adds an enhanced player, transcription, LLM post-processing, cleanup and diagnostics. This page is a map: one or two lines per feature and a link to the guide that covers it. A few features are desktop-only; see [Mobile support](mobile-support.md).
+Advanced Audio Recorder is a recording plugin for [Obsidian](https://obsidian.md) on desktop and mobile. It captures audio from one or many input devices, saves it in the format you choose, and adds an enhanced player, transcription, LLM post-processing, cleanup and diagnostics. This page is a map: one or two lines per feature and a link to the guide that covers it. A few features are desktop-only. See [Mobile support](mobile-support.md).
 
 - [Recording](#recording)
 - [Working with audio files](#working-with-audio-files)
@@ -12,14 +12,14 @@ Advanced Audio Recorder is a recording plugin for [Obsidian](https://obsidian.md
 
 ## Recording
 
-- **Record and save.** Start and stop from the ribbon microphone or **Start/stop recording**; the status bar shows the state with **Pause** and **Stop**. The file is saved in the background, so the next recording can start at once, and an embed is inserted in your vault's link format. **Select audio input device** switches the microphone. [Recording](recording.md)
-- **Pause and resume** with **Pause/resume recording** or the status bar; paused time is not counted. [Recording](recording.md#pausing-and-resuming)
-- **Markers while recording.** Drop a bookmark or chapter at the live position from the status bar or a command; the time is frozen when you press it. [Recording](recording.md#marking-moments-while-recording)
-- **Crash recovery.** Recordings are journaled to disk; after a crash, power loss or the phone closing the app, the next launch offers **Recover audio**, **Discard** or **Decide later**. [Recording](recording.md#crash-recovery)
+- **Record and save.** Start and stop from the ribbon microphone or **Start/stop recording**. The status bar shows the state with **Pause** and **Stop**. The file is saved in the background, so the next recording can start at once, and an embed is inserted in your vault's link format. **Select audio input device** switches the microphone. [Recording](recording.md)
+- **Pause and resume** with **Pause/resume recording** or the status bar. Paused time is not counted. [Recording](recording.md#pausing-and-resuming)
+- **Markers while recording.** Drop a bookmark or chapter at the live position from the status bar or a command. The time is frozen when you press it. [Recording](recording.md#marking-moments-while-recording)
+- **Crash recovery.** Recordings are journaled to disk. After a crash, power loss or the phone closing the app, the next launch offers **Recover audio**, **Discard** or **Decide later**. [Recording](recording.md#crash-recovery)
 - **Automatic splitting** saves a long recording as fixed-length parts while it runs, on desktop and mobile. [Splitting](splitting.md#automatic-splitting-during-recording)
 - **System audio beside the microphone.** **Include system audio** records the computer's own output (the remote side of a call) mixed with the microphone, on Windows and macOS 14.2+. [Recording](recording.md#recording-this-computers-own-output)
 - **Multi-track recording** from up to 8 devices at once, mixed into one file or saved one file per track. [Multi-track recording](multi-track-recording.md)
-- **Formats.** WebM (default), OGG, WAV, MP3, FLAC, MP4, M4A and AAC; offline formats are re-encoded after you stop and marked `(offline)`. [Formats](formats.md)
+- **Formats.** WebM (default), OGG, WAV, MP3, FLAC, MP4, M4A and AAC. Offline formats are re-encoded after you stop and marked `(offline)`. [Formats](formats.md)
 - **Input processing and live feedback.** Noise suppression, echo cancellation and gain control, a level meter, live stats, and a draggable recording banner on mobile. [Recording](recording.md#live-feedback)
 
 ## Working with audio files
@@ -52,7 +52,7 @@ Every action below is in the context menu of an audio file, its embed and its pl
 - **Speakers.** Diarization on four engines, **Rename speakers** with a sample of each voice, participant profiles, and fixing a line given to the wrong speaker or cut into several. [Speakers](transcription-speakers.md)
 - **Dictionary** of names and terms that biases recognition. [Dictionary](transcription-dictionary.md)
 - **Presets** keep every run setting for a kind of recording, as a profile or a template file. [Presets](transcription-presets.md)
-- **Transcription queue** for a whole folder, with a cost preview; it survives a restart. **Transcribe the parts that failed** re-sends only the missing parts. [Transcription](transcription.md)
+- **Transcription queue** for a whole folder, with a cost preview. It survives a restart. **Transcribe the parts that failed** re-sends only the missing parts. [Transcription](transcription.md)
 - **LLM post-processing** cleans up, summarizes, translates or applies your own instruction, with OpenAI, Anthropic, Gemini, Mistral or DeepSeek and named prompt profiles per task. [LLM post-processing](llm-post-processing.md)
 - **Note templates** shape a transcript into a structured note with properties, sections and the transcript itself. [Note templates](note-templates.md)
 - **Auto chapters** has an LLM divide a transcribed recording into titled chapters, after each transcription or on demand. [Transcription](transcription.md#auto-chapters)

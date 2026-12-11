@@ -53,7 +53,7 @@ What stops a participant from moving on, as they said it. Name who is blocked.
 
 How a template degrades:
 
-- A failed call empties only its own parts; the rest is written and a notice names what is missing. Only if every call fails is the plain transcript kept.
+- A failed call empties only its own parts. The rest is written and a notice names what is missing. Only if every call fails is the plain transcript kept.
 - A part naming a missing profile is left out, with a notice.
 - A template that cannot be rendered (e.g. two parts with one name), or no template selected, keeps the plain transcript, with a notice.
 
@@ -61,16 +61,16 @@ How a template degrades:
 
 | Setting of a part        | What it does                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format="..."`           | The part's format (below); `prose` by default                                                                                              |
+| `format="..."`           | The part's format (below). `prose` by default                                                                                              |
 | `max=5`                  | Most items a list keeps                                                                                                                    |
 | `empty="remove"`         | When nothing was found: `remove` (default) drops the part with the heading above it, `keep` leaves it empty, other text is written instead |
-| `profile="Action items"` | Instruction from a custom, summary or cleanup prompt profile of that name (looked up in that order); not together with a typed instruction |
+| `profile="Action items"` | Instruction from a custom, summary or cleanup prompt profile of that name (looked up in that order). Not together with a typed instruction |
 | `language="German"`      | Writes this part in another language                                                                                                       |
 | `separate=true`          | Asks for the part in its own call                                                                                                          |
-| `callout="success"`      | Puts the result in a callout; `title="..."` and `folded=true` shape it                                                                     |
+| `callout="success"`      | Puts the result in a callout. `title="..."` and `folded=true` shape it                                                                     |
 | `property="summary"`     | Writes the result to that note property instead of the body ([below](#properties-and-a-note-of-its-own))                                   |
 | `inline=false`           | Keeps the part out of its place, so `{{parts.title}}` can write it elsewhere, e.g. in a heading                                            |
-| `model=false`            | Uses the part's body (with run facts filled in) as its result; no model call                                                               |
+| `model=false`            | Uses the part's body (with run facts filled in) as its result. No model call                                                               |
 
 Each format, with the model's answer and the Markdown the plugin writes:
 
@@ -79,7 +79,7 @@ Each format, with the model's answer and the Markdown the plugin writes:
 | `prose`     | `"The deck is late, and Ben sends it on Friday."`                     | The paragraph                                              |                                                                                                |
 | `bullets`   | `["The deck is late", "Ben sends it on Friday"]`                      | `- The deck is late` …                                     |                                                                                                |
 | `numbered`  | `["Export the slides", "Send them to the client"]`                    | `1. Export the slides` …                                   |                                                                                                |
-| `tasks`     | `[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]`  | `- [ ] Send the deck (Ben, due 2026-10-01)`                | `style="dataview"`: `[owner:: Ben] [due:: 2026-10-01]`; `style="tasks"`: `(Ben) 📅 2026-10-01` |
+| `tasks`     | `[{ "text": "Send the deck", "owner": "Ben", "due": "2026-10-01" }]`  | `- [ ] Send the deck (Ben, due 2026-10-01)`                | `style="dataview"`: `[owner:: Ben] [due:: 2026-10-01]`. `style="tasks"`: `(Ben) 📅 2026-10-01` |
 | `decisions` | `[{ "decision": "Ship Friday", "reason": "QA is done" }]`             | `- **Ship Friday**: QA is done`                            |                                                                                                |
 | `terms`     | `[{ "term": "OKR", "definition": "Objectives and key results" }]`     | `- **OKR**: Objectives and key results`                    | `layout="table"` writes a Term / Definition table                                              |
 | `outline`   | `[{ "title": "Budget", "points": ["Over by 5%", "Freeze hiring"] }]`  | `- **Budget**` with the points nested under it             |                                                                                                |
@@ -247,7 +247,7 @@ The deck is late, and Ben sends it on Friday.
 
 </details>
 
-A `terms` part's new terms are [offered to the dictionary](transcription-dictionary.md#terms-a-note-template-collected) after a transcription run. A `tasks` part follows the **Task style** setting unless it sets `style`; it starts as plain text because the plugin cannot tell which syntax your Tasks plugin uses.
+A `terms` part's new terms are [offered to the dictionary](transcription-dictionary.md#terms-a-note-template-collected) after a transcription run. A `tasks` part follows the **Task style** setting unless it sets `style`. It starts as plain text because the plugin cannot tell which syntax your Tasks plugin uses.
 
 **Robustness.** Answers in the wrong shape are repaired where possible: a list sent as one string of lines, strings instead of objects (`terms` and `decisions` split at the first colon), a single object instead of a list, leftover list markers or checkboxes, a timestamp in brackets (`[1:05]`). Table columns are padded to the widest cell as shown on screen. A `[[link]]` the model writes is kept as text (a model never links or creates notes), `|` and line breaks cannot break a table row, and a due date that is not a calendar date (`next week`) is left out.
 
@@ -257,12 +257,12 @@ A `terms` part's new terms are [offered to the dictionary](transcription-diction
 
 | Setting                              | What it does                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------- |
-| `callout="quote"`                    | Whole transcript in a callout of that type; `callout=true` uses `note` |
+| `callout="quote"`                    | Whole transcript in a callout of that type. `callout=true` uses `note` |
 | `title="Transcript"`, `folded=true`  | Callout title, and whether it starts closed                            |
-| `timestamps=false`, `speakers=false` | Leaves timestamps or speakers off every line; `true` forces them on    |
+| `timestamps=false`, `speakers=false` | Leaves timestamps or speakers off every line. `true` forces them on    |
 | `chapters=true`, `chapters=2`        | Sections under the chapters, headed at that level (`true` = level 3)   |
 
-`chapters=` needs existing chapters, so it splits only when you [structure an existing transcript](#structuring-a-transcript-you-already-have); a transcription run makes chapters after the note.
+`chapters=` needs existing chapters, so it splits only when you [structure an existing transcript](#structuring-a-transcript-you-already-have). A transcription run makes chapters after the note.
 
 A folded callout keeps a long meeting to one line below the summary. Renaming speakers, splitting or merging lines and filling in failed parts still work inside it, because the template's choices are recorded with the note.
 
@@ -270,7 +270,7 @@ A folded callout keeps a long meeting to one line below the summary. Renaming sp
 
 ![The same callout open, each line starting with a timecode link to its moment, the speaker in bold and what they said](images/transcript-callout-open.png)
 
-For a shape of your own, repeat over `turns` (each has `speaker`, `start` in seconds, `timecode` like `1:05`, `link` and `text`; consecutive lines of one speaker are merged as your settings merge them):
+For a shape of your own, repeat over `turns` (each has `speaker`, `start` in seconds, `timecode` like `1:05`, `link` and `text`, consecutive lines of one speaker are merged as your settings merge them):
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -279,11 +279,11 @@ For a shape of your own, repeat over `turns` (each has `speaker`, `start` in sec
 {{/each}}
 ```
 
-The transcript can be written only once; twice or inside a repeat is an error.
+The transcript can be written only once. Twice or inside a repeat is an error.
 
 ## Shipped templates
 
-Five templates ship with the plugin, plus the **Action items** custom prompt profile four of them use. None is selected: pick one under **Note template profiles** or copy and edit it. An older install receives each once; your edits are kept and deleted ones do not return.
+Five templates ship with the plugin, plus the **Action items** custom prompt profile four of them use. None is selected: pick one under **Note template profiles** or copy and edit it. An older install receives each once. Your edits are kept and deleted ones do not return.
 
 | Template                    | Parts                                                                                             | Transcript                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -316,7 +316,7 @@ Thursday, 26 November 2026 · 12:41 · Anna, Ben
 
 ## Properties and a note of its own
 
-`property="name"` writes a part's result to the note's frontmatter as text, so Dataview or Bases can read it. Nothing of the part (heading included) stays in the body unless the template writes `{{parts.name}}`. Other properties are kept; an empty result leaves the property as it was. With `model=false` a part turns a run fact into a property without a model call:
+`property="name"` writes a part's result to the note's frontmatter as text, so Dataview or Bases can read it. Nothing of the part (heading included) stays in the body unless the template writes `{{parts.name}}`. Other properties are kept. An empty result leaves the property as it was. With `model=false` a part turns a run fact into a property without a model call:
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -327,12 +327,12 @@ The one decision the meeting took, in a sentence.
 {{#part "people" property="participants" model=false}}{{join participants ", "}}{{/part}}
 ```
 
-Reading a property sends its value to the model; writing one sends nothing.
+Reading a property sends its value to the model. Writing one sends nothing.
 
 **Template output** (in the settings, and per run in the **Transcribe** dialog):
 
-- **Into the recording's note** (default): inserted under the **Transcript heading**; properties go to that note.
-- **As a note of its own**: a note next to the recording named after it and the template (`standup - Daily sync.md`, numbered if taken), linked under the **Transcript heading** of the recording's note; properties go to the new note.
+- **Into the recording's note** (default): inserted under the **Transcript heading**. Properties go to that note.
+- **As a note of its own**: a note next to the recording named after it and the template (`standup - Daily sync.md`, numbered if taken), linked under the **Transcript heading** of the recording's note. Properties go to the new note.
 
 ![The LLM post-processing settings with Task set to Structure with a template, the Note template profile row set to Weekly sync, and the Template output row set to Into the recording's note](images/settings-llm-template-output.png)
 
@@ -356,10 +356,10 @@ With [Templater](https://github.com/SilentVoid13/Templater) enabled, a template 
 - **Commands are code on your device.** Read a shared template's commands before using it.
 - They run only on the template's own text, never on the transcript or model output. Templater itself can still run other text: through `tp.file.include` (include only your own notes), and with its **Trigger Templater on new file creation** on, on every new note, including transcript files and notes of their own, so add your recordings folder to Templater's **Excluded folders**.
 - `tp.file` is the note the recording is in. A recording in no note has nothing to run for: the commands stay as typed, with a notice.
-- A command may rename or move the note; the run writes where it ended up. Prompt-profile notes named only by command output are read after the commands run.
+- A command may rename or move the note. The run writes where it ended up. Prompt-profile notes named only by command output are read after the commands run.
 - `tp.file.cursor` stays as text, and `tp.hooks.on_all_templates_executed` waits for Templater's own next template.
-- A template the commands leave empty writes no note (a transcription keeps the transcript; **Structure transcript** writes nothing), with a notice.
-- Without Templater, or when one command fails, all commands stay as typed (with Templater's error in the notice); what a command already did, such as a rename, is not undone. Conditions in commands then do not apply, so their parts are asked for. The cost estimate and the page's check read the template as typed.
+- A template the commands leave empty writes no note (a transcription keeps the transcript, **Structure transcript** writes nothing), with a notice.
+- Without Templater, or when one command fails, all commands stay as typed (with Templater's error in the notice). What a command already did, such as a rename, is not undone. Conditions in commands then do not apply, so their parts are asked for. The cost estimate and the page's check read the template as typed.
 
 ## Which template a run applies
 
@@ -368,9 +368,9 @@ When a run writes into a note, the first of these that decides wins:
 1. **A pick for this run**: in the **Transcribe** or **Structure transcript with a template** dialog, or `template=` on the command line.
 2. **The text of a [template-file preset](transcription-presets.md#presets-kept-as-template-files)** the run uses (named _carried by the run preset's template file_).
 3. **The note's `note-template` property**, naming a template (any case). An unknown name falls back to the selected template, with a notice. With none selected, **Structure transcript** and `structure` fall back to the recording's last template, else the first.
-4. **A tag of the note** declared under a template's **Apply to notes tagged**. Nested tags count (`meeting` covers `#meeting/weekly`); among several, the first template in the list wins.
-5. **A folder** declared under **Apply to notes in folder**, including subfolders (`Meetings` covers `Meetings/2026/standup.md`, not `Meetings old/`); the deepest declared folder wins.
-6. **The template the settings or the run preset select** (named _selected in the settings or the run preset_); a note's rule beats a preset's template.
+4. **A tag of the note** declared under a template's **Apply to notes tagged**. Nested tags count (`meeting` covers `#meeting/weekly`). Among several, the first template in the list wins.
+5. **A folder** declared under **Apply to notes in folder**, including subfolders (`Meetings` covers `Meetings/2026/standup.md`, not `Meetings old/`). The deepest declared folder wins.
+6. **The template the settings or the run preset select** (named _selected in the settings or the run preset_). A note's rule beats a preset's template.
 
 <!-- prettier-ignore -->
 ```yaml
@@ -379,7 +379,7 @@ note-template: Weekly sync
 ---
 ```
 
-Tags and folders are declared on the template's own page, so a rule cannot outlive its template. The note's words are never read for matching. The dialogs open on the chosen template and say why (_Applies, picked by the folder Meetings._); picking another wins for that run. Runs without a dialog (transcribe-on-save, the queue, the command line) name the template and reason in a notice afterwards.
+Tags and folders are declared on the template's own page, so a rule cannot outlive its template. The note's words are never read for matching. The dialogs open on the chosen template and say why (_Applies, picked by the folder Meetings._). Picking another wins for that run. Runs without a dialog (transcribe-on-save, the queue, the command line) name the template and reason in a notice afterwards.
 
 ## Structuring a transcript you already have
 
@@ -388,8 +388,8 @@ Tags and folders are declared on the template's own page, so a rule cannot outli
 ![The Structure transcript with a template dialog for a recording, with the Note template row set to Weekly sync, the Template output row set to Into the recording's note, the note the result is inserted into, and the estimated cost of the template's calls for a ten-minute transcript above the Structure and Cancel buttons](images/dialog-structure-transcript.png)
 
 - It finds the transcript as [Generate chapters](transcription.md#auto-chapters) does (recorded outputs first, then files and notes nearby).
-- It opens on the template the note calls for, else the one last used for this recording, else the selected one; shows the cost; and writes where **Template output** says (into the note the recording was reached through, or a note of its own; a recording reached without a note always gets one).
-- It stays open with **Cancel** while the model works; closing cancels. Without a transcript or any template it says which is missing.
+- It opens on the template the note calls for, else the one last used for this recording, else the selected one. Shows the cost. And writes where **Template output** says (into the note the recording was reached through, or a note of its own, a recording reached without a note always gets one).
+- It stays open with **Cancel** while the model works. Closing cancels. Without a transcript or any template it says which is missing.
 
 Differences from a template applied during transcription:
 

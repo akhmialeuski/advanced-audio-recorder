@@ -10,7 +10,7 @@ A preset keeps every option of one kind of recording under a name: the engine an
 
 ![The Transcribe audio dialog with the Polish lesson preset picked in the Preset row and the Language row below it holding pl, uk](images/transcription-dialog-preset.png)
 
-- Picking a preset sets every row, **More options** included. A second pick keeps nothing of the first; **Default (general settings)** goes back to the settings as they stand.
+- Picking a preset sets every row, **More options** included. A second pick keeps nothing of the first. **Default (general settings)** goes back to the settings as they stand.
 - A row changed after the pick applies to this run only, and the **Preset** row names what changed. **Update preset** (save icon) stores those changes in the preset.
 - **Save as a new preset** (copy icon) stores the dialog's options under a new name. The quickest way to make a preset: set the dialog up once, then save.
 - **Edit presets** (gear icon) opens the settings.
@@ -26,13 +26,13 @@ Presets live in **Settings > Advanced Audio Recorder > Transcription > Presets**
 ![The Presets block with Default preset set to Default (general settings) and the Transcription presets entry showing 1 preset](images/settings-presets.png)
 
 - The list shows each preset's engine, language, speaker labels, task and chapters. **Add profile** creates one holding the current settings.
-- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings; the model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page.
-- Renaming a participant, dictionary, prompt or chapter profile renames it in every preset; deleting one leaves those presets with none of that kind.
+- A preset's page has a row for every option, grouped as **Recognition**, **Advanced**, **Transcript output**, **LLM post-processing** and **Chapters**. Picking an engine gives the preset that engine's model from the settings. The model rows offer the models listed under **Engines**. **Duplicate profile**, rename and delete are on the page.
+- Renaming a participant, dictionary, prompt or chapter profile renames it in every preset. Deleting one leaves those presets with none of that kind.
 - A preset holds every option, so changing the general settings does not change it. A preset saved by an earlier version, which named only some options, is completed on load with what its run used then.
 
 ![The page of the Polish lesson preset with its Default preset switch on, the Source row set to typed text, and the Recognition block holding Google Gemini as the Transcription engine, gemini-4-hydrogen as the Transcription model, pl, uk as the languages and speaker diarization on](images/settings-preset-page.png)
 
-A preset is stored as text, one `name: value` per line, with the names the [transcribe command](command-line.md) takes; `#` starts a remark. Like a glossary it can be [read from a note](transcription-dictionary.md#profiles-read-from-a-note); its page then shows the note. Text that does not parse is shown as text with what is wrong.
+A preset is stored as text, one `name: value` per line, with the names the [transcribe command](command-line.md) takes. `#` starts a remark. Like a glossary it can be [read from a note](transcription-dictionary.md#profiles-read-from-a-note). Its page then shows the note. Text that does not parse is shown as text with what is wrong.
 
 ```text
 engine: gemini
@@ -48,7 +48,7 @@ The plugin ships a **Language lesson** preset (Google Gemini, speaker labels, th
 
 ## Presets kept as template files
 
-A preset can be a **template file**: a note holding both the run's options and the [note template](note-templates.md) its transcript is structured with, edited together so they cannot drift apart. Set **Source** to **Template file** and pick the file in the **Template file** row; **Open template file** opens it. The plugin never writes to the file, reads it again at each run and follows renames and moves.
+A preset can be a **template file**: a note holding both the run's options and the [note template](note-templates.md) its transcript is structured with, edited together so they cannot drift apart. Set **Source** to **Template file** and pick the file in the **Template file** row. **Open template file** opens it. The plugin never writes to the file, reads it again at each run and follows renames and moves.
 
 ![The page of the Daily sync preset with the Source row set to Template file and naming Templates/Daily sync.md, the Template file row holding that path, the Open template file row, and the Recognition block shown read-only, where Transcription engine, Language, Speaker diarization and Participant profile say Set by the template file and Transcription model, Translate speech to English and Word-level timestamps say Not in the file: follows the general settings](images/settings-preset-template-file.png)
 
@@ -80,9 +80,9 @@ The main decisions of the sync.
 - **Options the file leaves out follow the general settings** (a typed preset states every option).
 - **Text below the properties structures the transcript**: the run turns on LLM post-processing with the note-template task and applies the file's text. An `aar` key for `postprocess`, `task` or `template` decides instead (`task: summary` summarizes). A file with no text only sets options.
 - **The file's template comes first**, before the note's `note-template` property, tags and folders. A template picked in the dialog or with `template=` still wins (see [Which template a run applies](note-templates.md#which-template-a-run-applies)).
-- **Values** are written as the command line takes them: `true` is `on`, `[pl, uk]` is `pl, uk`. Unknown keys and refused values are shown on the page; invalid YAML is reported with line and column, and an `aar` holding a single value instead of keys says so.
+- **Values** are written as the command line takes them: `true` is `on`, `[pl, uk]` is `pl, uk`. Unknown keys and refused values are shown on the page. Invalid YAML is reported with line and column, and an `aar` holding a single value instead of keys says so.
 - **The page is read-only** and says for each option whether it is _Set by the template file._, _Set by the file's note template._ or _Not in the file: follows the general settings._ **Template variables** checks the file's text like any note template.
-- **In the dialog** the **Preset** row names the file and says which options follow the general settings. **Update preset** is off (the options live in the file); **Save as a new preset** saves a typed preset.
-- `preset=<name>` on the command line runs it the same way; an option typed beside it wins.
+- **In the dialog** the **Preset** row names the file and says which options follow the general settings. **Update preset** is off (the options live in the file). **Save as a new preset** saves a typed preset.
+- `preset=<name>` on the command line runs it the same way. An option typed beside it wins.
 
-Until a file is picked, the preset keeps its typed options and nothing is stored, so closing the settings returns the page to where it was. Switching **Source** back to **Typed text** keeps the file's options as typed options; the template stays in the file.
+Until a file is picked, the preset keeps its typed options and nothing is stored, so closing the settings returns the page to where it was. Switching **Source** back to **Typed text** keeps the file's options as typed options. The template stays in the file.

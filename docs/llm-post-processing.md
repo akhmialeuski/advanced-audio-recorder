@@ -27,7 +27,7 @@ It runs on every transcription while enabled: transcribe-after-recording, the co
 ## Enabling it
 
 1. Open **Settings > Advanced Audio Recorder**.
-2. Turn on **Enable transcription**; the block is hidden while it is off.
+2. Turn on **Enable transcription**. The block is hidden while it is off.
 3. Go to the **LLM post-processing** block, below **Transcript output** and **Auto chapters**.
 4. Turn on **LLM post-processing**. The task, prompt profiles and engine appear below it.
 
@@ -37,14 +37,14 @@ Pick one in **Post-processing task**:
 
 | Task                          | What it does                                                                                          | What it preserves                                                                          |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| **Clean up** (default)        | Fixes punctuation, capitalization and obvious recognition errors, adds paragraph breaks, drops filler | Exact wording and meaning, speaker labels and timestamps on their lines; replaces the body |
+| **Clean up** (default)        | Fixes punctuation, capitalization and obvious recognition errors, adds paragraph breaks, drops filler | Exact wording and meaning, speaker labels and timestamps on their lines. Replaces the body |
 | **Summarize**                 | Key points and action items as bullet lists under short headings                                      | Written as `### Summary` above `### Transcript`, which is unchanged                        |
-| **Translate**                 | The transcript in another language, one line per segment                                              | Original kept; translation written beside it with the same timings                         |
-| **Custom**                    | Your instruction, sent verbatim; the reply replaces the body                                          | Whatever your instruction says                                                             |
+| **Translate**                 | The transcript in another language, one line per segment                                              | Original kept. Translation written beside it with the same timings                         |
+| **Custom**                    | Your instruction, sent verbatim. The reply replaces the body                                          | Whatever your instruction says                                                             |
 | **Structure with a template** | The model fills a note template's parts (summary, action items, …)                                    | The transcript, wherever the template writes `{{transcript}}`                              |
 
 - **Summarize** is generated from plain text (no timestamps or links are sent to the model).
-- **Translate** goes into **Translate into** (English when empty). A file destination gets a second file named after the language (`recording.Spanish.srt`); a note gets the translation under a heading of its language. The pass sends numbered segments with their speakers and maps answers back by number, while the plugin keeps start, end and speaker, so **SRT and VTT come out translated with identical timecodes**. Long transcripts go in several calls sized to the output limit; a call whose line count does not match is asked once more, then those segments keep their original text. Unlike the engine's [speech translation](transcription.md#whisper-api-openai-compatible) (English only, Whisper API only), this works for any language on any engine.
+- **Translate** goes into **Translate into** (English when empty). A file destination gets a second file named after the language (`recording.Spanish.srt`). A note gets the translation under a heading of its language. The pass sends numbered segments with their speakers and maps answers back by number, while the plugin keeps start, end and speaker, so **SRT and VTT come out translated with identical timecodes**. Long transcripts go in several calls sized to the output limit. A call whose line count does not match is asked once more, then those segments keep their original text. Unlike the engine's [speech translation](transcription.md#whisper-api-openai-compatible) (English only, Whisper API only), this works for any language on any engine.
 - **Custom** adds nothing: no language clause, only the [run facts](#facts-of-the-run-in-a-prompt) you name. State the language and format you want.
 - **Structure with a template** is described in [Note templates](note-templates.md): parts and formats, the transcript in a callout, shipped templates, properties, Templater, which template a note gets, and structuring an existing transcript.
 
@@ -57,8 +57,8 @@ Each task has a catalogue of named prompts, shown below **Post-processing task**
 | **Clean up**                  | **Cleanup prompt profiles**     | Transcript language (or every language of a mixed transcript) appended automatically |
 | **Summarize**                 | **Summary prompt profiles**     | Transcript language appended automatically                                           |
 | **Translate**                 | **Translation prompt profiles** | **Translate into** language appended automatically                                   |
-| **Custom**                    | **Custom instruction profiles** | Nothing appended; include your own language directive                                |
-| **Structure with a template** | **Note template profiles**      | Model told to write in the transcript's language; a part's `language` overrides it   |
+| **Custom**                    | **Custom instruction profiles** | Nothing appended. Include your own language directive                                |
+| **Structure with a template** | **Note template profiles**      | Model told to write in the transcript's language. A part's `language` overrides it   |
 
 - A profile is a page with the prompt, a switch (named after the task) making it the one in use, and rename and delete, like dictionary and participant profiles. Clean up, Summarize and Custom each ship a **Default** profile, and **Clean up** also ships **Language lesson** (not in use until picked). Translate ships none, so it starts on None and uses the built-in prompt. A prompt from an older version moved into **Default**.
 - Add profiles for what you run: a cleanup for interviews and one for lectures, a summary for standups and one for client calls.
@@ -73,7 +73,7 @@ The transcript mixes uk, pl. Keep every line in the language it is written in, a
 
 ### Facts of the run in a prompt
 
-Prompts can name facts of the run in double braces, filled in just before sending, in the note templates' [Handlebars](https://handlebarsjs.com/) notation (core Templates date notation accepted too). This works in cleanup, summary, translation, custom and chapter guidance prompts, for the task that runs. Chapters made after a run see the note the run wrote to; chapters generated later see only the recording (so `{{title}}` is the recording's name and properties are empty).
+Prompts can name facts of the run in double braces, filled in just before sending, in the note templates' [Handlebars](https://handlebarsjs.com/) notation (core Templates date notation accepted too). This works in cleanup, summary, translation, custom and chapter guidance prompts, for the task that runs. Chapters made after a run see the note the run wrote to. Chapters generated later see only the recording (so `{{title}}` is the recording's name and properties are empty).
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -89,8 +89,8 @@ The project is {{properties.project}}.
 | `{{recordingName}}`     | File name of the recording                                           |
 | `{{recordingPath}}`     | Vault path of the recording                                          |
 | `{{recordingLink}}`     | A link to the recording                                              |
-| `{{recordedAt}}`        | When it was recorded; format with `{{date recordedAt format="..."}}` |
-| `{{durationSeconds}}`   | Length in seconds; `{{duration}}` writes `1:02:05`                   |
+| `{{recordedAt}}`        | When it was recorded. Format with `{{date recordedAt format="..."}}` |
+| `{{durationSeconds}}`   | Length in seconds. `{{duration}}` writes `1:02:05`                   |
 | `{{language}}`          | Transcript language, when the engine reported it                     |
 | `{{participants}}`      | Names of the run's participant profile (list)                        |
 | `{{speakers}}`          | Distinct speakers of the transcript (list)                           |
@@ -98,13 +98,13 @@ The project is {{properties.project}}.
 | `{{tags}}`              | Tags of the note (list)                                              |
 | `{{properties.<name>}}` | One property of the note                                             |
 
-Write lists with `{{join participants ", "}}` or `{{#each participants}}...{{/each}}`; `{{#if ...}}...{{else}}...{{/if}}` drops a sentence when a fact is missing. Helpers (from obsidian-citation-extended): `eq`, `ne`, `gt`, `lt`, `and`, `or`, `not`, `default`, `upper`, `lower`, `trim`, `truncate`, `replace`, `join`, `split`, `quote`, `date`, `time`, `duration`.
+Write lists with `{{join participants ", "}}` or `{{#each participants}}...{{/each}}`. `{{#if ...}}...{{else}}...{{/if}}` drops a sentence when a fact is missing. Helpers (from obsidian-citation-extended): `eq`, `ne`, `gt`, `lt`, `and`, `or`, `not`, `default`, `upper`, `lower`, `trim`, `truncate`, `replace`, `join`, `split`, `quote`, `date`, `time`, `duration`.
 
 - **Only properties a prompt names are read** and sent.
-- **Unknown names are sent as typed**, so a JSON example like `{"owner": "{{owner}}"}` survives; single braces are never touched.
+- **Unknown names are sent as typed**, so a JSON example like `{"owner": "{{owner}}"}` survives. Single braces are never touched.
 - **A prompt that cannot be filled in is sent as typed**, with a notice.
 
-The **Template variables** row on a profile page reports the first problem with its line and column as you type; opening it lists every variable and helper with examples and a **Copy list** button.
+The **Template variables** row on a profile page reports the first problem with its line and column as you type. Opening it lists every variable and helper with examples and a **Copy list** button.
 
 ![A cleanup prompt profile page with Source set to Typed text and the prompt typed into the settings, under a description naming the facts of the run the prompt can use](images/settings-llm-prompt-editor.png)
 
@@ -118,7 +118,7 @@ Used when no profile is selected or it is empty. Cleanup and summary get the lan
 
 > You are an expert transcription editor. You are given a raw, machine-generated transcript. Correct punctuation, capitalization, and obvious speech-to-text errors; insert sensible paragraph breaks; and remove filler artifacts only when they add no meaning. Do NOT summarize, translate, paraphrase, add, or omit content - preserve the speaker's exact wording and meaning. Preserve any speaker labels and timestamps exactly as they appear, keeping each on its original line. Return only the corrected transcript with no preamble.
 
-**Language lesson** (second cleanup profile; see the [language lesson guide](use-cases/language-lesson.md)):
+**Language lesson** (second cleanup profile, see the [language lesson guide](use-cases/language-lesson.md)):
 
 ```text
 You are an expert multilingual transcription editor. The transcript is a recording of a language lesson: a student learning a language talks with a tutor, and both switch between the language being learned and a language they share, between sentences or inside one sentence.
@@ -158,7 +158,7 @@ Return only the cleaned transcript, with no preamble and no code fence.
 
 ## Providers and models
 
-**Post-processing engine** only chooses the service; its endpoint, key and models are set once on its page under **Engines**, shared with every job that calls it. Other LLM jobs have their own engine rows: **Chapters engine** (auto chapters), **Context agents engine** (two-pass), and **Quick note rewrite engine** beside **Quick note transcription engine** ([Quick notes](quick-notes.md)). So a run can summarize with one service and title chapters with another.
+**Post-processing engine** only chooses the service. Its endpoint, key and models are set once on its page under **Engines**, shared with every job that calls it. Other LLM jobs have their own engine rows: **Chapters engine** (auto chapters), **Context agents engine** (two-pass), and **Quick note rewrite engine** beside **Quick note transcription engine** ([Quick notes](quick-notes.md)). So a run can summarize with one service and title chapters with another.
 
 | Provider               | Default model           | Seeded catalogue                                                                                                          | Default base URL                            |
 | ---------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -168,9 +168,9 @@ Return only the cleaned transcript, with no preamble and no code fence.
 | **Mistral**            | `mistral-medium-latest` | `mistral-medium-latest`, `mistral-small-latest`, `mistral-large-latest`                                                   | `https://api.mistral.ai/v1`                 |
 | **DeepSeek**           | `deepseek-flash`        | `deepseek-flash`, `deepseek-v4-pro`                                                                                       | `https://api.deepseek.com`                  |
 
-- The **Model** row works as for transcription models ([Model picker](transcription.md#model-picker-and-language)); its description links the provider's model list ([OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Mistral](https://docs.mistral.ai/getting-started/models/models_overview), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing)). Each provider keeps its own catalogue and selection.
+- The **Model** row works as for transcription models ([Model picker](transcription.md#model-picker-and-language)). Its description links the provider's model list ([OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Mistral](https://docs.mistral.ai/getting-started/models/models_overview), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing)). Each provider keeps its own catalogue and selection.
 - **Base URL**: each provider keeps its own, so a gateway URL survives switching engines. Change it only for an OpenAI-compatible gateway or proxy.
-- **DeepSeek** speaks the OpenAI chat format: `deepseek-flash` for everyday work, `deepseek-v4-pro` for harder prompts at about four times the price. Retired ids (`deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`) are not seeded because requests naming them fail. The estimate uses the weekday peak rate (01:00-04:00 and 06:00-10:00 UTC); off-peak costs about half, less with prompt-cache hits.
+- **DeepSeek** speaks the OpenAI chat format: `deepseek-flash` for everyday work, `deepseek-v4-pro` for harder prompts at about four times the price. Retired ids (`deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`) are not seeded because requests naming them fail. The estimate uses the weekday peak rate (01:00-04:00 and 06:00-10:00 UTC). Off-peak costs about half, less with prompt-cache hits.
 
 ![OpenAI engine settings with the base URL, API key keychain picker, model picker and max output tokens rows](images/settings-llm-provider-model.png)
 
@@ -200,8 +200,8 @@ Guides: [Anthropic](use-cases/anthropic-api-key.md) · [OpenAI / Whisper](use-ca
 | --------------------- | ---------- | ------------------------- |
 | **Max output tokens** | 512-200000 | 4096 (64000 for DeepSeek) |
 
-- Any whole number is accepted, so budgets from a model's docs (8000, 32000, 128000) can be typed in. The upper bound only guards against typos; the model's own limit is the real one, and a budget above it is refused by the service, which names its maximum.
-- When the reply hits the cap it is **truncated, the step fails and the raw transcript is kept**. Higher caps cost more and take longer. Summaries fit the default; **Clean up** and **Translate** rewrite the whole transcript and need more.
+- Any whole number is accepted, so budgets from a model's docs (8000, 32000, 128000) can be typed in. The upper bound only guards against typos. The model's own limit is the real one, and a budget above it is refused by the service, which names its maximum.
+- When the reply hits the cap it is **truncated, the step fails and the raw transcript is kept**. Higher caps cost more and take longer. Summaries fit the default. **Clean up** and **Translate** rewrite the whole transcript and need more.
 - On OpenAI-compatible endpoints the budget is first sent under the original field name and, only if the endpoint refuses it by name, under OpenAI's current one. (A server that silently drops an unknown field would otherwise lose the truncation guard.) The answer is remembered per endpoint.
 
 ### How large to set it
@@ -223,14 +223,14 @@ LLM post-processing failed; saving the raw transcript. DeepSeek stopped at its o
 
 ## Worked examples
 
-Illustrative; wording depends on the model and prompt. Raw transcript:
+Illustrative. Wording depends on the model and prompt. Raw transcript:
 
 ```text
 so um yeah i think the the main thing is we need to ship the the beta by friday and uh
 get feedback from the the early users before we lock the api
 ```
 
-After **Clean up** (wording kept; punctuation, filler and doubled words fixed; timestamps and speakers would stay on their lines):
+After **Clean up** (wording kept, punctuation, filler and doubled words fixed, timestamps and speakers would stay on their lines):
 
 ```text
 So, I think the main thing is we need to ship the beta by Friday and get feedback from
@@ -262,7 +262,7 @@ the early users before we lock the API.
 
 - **Best-effort.** A failed call (bad key, network, timeout, blocked or empty answer) keeps the **raw transcript** with the notice `LLM post-processing failed; saving the raw transcript.` and the reason.
 - **Timeout:** each LLM request has a fixed 5-minute limit, separate from the transcription **Request timeout**.
-- **Cancel** reaches the LLM request at once; a call already sent finishes in the background and may be billed, but nothing is written and the run is reported as cancelled. The same applies to [context agents](transcription-dictionary.md#advanced-two-pass-transcription) and [auto chapters](transcription.md#auto-chapters). Closing the dialog cancels; [Minimize](transcription.md#progress-and-minimizing) keeps the run going.
+- **Cancel** reaches the LLM request at once. A call already sent finishes in the background and may be billed, but nothing is written and the run is reported as cancelled. The same applies to [context agents](transcription-dictionary.md#advanced-two-pass-transcription) and [auto chapters](transcription.md#auto-chapters). Closing the dialog cancels. [Minimize](transcription.md#progress-and-minimizing) keeps the run going.
 - **Truncation is never silent**: a reply cut by the token limit (or blocked by Gemini's safety policy) fails the step, so you never get a half-cleaned transcript.
 - **Incomplete-transcription warnings survive**: the callout is added after post-processing, so a pass that replaces the body cannot remove it.
 
@@ -275,11 +275,11 @@ Under **Settings > Advanced Audio Recorder > Transcription > LLM post-processing
 | **LLM post-processing**         | Run an LLM pass after transcription                                               | Off                       |
 | **Post-processing task**        | Clean up / Summarize / Translate / Custom / Structure with a template             | Clean up                  |
 | **Translate into**              | Target language, English when empty (Translate)                                   | empty                     |
-| **Cleanup prompt profiles**     | Prompts for Clean up; None = built-in default                                     | Default profile           |
-| **Summary prompt profiles**     | Prompts for Summarize; None = built-in default                                    | Default profile           |
-| **Translation prompt profiles** | Prompts for Translate; None = built-in default                                    | None                      |
+| **Cleanup prompt profiles**     | Prompts for Clean up. None = built-in default                                     | Default profile           |
+| **Summary prompt profiles**     | Prompts for Summarize. None = built-in default                                    | Default profile           |
+| **Translation prompt profiles** | Prompts for Translate. None = built-in default                                    | None                      |
 | **Custom instruction profiles** | Instructions sent verbatim (Custom)                                               | Default profile           |
-| **Note template profiles**      | Templates whose parts the model fills; None keeps the transcript                  | None                      |
+| **Note template profiles**      | Templates whose parts the model fills. None keeps the transcript                  | None                      |
 | **Template output**             | Into the recording's note / As a note of its own                                  | Into the recording's note |
 | **Task style**                  | How `tasks` parts write who and when: Plain text / Dataview fields / Tasks plugin | Plain text                |
 | **Post-processing engine**      | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                  | OpenAI                    |

@@ -19,7 +19,7 @@ Start a capture from the ribbon or the command palette, watch live feedback in t
 
 ## Starting a recording
 
-Click the **microphone icon** in the left ribbon, or run **Start/stop recording** from the command palette (`Ctrl/Cmd + P`). No hotkey is assigned by default; set one under **Settings > Hotkeys**. On desktop you can also start and stop it from a terminal, except a session that records this computer's own output, which needs a click in Obsidian. See [Command line](command-line.md).
+Click the **microphone icon** in the left ribbon, or run **Start/stop recording** from the command palette (`Ctrl/Cmd + P`). No hotkey is assigned by default. Set one under **Settings > Hotkeys**. On desktop you can also start and stop it from a terminal, except a session that records this computer's own output, which needs a click in Obsidian. See [Command line](command-line.md).
 
 ```bash
 obsidian advanced-audio-recorder:record
@@ -48,9 +48,9 @@ To capture the other side of a call:
 - **Include system audio** (under [Audio input](settings-reference.md#audio-input)) records two tracks, the microphone as configured and this computer's output, and mixes them into one file named `<file prefix>-multitrack-<timestamp>.<ext>`. There is nothing else to configure. Automatic splitting is skipped for such a session, with a notice. It is off on mobile and while multi-track recording is on.
 - **A track of your own** via **Track N source** in [Multi-track recording](multi-track-recording.md), for three tracks, one file per track, or level correction of the remote side.
 
-The direct capture works on Windows, and on macOS 14.2+ with an Obsidian installer built on Electron 39.6+; otherwise the switch names the reason. On a Mac, allow **Obsidian** once under **System Settings > Privacy & Security > Screen & System Audio Recording** (**Screen Recording** on macOS 14), adding it with **+** if missing, then restart Obsidian. macOS may never prompt, so do it before the first call. When the capture is refused, see [This computer's output is not recorded](troubleshooting.md#this-computers-output-is-not-recorded).
+The direct capture works on Windows, and on macOS 14.2+ with an Obsidian installer built on Electron 39.6+. Otherwise the switch names the reason. On a Mac, allow **Obsidian** once under **System Settings > Privacy & Security > Screen & System Audio Recording** (**Screen Recording** on macOS 14), adding it with **+** if missing, then restart Obsidian. macOS may never prompt, so do it before the first call. When the capture is refused, see [This computer's output is not recorded](troubleshooting.md#this-computers-output-is-not-recorded).
 
-Elsewhere, record an input that carries the system output (a Stereo Mix device or a virtual cable); such inputs are marked `(system audio)` in the dropdowns. See [Recording a call with its remote participants](use-cases/meeting-notes-workflow.md#recording-a-call-with-its-remote-participants).
+Elsewhere, record an input that carries the system output (a Stereo Mix device or a virtual cable). Such inputs are marked `(system audio)` in the dropdowns. See [Recording a call with its remote participants](use-cases/meeting-notes-workflow.md#recording-a-call-with-its-remote-participants).
 
 ![The Include system audio switch turned on under Audio input, above the description of what the paired session records and of the platforms that grant the system output](images/settings-include-system-audio.png)
 
@@ -67,14 +67,14 @@ A recording keeps the device's channel layout by default. **Recording channels**
 
 Left/right exist for interfaces with two mono inputs exposed as one stereo device: one mic through it gives a stereo file with the voice on one side. Picking that channel keeps full level, while mixing would fold in the silent channel and lose 6 dB.
 
-- The downmix happens during capture on every format (mono WAV is half the size; compressed formats spend the whole bitrate on one channel). No extra re-encode.
+- The downmix happens during capture on every format (mono WAV is half the size, compressed formats spend the whole bitrate on one channel). No extra re-encode.
 - It applies to single-track recordings and **Test recording**. Multi-track sessions use **Track N channels** per track.
 - It is disabled (choice kept) while the device is mono-only or disconnected. A mono option on a mono device still works.
 - Fix existing stereo files with **Channels** in [Convert audio format](file-operations.md#convert-audio-format) or [Clean up audio](audio-cleanup.md#channels).
 
 ### Automatic silent-channel prompt
 
-With **Detect silent channel after recording** on (**Audio processing & feedback**, default on), one file per track (the first part, for split sessions) is checked for stereo with one silent channel. If found, a notice offers **Convert to mono**, opening the [conversion dialog](file-operations.md#convert-audio-format) preset to keep the live channel. Sessions over 20 minutes are skipped without decoding; shorter ones are probed first, and the check uses short RMS windows so a brief real sound is not averaged away.
+With **Detect silent channel after recording** on (**Audio processing & feedback**, default on), one file per track (the first part, for split sessions) is checked for stereo with one silent channel. If found, a notice offers **Convert to mono**, opening the [conversion dialog](file-operations.md#convert-audio-format) preset to keep the live channel. Sessions over 20 minutes are skipped without decoding. Shorter ones are probed first, and the check uses short RMS windows so a brief real sound is not averaged away.
 
 ## The status bar while recording
 
@@ -93,7 +93,7 @@ The buttons are Obsidian icon buttons: keyboard-focusable, pressed with Enter or
 
 ### Live feedback
 
-Configurable under **Settings > Audio processing & feedback**; turning them off only hides them.
+Configurable under **Settings > Audio processing & feedback**. Turning them off only hides them.
 
 - **Input level meter** (default on): a live VU meter, read by screen readers as a percentage.
 - **Recording stats** (default on): elapsed time (`m:ss` or `h:mm:ss`, active time only, pauses excluded) and total size (summed over tracks and parts).
@@ -115,14 +115,14 @@ With **Markers and chapters** on, flag a moment as it happens (a new topic, an a
 
 ## Pausing and resuming
 
-Click **Pause** or run **Pause/resume recording** (offered only during a session, so its hotkey is otherwise free). The label becomes `Recording paused` with a notice; **Resume** brings back `Recording...`. Paused time does not count in the elapsed time or size. You can add markers while paused.
+Click **Pause** or run **Pause/resume recording** (offered only during a session, so its hotkey is otherwise free). The label becomes `Recording paused` with a notice. **Resume** brings back `Recording...`. Paused time does not count in the elapsed time or size. You can add markers while paused.
 
 ## Stopping and saving
 
 Click the ribbon icon, **Stop**, or run **Start/stop recording**. The plugin then:
 
 1. **Stops the recorder** and waits for the last chunk.
-2. **Flushes** audio still buffered in memory to disk. A `Recording stopped` notice means the recorder is free again; the steps below run in the background.
+2. **Flushes** audio still buffered in memory to disk. A `Recording stopped` notice means the recorder is free again. The steps below run in the background.
 3. **Assembles** the segments into the final file.
 4. **Writes** the file to the save location.
 5. **Inserts the [embed link](#where-the-link-goes)** into the note.
@@ -148,7 +148,7 @@ A new recording can start while the previous one is saving, so back-to-back meet
 | 80%      | `Cleaning up...`      |
 | 100%     | `Saved`               |
 
-A recording in progress takes the status bar; the save's progress returns when it stops. Waiting saves are counted, e.g. `Assembling audio... (1 more waiting)`. A slow save of a long recording is normal.
+A recording in progress takes the status bar. The save's progress returns when it stops. Waiting saves are counted, e.g. `Assembling audio... (1 more waiting)`. A slow save of a long recording is normal.
 
 ## Losing the input device
 
@@ -157,7 +157,7 @@ If an input disappears (USB pulled, Bluetooth dropped, OS switched devices):
 - A single-track session, or a multi-track one that lost its last input, **stops and saves** everything captured so far.
 - A multi-track session with a live input left keeps recording and ends only the lost track, named in a notice.
 - During that save the status bar prefixes every stage with `Input lost`. The recorder is idle again at once, as after a normal stop.
-- An input lost while a stop you pressed is already writing is not a disconnection; the save completes normally.
+- An input lost while a stop you pressed is already writing is not a disconnection. The save completes normally.
 
 ## Where the link goes
 
@@ -165,7 +165,7 @@ The embed follows **Settings > Files and links**: `![[filename.ext]]` with **Use
 
 By default the link goes to the cursor of the note active when you **stop**. **Insert at original position** (**File storage**, default off) uses the note and cursor from when you **started**, even if you navigated away. It is an offset into the note as it was at start, so editing text above it while recording can shift it.
 
-The link is written in every view mode: a note in **Reading view** (no cursor) gets it at the end; a note closed during the recording gets it at the remembered line. Which _folder_ the file goes to is set by [file storage](settings-reference.md#file-storage).
+The link is written in every view mode: a note in **Reading view** (no cursor) gets it at the end. A note closed during the recording gets it at the remembered line. Which _folder_ the file goes to is set by [file storage](settings-reference.md#file-storage).
 
 ## Naming recordings
 
@@ -174,14 +174,14 @@ New recordings are named by **File name template** (**File storage**), read when
 | Variable        | Becomes                                                                                    | Example                    |
 | --------------- | ------------------------------------------------------------------------------------------ | -------------------------- |
 | `{{prefix}}`    | **File prefix**                                                                            | `recording`                |
-| `{{notename}}`  | Name of the active note at start; empty outside a note                                     | `Chorus idea`              |
+| `{{notename}}`  | Name of the active note at start. Empty outside a note                                     | `Chorus idea`              |
 | `{{source}}`    | Input device of the track (non-alphanumerics removed), `multitrack` for a mix              | `BuiltinMicrophone`        |
-| `{{track}}`     | Track number; empty for the mix                                                            | `2`                        |
+| `{{track}}`     | Track number. Empty for the mix                                                            | `2`                        |
 | `{{timestamp}}` | Start time in the classic form                                                             | `2026-11-04T09-05-07-000Z` |
-| `{{date}}`      | Start day; a [Moment format](https://momentjs.com/docs/#/displaying/format/) after a colon | `2026-11-04`               |
-| `{{time}}`      | Start time; Moment format after a colon                                                    | `09-05-07`                 |
+| `{{date}}`      | Start day. A [Moment format](https://momentjs.com/docs/#/displaying/format/) after a colon | `2026-11-04`               |
+| `{{time}}`      | Start time. Moment format after a colon                                                    | `09-05-07`                 |
 
-Defaults are `YYYY-MM-DD` and `HH-mm-ss` (e.g. `{{date:YYYYMMDD}}`, `{{time:HH-mm}}`). Nothing is run as code; unknown names, including near misses like `{{Date}}`, are refused in the settings.
+Defaults are `YYYY-MM-DD` and `HH-mm-ss` (e.g. `{{date:YYYYMMDD}}`, `{{time:HH-mm}}`). Nothing is run as code. Unknown names, including near misses like `{{Date}}`, are refused in the settings.
 
 | Template                                        | File name                                 |
 | ----------------------------------------------- | ----------------------------------------- |
@@ -191,10 +191,10 @@ Defaults are `YYYY-MM-DD` and `HH-mm-ss` (e.g. `{{date:YYYYMMDD}}`, `{{time:HH-m
 
 The result is cleaned into a valid path:
 
-- Empty variables vanish and the dashes around them fold (`recording-<timestamp>` outside a note); double dashes become one; no dash or space at either end.
-- `\ / : * ? " < > |` become dashes; dots become dashes in the note name only (they would look like an extension).
+- Empty variables vanish and the dashes around them fold (`recording-<timestamp>` outside a note). Double dashes become one. No dash or space at either end.
+- `\ / : * ? " < > |` become dashes. Dots become dashes in the note name only (they would look like an extension).
 - A long note name is trimmed so the whole name stays within 220 bytes (room for part and temp suffixes). Non-Latin letters take more bytes, so Cyrillic titles are cut sooner.
-- An empty result falls back to the timestamp; tracks that would collide are numbered `-2`, `-3`.
+- An empty result falls back to the timestamp. Tracks that would collide are numbered `-2`, `-3`.
 
 Split parts and converted files are named after the recording's file name. Times are local.
 
@@ -204,15 +204,15 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 
 | Choice            | Effect                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recover audio** | Reassembles surviving segments into playable files where the recording was being saved; no re-encoding, so a truncated stream still plays    |
+| **Recover audio** | Reassembles surviving segments into playable files where the recording was being saved. No re-encoding, so a truncated stream still plays    |
 | **Discard**       | Deletes temporary segments, and on mobile the session's part files too (they are the recording). Desktop auto-split parts are never touched. |
-| **Decide later**  | Leaves everything; asks again next launch                                                                                                    |
+| **Decide later**  | Leaves everything. Asks again next launch                                                                                                    |
 
-- Desktop sessions leave raw segments that are reassembled; mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …).
+- Desktop sessions leave raw segments that are reassembled. Mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …).
 - Output: `<name>-recovered.wav` for WAV (PCM), `<name>-recovered.<ext>` in the raw recorder container otherwise, in the folder the recording was going to (not the current save folder).
-- A multi-track **Single file** session also gets its merged `multitrack` file, mixed with the session's format, levels and positions; the recovered tracks stay beside it. If a track failed or wrote nothing, or the mix fails, there is no mix and a notice says so. Mobile part sets are not mixed.
-- **Audio still in memory** at the crash (below the flush threshold) is lost; everything flushed is recoverable.
-- A compressed track needs its first segment (container header); without it the track is reported as failed.
+- A multi-track **Single file** session also gets its merged `multitrack` file, mixed with the session's format, levels and positions. The recovered tracks stay beside it. If a track failed or wrote nothing, or the mix fails, there is no mix and a notice says so. Mobile part sets are not mixed.
+- **Audio still in memory** at the crash (below the flush threshold) is lost. Everything flushed is recoverable.
+- A compressed track needs its first segment (container header). Without it the track is reported as failed.
 - Sessions with no surviving files, and entries whose parts you deleted, are pruned silently.
 - On mobile the part duration bounds what a crash can cost: see [Automatic splitting](splitting.md#automatic-splitting-during-recording).
 
@@ -220,11 +220,11 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 
 Recording works in the mobile app within platform limits (blocked options are greyed out, not hidden). See also [Mobile support](mobile-support.md).
 
-- **One track, default microphone.** Multi-track and device selection are desktop-only; a synced multi-track config records a normal single track.
-- **Formats follow the device**, probed at runtime. iOS records AAC (`mp4`/`m4a`) natively and converts to others on save where an encoder exists; Android records Opus (`webm`/`ogg`) natively. An unrecordable synced format falls back to the best available, with a notice.
+- **One track, default microphone.** Multi-track and device selection are desktop-only. A synced multi-track config records a normal single track.
+- **Formats follow the device**, probed at runtime. iOS records AAC (`mp4`/`m4a`) natively and converts to others on save where an encoder exists. Android records Opus (`webm`/`ogg`) natively. An unrecordable synced format falls back to the best available, with a notice.
 - **Long recordings become parts.** Past the in-memory limit (about 50 MB) the recorder rotates: the finished chunk is saved as a complete part (`-part1`, `-part2`, …) and capture continues. **Split recordings automatically** rotates on your chosen duration too.
-- **A crash costs only the unfinished part**; earlier parts are valid files offered for recovery.
-- **Local whisper.cpp is desktop-only**; if a synced config selects it, auto-transcription after recording is skipped with a notice.
+- **A crash costs only the unfinished part**. Earlier parts are valid files offered for recovery.
+- **Local whisper.cpp is desktop-only**. If a synced config selects it, auto-transcription after recording is skipped with a notice.
 - **The OS pauses background apps**: locking the screen, switching apps or a call can interrupt capture. Keep the app in front and the screen on.
 - Device-bound settings are stored per platform, so desktop and phone keep their own.
 
@@ -234,13 +234,13 @@ Recording works in the mobile app within platform limits (blocked options are gr
 
 ![The mobile recording banner with a pulsing dot, the elapsed time 1:23 and a stop button, floating below the note header on a phone](images/mobile-recording-banner.png)
 
-Drag it anywhere; on release it snaps to one of six places (top or bottom; left, centre or right), stays there for later recordings and rotations, and keeps above the navigation bar and the keyboard toolbar. A drag never stops the recording, only a tap on stop does. **Banner position** offers the same places (**Top center** resets it) and syncs with the vault.
+Drag it anywhere. On release it snaps to one of six places (top or bottom, left, centre or right), stays there for later recordings and rotations, and keeps above the navigation bar and the keyboard toolbar. A drag never stops the recording, only a tap on stop does. **Banner position** offers the same places (**Top center** resets it) and syncs with the vault.
 
 ![The mobile recording banner resting at the bottom right of a phone screen, above the navigation bar](images/mobile-recording-banner-bottom-right.png)
 
 ## Automatic splitting
 
-With **Split recordings automatically** on, a long recording is saved as fixed-length parts (`recording-...-part1.webm`, …), each written while recording continues, with links to all parts inserted at stop. **Part duration** is 15 minutes by default (1-180). WAV splits sample-exactly; compressed formats restart the recorder, so parts are approximate and may have a sub-second gap. A multi-track session mixed into one file is not split (a notice says so). Details: [Splitting](splitting.md).
+With **Split recordings automatically** on, a long recording is saved as fixed-length parts (`recording-...-part1.webm`, …), each written while recording continues, with links to all parts inserted at stop. **Part duration** is 15 minutes by default (1-180). WAV splits sample-exactly. Compressed formats restart the recorder, so parts are approximate and may have a sub-second gap. A multi-track session mixed into one file is not split (a notice says so). Details: [Splitting](splitting.md).
 
 ## Related settings
 

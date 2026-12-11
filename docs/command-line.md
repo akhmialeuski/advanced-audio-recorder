@@ -20,7 +20,7 @@ The Obsidian desktop app takes commands from a terminal, and Advanced Audio Reco
 
 ## Turning the command line on
 
-The command line is Obsidian's own; the plugin only adds commands. Turn it on under **Settings > General > Command line interface** and register the `obsidian` command as [Obsidian's help](https://obsidian.md/help/cli) describes. Obsidian must be running: commands run inside the app, with its vault, settings and API keys.
+The command line is Obsidian's own. The plugin only adds commands. Turn it on under **Settings > General > Command line interface** and register the `obsidian` command as [Obsidian's help](https://obsidian.md/help/cli) describes. Obsidian must be running: commands run inside the app, with its vault, settings and API keys.
 
 A command acts on the vault of the terminal's working directory, else the one active in the app. Name another with `vault=` first:
 
@@ -82,20 +82,20 @@ Every action is defined once and offered in the **command palette** (where it ca
 
 Three commands exist only on the command line: `advanced-audio-recorder` alone reports what the recorder is doing and what is playing, `record` starts a recording and `stop` stops it.
 
-In the palette, an action on a recording uses the active audio file, or the recordings the active note embeds or links (the one under the cursor first, otherwise all, in note order); with several, a fuzzy picker asks which. The palette only reads what is in memory, so **Transcribe every recording in a folder** is shown from the settings and lists folders once chosen (and says so when no folder holds a recording).
+In the palette, an action on a recording uses the active audio file, or the recordings the active note embeds or links (the one under the cursor first, otherwise all, in note order). With several, a fuzzy picker asks which. The palette only reads what is in memory, so **Transcribe every recording in a folder** is shown from the settings and lists folders once chosen (and says so when no folder holds a recording).
 
 ![The palette's picker for a meeting note that embeds three recordings, with the prompt Choose what to run the command on above the three recording paths, the first one selected](images/command-target-picker.png)
 
 ## How a command is written
 
-Obsidian's own syntax: the command, then `name=value` parameters and bare-word flags; quote values with spaces.
+Obsidian's own syntax: the command, then `name=value` parameters and bare-word flags. Quote values with spaces.
 
 ```bash
 obsidian advanced-audio-recorder:transcribe file="2026-10-14 Standup" language=de wait
 ```
 
-- Choices are listed below as `destination=note|file|both|link`; switches take `on`/`off`; times are seconds, `m:ss` or `h:mm:ss`. An unaccepted value is refused with the accepted ones, and nothing runs.
-- `path=` takes a vault path (leading/trailing slashes and Windows backslashes are fine). `file=` takes what a wikilink takes; a `#heading` or `#t=` moment is dropped, so `file="standup#t=90"` names `standup.webm`.
+- Choices are listed below as `destination=note|file|both|link`. Switches take `on`/`off`. Times are seconds, `m:ss` or `h:mm:ss`. An unaccepted value is refused with the accepted ones, and nothing runs.
+- `path=` takes a vault path (leading/trailing slashes and Windows backslashes are fine). `file=` takes what a wikilink takes. A `#heading` or `#t=` moment is dropped, so `file="standup#t=90"` names `standup.webm`.
 - `--copy` puts any answer on the clipboard.
 - Every command whose action has a dialog also takes `dialog`: it opens that dialog in the app on the named recording and answers at once (not with `all`).
 
@@ -153,7 +153,7 @@ Transcription is switched off in settings.
 | `recording-chapter`  | Starts a chapter at the current moment.                                                           | `label=<text>`                              |
 | `device`             | Lists the audio inputs, the chosen one marked with `*`, or chooses one.                           | `id=<device id>`, `name=<part of its name>` |
 
-- A marker without `label` is numbered as the dialog would; `recording-marker` without `kind` uses the last kind.
+- A marker without `label` is numbered as the dialog would. `recording-marker` without `kind` uses the last kind.
 - **Saves run in the background**, so `stop` answers once capture ended and the save is queued. With `wait` it answers when the file is written (or why the save failed), which a script that reads the file next needs. The status line counts saves still running, for example after a `stop` without `wait`:
 
 ```text
@@ -164,11 +164,11 @@ Idle. A recording started now is saved as WEBM. One stopped recording is still b
 obsidian advanced-audio-recorder:stop wait
 ```
 
-- **System audio cannot be started from a terminal.** **Include system audio** or a track whose source is **System audio (this computer)** needs a user action in a focused Obsidian window, so `record` refuses with the reason; start it from the ribbon, palette or a hotkey. A loopback **input device** has no such limit (see [Recording a call with its remote participants](use-cases/meeting-notes-workflow.md#recording-a-call-with-its-remote-participants)).
+- **System audio cannot be started from a terminal.** **Include system audio** or a track whose source is **System audio (this computer)** needs a user action in a focused Obsidian window, so `record` refuses with the reason. Start it from the ribbon, palette or a hotkey. A loopback **input device** has no such limit (see [Recording a call with its remote participants](use-cases/meeting-notes-workflow.md#recording-a-call-with-its-remote-participants)).
 
 ## A recording
 
-These take the [target parameters](#which-recording-a-command-acts-on). What the dialog offers is a parameter; anything not given comes from the settings.
+These take the [target parameters](#which-recording-a-command-acts-on). What the dialog offers is a parameter. Anything not given comes from the settings.
 
 | Command             | What it does                                                                | Parameters                                                                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,9 +181,9 @@ These take the [target parameters](#which-recording-a-command-acts-on). What the
 | `delete-with-links` | Moves the recording to the trash and removes its links from the note named. | -                                                                                                                                                              |
 
 - **Long jobs.** The terminal cannot interrupt a command, so `convert`, `split` (and `transcribe`) show progress in the app in a notice with **Cancel**. A cancelled job leaves the vault as it was and answers `Conversion of Recordings/standup.webm was cancelled in Obsidian.` (or `Split of …`).
-- `convert` and `split` refuse a format this device cannot encode; `cleanup` refuses a run that would change nothing. `cleanup source=delete` needs a note that embeds the recording: the cleaned copy replaces those embeds, then the original is trashed (a note that only links it is refused).
-- `export-chapters` writes the list or cue sheet next to the recording, or prints it with `print`. The outline (Markdown timecode links) is always printed; pipe it into `obsidian append`.
-- `delete` trashes a recording named on its own; one named through a note is refused (its links would break), use `delete-with-links`, which needs the note (`file=<note>` or `note=` beside `path=`) and keeps timecode links like `[[standup.webm#t=90]]`.
+- `convert` and `split` refuse a format this device cannot encode. `cleanup` refuses a run that would change nothing. `cleanup source=delete` needs a note that embeds the recording: the cleaned copy replaces those embeds, then the original is trashed (a note that only links it is refused).
+- `export-chapters` writes the list or cue sheet next to the recording, or prints it with `print`. The outline (Markdown timecode links) is always printed. Pipe it into `obsidian append`.
+- `delete` trashes a recording named on its own. One named through a note is refused (its links would break), use `delete-with-links`, which needs the note (`file=<note>` or `note=` beside `path=`) and keeps timecode links like `[[standup.webm#t=90]]`.
 
 ## Transcribing
 
@@ -196,7 +196,7 @@ The same run the dialog makes, without the dialog. It shows progress in an app n
 | Parameter                                                                                                                     | What it sets for this run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `language=<codes>`                                                                                                            | The language, `auto`, or several codes separated by commas, such as `pl,uk`. A value the **Language** setting refuses, such as `polish` or `pl uk`, is refused here and in a preset too.                                                                                                                                                                                                                                                                                                                                                                                        |
-| `preset=<preset>`                                                                                                             | A [transcription preset](transcription-presets.md) the run starts from; parameters typed beside it win. Left out, the run starts from the **Default preset**, as the dialog does. `preset=none` uses the general settings. A default preset that cannot be applied is left out and the answer says why. Its profiles apply to this run only. Its note template gives way to the note's own rule ([Which template a run applies](note-templates.md#which-template-a-run-applies)), except for a [template-file preset](transcription-presets.md#presets-kept-as-template-files). |
+| `preset=<preset>`                                                                                                             | A [transcription preset](transcription-presets.md) the run starts from. Parameters typed beside it win. Left out, the run starts from the **Default preset**, as the dialog does. `preset=none` uses the general settings. A default preset that cannot be applied is left out and the answer says why. Its profiles apply to this run only. Its note template gives way to the note's own rule ([Which template a run applies](note-templates.md#which-template-a-run-applies)), except for a [template-file preset](transcription-presets.md#presets-kept-as-template-files). |
 | `engine=whisper-api\|deepgram\|gemini\|voxtral\|assemblyai\|local-whisper`                                                    | The transcription engine.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `model=<id>`                                                                                                                  | The model of the engine the run uses. Refused for an engine with no model to choose.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `destination=note\|file\|both\|link`                                                                                          | Where the transcript goes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -210,12 +210,12 @@ The same run the dialog makes, without the dialog. It shows progress in an app n
 | `heading=<text>`, `target=<language>`                                                                                         | The note heading the transcript goes under, and the language the Translate task writes in.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `safeguard=<0.5-1>`                                                                                                           | The second-pass length safeguard of a two-pass run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `participants=<profile>`, `dictionary=<profile>`, `guidance=<profile>`                                                        | A profile by name, or `none`. Kept as the next default, as a pick in the dialog is.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `cleanup=<profile>`, `summary=<profile>`, `translation=<profile>`, `instruction=<profile>`, `template=<profile>`              | The prompt profile of a post-processing task by name, or `none`; `template` is the note template of Structure with a template and wins over the rules of the note, which choose the template when none is typed. Kept as the next default too.                                                                                                                                                                                                                                                                                                                                  |
+| `cleanup=<profile>`, `summary=<profile>`, `translation=<profile>`, `instruction=<profile>`, `template=<profile>`              | The prompt profile of a post-processing task by name, or `none`. `template` is the note template of Structure with a template and wins over the rules of the note, which choose the template when none is typed. Kept as the next default too.                                                                                                                                                                                                                                                                                                                                  |
 | `wait`                                                                                                                        | Answer when the run is over.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
-- Choices apply to this run only; a profile you pick is kept as the next default, as in the dialog. A missing key or an engine this device cannot run is refused before starting.
-- The transcript goes into the named note only (`file=` naming the note, or `note=` beside the recording); with no note named, into a file next to the recording.
-- `all` transcribes recordings one after another as if `wait` were given; for many, use [`transcribe-folder`](#folders-and-the-transcription-queue).
+- Choices apply to this run only. A profile you pick is kept as the next default, as in the dialog. A missing key or an engine this device cannot run is refused before starting.
+- The transcript goes into the named note only (`file=` naming the note, or `note=` beside the recording). With no note named, into a file next to the recording.
+- `all` transcribes recordings one after another as if `wait` were given. For many, use [`transcribe-folder`](#folders-and-the-transcription-queue).
 - `retry-failed` transcribes only the parts that failed and answers with what it recovered.
 
 ## Speakers, chapters and templates
@@ -247,7 +247,7 @@ With `map` it renames exactly as the [rename dialog](transcription-speakers.md#n
 obsidian advanced-audio-recorder:chapters file=standup
 ```
 
-`chapters` generates chapters as [Generate chapters from transcript](transcription.md#auto-chapters) does. A recording with generated chapters is refused unless `replace` is given; hand-made markers are always kept. `profile=`, `llm=` and `model=` choose what the dialog's pickers would and are kept as defaults.
+`chapters` generates chapters as [Generate chapters from transcript](transcription.md#auto-chapters) does. A recording with generated chapters is refused unless `replace` is given. Hand-made markers are always kept. `profile=`, `llm=` and `model=` choose what the dialog's pickers would and are kept as defaults.
 
 `structure` applies a note template to the existing transcript, as [Structure transcript with a template](note-templates.md#structuring-a-transcript-you-already-have) does, inserting under the transcript heading of the named note:
 
@@ -255,7 +255,7 @@ obsidian advanced-audio-recorder:chapters file=standup
 obsidian advanced-audio-recorder:structure file=standup template="Daily sync"
 ```
 
-`template=` names a template (any case; an unknown name is answered with the existing ones). Without it, the template file of the Default preset is used, else the note's template ([Which template a run applies](note-templates.md#which-template-a-run-applies)), else the recording's last, else the selected one. `output=note|separate` chooses where it goes; with no note named it becomes a note of its own. It runs on the **Default preset**, like a transcription, so that preset's engine, model and template file apply. A template-file preset's template is named by the preset's name. A recording without a transcript is told to transcribe first.
+`template=` names a template (any case, an unknown name is answered with the existing ones). Without it, the template file of the Default preset is used, else the note's template ([Which template a run applies](note-templates.md#which-template-a-run-applies)), else the recording's last, else the selected one. `output=note|separate` chooses where it goes. With no note named it becomes a note of its own. It runs on the **Default preset**, like a transcription, so that preset's engine, model and template file apply. A template-file preset's template is named by the preset's name. A recording without a transcript is told to transcribe first.
 
 ## Transcript lines
 
@@ -266,7 +266,7 @@ The [transcript edits](transcription-speakers.md#splitting-a-line-between-speake
 | `split-line`  | Gives words of one line to another speaker, splitting the line. | `line=<n>`, `text=<words>`, `speaker=<name>\|new`, `rest=<name>\|new\|none`, `start=<m:ss>`, `end=<m:ss>` |
 | `merge-lines` | Merges consecutive lines into one line of one speaker.          | `line=<n>`, `to=<n>`, `speaker=<name>\|new\|none`, `confirm`                                              |
 
-`text` is the words to move (the whole line without it). Speakers start where the dialog starts: the words go to the first other speaker, the rest keeps its speaker, a merge takes the first line's speaker. Merging more than two lines needs `confirm`. An open note is edited in its editor (undoable, unsaved text included); a closed one on disk. Lines are re-checked before writing, so a concurrent edit is never overwritten: the command answers that the lines changed.
+`text` is the words to move (the whole line without it). Speakers start where the dialog starts: the words go to the first other speaker, the rest keeps its speaker, a merge takes the first line's speaker. Merging more than two lines needs `confirm`. An open note is edited in its editor (undoable, unsaved text included). A closed one on disk. Lines are re-checked before writing, so a concurrent edit is never overwritten: the command answers that the lines changed.
 
 ## Playback, markers and links
 
@@ -287,7 +287,7 @@ obsidian advanced-audio-recorder:transcribe-folder folder=Recordings/2026 start
 obsidian advanced-audio-recorder:queue
 ```
 
-`transcribe-folder` adds every recording in the folder and subfolders to the [transcription queue](transcription.md#transcribing-a-folder) and says how many; `folder=/` is the whole vault; `start` starts the queue. `queue` reports running, paused or stopped and the count, then one tab-separated line per recording with its state. `start`, `pause`, `clear` and `remove=<vault path>` do what the dialog's buttons do.
+`transcribe-folder` adds every recording in the folder and subfolders to the [transcription queue](transcription.md#transcribing-a-folder) and says how many. `folder=/` is the whole vault. `start` starts the queue. `queue` reports running, paused or stopped and the count, then one tab-separated line per recording with its state. `start`, `pause`, `clear` and `remove=<vault path>` do what the dialog's buttons do.
 
 ## Search, panel and release notes
 
@@ -301,7 +301,7 @@ obsidian advanced-audio-recorder:markers query=budget kind=chapter
 
 ## Obsidian's own commands alongside
 
-- `obsidian commands filter=advanced-audio-recorder` lists the palette commands; `obsidian command id=advanced-audio-recorder:<palette id>` runs one on what is active.
+- `obsidian commands filter=advanced-audio-recorder` lists the palette commands. `obsidian command id=advanced-audio-recorder:<palette id>` runs one on what is active.
 - `obsidian read file=<note>` prints a note the plugin wrote into.
 - `obsidian append file=<note> content="..."` adds a printed outline or link to a note.
 
@@ -318,4 +318,4 @@ obsidian append file="$NOTE" content="$(obsidian advanced-audio-recorder:export-
 obsidian advanced-audio-recorder:split file="$NOTE" by=chapters
 ```
 
-Each step answers before the next starts, and a step that cannot run says why. More complete scripts (a timed recording, a folder overnight, a moment found with `jq`, a small MP3 to share, a cue sheet, fixing a line without opening the note) are in [Script recordings from the terminal](use-cases/scripting-from-the-terminal.md); the [meeting notes workflow](use-cases/meeting-notes-workflow.md) covers the same meeting in the app.
+Each step answers before the next starts, and a step that cannot run says why. More complete scripts (a timed recording, a folder overnight, a moment found with `jq`, a small MP3 to share, a cue sheet, fixing a line without opening the note) are in [Script recordings from the terminal](use-cases/scripting-from-the-terminal.md). The [meeting notes workflow](use-cases/meeting-notes-workflow.md) covers the same meeting in the app.

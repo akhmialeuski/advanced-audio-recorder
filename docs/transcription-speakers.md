@@ -11,7 +11,7 @@ How speaker labels get into a transcript, how to turn `Speaker 1` into real name
 
 Turn on **Speaker diarization** and the engine detects the number of speakers and labels each segment (`Speaker 1`, `Speaker 2`, …).
 
-- **Engines:** Deepgram, Google Gemini, Mistral Voxtral and AssemblyAI diarize; the Whisper API does once **Endpoint returns speaker labels** is on for a server that diarizes. For local whisper.cpp and an undeclared Whisper API endpoint the toggle is disabled, and its description says why.
+- **Engines:** Deepgram, Google Gemini, Mistral Voxtral and AssemblyAI diarize. The Whisper API does once **Endpoint returns speaker labels** is on for a server that diarizes. For local whisper.cpp and an undeclared Whisper API endpoint the toggle is disabled, and its description says why.
 - **The effective state counts.** A stored "on" reads as off on an engine that cannot diarize, so the toggle never promises what it cannot deliver.
 - **Without diarization, labels are stripped everywhere**, JSON included, and **Include speakers**, **Merge speaker turns** and **Speaker format** are disabled.
 
@@ -19,24 +19,24 @@ Turn on **Speaker diarization** and the engine detects the number of speakers an
 
 ## Naming speakers
 
-**Rename speakers** replaces engine labels with participant names. Turn it on with the **Rename speakers** toggle under **Transcript output**; the action then appears in the recording's context menu, its embed's editor menu and the command palette.
+**Rename speakers** replaces engine labels with participant names. Turn it on with the **Rename speakers** toggle under **Transcript output**. The action then appears in the recording's context menu, its embed's editor menu and the command palette.
 
 ### What is remembered
 
 Every transcription records in the recording's sidecar (`<recording>.markers.json`, shared with [player markers](audio-player.md#markers-and-chapters)) the outputs it wrote: paths, the templates and heading in effect, detected language, engine model and time. A diarized run also records the speaker roster: each label, its assigned name, where that speaker first talks, and the run's participant names. This makes renaming durable:
 
-- **Re-transcribing re-applies your names.** Names are matched by engine label. Engines number speakers per run, so when the detected set changes a notice asks you to check the names; new labels appear unnamed.
+- **Re-transcribing re-applies your names.** Names are matched by engine label. Engines number speakers per run, so when the detected set changes a notice asks you to check the names. New labels appear unnamed.
 - A stored name equal to another speaker's label in the new run is not applied (the two could not be told apart), and the dialog refuses such a name.
 - **Renaming or moving** a written note or transcript file inside Obsidian updates the recorded path. A deleted output is skipped and the notice says so.
 
 ### The dialog
 
-The roster shows three columns: the engine label, a name field (prefilled with the stored name; clear it to revert) and a **▶ button** that plays where that speaker first talks. A recording without a roster (never diarized, or transcribed before names were stored) must be transcribed once with diarization first.
+The roster shows three columns: the engine label, a name field (prefilled with the stored name, clear it to revert) and a **▶ button** that plays where that speaker first talks. A recording without a roster (never diarized, or transcribed before names were stored) must be transcribed once with diarization first.
 
-- **Listening.** The excerpt is the speaker's first uninterrupted turn, at least 4 seconds and at most 15, and the row shows its timecode ("First speaks at 3:41"). Only one plays at a time; ■ stops it. It does not touch the player in the note or the status bar, and stops when the dialog closes. Old rosters without timings have the button disabled.
+- **Listening.** The excerpt is the speaker's first uninterrupted turn, at least 4 seconds and at most 15, and the row shows its timecode ("First speaks at 3:41"). Only one plays at a time. ■ stops it. It does not touch the player in the note or the status bar, and stops when the dialog closes. Old rosters without timings have the button disabled.
 - **Merging.** Give two labels the same name (`Speaker 3` and `Speaker 5` both `Alex`) to make them one speaker in every output, the way to repair a person the engine split. The dialog confirms first, naming the labels. The merge is stored, so re-transcribing keeps them merged. It cannot be undone in the text: separate names later rename nothing already merged, and only a new transcription brings separate labels back. Naming one speaker after another's label stays refused.
 - **Apply** rewrites only the outputs this recording's transcriptions wrote, with the templates in effect at write time (later template changes do not break it). In a note only lines whose timecode link points at this recording change, so another recording's transcript in the same note is untouched. Names can be swapped in one apply and never chain. Each apply also targets the original label, so an output that missed an earlier rewrite is healed by pressing **Apply** again with unchanged fields (nothing is added to history then). Outputs are rewritten before the roster is committed.
-- **LLM post-processing.** **Clean up** and **Custom** keep labels and timestamps on their lines, so those notes rename normally; **Summary** prepends above an intact transcript. A note whose body was truly restructured has nothing to match; the notice counts such notes (one that already shows the new names is reported as such). If the timecode links were stripped too, turn on **Rename in notes without timecodes** and press **Apply** again to rewrite every matching label in it. The same opt-in applies to any transcript written without timestamp links.
+- **LLM post-processing.** **Clean up** and **Custom** keep labels and timestamps on their lines, so those notes rename normally. **Summary** prepends above an intact transcript. A note whose body was truly restructured has nothing to match. The notice counts such notes (one that already shows the new names is reported as such). If the timecode links were stripped too, turn on **Rename in notes without timecodes** and press **Apply** again to rewrite every matching label in it. The same opt-in applies to any transcript written without timestamp links.
 - **Undo last rename** restores the previous names across all outputs (last ten kept), one step per press. A merge is the exception: the roster goes back, the merged text stays.
 - **An unreadable sidecar** (damaged JSON, sync conflict) is reported, and writes to it pause until you restore or remove it.
 
@@ -44,10 +44,10 @@ The roster shows three columns: the engine label, a name field (prefilled with t
 
 ### Where name suggestions come from
 
-The **Participant profile** picker defaults to **This recording**, whose names live in the sidecar; picking a profile adds its names to the suggestions, the recording's own first.
+The **Participant profile** picker defaults to **This recording**, whose names live in the sidecar. Picking a profile adds its names to the suggestions, the recording's own first.
 
 - **Transcription seeds it.** The participant profile picked in the Transcribe dialog is stored with the recording, and the rename dialog re-selects it (a deleted profile falls back to **This recording**).
-- **Every rename grows it.** A new name is added to the recording's roster and to the picked profile. A note-backed profile gets it on a new line continuing its last list (same bullet, next number, empty checkbox, same callout); if the note is missing, a notice says so.
+- **Every rename grows it.** A new name is added to the recording's roster and to the picked profile. A note-backed profile gets it on a new line continuing its last list (same bullet, next number, empty checkbox, same callout). If the note is missing, a notice says so.
 - **Nothing is removed**, so a recording accumulates everyone named in it. You can create a profile and add names right in the dialog.
 
 ![The Participant profile row of the Rename speakers dialog, naming the text last read from a roster note that could not be read](images/dialog-rename-speakers-roster.png)
@@ -60,8 +60,8 @@ When one transcript line holds words of two people, **Split selection into anoth
 2. Right-click and choose **Split selection into another speaker** (also a palette command, so it can take a hotkey).
 3. In the dialog set:
     - **Spoken by**: an existing speaker, a participant nobody is named after yet, or **New speaker (Speaker N)**.
-    - **Time span**: start and end as `1:23` or `1:23.5`, prefilled from word timings when the JSON transcript has them, otherwise from the line's span shared by text length. Drag the handles on the bar or type; ▶ plays the span, and releasing a handle during playback replays from the new start. A note's last line whose recording cannot be measured has no bar.
-    - **Rest of the line spoken by**: only when the selection is mid-line (the line splits in three). Selecting to the end splits in two; selecting from the start moves the opening words.
+    - **Time span**: start and end as `1:23` or `1:23.5`, prefilled from word timings when the JSON transcript has them, otherwise from the line's span shared by text length. Drag the handles on the bar or type. ▶ plays the span, and releasing a handle during playback replays from the new start. A note's last line whose recording cannot be measured has no bar.
+    - **Rest of the line spoken by**: only when the selection is mid-line (the line splits in three). Selecting to the end splits in two. Selecting from the start moves the opening words.
 4. Press **Split**.
 
 ![The Split selection into another speaker dialog for a selection in the middle of Tom's line: the quoted selection, Spoken by set to Maria, the Time span fields 12:48 and 12:56 prefilled from the word timings beside a play button, the bar of the line from 12:41 to 12:59 with its two handles on 12:48 and 12:56, and Rest of the line spoken by set to Tom, above the Split and Cancel buttons](images/dialog-split-transcript-line.png)
@@ -69,7 +69,7 @@ When one transcript line holds words of two people, **Split selection into anoth
 What changes:
 
 - **The note**: one line per part, in the transcript's own templates, each with a timecode link. **Ctrl/Cmd+Z** undoes it.
-- **Transcript files**: with a JSON transcript, its segments are split at the entered times (keeping word timings) and every file the run wrote (JSON, SRT, VTT, TXT) is rewritten. Without JSON, or when no segment matches the line (hand edits, duplicate lines), only the note changes; the dialog warns first. Translations are never touched. File writes are not undone by the editor.
+- **Transcript files**: with a JSON transcript, its segments are split at the entered times (keeping word timings) and every file the run wrote (JSON, SRT, VTT, TXT) is rewritten. Without JSON, or when no segment matches the line (hand edits, duplicate lines), only the note changes. The dialog warns first. Translations are never touched. File writes are not undone by the editor.
 - **The roster**: a new speaker or unnamed participant gets the next free `Speaker N` label with this selection as first turn, so **Rename speakers** can play and rename it.
 
 The dialog refuses times that leave no time before or after the selection, a line that changed while it was open, and an unreadable sidecar.
@@ -79,9 +79,9 @@ The dialog refuses times that leave no time before or after the selection, a lin
 When diarization cuts one person's turn into several lines, **Merge selected lines into one** joins consecutive lines into one line of one speaker.
 
 1. Select from anywhere in the first line to anywhere in the last. Only blank lines may lie between them (no headings, your own remarks or another recording's lines). Lines only touched at their very end or start are left out.
-2. Right-click and choose **Merge selected lines into one** (offered when the selection spans more than one line; also a palette command).
-3. The dialog shows **Lines** and **Merged text**, **Spoken by** (starts as the first line's speaker; same choices as the split, plus **No speaker** for a never-diarized transcript) and the **Time span** with a play button.
-4. Press **Merge**. Two lines merge at once; three or more ask for confirmation first.
+2. Right-click and choose **Merge selected lines into one** (offered when the selection spans more than one line, also a palette command).
+3. The dialog shows **Lines** and **Merged text**, **Spoken by** (starts as the first line's speaker, same choices as the split, plus **No speaker** for a never-diarized transcript) and the **Time span** with a play button.
+4. Press **Merge**. Two lines merge at once. Three or more ask for confirmation first.
 
 ![The Merge selected lines into one dialog for three lines shown as Tom, Maria and Tom: the merged text quoted in full, Spoken by set to Tom as the first line's speaker, and the Time span from 12:41 to 12:56 beside a play button, above the Merge and Cancel buttons](images/dialog-merge-transcript-lines.png)
 
