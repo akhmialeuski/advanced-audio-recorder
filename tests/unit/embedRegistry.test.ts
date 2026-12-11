@@ -97,6 +97,17 @@ describe('EmbedRegistryOverride - negative cases', () => {
 		expect(reg.embedByExtension.mp3).toBe(original);
 	});
 
+	it('restores nothing into a map that went away meanwhile', () => {
+		const reg = makeRegistry({ mp3: creator('default') });
+		const override = new EmbedRegistryOverride(reg);
+		override.override(['mp3'], creator('ours'));
+		(reg as { embedByExtension: unknown }).embedByExtension = undefined;
+
+		expect(() => {
+			override.restore();
+		}).not.toThrow();
+	});
+
 	it('override without a map does nothing', () => {
 		const reg = {} as EmbedRegistry;
 		const override = new EmbedRegistryOverride(reg);

@@ -14,6 +14,7 @@ import {
 } from '../constants';
 import { ChannelMode, isMonoChannelMode } from '../audio/downmix';
 import { PCM_SAMPLE_BYTES, PcmSampleFormat } from '../audio/pcm';
+import { isRecord } from '../utils/objects';
 
 /**
  * Number of interleaved samples to accumulate before posting.
@@ -352,12 +353,7 @@ export class PcmStreamRecorder {
 				finish();
 			}, PCM_FLUSH_TIMEOUT_MS);
 			node.port.onmessage = (event: MessageEvent): void => {
-				if (
-					event.data &&
-					typeof event.data === 'object' &&
-					'type' in event.data &&
-					(event.data as { type: string }).type === 'flushed'
-				) {
+				if (isRecord(event.data) && event.data.type === 'flushed') {
 					finish();
 					return;
 				}

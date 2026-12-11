@@ -126,7 +126,7 @@ function normalizeTrackAudioSources(
 			});
 			continue;
 		}
-		if (value && typeof value === 'object' && 'deviceId' in value) {
+		if (isRecord(value) && 'deviceId' in value) {
 			const { deviceId, channelMode } = value;
 			// Read off a widened view rather than destructured: this entry is
 			// also the pre-placement shape, which carries none of these keys.
