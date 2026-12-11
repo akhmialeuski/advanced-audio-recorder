@@ -3,6 +3,7 @@
  * @module settings/sections/autoChaptersSection
  */
 
+import { optionHelp } from '../../transcription/runOptionHelp';
 import { LLM_JOBS } from '../../transcription/llm/vendors';
 import { ProfileSection } from '../profileKinds';
 import {
@@ -45,7 +46,7 @@ export function autoChaptersGroup(
 			},
 			engineChoiceRow(
 				optionLabel('chaptersllm'),
-				'Which engine divides a transcript into chapters. Set it up under Engines.',
+				optionHelp('chaptersllm', settings),
 				LLM_JOBS.autoChapters.key,
 				enabled,
 			),
@@ -53,7 +54,7 @@ export function autoChaptersGroup(
 				name: optionLabel('chapters'),
 				// The one row here that does need transcription: there is no
 				// run for it to follow when nothing transcribes.
-				desc: 'Generate chapters each time a recording is transcribed.',
+				desc: optionHelp('chapters', settings),
 				visible: (): boolean =>
 					enabled() && settings.transcriptionEnabled,
 				control: {

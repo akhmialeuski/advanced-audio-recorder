@@ -28,6 +28,8 @@ import {
 import type { TranscriptionRun } from '../../transcription/runOptions';
 import {
 	CHOICES,
+	LANGUAGE,
+	LANGUAGE_PARAM,
 	MODELS,
 	NUMBERS,
 	PROFILES,
@@ -55,10 +57,7 @@ import { isRefusal } from '../../utils/refusal';
 
 /** The parameters of the transcribe command, beyond its target. */
 export const TRANSCRIBE_PARAMS: CliFlags = {
-	language: valueParam(
-		'<codes>',
-		'Language code, several separated by commas, or auto.',
-	),
+	[LANGUAGE_PARAM]: valueParam('<codes>', LANGUAGE.description),
 	...Object.fromEntries(
 		MODELS.map((option) => [
 			option.param,

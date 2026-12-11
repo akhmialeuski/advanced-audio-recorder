@@ -37,6 +37,7 @@ import {
 	vendorEngine,
 } from '../providers/providers';
 import {
+	ADVANCED_SECOND_PASS_RATIO_STEP,
 	MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
 	MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 } from '../constants';
@@ -465,7 +466,8 @@ export const LANGUAGE: TextOption = textOption(
 	{
 		param: LANGUAGE_PARAM,
 		label: 'Language',
-		description: 'Language of the recording, or auto.',
+		description:
+			'Language code of the recording, several separated by commas, or auto.',
 		placeholder: AUTO_LANGUAGE,
 		reject: languageRejection,
 	},
@@ -499,6 +501,8 @@ export const TEXTS: readonly TextOption[] = [
 export interface NumberOption extends SettingOption {
 	readonly min: number;
 	readonly max: number;
+	/** What one step of a number field adds, on every row that sets it. */
+	readonly step: number;
 	readonly apply: (run: AudioRecorderSettings, value: number) => void;
 	readonly current: (settings: AudioRecorderSettings) => number;
 }
@@ -513,6 +517,7 @@ export const NUMBERS: readonly NumberOption[] = [
 		setting: 'advancedSecondPassMinRatio',
 		min: MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 		max: MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
+		step: ADVANCED_SECOND_PASS_RATIO_STEP,
 		apply: (run, value) => {
 			run.advancedSecondPassMinRatio = value;
 		},
@@ -582,40 +587,6 @@ export const MODELS: readonly ModelOption[] = [
 		engine: llmEngine,
 	},
 ];
-
-/**
- * The dropdown that names a model's engine.
- * @param option - The model parameter
- */
-export function engineChoice(option: ModelOption): ChoiceOption {
-	const found = CHOICES.find((item) => item.param === option.engineParam);
-	if (!found) {
-		throw new Error(`No engine parameter "${option.engineParam}"`);
-	}
-	return found;
-}
-
-/**
- * The engine a model parameter is the model of in a run: the one stated
- * beside it, or the one the settings name.
- * @param option - The model parameter
- * @param live - The settings, read for an engine the arguments leave out
- * @param args - The arguments of the run
- * @returns The engine's id and descriptor, or the refusal of a wrong id
- */
-export function statedEngine(
-	option: ModelOption,
-	live: AudioRecorderSettings,
-	args: CliData,
-): Refusable<{ id: string; engine: EngineDescriptor | undefined }> {
-	const choiceOf = engineChoice(option);
-	const typed = cliChoice(args, option.engineParam, choiceOf.values);
-	if (isRefusal(typed)) {
-		return typed;
-	}
-	const id = typed.value ?? choiceOf.current(live);
-	return { value: { id, engine: option.engine(id) } };
-}
 
 /** Every option of a run that declares its own label: all but the profiles. */
 export const LABELED_OPTIONS: readonly RunOption[] = [

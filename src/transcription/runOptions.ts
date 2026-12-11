@@ -33,19 +33,18 @@ import { AUTO_LANGUAGE } from './providers/capabilities';
 import { isRefusal, type Refusable } from '../utils/refusal';
 import {
 	CHOICES,
-	engineChoice,
 	LANGUAGE,
 	LANGUAGE_PARAM,
 	type ModelOption,
 	MODELS,
 	NUMBERS,
 	PROFILES,
-	statedEngine,
 	SWITCHES,
 	TEMPLATE_PARAM,
 	TEXTS,
 	type TextOption,
 } from './runOptionTables';
+import { engineChoice, statedEngine } from './engineModels';
 
 /** A profile choice the run makes, kept as the default the way the dialog keeps it. */
 export interface ProfilePick {

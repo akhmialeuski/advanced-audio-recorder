@@ -30,6 +30,8 @@ import {
 	setSelectedProfileId,
 } from '../settings/profiles';
 import { ProfileTextSource } from '../settings/ProfileTextSource';
+import { profileKind } from '../settings/profileKinds';
+import { optionLabel } from '../transcription/runOptionTables';
 import { ensureSelectedInList } from '../settings/modelList';
 import { ConfirmModal } from './ConfirmModal';
 import { PluginModal } from './PluginModal';
@@ -203,7 +205,7 @@ export class ChapterGenerationModal extends PluginModal {
 		);
 		const current = selectedProfileId(s, ProfileKindId.ChapterPrompt);
 		new Setting(this.contentEl)
-			.setName('Chapter guidance profile')
+			.setName(profileKind(ProfileKindId.ChapterPrompt).selectionName)
 			.setDesc(
 				new ProfileTextSource(this.app.vault).describe(
 					'Steers how this recording is divided. Add or edit profiles ' +
@@ -212,7 +214,10 @@ export class ChapterGenerationModal extends PluginModal {
 				),
 			)
 			.addDropdown((dropdown) => {
-				dropdown.addOption('', 'None (base prompt only)');
+				dropdown.addOption(
+					'',
+					profileKind(ProfileKindId.ChapterPrompt).noneLabel,
+				);
 				for (const profile of profiles) {
 					dropdown.addOption(profile.id, profile.name);
 				}
@@ -234,7 +239,7 @@ export class ChapterGenerationModal extends PluginModal {
 	private renderLlmPicker(): void {
 		const s = this.runSettings;
 		new Setting(this.contentEl)
-			.setName('LLM')
+			.setName(optionLabel('chaptersllm'))
 			.setDesc(sharedCatalogueDesc(jobLlmVendor(s, CHAPTERS_JOB).id))
 			.addDropdown((dropdown) => {
 				for (const option of LLM_PROVIDER_OPTIONS) {
@@ -258,17 +263,19 @@ export class ChapterGenerationModal extends PluginModal {
 			vendor.settings.models(s),
 			selected,
 		);
-		new Setting(this.contentEl).setName('Model').addDropdown((dropdown) => {
-			for (const model of models) {
-				dropdown.addOption(model, model);
-			}
-			dropdown.setValue(selected).onChange((id) => {
-				// Through the engine that owns the catalogue, so this dialog
-				// moves a model by the same rules the engine's own page does.
-				applyEngineSettings(s, engine.id, { model: id });
-				void this.render();
+		new Setting(this.contentEl)
+			.setName(optionLabel('chaptersmodel'))
+			.addDropdown((dropdown) => {
+				for (const model of models) {
+					dropdown.addOption(model, model);
+				}
+				dropdown.setValue(selected).onChange((id) => {
+					// Through the engine that owns the catalogue, so this dialog
+					// moves a model by the same rules the engine's own page does.
+					applyEngineSettings(s, engine.id, { model: id });
+					void this.render();
+				});
 			});
-		});
 	}
 
 	/**

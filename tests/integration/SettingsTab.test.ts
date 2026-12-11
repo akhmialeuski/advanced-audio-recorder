@@ -75,6 +75,7 @@ import {
 import { closeSettingsPage } from 'src/obsidian/settingsNavigation';
 import { listFormatAvailability } from 'src/audio/AudioCapabilityDetector';
 import { EngineLabel } from 'src/providers/providers';
+import { NO_SPEAKERS, optionHelp } from 'src/transcription/runOptionHelp';
 
 // Mock AudioEncoder to avoid loading mediabunny in jsdom. The async
 // probe defaults to "no offline encoder works"; individual tests
@@ -2626,6 +2627,30 @@ describe('AudioRecorderSettingTab', () => {
 
 			expect(mockSettings.transcriptionWordTimestamps).toBe(false);
 		});
+	});
+
+	// The speaker rows say whether a run produces labels, a sentence built
+	// once per read of the tree. Turning diarization on left Include speakers
+	// enabled and still saying that nothing produces labels.
+	it('reads the speaker rows again when diarization is switched', async () => {
+		mockSettings.transcriptionEnabled = true;
+		mockSettings.transcriptionProvider =
+			TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM;
+		mockSettings.transcriptionDiarize = false;
+		mockSettings.profiles = mockSettings.profiles.filter(
+			(profile) => profile.kind !== 'runPreset',
+		);
+		openSettingTab(tab);
+		const speakers = (): string =>
+			rowDescription(settingRow(tab.containerEl, 'Include speakers'));
+		expect(speakers()).toBe(NO_SPEAKERS);
+
+		rowToggle(settingRow(tab.containerEl, 'Speaker diarization')).click();
+		await tick();
+
+		expect(mockSettings.transcriptionDiarize).toBe(true);
+		expect(speakers()).toBe(optionHelp('speakers', mockSettings));
+		expect(speakers()).not.toBe(NO_SPEAKERS);
 	});
 
 	describe('platform gating of the settings UI', () => {

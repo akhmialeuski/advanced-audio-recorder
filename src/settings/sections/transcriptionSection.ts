@@ -5,6 +5,10 @@
  */
 
 import {
+	optionHelp,
+	optionUnsettable,
+} from '../../transcription/runOptionHelp';
+import {
 	MAX_LOCAL_WHISPER_TIMEOUT_MINUTES,
 	MAX_TRANSCRIPTION_TIMEOUT_MINUTES,
 	MIN_LOCAL_WHISPER_TIMEOUT_MINUTES,
@@ -14,11 +18,6 @@ import {
 import {
 	languageNote,
 	languageRejection,
-	diarizationUnavailableNote,
-	providerSupportsDiarization,
-	providerSupportsSpeechTranslation,
-	wordTimestampsNote,
-	wordTimestampsSelectable,
 } from '../../transcription/providers/capabilities';
 import {
 	SETTINGS_SECTION_CLASS,
@@ -49,10 +48,6 @@ export function transcriptionGroup(
 ): SettingDefinitionItem {
 	const settings = ctx.settings;
 	const enabled = (): boolean => settings.transcriptionEnabled;
-	const canDiarize = (): boolean =>
-		providerSupportsDiarization(settings.transcriptionProvider, settings);
-	const canTranslateSpeech = (): boolean =>
-		providerSupportsSpeechTranslation(settings.transcriptionProvider);
 	return {
 		type: 'group',
 		cls: SETTINGS_SECTION_CLASS,
@@ -72,7 +67,7 @@ export function transcriptionGroup(
 			// lists them by name alone.
 			transcriptionEngineChoiceRow(
 				optionLabel(ENGINE_PARAM),
-				'Which service transcribes a recording. Its endpoint, key and model are set on its page under Engines.',
+				optionHelp(ENGINE_PARAM, settings),
 				'transcriptionProvider',
 				enabled,
 			),
@@ -121,31 +116,29 @@ export function transcriptionGroup(
 				// Built per read: the engine and the declaration about its
 				// endpoint both reshape the tree, so the sentence cannot go
 				// stale while the row is on screen.
-				desc: canDiarize()
-					? 'Request speaker labels. Speaker count is detected automatically.'
-					: diarizationUnavailableNote(
-							settings.transcriptionProvider,
-						),
+				desc: optionHelp('diarize', settings),
 				visible: enabled,
 				control: {
 					type: 'toggle',
 					key: 'transcriptionDiarize',
 					// Kept visible on an engine that cannot diarize: the option
 					// exists, this engine just cannot deliver it.
-					disabled: (): boolean => !canDiarize(),
+					disabled: (): boolean =>
+						optionUnsettable('diarize', settings),
 				},
 			},
 			{
 				name: optionLabel('toenglish'),
 				aliases: ['translation', 'english'],
-				desc: "Write the recording down in English whatever was spoken, using the engine's own translating operation. The language hint above is ignored while this is on.",
+				desc: optionHelp('toenglish', settings),
 				visible: enabled,
 				control: {
 					type: 'toggle',
 					key: 'transcriptionTranslateToEnglish',
 					// Kept visible on an engine with no such operation: the
 					// option exists, this engine just has nothing to answer it.
-					disabled: (): boolean => !canTranslateSpeech(),
+					disabled: (): boolean =>
+						optionUnsettable('toenglish', settings),
 				},
 			},
 			// The rosters a run labels speakers with, beside the switch that
@@ -156,7 +149,7 @@ export function transcriptionGroup(
 				// Read at build time rather than per render, which is enough:
 				// picking another engine reshapes the tree (see
 				// CONTROL_WRITE_EFFECTS), so this row is built again with it.
-				desc: wordTimestampsNote(settings.transcriptionProvider),
+				desc: optionHelp('words', settings),
 				visible: enabled,
 				control: {
 					type: 'toggle',
@@ -164,9 +157,7 @@ export function transcriptionGroup(
 					// Kept visible on an engine that decides this for itself:
 					// the option exists, this engine just does not take it.
 					disabled: (): boolean =>
-						!wordTimestampsSelectable(
-							settings.transcriptionProvider,
-						),
+						optionUnsettable('words', settings),
 				},
 			},
 			{

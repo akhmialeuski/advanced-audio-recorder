@@ -85,6 +85,10 @@ export const CONTROL_WRITE_EFFECTS: Readonly<
 	// need no entry: every service is configured on its own page now, so
 	// nothing under such a row holds the chosen vendor's fields.
 	transcriptionProvider: { reshapesTree: true },
+	// The speaker-only rows of the transcript output describe themselves by
+	// whether a run produces labels, a sentence built once per read, so
+	// switching diarization leaves them saying the opposite until then.
+	transcriptionDiarize: { reshapesTree: true },
 	// The prompt catalogue under the task row is the catalogue of the task in
 	// hand, so picking another task replaces the rows below it.
 	llmPostProcessTask: { reshapesTree: true },

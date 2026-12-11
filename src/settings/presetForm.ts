@@ -20,7 +20,6 @@
 import type { AudioRecorderSettings } from './settingsSchema';
 import { NO_PROFILE_NAME, profilesOfKind } from './profiles';
 import { profileKind } from './profileKinds';
-import { ADVANCED_SECOND_PASS_RATIO_STEP } from '../constants';
 import {
 	CHOICES,
 	LANGUAGE,
@@ -31,12 +30,12 @@ import {
 	optionLabel,
 	POSTPROCESS_PARAM,
 	PROFILES,
-	statedEngine,
 	SWITCHES,
 	TASK_PARAM,
 	TEMPLATE_PARAM,
 	TEXTS,
 } from '../transcription/runOptionTables';
+import { statedEngine } from '../transcription/engineModels';
 import { isRefusal } from '../utils/refusal';
 
 /** How a row of the form is edited. */
@@ -312,7 +311,7 @@ function plainShape(param: string): FieldShape | undefined {
 				control: PresetControl.Number,
 				min: number.min,
 				max: number.max,
-				step: ADVANCED_SECOND_PASS_RATIO_STEP,
+				step: number.step,
 			}
 		: undefined;
 }
