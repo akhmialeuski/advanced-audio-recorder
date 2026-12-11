@@ -204,7 +204,7 @@ function recordOf(
 	if (main === undefined) {
 		return undefined;
 	}
-	if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+	if (!isRecord(item)) {
 		return textRecord(item, fields, reading.splitsAtColon ?? false);
 	}
 	return reading.needsMain === false

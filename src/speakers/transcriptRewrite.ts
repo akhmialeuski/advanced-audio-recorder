@@ -16,6 +16,7 @@
 import { renderSpeakerFragment } from '../transcription/transcriptFormat';
 import { escapeRegExp } from '../utils/regex';
 import type { SpeakerRename } from './speakerRename';
+import { isRecord } from '../utils/objects';
 
 /**
  * Builds a longest-first alternation of the given keys, so a name that is a
@@ -229,13 +230,12 @@ export function renameSpeakersInTranscriptJson(
 	// object segments with a mapped string speaker are rewritten, everything
 	// else passes through untouched.
 	const segments = (document.segments as unknown[]).map((entry) => {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			return entry;
 		}
-		const record = entry as Record<string, unknown>;
-		const speaker = record.speaker;
+		const speaker = entry.speaker;
 		if (typeof speaker === 'string' && map.has(speaker)) {
-			return { ...record, speaker: map.get(speaker) };
+			return { ...entry, speaker: map.get(speaker) };
 		}
 		return entry;
 	});
@@ -262,14 +262,10 @@ function parseTranscriptJson(raw: string): Record<string, unknown> | null {
 	} catch {
 		return null;
 	}
-	if (
-		typeof parsed !== 'object' ||
-		parsed === null ||
-		!Array.isArray((parsed as { segments?: unknown }).segments)
-	) {
+	if (!isRecord(parsed) || !Array.isArray(parsed.segments)) {
 		return null;
 	}
-	return parsed as Record<string, unknown>;
+	return parsed;
 }
 
 /** Distinct string speakers across segments, in first-seen order. */
@@ -277,10 +273,10 @@ function distinctSegmentSpeakers(segments: readonly unknown[]): string[] {
 	// A native Set preserves insertion order, so first-seen order is free.
 	const speakers = new Set<string>();
 	for (const entry of segments) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const speaker = (entry as Record<string, unknown>).speaker;
+		const speaker = entry.speaker;
 		if (typeof speaker === 'string') {
 			speakers.add(speaker);
 		}

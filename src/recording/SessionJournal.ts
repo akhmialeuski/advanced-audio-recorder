@@ -12,6 +12,7 @@
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { PcmSampleFormat } from '../audio/pcm';
+import { isRecord } from '../utils/objects';
 
 /** Journal file name inside the plugin folder. */
 export const JOURNAL_FILE_NAME = 'recording-journal.json';
@@ -166,23 +167,22 @@ export interface JournalFile {
  * @returns True for a structurally valid journal
  */
 function isValidJournal(value: unknown): value is JournalFile {
-	if (typeof value !== 'object' || value === null) {
+	if (!isRecord(value)) {
 		return false;
 	}
-	const candidate = value as { version?: unknown; sessions?: unknown };
-	if (typeof candidate.version !== 'number') {
+	if (typeof value.version !== 'number') {
 		return false;
 	}
-	if (!Array.isArray(candidate.sessions)) {
+	if (!Array.isArray(value.sessions)) {
 		return false;
 	}
-	return candidate.sessions.every((session: unknown) => {
-		if (typeof session !== 'object' || session === null) {
+	return value.sessions.every((session: unknown) => {
+		if (!isRecord(session)) {
 			return false;
 		}
-		const entry = session as { sessionId?: unknown; tracks?: unknown };
 		return (
-			typeof entry.sessionId === 'string' && Array.isArray(entry.tracks)
+			typeof session.sessionId === 'string' &&
+			Array.isArray(session.tracks)
 		);
 	});
 }

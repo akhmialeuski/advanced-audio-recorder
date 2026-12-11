@@ -140,7 +140,7 @@ describe('rules that once had inline copies are asked through their helper', () 
 		],
 		[
 			'a value narrowed to an object',
-			/typeof ([\w.]+) === 'object'\s*&&\s*\1 !== null|([\w.]+)\s*&&\s*typeof \2 === 'object'/,
+			/typeof ([\w.]+) === 'object'\s*&&\s*\1 !== null|([\w.]+)\s*&&\s*typeof \2 === 'object'|typeof ([\w.]+) !== 'object'\s*\|\|\s*(?:\3 === null|Array\.isArray\(\3\))/,
 			join('utils', 'objects.ts'),
 		],
 		[

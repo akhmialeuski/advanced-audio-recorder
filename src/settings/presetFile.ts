@@ -140,12 +140,12 @@ function optionLines(frontmatter: string): string {
 	if (options === undefined || options === null) {
 		return '';
 	}
-	if (typeof options !== 'object' || Array.isArray(options)) {
+	if (!isRecord(options)) {
 		return problemLine(
 			`${FILE_PROBLEM}'s ${PRESET_FILE_PROPERTY} property holds "${optionValue(options)}". Write each option as a key under it, such as engine: deepgram.`,
 		);
 	}
-	return Object.entries(options as Record<string, unknown>)
+	return Object.entries(options)
 		.map(([param, value]) => `${param}: ${optionValue(value)}`.trimEnd())
 		.join('\n');
 }

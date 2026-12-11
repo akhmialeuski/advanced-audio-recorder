@@ -16,6 +16,7 @@ import {
 } from '../markers/markerModel';
 import { formatTimecode, parseTimecode } from '../utils/TimeUtils';
 import { parseJsonAnswer } from '../transcription/llm/jsonAnswer';
+import { isRecord } from '../utils/objects';
 
 /** One transcript line with its start offset, the LLM's raw material. */
 export interface TimedLine {
@@ -275,12 +276,11 @@ export function parseChapterResponse(
 	}
 	const candidates: GeneratedChapter[] = [];
 	for (const entry of parsed) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const time = readChapterTime(record.time);
-		const rawTitle = record.title;
+		const time = readChapterTime(entry.time);
+		const rawTitle = entry.title;
 		if (time === null || typeof rawTitle !== 'string') {
 			continue;
 		}

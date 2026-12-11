@@ -29,6 +29,7 @@ import { directoryOf } from '../utils/paths';
 import { escapeRegExp } from '../utils/regex';
 import { parseTimecode } from '../utils/TimeUtils';
 import type { TimedLine } from './chapterGeneration';
+import { isRecord } from '../utils/objects';
 
 /** A transcript sidecar file discovered next to a recording. */
 interface TranscriptSidecar {
@@ -164,26 +165,24 @@ function linesFromTranscriptJson(content: string): SidecarParse {
 	} catch {
 		return { lines: [] };
 	}
-	if (typeof parsed !== 'object' || parsed === null) {
+	if (!isRecord(parsed)) {
 		return { lines: [] };
 	}
-	const record = parsed as { segments?: unknown; language?: unknown };
-	const segments = record.segments;
+	const segments = parsed.segments;
 	if (!Array.isArray(segments)) {
 		return { lines: [] };
 	}
 	const language =
-		typeof record.language === 'string' && record.language.trim()
-			? record.language.trim()
+		typeof parsed.language === 'string' && parsed.language.trim()
+			? parsed.language.trim()
 			: undefined;
 	const lines: TimedLine[] = [];
 	for (const entry of segments) {
-		if (typeof entry !== 'object' || entry === null) {
+		if (!isRecord(entry)) {
 			continue;
 		}
-		const record = entry as Record<string, unknown>;
-		const start = record.start;
-		const text = record.text;
+		const start = entry.start;
+		const text = entry.text;
 		if (typeof start !== 'number' || !Number.isFinite(start)) {
 			continue;
 		}
@@ -191,8 +190,8 @@ function linesFromTranscriptJson(content: string): SidecarParse {
 			continue;
 		}
 		const speaker =
-			typeof record.speaker === 'string' && record.speaker
-				? `${record.speaker}: `
+			typeof entry.speaker === 'string' && entry.speaker
+				? `${entry.speaker}: `
 				: '';
 		lines.push({ time: Math.max(0, start), text: speaker + text.trim() });
 	}

@@ -17,6 +17,7 @@ import { debounce } from 'obsidian';
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { MEDIA_KIND, type MediaKind } from './mediaProbe';
+import { isRecord } from '../utils/objects';
 
 /** Cache file name inside the plugin folder. */
 export const MEDIA_KIND_STORE_FILE = 'media-kinds.json';
@@ -48,7 +49,7 @@ interface StoreFileShape {
 
 /** Runtime guard for entries read from disk. */
 function isValidEntry(entry: unknown): entry is StoredEntry {
-	if (typeof entry !== 'object' || entry === null) {
+	if (!isRecord(entry)) {
 		return false;
 	}
 	const candidate = entry as Partial<StoredEntry>;
@@ -106,8 +107,7 @@ export class MediaKindStore {
 			const parsed = JSON.parse(raw) as Partial<StoreFileShape> | null;
 			if (
 				parsed?.version !== STORE_VERSION ||
-				typeof parsed.entries !== 'object' ||
-				parsed.entries === null
+				!isRecord(parsed.entries)
 			) {
 				return;
 			}

@@ -570,6 +570,14 @@ describe('SessionJournal', () => {
 			);
 		});
 
+		it('removes nothing when no journal file is on disk', async () => {
+			files.delete(JOURNAL_PATH);
+
+			await journal.discardJournalFile();
+
+			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
+		});
+
 		it('does nothing where no journal is kept at all', async () => {
 			await new SessionJournal(null, mockApp).discardJournalFile();
 

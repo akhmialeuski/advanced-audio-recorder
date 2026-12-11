@@ -77,6 +77,16 @@ describe('renameSpeakersInMarkdown (broad)', () => {
 		// Broad mode also rewrites the other transcript's identical label.
 		expect(lines[6]).toContain('**Alex** different meeting');
 	});
+
+	// A speaker format without the placeholder renders every name the same,
+	// so no rendered label tells one speaker from another.
+	it('leaves the note alone when the speaker format names no speaker', () => {
+		expect(
+			renameSpeakersInMarkdown(NOTE, '**Speaker**', [
+				{ from: 'Speaker 1', to: 'Alex' },
+			]),
+		).toBe(NOTE);
+	});
 });
 
 describe('sidecar rewriters', () => {
@@ -128,13 +138,17 @@ describe('sidecar rewriters', () => {
 
 	it('passes a segment that is not an object through untouched', () => {
 		const json = JSON.stringify({
-			segments: ['stray', null],
+			segments: ['stray', null, ['Speaker 1']],
 			speakers: [],
 		});
 
 		const out = renameSpeakersInTranscriptJson(json, renames);
 
-		expect(JSON.parse(out ?? '{}').segments).toEqual(['stray', null]);
+		expect(JSON.parse(out ?? '{}').segments).toEqual([
+			'stray',
+			null,
+			['Speaker 1'],
+		]);
 	});
 
 	it('leaves a speaker the rename does not name alone', () => {
