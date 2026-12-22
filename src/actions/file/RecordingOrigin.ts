@@ -41,6 +41,8 @@ interface OriginFacts {
 	readonly noteFixed: boolean;
 	/** Reached from a surface that stays open beside the note. */
 	readonly staysOpen: boolean;
+	/** Reached from a menu that holds Obsidian's own Delete of the file. */
+	readonly appDeletes: boolean;
 }
 
 /** Nothing known beyond the recording itself. */
@@ -49,6 +51,7 @@ const NOTHING_KNOWN: OriginFacts = {
 	atMoment: false,
 	noteFixed: false,
 	staysOpen: false,
+	appDeletes: false,
 };
 
 /** How a recording was reached, and what that allows. */
@@ -61,6 +64,16 @@ export class RecordingOrigin {
 	 */
 	static direct(): RecordingOrigin {
 		return new RecordingOrigin(NOTHING_KNOWN);
+	}
+
+	/**
+	 * Reached on its own, from a menu Obsidian puts its own Delete into. That
+	 * one sends the file to the same trash after asking, and the sidecar
+	 * follows the file on the vault's delete event whoever deleted it, so the
+	 * plugin's plain delete would be the same entry twice.
+	 */
+	static besideAppDelete(): RecordingOrigin {
+		return new RecordingOrigin({ ...NOTHING_KNOWN, appDeletes: true });
 	}
 
 	/**
@@ -156,6 +169,7 @@ export class RecordingOrigin {
 			atMoment: mine.atMoment || theirs.atMoment,
 			noteFixed: mine.noteFixed || theirs.noteFixed,
 			staysOpen: mine.staysOpen || theirs.staysOpen,
+			appDeletes: mine.appDeletes || theirs.appDeletes,
 		});
 	}
 
@@ -185,11 +199,14 @@ export class RecordingOrigin {
 	 * Whether moving the recording to the trash leaves nothing behind that
 	 * pointed at it from where it was reached: reached on its own, from a
 	 * menu that closes. Anything that reached it through a note or a link has
-	 * links a plain delete would leave broken.
+	 * links a plain delete would leave broken. A menu with Obsidian's own
+	 * Delete in it needs no second one.
 	 */
 	offersPlainDelete(): boolean {
-		const { note, link, throughLink, atMoment, staysOpen } = this.facts;
+		const { note, link, throughLink, atMoment, staysOpen, appDeletes } =
+			this.facts;
 		return (
+			!appDeletes &&
 			note === undefined &&
 			link === undefined &&
 			!throughLink &&

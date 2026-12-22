@@ -56,7 +56,7 @@ A recording is named by the time it started and its length, for example `10:35 A
 
 All the panel's buttons are icons in one row at its top. Hover an icon to see its name.
 
-The row opens with the same actions the file menu offers for the recording: **Audio file info**, **Convert audio format**, **Split audio into parts**, **Clean up audio**, **Transcribe audio**, **Rename speakers**, **Generate chapters from transcript** and the others, each shown under the same settings that gate it in the menu. **Delete recording** is not in that row, where it would sit one mis-click away from the action you meant. **Transcribe the parts that failed** is shown only when the last run actually lost parts. To delete a recording, use the file menu.
+The row opens with the same actions the file menu offers for the recording: **Audio file info**, **Convert audio format**, **Split audio into parts**, **Clean up audio**, **Transcribe audio**, **Rename speakers**, **Generate chapters from transcript** and the others, each shown under the same settings that gate it in the menu. **Delete recording** is not in that row, where it would sit one mis-click away from the action you meant. **Transcribe the parts that failed** is shown only when the last run actually lost parts. To delete a recording, use Obsidian's own **Delete** in the File Explorer menu.
 
 The panel's own buttons close the row. Obsidian shows no view header in a sidebar, so they sit in the panel itself:
 

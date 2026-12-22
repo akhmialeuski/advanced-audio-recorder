@@ -29,10 +29,10 @@ Every action below is in the context menu of an audio file, its embed and its pl
 - **Convert audio format** to another format and bitrate, optionally deleting the source and updating links. [File operations](file-operations.md#convert-audio-format)
 - **Split audio into parts** of a fixed length, or **Cut at chapters**, with WAV split losslessly. [Splitting](splitting.md#manual-splitting-existing-file)
 - **Audio file info** shows duration, codec, bitrate, sample rate and channels, with **Copy as Markdown**. [File operations](file-operations.md#audio-file-info)
-- **Delete recording**, or **Delete recording & link to file**, which also removes the embed. [File operations](file-operations.md#delete-recording)
+- **Delete recording & link to file** also removes the embed. In the File Explorer, Obsidian's own **Delete** takes the markers and transcript data along. [File operations](file-operations.md#delete-recording)
 - **Clean up audio** writes a `...-processed.wav` copy with a high-pass filter, noise gate and loudness leveling. [Audio cleanup](audio-cleanup.md)
 
-![The plugin's eleven entries in the context menu of an audio file, from Audio file info through Structure transcript with a template to Delete recording, with transcription, rename speakers and auto chapters all enabled](images/context-menu-file-explorer.png)
+![The plugin's ten entries in the context menu of an audio file, from Audio file info through Structure transcript with a template to Export chapters and markers, with transcription, rename speakers and auto chapters all enabled](images/context-menu-file-explorer.png)
 
 ## Playback
 

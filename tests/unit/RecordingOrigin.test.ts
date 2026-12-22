@@ -34,6 +34,13 @@ describe('what each way of reaching a recording allows', () => {
 			dialogNote: undefined,
 		},
 		{
+			reached: "from a menu with Obsidian's own Delete",
+			origin: RecordingOrigin.besideAppDelete(),
+			plain: false,
+			withLinks: false,
+			dialogNote: undefined,
+		},
+		{
 			reached: 'from buttons beside the note',
 			origin: RecordingOrigin.besideNote(),
 			plain: false,
