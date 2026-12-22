@@ -323,15 +323,23 @@ describe('which reasoning control each Gemini generation takes', () => {
 	 * @returns The control that model should be sent, or undefined for none
 	 */
 	function controlFor(model: string): object | undefined {
+		if (model === 'gemini-helium') {
+			// A Gemini 4 model whose id carries no version.
+			return { thinkingLevel: 'low' };
+		}
+
 		const version = /^gemini-(\d+)(?:\.(\d+))?/.exec(model);
 		const major = Number(version?.[1] ?? '0');
 		const minor = Number(version?.[2] ?? '0');
+
 		if (major >= 3) {
 			return { thinkingLevel: 'low' };
 		}
+
 		if (major === 2 && minor >= 5) {
 			return { thinkingBudget: model.includes('pro') ? 128 : 0 };
 		}
+
 		// 2.0 and earlier reject a thinkingConfig outright.
 		return undefined;
 	}
@@ -340,6 +348,12 @@ describe('which reasoning control each Gemini generation takes', () => {
 	// answer rather than with whichever branch its id happens to match.
 	it.each(GEMINI_MODEL_SUGGESTIONS)('decides for %s', (model) => {
 		expect(thinkingFor(model)).toEqual(controlFor(model));
+	});
+
+	// Two unknowns agree with each other, so the check above passes for a tier
+	// name neither side has heard of. A seed always has a known generation.
+	it.each(GEMINI_MODEL_SUGGESTIONS)('knows the generation of %s', (model) => {
+		expect(thinkingFor(model)).toBeDefined();
 	});
 
 	it('sends the level rather than a budget on the default model', () => {
@@ -369,6 +383,7 @@ describe('which reasoning control each Gemini generation takes', () => {
 		{ name: 'a name from another vendor', model: 'my-own-model' },
 		{ name: 'a bare family name', model: 'gemini-flash' },
 		{ name: 'a version-less id', model: 'gemini' },
+		{ name: 'a longer tier name', model: 'gemini-heliumx' },
 		{ name: 'a name that only starts alike', model: 'geminix-3-flash' },
 		{ name: 'an empty id', model: '' },
 	])('sends no control for $name', ({ model }) => {
@@ -383,6 +398,17 @@ describe('which reasoning control each Gemini generation takes', () => {
 		});
 		expect(thinkingFor('gemini-2-flash')).toBeUndefined();
 	});
+
+	// Google dropped the number from the id with Helium. Read as unknown, it
+	// ran at its default high level and was sent a temperature.
+	it.each(['gemini-helium', 'models/gemini-helium', 'GEMINI-HELIUM'])(
+		'reads %s as a Gemini 4 model',
+		(model) => {
+			expect(geminiGenerationControls(model, 0)).toEqual({
+				thinkingConfig: { thinkingLevel: 'low' },
+			});
+		},
+	);
 
 	// The picker stores whatever the user typed, including the case.
 	it('reads the generation whatever case the id came in', () => {

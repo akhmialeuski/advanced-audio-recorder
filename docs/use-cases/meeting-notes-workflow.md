@@ -56,7 +56,7 @@ Deepgram, Voxtral and AssemblyAI send the recording whole, so speaker numbering 
 
 1. Set **Transcription engine** to one of the four.
 2. Open **Engines**, then that engine's page, and link its **API key** with **Link...** (follow the set-up guide).
-3. Leave **Model** on its default (`nova-3`, `gemini-4-hydrogen`, `voxtral-mini-latest`, `assemblyai-stt-3-7`).
+3. Leave **Model** on its default (`nova-3`, `gemini-helium`, `voxtral-mini-latest`, `assemblyai-stt-3-7`).
 
 ### 2. Enable speaker diarization
 

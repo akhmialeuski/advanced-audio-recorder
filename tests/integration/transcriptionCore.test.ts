@@ -177,6 +177,28 @@ describe('LLM response extractors', () => {
 			body: { choices: [{ message: { content: 42 } }] },
 			expected: '',
 		},
+		{
+			name: 'a list of chunks, without the reasoning',
+			body: {
+				choices: [
+					{
+						message: {
+							content: [
+								{
+									type: 'thinking',
+									thinking: [{ type: 'text', text: 'hm' }],
+								},
+								{ type: 'text', text: ' a' },
+								null,
+								{ type: 'text', text: 7 },
+								{ type: 'text', text: 'b ' },
+							],
+						},
+					},
+				],
+			},
+			expected: 'ab',
+		},
 		{ name: 'a body that is not an object', body: 'oops', expected: '' },
 		{ name: 'a null body', body: null, expected: '' },
 	])('reads $name as "$expected" (OpenAI)', ({ body, expected }) => {

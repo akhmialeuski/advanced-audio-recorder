@@ -18,7 +18,10 @@
  * @module transcription/llm/vendors
  */
 
-import { LLM_PROVIDER_IDS } from '../../constants';
+import {
+	LLM_PROVIDER_IDS,
+	MISTRAL_LOW_REASONING_EFFORT,
+} from '../../constants';
 import {
 	ENGINE_IDS,
 	EngineLabel,
@@ -105,16 +108,17 @@ export interface LlmVendorDescriptor {
  * Approximate OpenAI chat rates, USD per million tokens. The GPT-6 family is
  * the current seeded generation; the GPT-5.6, 4.x and o-series entries below
  * it were dropped from the seed list but stay priced because the API still
- * serves them for user-saved model lists. GPT-5.6 Sol is priced at the
- * promotional rate OpenAI holds at least through November 21, 2026.
+ * serves them for user-saved model lists.
  */
 const OPENAI_RATES: readonly [string, LlmRate][] = [
+	['gpt-6.3-astra', { input: 8, output: 40 }],
 	['gpt-6-astra', { input: 10, output: 50 }],
+	['gpt-6.2-sol', { input: 2, output: 10 }],
 	['gpt-6.1-sol', { input: 2, output: 10 }],
 	['gpt-6.1-terra', { input: 1, output: 5 }],
 	['gpt-6-sol', { input: 2, output: 10 }],
 	['gpt-6-luna', { input: 0.1, output: 0.5 }],
-	['gpt-5.6-sol', { input: 4, output: 20 }],
+	['gpt-5.6-sol', { input: 5, output: 30 }],
 	['gpt-5.6-terra', { input: 2, output: 12 }],
 	['gpt-5.6-luna', { input: 0.2, output: 1.2 }],
 	['gpt-4o-mini', { input: 0.15, output: 0.6 }],
@@ -129,16 +133,17 @@ const OPENAI_RATES: readonly [string, LlmRate][] = [
  * `claude-opus-4` fragment prices the $5/$25 Opus 4.5-4.8 tier; the longer
  * `claude-opus-4-1`/`claude-opus-4-0` fragments win the longest-match rule for
  * the legacy $15/$75 models so they do not inherit the cheaper rate. The same
- * rule lets `claude-opus-5-5` win over the $5/$25 `claude-opus-5` and
+ * rule lets the 5.5 and 5.6 Opus win over the $5/$25 `claude-opus-5` and
  * `claude-fable-5-2` over the $10/$50 `claude-fable-5`, which still prices
- * Fable 5 and 5.1, while `claude-sonnet-5` prices its 5.5 successor, which
- * costs the same. Haiku 5.5 is billed five times higher once a prompt
+ * Fable 5 and 5.1, while `claude-sonnet-5` prices its 5.5 and 5.6 successors,
+ * which cost the same. Haiku 5.5 is billed five times higher once a prompt
  * passes 100K tokens; a transcript that long is rare, so the lower tier is
  * stored and such a run costs more than the estimate.
  */
 const ANTHROPIC_RATES: readonly [string, LlmRate][] = [
 	['claude-fable-5-2', { input: 8, output: 40 }],
 	['claude-fable-5', { input: 10, output: 50 }],
+	['claude-opus-5-6', { input: 4, output: 20 }],
 	['claude-opus-5-5', { input: 4, output: 20 }],
 	['claude-opus-5', { input: 5, output: 25 }],
 	['claude-sonnet-5', { input: 2, output: 10 }],
@@ -153,12 +158,14 @@ const ANTHROPIC_RATES: readonly [string, LlmRate][] = [
 /**
  * Approximate Mistral chat rates, USD per million tokens. The tiers are priced
  * independently of each other at this vendor, so Large is cheaper than Medium
- * rather than the other way round.
+ * rather than the other way round. `mistral-large-latest` names Large 4, and the
+ * dated id still prices Large 3 for lists that saved it.
  */
 const MISTRAL_RATES: readonly [string, LlmRate][] = [
 	['mistral-medium', { input: 1.5, output: 7.5 }],
 	['mistral-small', { input: 0.15, output: 0.6 }],
-	['mistral-large', { input: 0.5, output: 1.5 }],
+	['mistral-large', { input: 0.7, output: 2.1 }],
+	['mistral-large-2512', { input: 0.5, output: 1.5 }],
 ];
 
 /**
@@ -219,6 +226,26 @@ function vendorIdentity(
 }
 
 /**
+ * The ids Mistral Large 4 answers to. The effort it takes is refused by every
+ * other Mistral model in one way or another (Small 4 accepts only `none` and
+ * `high`, Large 3 does not reason), so it goes to these ids alone.
+ * `mistral-large-latest` is the vendor's to move, so this is a first guess: the
+ * client drops the field once the endpoint refuses it.
+ */
+const MISTRAL_LARGE_4_PATTERN = /^mistral-large(?:-latest|-4(?:-.*)?)?$/i;
+
+/**
+ * The reasoning control a Mistral model is sent with every request.
+ * @param model - Mistral model id
+ * @returns The body fields to add, empty for a model that takes none
+ */
+function mistralReasoningFields(model: string): Record<string, string> {
+	return MISTRAL_LARGE_4_PATTERN.test(model.trim())
+		? { reasoning_effort: MISTRAL_LOW_REASONING_EFFORT }
+		: {};
+}
+
+/**
  * The vendors that share the OpenAI-compatible client, resolved once so each
  * can hand that client the identity it answers as.
  */
@@ -261,6 +288,7 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(MISTRAL_VENDOR),
+				mistralReasoningFields(config.model),
 			),
 	},
 	[LLM_PROVIDER_IDS.DEEPSEEK]: {

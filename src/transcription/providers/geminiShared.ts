@@ -38,6 +38,14 @@ const GEMINI_PRO_MODEL_MARKER = 'pro';
  */
 const GEMINI_VERSION_PATTERN = /^(?:models\/)?gemini-(\d+)(?:\.(\d+))?/;
 
+/**
+ * Matches a Gemini id that carries its tier name and no version. Google
+ * dropped the number with `gemini-helium`, a Gemini 4 model, so the tier names
+ * of that generation are what tells it from an id the plugin knows nothing of.
+ */
+const GEMINI_4_TIER_PATTERN =
+	/^(?:models\/)?gemini-(?:helium|hydrogen|neon|carbon|argon)(?:-|$)/;
+
 /** The `models/` prefix the API's own documentation writes model ids with. */
 const GEMINI_MODELS_PREFIX_PATTERN = /^models\//i;
 
@@ -65,7 +73,11 @@ interface GeminiVersion {
  * @param model - Gemini model id
  */
 function geminiVersion(model: string): GeminiVersion | null {
-	const found = GEMINI_VERSION_PATTERN.exec(model.toLowerCase());
+	const id = model.toLowerCase();
+	if (GEMINI_4_TIER_PATTERN.test(id)) {
+		return { major: 4, minor: 0 };
+	}
+	const found = GEMINI_VERSION_PATTERN.exec(id);
 	if (!found) {
 		return null;
 	}

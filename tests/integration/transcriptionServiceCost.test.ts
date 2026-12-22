@@ -86,15 +86,15 @@ describe('TranscriptionService run cost', () => {
 			},
 			{
 				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
-				geminiModel: 'gemini-2.5-flash',
+				geminiModel: 'gemini-2.5-flash-lite',
 			},
 		);
-		expect(cost.usd).toBeCloseTo(1.0, 10);
+		expect(cost.usd).toBeCloseTo(0.3, 10);
 	});
 
 	it('prices the text portion of the Gemini prompt at the cheaper text rate', async () => {
-		// 1M audio input at $1/M plus 100k text prompt at $0.30/M plus 10k
-		// output at $2.50/M.
+		// 1M audio input at $0.30/M plus 100k text prompt at $0.10/M plus
+		// 10k output at $0.40/M.
 		const cost = await runWith(
 			{
 				segments,
@@ -106,10 +106,10 @@ describe('TranscriptionService run cost', () => {
 			},
 			{
 				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
-				geminiModel: 'gemini-2.5-flash',
+				geminiModel: 'gemini-2.5-flash-lite',
 			},
 		);
-		expect(cost.usd).toBeCloseTo(1.0 + 0.03 + 0.025, 10);
+		expect(cost.usd).toBeCloseTo(0.3 + 0.01 + 0.004, 10);
 	});
 
 	it('returns a null cost for a model with no built-in rate', async () => {

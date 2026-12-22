@@ -26,7 +26,7 @@ LLM post-processing is an optional, second pass that runs **after** transcriptio
 - **Translate** - write the transcript in the language named in **Translate into**, one line per spoken segment, keeping the original beside it.
 - **Custom** - send your own verbatim instruction (e.g. "rewrite as meeting notes").
 
-The default Claude model is **`claude-opus-5-5`**. Requests use Anthropic's Messages API at `https://api.anthropic.com/v1`. Every request asks Claude for the lowest reasoning effort, because cleanup, summaries and chapter titles gain nothing from reasoning while it spends the same output budget the answer needs; a model that does not take the effort control, or that refuses the fixed temperature the context agents send, has that field dropped after its first refusal and the request is sent again without it.
+The default Claude model is **`claude-opus-5-6`**. Requests use Anthropic's Messages API at `https://api.anthropic.com/v1`. Every request asks Claude for the lowest reasoning effort, because cleanup, summaries and chapter titles gain nothing from reasoning while it spends the same output budget the answer needs; a model that does not take the effort control, or that refuses the fixed temperature the context agents send, has that field dropped after its first refusal and the request is sent again without it.
 
 > Anthropic charges per token. The plugin makes one request per transcript (long transcripts may be split into several requests), so cost depends on the length of your recordings and how often you transcribe. Start with a small credit and watch your usage.
 
@@ -88,12 +88,13 @@ The **Model** row on the Anthropic page is a dropdown over the saved ids, seeded
 
 | Model               | Notes                                                                                   |
 | ------------------- | --------------------------------------------------------------------------------------- |
-| `claude-opus-5-5`   | **Default.** The recommended flagship; best for nuanced cleanup and quality summaries.  |
-| `claude-sonnet-5-5` | Balanced quality and cost at half the Opus price; a strong everyday choice for cleanup. |
+| `claude-opus-5-6`   | **Default.** The recommended flagship; best for nuanced cleanup and quality summaries.  |
+| `claude-sonnet-5-6` | Balanced quality and cost at half the Opus price; a strong everyday choice for cleanup. |
 | `claude-haiku-5-5`  | Fastest and cheapest; good for short transcripts and bulk processing.                   |
 | `claude-fable-5-2`  | The most capable current model, priced above Opus, for the hardest material.            |
 
 - **Catalogue:** the authoritative, current Claude model list is at `https://platform.claude.com/docs/en/about-claude/models/overview`.
+- Claude Opus 5.6 and Fable 5.2 require 30-day data retention. An organization with zero data retention can add `claude-opus-5-5` to the catalogue and use it instead.
 - Model ids change over time. If a seeded id is retired, add the new one exactly as Anthropic publishes it.
 
 ## Choosing a task
@@ -131,7 +132,7 @@ For a deeper explanation of the tasks and prompts, see [LLM post-processing](../
 | **Post-processing engine**  | `Anthropic (Claude)`                                                                        |
 | **Base URL** (Engines page) | `https://api.anthropic.com/v1` (shipped default)                                            |
 | **Anthropic API key**       | Your `sk-ant-…` key (Anthropic's own field; not shared)                                     |
-| **Model**                   | `claude-opus-5-5` (default) / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-2` |
+| **Model**                   | `claude-opus-5-6` (default) / `claude-sonnet-5-6` / `claude-haiku-5-5` / `claude-fable-5-2` |
 | **Post-processing task**    | `Clean up` (default) / `Summarize` / `Translate` / `Custom`                                 |
 | **Max output tokens**       | `4096` default; range `512`-`200000`                                                        |
 
