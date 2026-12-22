@@ -19,6 +19,7 @@ import type { SearchServices } from 'src/actions/search/searchActions';
 import { COMMAND_IDS } from 'src/constants';
 import type { MarkerHit } from 'src/markers/MarkerSearchIndex';
 import { at } from '../helpers/assertions';
+import { noticeMessages } from '../mocks/obsidian';
 
 /** A marker as the index reports it. */
 function hit(overrides: Partial<MarkerHit> = {}): MarkerHit {
@@ -63,11 +64,17 @@ function makeQueue(
 
 /** The search services, with the markers and the queue a test pins. */
 function createSut(
-	options: { hits?: MarkerHit[]; queue?: ReturnType<typeof makeQueue> } = {},
+	options: {
+		hits?: MarkerHit[];
+		queue?: ReturnType<typeof makeQueue>;
+		/** What opening the recordings base answers. */
+		base?: Awaited<ReturnType<SearchServices['openRecordingsBase']>>;
+	} = {},
 ): {
 	services: SearchServices & {
 		openMarkerSearch: jest.Mock;
 		openRecordingPanel: jest.Mock;
+		openRecordingsBase: jest.Mock;
 	};
 	queue: ReturnType<typeof makeQueue>;
 } {
@@ -78,6 +85,9 @@ function createSut(
 			markerHits: jest.fn().mockResolvedValue(options.hits ?? [hit()]),
 			transcriptionQueue: queue,
 			openRecordingPanel: jest.fn().mockResolvedValue(undefined),
+			openRecordingsBase: jest
+				.fn()
+				.mockResolvedValue(options.base ?? { value: 'Opened it.' }),
 		},
 		queue,
 	};
@@ -105,6 +115,7 @@ describe('the vault-wide actions', () => {
 			COMMAND_IDS.searchMarkers,
 			COMMAND_IDS.openTranscriptionQueue,
 			COMMAND_IDS.openRecordingPanel,
+			COMMAND_IDS.openRecordingsBase,
 		]);
 	});
 
@@ -326,5 +337,33 @@ describe('opening the recording panel', () => {
 
 		expect(services.openRecordingPanel).toHaveBeenCalledTimes(1);
 		expect(answer).toBe('Opened the recording panel in Obsidian.');
+	});
+});
+
+describe('opening the recordings base', () => {
+	it.each([
+		{ name: 'opens', base: { value: 'Opened it.' }, notices: [] },
+		{
+			name: 'is refused',
+			base: { refusal: 'Bases is off.' },
+			notices: ['Bases is off.'],
+		},
+	])('shows $notices when the base $name', async ({ base, notices }) => {
+		const { services } = createSut({ base });
+
+		await at(SEARCH_ACTIONS, 3).run(services);
+
+		expect(noticeMessages()).toEqual(notices);
+	});
+
+	it.each([
+		{ base: { value: 'Opened it.' }, answer: 'Opened it.' },
+		{ base: { refusal: 'Bases is off.' }, answer: 'Bases is off.' },
+	])('answers "$answer" on the command line', async ({ base, answer }) => {
+		const { services } = createSut({ base });
+
+		await expect(
+			Promise.resolve(at(SEARCH_ACTIONS, 3).cli.execute(services, {})),
+		).resolves.toBe(answer);
 	});
 });

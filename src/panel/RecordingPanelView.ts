@@ -49,6 +49,7 @@ import { RecordingStatus } from '../types';
 import { isAudioFile } from '../utils/audioFile';
 import { formatByteSize } from '../utils/formatBytes';
 import { formatTimecode } from '../utils/TimeUtils';
+import { DurationCache } from '../utils/durationCache';
 import {
 	formatPanelDate,
 	formatQueuedRecording,
@@ -180,12 +181,14 @@ export class RecordingPanelView extends ItemView {
 	/** Bumped per refresh, so a slower earlier one never draws over a later. */
 	private generation = 0;
 	/**
-	 * The length last asked for, keyed by path and modification time. One
-	 * entry: a redraw of the same recording reuses it, and moving on to
-	 * another recording replaces it rather than keeping every one ever shown.
+	 * The length last asked for. One entry: a redraw of the same recording,
+	 * caused by a renamed speaker, say, reuses it, and moving on to another
+	 * recording replaces it rather than keeping every one ever shown.
 	 */
-	private duration: { key: string; seconds: Promise<number | null> } | null =
-		null;
+	private readonly durations = new DurationCache(
+		(file) => this.host.readDuration(file),
+		1,
+	);
 	/**
 	 * What the last drawing showed, so a change that leaves it the same - a
 	 * playback position written to the sidecar, say - does not rebuild it.
@@ -801,7 +804,7 @@ export class RecordingPanelView extends ItemView {
 			'Duration',
 			READING_VALUE,
 		);
-		void this.durationOf(file).then((seconds) => {
+		void this.durations.read(file).then((seconds) => {
 			duration.setText(
 				seconds === null ? UNKNOWN_VALUE : formatTimecode(seconds),
 			);
@@ -886,36 +889,5 @@ export class RecordingPanelView extends ItemView {
 	/** The file actions available for a recording, in menu order. */
 	private availableActions(context: FileContext): FileAction[] {
 		return this.host.registry.available(this.host.fileActions, context);
-	}
-
-	/**
-	 * A recording's length, read once per version of the file. Reading it
-	 * can mean a ranged fetch of the container, so a redraw caused by a
-	 * renamed speaker does not repeat it.
-	 * @param file - The recording
-	 */
-	private durationOf(file: TFile): Promise<number | null> {
-		const key = `${file.path}@${String(file.stat.mtime)}`;
-		if (this.duration?.key !== key) {
-			const seconds = this.host
-				.readDuration(file)
-				.catch((error: unknown) => {
-					console.warn(
-						`${PLUGIN_LOG_PREFIX} Could not read the length of ${file.path}:`,
-						error,
-					);
-					return null;
-				})
-				.then((read) => {
-					// A failed read may be a passing one - a file synced in a
-					// moment ago - so the next redraw asks again.
-					if (read === null && this.duration?.key === key) {
-						this.duration = null;
-					}
-					return read;
-				});
-			this.duration = { key, seconds };
-		}
-		return this.duration.seconds;
 	}
 }

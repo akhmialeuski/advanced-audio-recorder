@@ -17,7 +17,8 @@
  *
  * ## What is not
  *
- * The canvas and bases APIs, the members of editors, views and leaves the
+ * The canvas API, of Bases all but what a custom view is given (the query
+ * itself is Obsidian's: a test hands a view the result), the members of editors, views and leaves the
  * plugin does not call, and everything else it never touches. Absence is
  * deliberate: an export nothing uses is an export nothing keeps honest.
  *
@@ -58,7 +59,7 @@ import { createRequire } from 'node:module';
 import type * as Api from 'obsidian/obsidian';
 import type { SettingsModal } from 'src/obsidian/settingsNavigation';
 import { StateField } from '@codemirror/state';
-import { parse as parseYamlText } from 'yaml';
+import { parse as parseYamlText, stringify as yamlTextOf } from 'yaml';
 import { Editor } from './textEditor';
 
 /**
@@ -447,6 +448,28 @@ export class Plugin extends Component {
 		this.registeredViews.set(type, factory);
 	}
 
+	/** Whether the Bases core plugin is on, which a test turns off. */
+	basesEnabled = true;
+
+	/** Bases views the plugin registered, by view type. */
+	readonly registeredBasesViews = new Map<string, BasesViewRegistration>();
+
+	// Bases keeps the registration until the plugin unloads, and refuses it
+	// by its answer while the core plugin is off.
+	registerBasesView(
+		viewId: string,
+		registration: BasesViewRegistration,
+	): boolean {
+		if (!this.basesEnabled) {
+			return false;
+		}
+		this.registeredBasesViews.set(viewId, registration);
+		this.register(() => {
+			this.registeredBasesViews.delete(viewId);
+		});
+		return true;
+	}
+
 	/** CodeMirror extensions the plugin added to every Markdown editor. */
 	readonly editorExtensions: unknown[] = [];
 
@@ -639,6 +662,9 @@ export class App {
 		// The workspace builds leaves, and a leaf hands its view the app.
 		this.workspace.app = this;
 	}
+
+	/** What Obsidian hands a value it renders, for its hover previews. */
+	renderContext: RenderContext = new RenderContext();
 
 	/** What the app keeps in this device's local storage for the vault. */
 	readonly localStorage = new Map<string, unknown>();
@@ -1480,7 +1506,7 @@ export class Menu {
 		this.shownAtEvent = event;
 		return this;
 	}
-	showAtPosition(position: { x: number; y: number }): this {
+	showAtPosition(position: { x: number; y: number }, _doc?: Document): this {
 		this.shown = true;
 		this.shownAtPosition = position;
 		return this;
@@ -1605,6 +1631,125 @@ export abstract class ItemView extends Component {
 	}
 }
 
+/** What Obsidian hands a value it renders. */
+export class RenderContext {
+	hoverPopover: Api.HoverPopover | null = null;
+}
+
+/** A property of a file as Bases names it, such as `file.ctime`. */
+export type BasesPropertyId = Api.BasesPropertyId;
+export type BasesSortConfig = Api.BasesSortConfig;
+export type BasesConfigFile = Api.BasesConfigFile;
+export type BasesConfigFileView = Api.BasesConfigFileView;
+
+/** Mock Value: a property's value, which reads and renders as its text. */
+export class Value {
+	constructor(private readonly text = '') {}
+
+	toString(): string {
+		return this.text;
+	}
+
+	isTruthy(): boolean {
+		return this.text !== '';
+	}
+
+	renderTo(el: HTMLElement, _ctx: RenderContext): void {
+		el.append(this.text);
+	}
+}
+
+/** Mock BasesEntry: a file and the values of the properties it has. */
+export class BasesEntry {
+	constructor(
+		public file: TFile = new TFile(''),
+		private readonly values: Partial<Record<BasesPropertyId, string>> = {},
+	) {}
+
+	getValue(propertyId: BasesPropertyId): Value | null {
+		const text = this.values[propertyId];
+		return text === undefined ? null : new Value(text);
+	}
+}
+
+/** Mock BasesEntryGroup: entries sharing a value, or all of them without. */
+export class BasesEntryGroup {
+	constructor(
+		public entries: BasesEntry[] = [],
+		public key?: Value,
+	) {}
+
+	hasKey(): boolean {
+		return this.key !== undefined;
+	}
+}
+
+/** Mock BasesQueryResult: what a query answered, in its groups. */
+export class BasesQueryResult {
+	constructor(readonly groupedData: BasesEntryGroup[] = []) {}
+
+	get data(): BasesEntry[] {
+		return this.groupedData.flatMap((group) => group.entries);
+	}
+}
+
+/** Mock BasesViewConfig: a view's name and the properties picked for it. */
+export class BasesViewConfig {
+	constructor(
+		public name = '',
+		private readonly order: BasesPropertyId[] = [],
+		private readonly displayNames: Partial<
+			Record<BasesPropertyId, string>
+		> = {},
+	) {}
+
+	getOrder(): BasesPropertyId[] {
+		return this.order;
+	}
+
+	getDisplayName(propertyId: BasesPropertyId): string {
+		return this.displayNames[propertyId] ?? propertyId;
+	}
+}
+
+/** Mock QueryController: the open base, which owns the view it shows. */
+export class QueryController extends Component {
+	constructor(readonly app: App = new App()) {
+		super();
+	}
+}
+
+/**
+ * Mock BasesView: what a plugin's view extends. Obsidian sets the config and
+ * the data before each call of onDataUpdated.
+ */
+export abstract class BasesView extends Component {
+	abstract type: string;
+	app: App;
+	config: BasesViewConfig = new BasesViewConfig();
+	data: BasesQueryResult = new BasesQueryResult();
+
+	constructor(controller: QueryController) {
+		super();
+		this.app = controller.app;
+	}
+
+	abstract onDataUpdated(): void;
+}
+
+/** Builds a view into the element Bases gives it. */
+export type BasesViewFactory = (
+	controller: QueryController,
+	containerEl: HTMLElement,
+) => BasesView;
+
+/** What a plugin registers a view with. */
+export interface BasesViewRegistration {
+	name: string;
+	icon: string;
+	factory: BasesViewFactory;
+}
+
 /** The view Obsidian gives a leaf that shows nothing. */
 class EmptyView extends ItemView {
 	getViewType(): string {
@@ -1675,6 +1820,28 @@ export interface KeymapContext {
 	key: string | null;
 	vkey: string;
 }
+
+/** Mock Keymap: how a click asks for a new tab, split or window. */
+export class Keymap {
+	static isModEvent(
+		evt?: MouseEvent | TouchEvent | KeyboardEvent | PointerEvent | null,
+	): PaneType | boolean {
+		if (!evt) {
+			return false;
+		}
+		// Mod is Ctrl, as on Windows and Linux.
+		if (evt.ctrlKey) {
+			if (evt.altKey) {
+				return evt.shiftKey ? 'window' : 'split';
+			}
+			return 'tab';
+		}
+		return 'button' in evt && evt.button === 1 ? 'tab' : false;
+	}
+}
+
+/** Where Obsidian opens a leaf it was asked to make. */
+export type PaneType = Api.PaneType;
 
 /** A listener registered on a scope; returning false prevents the default. */
 export type KeymapEventListener = (
@@ -2987,6 +3154,14 @@ export function setTooltip(
  */
 export function parseYaml(text: string): unknown {
 	return parseYamlText(text);
+}
+
+/**
+ * Mock stringifyYaml: writes a value as YAML, as Obsidian's does.
+ * @param obj - The value
+ */
+export function stringifyYaml(obj: unknown): string {
+	return yamlTextOf(obj);
 }
 
 /**

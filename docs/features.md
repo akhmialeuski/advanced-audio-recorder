@@ -6,7 +6,7 @@ Advanced Audio Recorder is a recording plugin for [Obsidian](https://obsidian.md
 - [Working with audio files](#working-with-audio-files)
 - [Playback](#playback)
 - [Transcription and LLM](#transcription-and-llm)
-- [Panel, command line and diagnostics](#panel-command-line-and-diagnostics)
+- [Panel, recordings base, command line and diagnostics](#panel-recordings-base-command-line-and-diagnostics)
 
 ![The plugin settings tab with the documentation callout, the release notes switch under it, the audio input, output format and file storage rows, and one entry per section below them starting with Quick notes, with the output format section showing recording format, bit depth, audio bitrate and the read-only output summary](images/features-settings-overview.png)
 
@@ -60,9 +60,10 @@ Every action below is in the context menu of an audio file, its embed and its pl
 
 ![The Transcribe audio dialog with the preset, language, participant profile and destination rows up front and every other per-run option in a collapsed More options block above the Transcribe button](images/transcription-dialog.png)
 
-## Panel, command line and diagnostics
+## Panel, recordings base, command line and diagnostics
 
 - **Recording panel**, a sidebar tab with the open recording's details, transcription, participants, save progress and file actions. [Recording panel](recording-panel.md)
+- **Recordings base**: every recording of the vault in a table of Obsidian Bases, with its length, transcript, speakers, markers and linked note. [Recordings base](recordings-base.md)
 - **Command line** (desktop): every action of the plugin from a terminal, for scripts. [Command line](command-line.md)
 - **Diagnostics**: **Test recording** (a 5-second clip, nothing saved), **System info** (a JSON snapshot without API keys), and **Debug mode** logging. [Troubleshooting](troubleshooting.md)
 

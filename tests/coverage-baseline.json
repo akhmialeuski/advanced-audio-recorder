@@ -2,8 +2,8 @@
 	"coverage": {
 		"total": {
 			"statements": 99.41,
-			"branches": 97.04,
-			"functions": 99.53,
+			"branches": 97.06,
+			"functions": 99.54,
 			"lines": 99.41
 		},
 		"files": {
@@ -229,6 +229,24 @@
 				"functions": 100,
 				"lines": 99.03
 			},
+			"src/bases/RecordingsBase.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/bases/RecordingsBasesView.ts": {
+				"statements": 100,
+				"branches": 97.18,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/bases/recordingsRow.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/chapters/AutoChapterService.ts": {
 				"statements": 98.76,
 				"branches": 91.11,
@@ -417,7 +435,7 @@
 			},
 			"src/panel/RecordingPanelView.ts": {
 				"statements": 99.62,
-				"branches": 92.72,
+				"branches": 93.26,
 				"functions": 100,
 				"lines": 99.61
 			},
@@ -2233,6 +2251,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/durationCache.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/fileNames.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2338,9 +2362,9 @@
 		}
 	},
 	"suite": {
-		"suites": 434,
-		"tests": 10310,
-		"passed": 10310,
+		"suites": 446,
+		"tests": 10545,
+		"passed": 10545,
 		"failed": 0,
 		"todo": 0
 	}

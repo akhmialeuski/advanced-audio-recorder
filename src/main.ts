@@ -107,6 +107,11 @@ import {
 	type RecordingPanelHost,
 } from './panel/RecordingPanelView';
 import { probeDurationSeconds } from './utils/AudioFileAnalyzer';
+import { DurationCache } from './utils/durationCache';
+import { RecordingsBase } from './bases/RecordingsBase';
+
+/** How many recordings the recordings list keeps the length of. */
+const RECORDING_LENGTHS_KEPT = 5000;
 
 interface SilentChannelSuggestion {
 	file: TFile;
@@ -132,6 +137,8 @@ export default class AudioRecorderPlugin extends Plugin {
 	private sidecarStore!: RecordingSidecarStore;
 	/** Runs a recording's transcription for the dialog and the queue alike. */
 	private recordingTranscriber!: RecordingTranscriber;
+	/** The list of all recordings in Obsidian Bases. */
+	private recordingsBase!: RecordingsBase;
 	private journal!: SessionJournal;
 	private encodingWorker: EncodingWorkerClient | null = null;
 	/**
@@ -410,6 +417,11 @@ export default class AudioRecorderPlugin extends Plugin {
 					this.createRecordingPanelHost(registry, menuFamilies.file),
 				),
 		);
+		this.recordingsBase = this.createRecordingsBase();
+		this.recordingsBase.register();
+		this.releaseOnUnload(() => {
+			this.recordingsBase.release();
+		});
 
 		// The queue outlives a session, so it is built before anything can
 		// queue into it and offered back once the workspace is up.
@@ -996,6 +1008,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				markerHits: () => this.playerRegistrar.markerHits(),
 				transcriptionQueue: services.transcriptionQueue,
 				openRecordingPanel: () => this.openRecordingPanel(),
+				openRecordingsBase: () => this.recordingsBase.open(),
 			}),
 		);
 		// Asked for deliberately rather than met after an update, so it shows
@@ -1041,6 +1054,24 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.transcriptionQueue?.open();
 			},
 		};
+	}
+
+	/**
+	 * The recordings list of Bases. Its lengths are kept for every open base
+	 * together, because Bases builds a view anew whenever a base is opened.
+	 * @returns The list, not registered yet
+	 */
+	private createRecordingsBase(): RecordingsBase {
+		const durations = new DurationCache(
+			(file) => probeDurationSeconds(this.app, file),
+			RECORDING_LENGTHS_KEPT,
+		);
+		return new RecordingsBase(this, {
+			app: this.app,
+			sidecar: this.sidecarStore,
+			readDuration: (file) => durations.read(file),
+			recordingsFolder: () => this.settings.saveFolder,
+		});
 	}
 
 	/**

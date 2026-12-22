@@ -54,6 +54,7 @@ Everything in this documentation set, grouped by topic. Each page is self-contai
 | [Splitting](splitting.md)                         | Automatic split into fixed-duration parts while recording, and manual split of existing files.       |
 | [File operations](file-operations.md)             | Context-menu actions: audio file info, format conversion, delete, and link updates.                  |
 | [Recording panel](recording-panel.md)             | The sidebar tab showing a recording's details, participants, and actions.                            |
+| [Recordings base](recordings-base.md)             | Every recording of the vault as a table in Obsidian Bases, with filters, sorting and grouping.       |
 | [Command line](command-line.md)                   | Every action as a terminal command: parameters, targets, answers, and a meeting scripted end to end. |
 
 ### Playback

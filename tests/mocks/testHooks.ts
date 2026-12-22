@@ -38,10 +38,12 @@ export interface TestHooks {
 		| 'title';
 	Notice: 'initialMessage' | 'message' | 'timeout';
 	Plugin:
+		| 'basesEnabled'
 		| 'editorExtensions'
 		| 'invokeCliCommand'
 		| 'invokeCommand'
 		| 'markdownPostProcessors'
+		| 'registeredBasesViews'
 		| 'registeredCliCommands'
 		| 'registeredCommands'
 		| 'registeredEvents'
@@ -50,6 +52,7 @@ export interface TestHooks {
 		| 'ribbonIcons'
 		| 'settingTabs'
 		| 'statusBarItems';
+	QueryController: 'app';
 	ProgressBarComponent: 'lineEl' | 'progressBar';
 	Scope: 'handleKey';
 	SecretStorage: 'deleteSecret' | 'validateId';

@@ -1698,6 +1698,7 @@ export const COMMAND_IDS = {
 	retryFailedParts: 'retry-failed-transcription-parts',
 	openTranscriptionQueue: 'open-transcription-queue',
 	openRecordingPanel: 'open-recording-panel',
+	openRecordingsBase: 'open-recordings-base',
 	exportChapters: 'export-chapters-and-markers',
 	addPlaybackBookmark: 'add-playback-bookmark',
 	addPlaybackChapter: 'add-playback-chapter',
@@ -1706,6 +1707,12 @@ export const COMMAND_IDS = {
 
 /** View type the recording panel is registered under. */
 export const RECORDING_PANEL_VIEW_TYPE = 'advanced-audio-recorder-panel';
+
+/**
+ * The type of the recordings view in Obsidian Bases. Written into every base
+ * that uses the view, so a new value would break the bases users have.
+ */
+export const RECORDINGS_BASES_VIEW_TYPE = 'advanced-audio-recorder-recordings';
 
 /**
  * Local-storage key recording that the recording panel was placed in the

@@ -1056,6 +1056,18 @@ describe('what the panel reads and shows when reading fails', () => {
 		]);
 	});
 
+	it('reads nothing again when another file of the vault changes', async () => {
+		const { app, getTranscript } = await createSut({
+			active: recording('sync.webm'),
+		});
+		getTranscript.mockClear();
+
+		asMockApp(app).vault.trigger('modify', recording('other.webm'));
+		await drainPromises();
+
+		expect(getTranscript).not.toHaveBeenCalled();
+	});
+
 	it('shows a length nobody could read as unknown', async () => {
 		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
