@@ -127,12 +127,12 @@ When **two tracks use the same device**, their source names would be identical a
 
 Mixing tracks into a **Single file** has to bring audio together in memory, and how much memory that takes depends on the format. This only matters in **Single file** mode - **Multiple files** mode never mixes and stays low on memory.
 
-| Merged session               | How it is mixed                                                             | Memory footprint                                          |
-| ---------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------- |
-| **WAV tracks > mixed WAV**   | Mixed directly from the on-disk PCM in small fixed-size windows             | Stays close to the **size of the final file**, any length |
-| **Compressed merged output** | Decoded through the Web Audio engine (each track fully decoded into memory) | Roughly **1.2 GB per hour-long stereo track**             |
+| Merged session               | How it is mixed                                                             | Memory footprint                                  |
+| ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------- |
+| **WAV tracks > mixed WAV**   | Mixed from disk to disk in small fixed-size windows                         | **A few tens of megabytes per track**, any length |
+| **Compressed merged output** | Decoded through the Web Audio engine (each track fully decoded into memory) | Roughly **1.2 GB per hour-long stereo track**     |
 
-- **WAV > WAV merges are cheap.** Because WAV tracks are already raw PCM on disk, they are mixed straight from disk in small windows. Peak memory is about the output file plus one window per track, regardless of how long the recording is.
+- **WAV > WAV merges are cheap.** Because WAV tracks are already raw PCM on disk, they are mixed straight from disk in small windows. The mix is written to disk as it is made, so peak memory is one temporary segment (30 seconds of audio, 50 MB at most) and one window per track, regardless of how long the recording is.
 - **Mismatched sample rates no longer force the expensive route.** Tracks captured at different rates - one interface at 44100 and another at 48000 is the ordinary case - are resampled into the fastest rate present as they are read, so the whole session no longer goes through a full decode over a difference of ten percent. The combined file is written at the fastest rate, so no track is decimated to suit another.
 - **Compressed merges are still expensive.** A compressed merged output must be decoded through the Web Audio engine, which loads **every track into memory** - about **1.2 GB per hour-long stereo track**.
 - **The tracks are read twice.** The streaming mix measures the tracks in one pass and combines them in a second, which is what lets it scale the file instead of clipping it and lets **Match track levels** know how loud each track actually is. The cost is a second sequential read of the segments already on disk; memory does not move.

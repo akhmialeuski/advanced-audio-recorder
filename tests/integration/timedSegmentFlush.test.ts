@@ -9,6 +9,7 @@
 import { recoverSession } from 'src/recording/RecoveryService';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { RecordingStatus } from 'src/types';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at } from '../helpers/assertions';
 import {
 	JOURNAL_PATH,
@@ -297,7 +298,8 @@ describe('writing buffered audio out on time', () => {
 		expect(
 			jest
 				.mocked(writeBinary)
-				.mock.calls.flatMap(([, data]) => [...new Uint8Array(data)]),
+				.mock.calls.filter(([path]) => !TEMPORARY_NAME.test(path))
+				.flatMap(([, data]) => [...new Uint8Array(data)]),
 		).toEqual([1, 2]);
 	});
 });

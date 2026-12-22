@@ -18,6 +18,7 @@ import type {
 	JournalTrack,
 } from 'src/recording/SessionJournal';
 import type { App } from 'obsidian';
+import { piecesOf, storingAdapter } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 
 jest.mock('src/audio/WavEncoder', () => require('../mocks/modules/wavEncoder'));
@@ -34,7 +35,7 @@ jest.mock('src/recording/StreamingMixer', () => ({
 }));
 
 import {
-	assembleWavFromPcmSegmentFiles,
+	wavPiecesFromPcmSegmentFiles,
 	WavSizeLimitError,
 } from 'src/audio/WavEncoder';
 import { mergeAudioTracks } from 'src/audio/AudioFormatConverter';
@@ -177,6 +178,7 @@ describe('RecoveryService', () => {
 		mockApp = createMockApp({
 			vault: {
 				adapter: {
+					...storingAdapter(binaryFiles),
 					exists: jest.fn((path: string) =>
 						Promise.resolve(
 							textFiles.has(path) || binaryFiles.has(path),
@@ -387,13 +389,11 @@ describe('RecoveryService', () => {
 			// Streamed straight from the segment files: recovery must not
 			// read the whole track into memory before assembly
 			expect(
-				jest.mocked(assembleWavFromPcmSegmentFiles),
+				jest.mocked(wavPiecesFromPcmSegmentFiles),
 			).toHaveBeenCalledWith(
 				['Audio/rec-pcm-part1.tmp', 'Audio/rec-pcm-part2.tmp'],
-				2,
-				48000,
+				{ channels: 2, sampleRate: 48000, format: 'int16' },
 				mockApp,
-				'int16',
 			);
 			expect(result.recoveredPaths).toEqual([
 				'Audio/recording-Track1-stamp-recovered.wav',
@@ -428,13 +428,11 @@ describe('RecoveryService', () => {
 				await recoverSession(session, journal, mockApp);
 
 				expect(
-					jest.mocked(assembleWavFromPcmSegmentFiles),
+					jest.mocked(wavPiecesFromPcmSegmentFiles),
 				).toHaveBeenCalledWith(
 					['Audio/rec-pcm-part1.tmp'],
-					1,
-					44100,
+					{ channels: 1, sampleRate: 44100, format: pcmFormat },
 					mockApp,
-					pcmFormat,
 				);
 			},
 		);
@@ -499,8 +497,8 @@ describe('RecoveryService', () => {
 		// as the way to the audio: it would send them round a loop that ends
 		// where it started, with the track reported as one that failed.
 		it('reports a track past the container ceiling as failed and keeps it journaled', async () => {
-			jest.mocked(assembleWavFromPcmSegmentFiles).mockRejectedValueOnce(
-				new WavSizeLimitError(),
+			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+				piecesOf([], new WavSizeLimitError()),
 			);
 			binaryFiles.set('Audio/rec-pcm-part1.tmp', new ArrayBuffer(4));
 			const session = createJournalSession({
@@ -521,6 +519,21 @@ describe('RecoveryService', () => {
 			expect(result.failedTracks).toEqual(['recording-Track1-stamp']);
 			expect(binaryFiles.has('Audio/rec-pcm-part1.tmp')).toBe(true);
 			expect(readStoredJournal()?.sessions).toHaveLength(1);
+		});
+
+		it('reports a track whose segments hold nothing instead of an empty file', async () => {
+			const path = 'Audio/rec-part1.webm.tmp';
+			binaryFiles.set(path, new ArrayBuffer(0));
+			const session = createJournalSession({
+				tracks: [createTrack({ segmentPaths: [path] })],
+			});
+			storeJournal([session]);
+
+			const result = await recoverSession(session, journal, mockApp);
+
+			expect(result.recoveredPaths).toEqual([]);
+			expect(result.failedTracks).toEqual(['recording-Track1-stamp']);
+			expect([...binaryFiles.keys()]).toEqual([path]);
 		});
 
 		it('resolves name collisions with a counter suffix', async () => {
@@ -549,12 +562,9 @@ describe('RecoveryService', () => {
 		it('isolates per-track failures', async () => {
 			binaryFiles.set('Audio/good-pcm-part1.tmp', new ArrayBuffer(4));
 			binaryFiles.set('Audio/bad-pcm-part1.tmp', new ArrayBuffer(4));
-			(mockApp.vault.createBinary as jest.Mock)
-				.mockRejectedValueOnce(new Error('disk full'))
-				.mockImplementation((path: string, data: ArrayBuffer) => {
-					binaryFiles.set(path, data);
-					return Promise.resolve();
-				});
+			jest.mocked(
+				mockApp.vault.adapter.writeBinary,
+			).mockRejectedValueOnce(new Error('disk full'));
 			const session = createJournalSession({
 				tracks: [
 					createTrack({
@@ -836,7 +846,7 @@ describe('RecoveryService', () => {
 				segmentsAtMix = PCM_SEGMENTS.map((path) =>
 					binaryFiles.has(path),
 				);
-				return Promise.resolve(new ArrayBuffer(50));
+				return piecesOf([[1, 2]]);
 			});
 
 			const result = await recoverPcmSession();
@@ -875,8 +885,8 @@ describe('RecoveryService', () => {
 		});
 
 		it('reports a mix past the container ceiling instead of decoding it', async () => {
-			jest.mocked(mixPcmTracksToWav).mockRejectedValue(
-				new WavSizeLimitError(),
+			jest.mocked(mixPcmTracksToWav).mockReturnValue(
+				piecesOf([], new WavSizeLimitError()),
 			);
 
 			const result = await recoverPcmSession();
@@ -887,8 +897,8 @@ describe('RecoveryService', () => {
 		});
 
 		it('falls back to decoding when the streaming mix gives up', async () => {
-			jest.mocked(mixPcmTracksToWav).mockRejectedValue(
-				new Error('adapter cannot stat'),
+			jest.mocked(mixPcmTracksToWav).mockReturnValue(
+				piecesOf([], new Error('adapter cannot stat')),
 			);
 			jest.mocked(mergeAudioTracks).mockResolvedValue(
 				new Blob(['mixed']),

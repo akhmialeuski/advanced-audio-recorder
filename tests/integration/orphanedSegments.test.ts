@@ -80,6 +80,39 @@ async function recoverAll(rig: CrashRig): Promise<number[][]> {
 	]);
 }
 
+describe('a file whose writing the crash cut short', () => {
+	/** Temporary name of a recording that a device was writing. */
+	const unfinished = (device: string): string =>
+		`Audio/recording.webm-aar${device}-saving.tmp`;
+
+	it('is removed at the next launch, which offers its segments', async () => {
+		const rig = await recordSegments([[1], [2]]);
+		rig.files.binary.set(
+			unfinished(rig.journal.device),
+			new Uint8Array([1]).buffer,
+		);
+
+		expect(await recoverAll(rig)).toEqual([[1, 2]]);
+		expect(rig.segments()).toEqual([]);
+	});
+
+	it('is left alone while another device may still be writing it', async () => {
+		const rig = await recordSegments([[1]]);
+		const [fresh, quiet] = [unfinished('ffffffff'), unfinished('eeeeeeee')];
+		rig.files.binary.set(fresh, new ArrayBuffer(1));
+		rig.files.binary.set(quiet, new ArrayBuffer(1));
+		rig.files.modified = new Map([
+			[fresh, Date.now()],
+			[quiet, Date.now() - ABANDONED_AFTER_MS - 1],
+		]);
+
+		await rig.relaunch();
+
+		expect(rig.files.binary.has(fresh)).toBe(true);
+		expect(rig.files.binary.has(quiet)).toBe(false);
+	});
+});
+
 describe('segments of a recording whose journal is lost', () => {
 	it('say in their names which session and track they are from', async () => {
 		const rig = await recordSegments([[1], [2]]);

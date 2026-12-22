@@ -17,6 +17,11 @@ import type { App } from 'obsidian';
 import { at, defined } from '../helpers/assertions';
 import { Notice } from 'obsidian';
 import { WAV_HEADER_BYTES } from '../mocks/modules/wavEncoder';
+import {
+	countingAdapter,
+	piecesOf,
+	TEMPORARY_NAME,
+} from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import {
 	convertBlobToFormatBuffer,
@@ -24,7 +29,7 @@ import {
 	mergeAudioTracks,
 } from 'src/audio/AudioFormatConverter';
 import {
-	assembleWavFromPcmSegmentFiles,
+	wavPiecesFromPcmSegmentFiles,
 	WavSizeLimitError,
 } from 'src/audio/WavEncoder';
 import { insertFileLinks } from 'src/recording/NoteInserter';
@@ -62,7 +67,9 @@ jest.mock('src/recording/NoteInserter', () => ({
 
 jest.mock('src/recording/StreamingMixer', () => ({
 	canStreamMix: jest.fn().mockReturnValue(true),
-	mixPcmTracksToWav: jest.fn().mockResolvedValue(new ArrayBuffer(50)),
+	mixPcmTracksToWav: jest.fn(async function* () {
+		yield await Promise.resolve(new ArrayBuffer(50));
+	}),
 }));
 
 describe('RecordingFinalizer', () => {
@@ -103,7 +110,7 @@ describe('RecordingFinalizer', () => {
 					readBinary: jest
 						.fn()
 						.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer),
-					writeBinary: jest.fn().mockResolvedValue(undefined),
+					...countingAdapter(),
 					remove: jest.fn().mockResolvedValue(undefined),
 				},
 				createBinary: jest.fn().mockResolvedValue(undefined),
@@ -171,7 +178,7 @@ describe('RecordingFinalizer', () => {
 			);
 
 			expect(result).toBeNull();
-			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
 		});
 
 		it('passes segments through unchanged for the recorder format', async () => {
@@ -181,9 +188,9 @@ describe('RecordingFinalizer', () => {
 			);
 
 			expect(result).toBe('final.webm');
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				'final.webm',
-				expect.any(ArrayBuffer),
 			);
 			expect(mockApp.vault.adapter.remove).toHaveBeenCalledTimes(2);
 		});
@@ -268,7 +275,7 @@ describe('RecordingFinalizer', () => {
 	});
 
 	describe('assembleWavFile', () => {
-		it('delegates assembly to the shared single-allocation helper', async () => {
+		it('delegates assembly to the shared streaming helper', async () => {
 			const target = createTarget({
 				segmentPaths: ['pcm1.tmp', 'pcm2.tmp'],
 				pcmChannels: 2,
@@ -281,20 +288,18 @@ describe('RecordingFinalizer', () => {
 			// suite; the finalizer must hand over the capture-order
 			// segment list and the track's PCM layout
 			expect(
-				jest.mocked(assembleWavFromPcmSegmentFiles),
+				jest.mocked(wavPiecesFromPcmSegmentFiles),
 			).toHaveBeenCalledWith(
 				['pcm1.tmp', 'pcm2.tmp'],
-				2,
-				48000,
+				{ channels: 2, sampleRate: 48000, format: 'int16' },
 				mockApp,
-				'int16',
 			);
 			// What the assembler returned is what gets written, unchanged.
-			const written = at(
-				at(jest.mocked(mockApp.vault.createBinary).mock.calls, 0),
-				1,
+			const [, written] = at(
+				jest.mocked(mockApp.vault.adapter.writeBinary).mock.calls,
+				0,
 			);
-			expect((written as ArrayBuffer).byteLength).toBe(WAV_HEADER_BYTES);
+			expect(written.byteLength).toBe(WAV_HEADER_BYTES);
 		});
 
 		it('assembles segments and remove them', async () => {
@@ -304,9 +309,9 @@ describe('RecordingFinalizer', () => {
 
 			await finalizer.assembleWavFile(target, '/final.wav');
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				'/final.wav',
-				expect.any(ArrayBuffer),
 			);
 			expect(mockApp.vault.adapter.remove).toHaveBeenCalledTimes(2);
 		});
@@ -315,8 +320,11 @@ describe('RecordingFinalizer', () => {
 		// a refused assembly - a recording past the container ceiling - has to
 		// leave them where the recovery journal can still find them.
 		it('keeps the segments when the assembly refuses the recording', async () => {
-			jest.mocked(assembleWavFromPcmSegmentFiles).mockRejectedValueOnce(
-				new Error('This recording is too long for a WAV file'),
+			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+				piecesOf(
+					[],
+					new Error('This recording is too long for a WAV file'),
+				),
 			);
 			const target = createTarget({ segmentPaths: ['pcm1.tmp'] });
 
@@ -324,7 +332,7 @@ describe('RecordingFinalizer', () => {
 				finalizer.assembleWavFile(target, '/final.wav'),
 			).rejects.toThrow(/too long for a WAV file/);
 
-			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
 			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
 		});
 
@@ -339,9 +347,9 @@ describe('RecordingFinalizer', () => {
 
 			// The assembled recording is the point: a segment that would not
 			// delete must not cost the user the file it was assembled into.
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				'/final.wav',
-				expect.any(ArrayBuffer),
 			);
 			expect(
 				getNotices().some((message) =>
@@ -615,11 +623,11 @@ describe('RecordingFinalizer', () => {
 				expect.objectContaining({ onProgress: expect.any(Function) }),
 			);
 			expect(jest.mocked(mergeAudioTracks)).not.toHaveBeenCalled();
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(
 					/recording-multitrack-2026-01-01T00-00-00-000Z\.wav$/,
 				),
-				expect.any(ArrayBuffer),
 			);
 		});
 
@@ -728,8 +736,8 @@ describe('RecordingFinalizer', () => {
 		// one thing that makes a session this long saveable - is lost on the
 		// way to a mix that cannot succeed either.
 		it('refuses a mix past the container ceiling instead of falling back', async () => {
-			jest.mocked(mixPcmTracksToWav).mockRejectedValueOnce(
-				new WavSizeLimitError(),
+			jest.mocked(mixPcmTracksToWav).mockReturnValueOnce(
+				piecesOf([], new WavSizeLimitError()),
 			);
 			buildFinalizer(
 				createSession({
@@ -748,7 +756,35 @@ describe('RecordingFinalizer', () => {
 			).rejects.toThrow(/cannot exceed 4 GB/);
 
 			expect(jest.mocked(mergeAudioTracks)).not.toHaveBeenCalled();
-			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
+		});
+
+		// The other route decodes every track into memory and then writes to
+		// the same disk
+		it('reports a disk that refuses the mix instead of decoding the tracks', async () => {
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockRejectedValue(
+				new Error('ENOSPC'),
+			);
+			buildFinalizer(
+				createSession({
+					isWavPcm: true,
+					outputMode: 'single',
+					outputFormat: 'wav',
+				}),
+			);
+
+			await expect(
+				finalizer.saveRecording(
+					[
+						createTarget({ segmentPaths: ['a-pcm.tmp'] }),
+						createTarget({ segmentPaths: ['b-pcm.tmp'] }),
+					],
+					null,
+				),
+			).rejects.toThrow(/ENOSPC/);
+
+			expect(jest.mocked(mergeAudioTracks)).toHaveBeenCalledTimes(0);
+			expect(mockApp.vault.adapter.remove).toHaveBeenCalledTimes(0);
 		});
 
 		it('keeps compressed merged outputs on the Web Audio mix', async () => {
@@ -823,8 +859,8 @@ describe('RecordingFinalizer', () => {
 		 * @returns The targets, in the order the finalizer walks them
 		 */
 		const twoTracksFirstPastTheCeiling = (): RecordingTarget[] => {
-			jest.mocked(assembleWavFromPcmSegmentFiles).mockRejectedValueOnce(
-				new WavSizeLimitError(),
+			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+				piecesOf([], new WavSizeLimitError()),
 			);
 			buildFinalizer(
 				createSession({

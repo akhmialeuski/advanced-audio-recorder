@@ -1,0 +1,194 @@
+/**
+ * Unit tests for writing a recording from pieces: what is on disk at every
+ * step, and what is left when a step fails.
+ * @module tests/unit/assembledFile.test
+ */
+
+import type { App } from 'obsidian';
+import {
+	AssembledFileError,
+	removeAbandonedAssemblies,
+	writeAssembledFile,
+} from 'src/recording/assembledFile';
+import { delay } from 'src/utils/TimeUtils';
+import {
+	piecesOf,
+	storingAdapter,
+	TEMPORARY_NAME,
+} from '../helpers/assembledFiles';
+import { defined } from '../helpers/assertions';
+import { createFile, createMockApp } from '../helpers/createApp';
+
+jest.mock('src/utils/TimeUtils', () => ({
+	...jest.requireActual<object>('src/utils/TimeUtils'),
+	delay: jest.fn().mockResolvedValue(undefined),
+}));
+
+const DEVICE = '0a1b2c3d';
+const TARGET = { path: 'Audio/take.wav', device: DEVICE };
+const TEMPORARY = `Audio/take.wav-aar${DEVICE}-saving.tmp`;
+const MEGABYTE = 1024 * 1024;
+
+/** An app over an in-memory disk. */
+function createSut(): {
+	app: App;
+	adapter: jest.MockedObject<App['vault']['adapter']>;
+	files: Map<string, ArrayBuffer>;
+} {
+	const files = new Map<string, ArrayBuffer>();
+	const { app } = createMockApp({
+		vault: {
+			adapter: {
+				...storingAdapter(files),
+				exists: jest.fn((path: string) =>
+					Promise.resolve(files.has(path)),
+				),
+				remove: jest.fn((path: string) => {
+					files.delete(path);
+					return Promise.resolve();
+				}),
+			},
+			getFiles: jest.fn(() =>
+				[...files.keys()].map((path) => createFile(path)),
+			),
+		},
+	});
+	return { app, files, adapter: jest.mocked(app.vault.adapter) };
+}
+
+/** Pieces of a megabyte each. */
+async function* megabytes(count: number): AsyncGenerator<ArrayBuffer> {
+	for (let index = 0; index < count; index += 1) {
+		yield await Promise.resolve(new ArrayBuffer(MEGABYTE));
+	}
+}
+
+describe('writeAssembledFile', () => {
+	it('puts the pieces in order under the name of the recording', async () => {
+		const { app, files } = createSut();
+
+		const written = await writeAssembledFile(
+			app,
+			TARGET,
+			piecesOf([[1, 2], [], [3]]),
+		);
+
+		expect(written).toBe(true);
+		expect([...files.keys()]).toEqual([TARGET.path]);
+		expect([...new Uint8Array(defined(files.get(TARGET.path)))]).toEqual([
+			1, 2, 3,
+		]);
+	});
+
+	it('hands the disk a few megabytes at a time', async () => {
+		const { app, adapter, files } = createSut();
+
+		await writeAssembledFile(app, TARGET, megabytes(20));
+
+		const sizes = [
+			...adapter.writeBinary.mock.calls,
+			...adapter.appendBinary.mock.calls,
+		].map(([, data]) => data.byteLength / MEGABYTE);
+		expect(sizes).toEqual([8, 8, 4]);
+		expect(files.get(TARGET.path)?.byteLength).toBe(20 * MEGABYTE);
+	});
+
+	it('makes no file of pieces that hold nothing', async () => {
+		const { app, files } = createSut();
+
+		expect(await writeAssembledFile(app, TARGET, piecesOf([[]]))).toBe(
+			false,
+		);
+		expect(files.size).toBe(0);
+	});
+
+	it('writes beside a temporary file that is already there', async () => {
+		const { app, files } = createSut();
+		files.set(TEMPORARY, new ArrayBuffer(9));
+
+		await writeAssembledFile(app, TARGET, piecesOf([[1]]));
+
+		expect(files.get(TEMPORARY)?.byteLength).toBe(9);
+		expect(files.get(TARGET.path)?.byteLength).toBe(1);
+	});
+
+	it('refuses a file that is shorter on disk than what was written', async () => {
+		const { app, adapter, files } = createSut();
+		adapter.appendBinary.mockResolvedValue(undefined);
+
+		await expect(
+			writeAssembledFile(app, TARGET, megabytes(9)),
+		).rejects.toThrow(AssembledFileError);
+
+		expect(files.size).toBe(0);
+	});
+
+	it.each([
+		['the first write', 'writeBinary'],
+		['an append', 'appendBinary'],
+		['every rename', 'rename'],
+	] as const)(
+		'leaves nothing behind when the disk refuses %s',
+		async (_case, call) => {
+			const { app, adapter, files } = createSut();
+			adapter[call].mockRejectedValue(new Error('disk full'));
+
+			await expect(
+				writeAssembledFile(app, TARGET, megabytes(9)),
+			).rejects.toThrow(/Could not write .*: disk full/);
+
+			expect(files.size).toBe(0);
+		},
+	);
+
+	it('hands on the error of the pieces as it is', async () => {
+		const { app, files } = createSut();
+		const failure = new Error('a segment is gone');
+
+		await expect(
+			writeAssembledFile(app, TARGET, piecesOf([[1]], failure)),
+		).rejects.toBe(failure);
+
+		expect(files.size).toBe(0);
+	});
+
+	it('names the failure of the write when the cleanup fails too', async () => {
+		jest.spyOn(console, 'warn').mockImplementation();
+		const { app, adapter } = createSut();
+		adapter.rename.mockRejectedValue(new Error('disk full'));
+		adapter.remove.mockRejectedValue(new Error('locked'));
+
+		await expect(
+			writeAssembledFile(app, TARGET, piecesOf([[1]])),
+		).rejects.toThrow(/disk full/);
+	});
+
+	it('waits out a program that holds the new file for a moment', async () => {
+		const { app, adapter, files } = createSut();
+		adapter.rename
+			.mockRejectedValueOnce(new Error('EBUSY'))
+			.mockRejectedValueOnce(new Error('EBUSY'));
+
+		await writeAssembledFile(app, TARGET, piecesOf([[1]]));
+
+		expect(jest.mocked(delay).mock.calls).toEqual([[200], [400]]);
+		expect([...files.keys()]).toEqual([TARGET.path]);
+	});
+});
+
+describe('removeAbandonedAssemblies', () => {
+	it('leaves a file that is being written right now', async () => {
+		const { app, adapter, files } = createSut();
+		let duringTheWrite: string[] = [];
+		const move = defined(adapter.rename.getMockImplementation());
+		adapter.rename.mockImplementationOnce(async (from, to) => {
+			await removeAbandonedAssemblies(app, DEVICE);
+			duringTheWrite = [...files.keys()];
+			await move(from, to);
+		});
+
+		await writeAssembledFile(app, TARGET, piecesOf([[1]]));
+
+		expect(duringTheWrite).toEqual([expect.stringMatching(TEMPORARY_NAME)]);
+	});
+});

@@ -73,6 +73,7 @@ import { markdownViewContaining } from '../utils/windowScopedViews';
 import { MediaEmbedShell } from './MediaEmbedShell';
 import type { MediaKindStore } from './MediaKindStore';
 import { shouldEnhance } from './playerMode';
+import { isAssemblyInProgress } from '../recording/assembledFile';
 import type { RecordingSidecarStore } from '../sidecar/RecordingSidecarStore';
 import {
 	getEmbedRegistry,
@@ -235,6 +236,11 @@ export class EnhancedPlayerRegistrar {
 					return;
 				}
 				if (isAudioFile(file)) {
+					// A recording that has just been written, which has no
+					// sidecar or cached kind of an earlier name to bring along
+					if (isAssemblyInProgress(oldPath)) {
+						return;
+					}
 					void this.markerStore.handleRename(oldPath, file.path);
 					this.markerSearch.rename(oldPath, file.path);
 					const kind = this.mediaKindCache.get(oldPath);

@@ -12,6 +12,7 @@ import {
 } from 'src/recording/StreamingMixer';
 import type { MixOptions, PcmMixTrack } from 'src/recording/StreamingMixer';
 import type { App } from 'obsidian';
+import { joined } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import { decodePcmSamples, PcmSampleFormat } from 'src/audio/pcm';
 import { encodePcmSamples } from '../helpers/pcmFixtures';
@@ -44,7 +45,7 @@ describe('StreamingMixer', () => {
 		tracks: PcmMixTrack[],
 		options: MixOptions = {},
 	): Promise<Int16Array> => {
-		const wav = await mixPcmTracksToWav(tracks, mockApp, options);
+		const wav = await joined(mixPcmTracksToWav(tracks, mockApp, options));
 		return new Int16Array(wav, WAV_HEADER_SIZE);
 	};
 
@@ -181,9 +182,8 @@ describe('StreamingMixer', () => {
 		it('writes a valid WAV header for the mix', async () => {
 			storeSegment('a.tmp', [1, 2]);
 
-			const wav = await mixPcmTracksToWav(
-				[createTrack(['a.tmp'], 1, 48000)],
-				mockApp,
+			const wav = await joined(
+				mixPcmTracksToWav([createTrack(['a.tmp'], 1, 48000)], mockApp),
 			);
 
 			const header = new Uint8Array(wav, 0, 4);
@@ -286,10 +286,12 @@ describe('StreamingMixer', () => {
 			storeSegment('a.tmp', [1, 2, 3, 4]);
 			const onProgress = jest.fn();
 
-			await mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp, {
-				onProgress,
-				windowFrames: 2,
-			});
+			await joined(
+				mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp, {
+					onProgress,
+					windowFrames: 2,
+				}),
+			);
 
 			expect(onProgress).toHaveBeenLastCalledWith(100);
 		});
@@ -400,12 +402,14 @@ describe('StreamingMixer', () => {
 			storeSegment('slow.tmp', [1, 2]);
 			storeSegment('fast.tmp', [3, 4]);
 
-			const wav = await mixPcmTracksToWav(
-				[
-					createTrack(['slow.tmp'], 1, 22050),
-					createTrack(['fast.tmp'], 1, 48000),
-				],
-				mockApp,
+			const wav = await joined(
+				mixPcmTracksToWav(
+					[
+						createTrack(['slow.tmp'], 1, 22050),
+						createTrack(['fast.tmp'], 1, 48000),
+					],
+					mockApp,
+				),
 			);
 
 			expect(new DataView(wav).getUint32(24, true)).toBe(48000);
@@ -440,10 +444,15 @@ describe('StreamingMixer', () => {
 					);
 				}
 				jest.mocked(mockApp.vault.adapter.readBinary).mockClear();
-				await mixPcmTracksToWav(
-					[createTrack(slow, 1, 22050), createTrack(fast, 1, 44100)],
-					mockApp,
-					{ windowFrames: 128 },
+				await joined(
+					mixPcmTracksToWav(
+						[
+							createTrack(slow, 1, 22050),
+							createTrack(fast, 1, 44100),
+						],
+						mockApp,
+						{ windowFrames: 128 },
+					),
 				);
 				const reads = jest
 					.mocked(mockApp.vault.adapter.readBinary)
@@ -476,7 +485,7 @@ describe('StreamingMixer', () => {
 			storeSegment('a.tmp', [1]);
 
 			await expect(
-				mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp),
+				joined(mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp)),
 			).rejects.toThrow('cannot report file sizes');
 		});
 	});
@@ -499,14 +508,16 @@ describe('StreamingMixer', () => {
 			format: PcmSampleFormat,
 			paths: string[],
 		): Promise<number[]> => {
-			const wav = await mixPcmTracksToWav(
-				paths.map((path) => ({
-					segmentPaths: [path],
-					channels: 1,
-					sampleRate: 44100,
-				})),
-				mockApp,
-				{ format },
+			const wav = await joined(
+				mixPcmTracksToWav(
+					paths.map((path) => ({
+						segmentPaths: [path],
+						channels: 1,
+						sampleRate: 44100,
+					})),
+					mockApp,
+					{ format },
+				),
 			);
 			return Array.from(
 				decodePcmSamples(wav.slice(wavHeaderSize(format)), format),
@@ -522,16 +533,18 @@ describe('StreamingMixer', () => {
 			async (format, width) => {
 				storeWide('a.tmp', format, [1, 2]);
 
-				const wav = await mixPcmTracksToWav(
-					[
-						{
-							segmentPaths: ['a.tmp'],
-							channels: 1,
-							sampleRate: 48000,
-						},
-					],
-					mockApp,
-					{ format },
+				const wav = await joined(
+					mixPcmTracksToWav(
+						[
+							{
+								segmentPaths: ['a.tmp'],
+								channels: 1,
+								sampleRate: 48000,
+							},
+						],
+						mockApp,
+						{ format },
+					),
 				);
 
 				const view = new DataView(wav);

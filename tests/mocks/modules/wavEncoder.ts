@@ -56,3 +56,8 @@ export const WAV_SIZE_LIMIT_MESSAGE = jest.requireActual<
 export const assembleWavFromPcmSegmentFiles = jest
 	.fn()
 	.mockResolvedValue(new ArrayBuffer(WAV_HEADER_BYTES));
+
+/** The same header alone, as the pieces a streamed file is written from. */
+export const wavPiecesFromPcmSegmentFiles = jest.fn(async function* () {
+	yield await Promise.resolve(new ArrayBuffer(WAV_HEADER_BYTES));
+});

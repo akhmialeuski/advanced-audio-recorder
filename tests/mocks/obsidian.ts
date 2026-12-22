@@ -832,7 +832,7 @@ export class Vault extends Events {
 		write: jest.fn(async (path: string, data: string): Promise<void> => {
 			this.text.set(path, data);
 		}),
-		append: jest.fn(
+		appendBinary: jest.fn(
 			async (path: string, data: ArrayBuffer): Promise<void> => {
 				const existing = this.binary.get(path);
 				if (!existing) {

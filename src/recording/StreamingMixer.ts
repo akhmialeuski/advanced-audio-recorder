@@ -1,9 +1,9 @@
 /**
  * Bounded-memory mixer for multi-track PCM/WAV sessions. The tracks
  * already sit on disk as raw PCM segments, so they are mixed in
- * fixed-size windows directly into the preallocated WAV file buffer -
- * peak memory is the output file plus one window per track, instead
- * of decoding every track into float32 AudioBuffers and rendering
+ * fixed-size windows, and each mixed window is handed over as the
+ * next piece of the WAV file - peak memory is one segment and one window
+ * per track, instead of decoding every track into float32 AudioBuffers and rendering
  * them through an OfflineAudioContext (which costs multiple gigabytes
  * for hour-long multi-track sessions).
  *
@@ -19,7 +19,7 @@
 
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
-import { createWavFileBuffer, wavHeaderSize } from '../audio/WavEncoder';
+import { createWavHeader } from '../audio/WavEncoder';
 import {
 	decodePcmSamples,
 	PCM_FULL_SCALE,
@@ -573,7 +573,8 @@ function planMix(
 }
 
 /**
- * Mixes the given PCM tracks into one complete WAV file buffer.
+ * Mixes the given PCM tracks into one WAV file, piece by piece: the header,
+ * then the mix window after window.
  *
  * Output is mono when every input is mono, stereo otherwise (mono inputs are
  * duplicated into both channels); the rate is the highest any track runs at,
@@ -584,15 +585,15 @@ function planMix(
  * @param tracks - Tracks to mix (validate with canStreamMix first)
  * @param app - Obsidian App instance
  * @param options - Progress, window size, and whether to align levels
- * @returns Complete WAV file bytes
+ * @returns The pieces of the WAV file in order, each a buffer of its own
  * @throws Error when the adapter cannot report segment sizes (the
  * caller falls back to the Web Audio mixing path)
  */
-export async function mixPcmTracksToWav(
+export async function* mixPcmTracksToWav(
 	tracks: PcmMixTrack[],
 	app: App,
 	options: MixOptions = {},
-): Promise<ArrayBuffer> {
+): AsyncGenerator<ArrayBuffer> {
 	const adapter = app.vault.adapter;
 	if (typeof adapter.stat !== 'function') {
 		throw new Error(
@@ -634,16 +635,8 @@ export async function mixPcmTracksToWav(
 		format,
 	);
 
-	const wavBuffer = createWavFileBuffer(
-		outChannels,
-		sampleRate,
-		pcmByteLength,
-		format,
-	);
-	const output = {
-		view: new DataView(wavBuffer, wavHeaderSize(format)),
-		format,
-	};
+	// First of all, because it refuses a mix past the container ceiling
+	yield createWavHeader(outChannels, sampleRate, pcmByteLength, format);
 
 	// Both passes read the same windows, so each reports half the progress.
 	const reportPass = (pass: number) => (framesDone: number) => {
@@ -698,13 +691,16 @@ export async function mixPcmTracksToWav(
 			accumulateLane(lane, accumulator, frames, outChannels);
 		}
 
+		const samples = frames * outChannels;
+		const mixed = new ArrayBuffer(samples * PCM_SAMPLE_BYTES[format]);
 		writeScaled(
 			accumulator,
-			output,
-			frameOffset * outChannels,
-			frames * outChannels,
+			{ view: new DataView(mixed), format },
+			0,
+			samples,
 			scale,
 		);
+		yield mixed;
 
 		frameOffset += frames;
 		report(frameOffset);
@@ -712,6 +708,4 @@ export async function mixPcmTracksToWav(
 	console.debug(
 		`${PLUGIN_LOG_PREFIX} Mixed ${String(tracks.length)} tracks at ${String(sampleRate)} Hz, output scaled by ${scale.toFixed(3)}.`,
 	);
-
-	return wavBuffer;
 }

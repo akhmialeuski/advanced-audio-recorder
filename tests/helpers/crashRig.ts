@@ -9,7 +9,7 @@
  * @module tests/helpers/crashRig
  */
 
-import type { App, TFile } from 'obsidian';
+import type { App } from 'obsidian';
 import type { RecordingManager } from 'src/recording/RecordingManager';
 import { collectRecoverableSessions } from 'src/recording/RecoveryService';
 import {
@@ -20,7 +20,8 @@ import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
-import { at } from './assertions';
+import { TEMPORARY_NAME } from './assembledFiles';
+import { at, defined } from './assertions';
 import { deferred, flushMicrotasks, waitFor } from './async';
 import { internalsOf } from './doubles';
 import {
@@ -53,6 +54,12 @@ export interface CrashRig {
 	 * @param track - Which track it belongs to
 	 */
 	capture(bytes: readonly number[], track?: number): Promise<void>;
+	/**
+	 * Delivers a chunk of silence, for a recording of a real size.
+	 * @param byteLength - How long the chunk is
+	 * @param track - Which track it belongs to
+	 */
+	captureSilence(byteLength: number, track?: number): Promise<void>;
 	/** Waits until everything already asked of the disk is on it. */
 	settle(): Promise<void>;
 	/** Paths of the segment files on disk, sorted. */
@@ -119,6 +126,25 @@ export async function startCrashRig(
 		}
 		await journal.flush();
 	};
+	const deliver = async (
+		data: Uint8Array<ArrayBuffer>,
+		track: number,
+	): Promise<void> => {
+		if (settings.recordingFormat === 'wav') {
+			const { PcmStreamRecorder } = jest.requireMock<{
+				PcmStreamRecorder: jest.Mock;
+			}>('src/recording/PcmStreamRecorder');
+			const onChunk = at(PcmStreamRecorder.mock.calls, track)[2] as (
+				chunk: ArrayBuffer,
+			) => void;
+			onChunk(data.buffer);
+		} else {
+			at(recorders, track).ondataavailable?.({
+				data: new Blob([data], { type: 'audio/webm' }),
+			} as BlobEvent);
+		}
+		await settle();
+	};
 	return {
 		app,
 		files,
@@ -129,23 +155,9 @@ export async function startCrashRig(
 		at: (seconds) => {
 			now.mockReturnValue(seconds * 1000);
 		},
-		capture: async (bytes, track = 0) => {
-			const data = new Uint8Array(bytes);
-			if (settings.recordingFormat === 'wav') {
-				const { PcmStreamRecorder } = jest.requireMock<{
-					PcmStreamRecorder: jest.Mock;
-				}>('src/recording/PcmStreamRecorder');
-				const onChunk = at(PcmStreamRecorder.mock.calls, track)[2] as (
-					chunk: ArrayBuffer,
-				) => void;
-				onChunk(data.buffer);
-			} else {
-				at(recorders, track).ondataavailable?.({
-					data: new Blob([data], { type: 'audio/webm' }),
-				} as BlobEvent);
-			}
-			await settle();
-		},
+		capture: (bytes, track = 0) => deliver(new Uint8Array(bytes), track),
+		captureSilence: (byteLength, track = 0) =>
+			deliver(new Uint8Array(byteLength), track),
 		segments: () =>
 			[...files.binary.keys()]
 				.filter((path) => path.endsWith('.tmp'))
@@ -162,7 +174,7 @@ export async function startCrashRig(
 
 /**
  * Starts a recording that auto-split has just cut, and whose first part is
- * still being encoded: it stays so for the rest of the test, while the next
+ * still being written: it stays so for the rest of the test, while the next
  * part records.
  * @param byte - What the first part captured
  * @returns The rig
@@ -174,10 +186,18 @@ export async function startCrashRigWhilePartEncodes(
 	const rig = await startCrashRig({
 		settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
 	});
-	const createBinary = jest.mocked(rig.app.vault.createBinary);
-	createBinary.mockReturnValueOnce(deferred<TFile>().promise);
+	const { writeBinary } = rig.app.vault.adapter;
+	const write = defined(jest.mocked(writeBinary).getMockImplementation());
+	let started = false;
+	jest.mocked(writeBinary).mockImplementation((path, data) => {
+		if (started || !TEMPORARY_NAME.test(path)) {
+			return write(path, data);
+		}
+		started = true;
+		return deferred<void>().promise;
+	});
 	jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
 	await rig.capture([byte]);
-	await waitFor(() => createBinary.mock.calls.length === 1);
+	await waitFor(() => started);
 	return rig;
 }

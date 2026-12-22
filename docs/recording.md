@@ -123,8 +123,8 @@ Click the ribbon icon, **Stop**, or run **Start/stop recording**. The plugin the
 
 1. **Stops the recorder** and waits for the last chunk.
 2. **Flushes** audio still buffered in memory to disk. A `Recording stopped` notice means the recorder is free again. The steps below run in the background.
-3. **Assembles** the segments into the final file.
-4. **Writes** the file to the save location.
+3. **Assembles** the segments, and encodes them when the format is made after the recording (MP3, FLAC, a compressed mix).
+4. **Writes** the file to the save location. A recording saved in the format it was captured in is written piece by piece as `<name>.<ext>-aar<device>-saving.tmp`, and gets its own name once all of it is on disk.
 5. **Inserts the [embed link](#where-the-link-goes)** into the note.
 6. **Cleans up** the temporary segment files, then shows `Saved 1 audio file(s)`.
 
@@ -132,7 +132,7 @@ Click the ribbon icon, **Stop**, or run **Start/stop recording**. The plugin the
 
 A new recording can start while the previous one is saving, so back-to-back meetings are captured from the first second.
 
-- Saves run **one at a time**, in stop order (assembling a long recording holds it in memory). Each inserts its own links and runs its own [transcription after recording](transcription.md#three-ways-to-run-it).
+- Saves run **one at a time**, in stop order (encoding or mixing a long compressed recording holds it in memory). Each inserts its own links and runs its own [transcription after recording](transcription.md#three-ways-to-run-it).
 - Quick notes work while saves wait. The [recording panel](recording-panel.md#recordings-being-saved) lists the running save with its stage and the ones waiting.
 - A save unfinished when Obsidian closes is not lost: its audio is on disk and offered under [Crash recovery](#crash-recovery).
 - The ribbon shows only the capture: it stops being red once the microphone is released (with the system mic indicator). Its tooltip counts saves (**Advanced Audio Recorder: start/stop recording (1 recording saving)**). Pressing it while recorders are still stopping shows `The recording is still stopping.`
@@ -214,6 +214,7 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 - **Audio still in memory** at the crash is lost. On desktop that is at most the last 30 seconds or so (about 35 for compressed formats), and nothing while the recording is paused. Everything written before is recoverable.
 - **Closing Obsidian** normally while recording loses nothing: the last audio is written first, and the recording is offered on the next launch instead of being saved then.
 - **Temporary files are found even without the journal**, by their names (`...-aar<device>-...-part1.webm.tmp`). They are offered with a note that nothing records what they belong to: if that recording is already saved in your vault, discard them. Files left by plugin versions before this one are not found this way.
+- **A save cut short loses nothing.** The temporary segments are deleted only once the finished file has its name. A leftover `...-saving.tmp` file is removed at the next launch, and the segments it was made from are offered.
 - **Another device's recording is left to that device** when its files reach this vault by sync. It is offered here only after a week without a new file.
 - A session that was being split can come back as several files, one for each part that was not finished.
 - A compressed track needs its first segment (container header). Without it the track is reported as failed.

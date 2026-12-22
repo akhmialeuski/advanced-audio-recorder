@@ -6,6 +6,7 @@
  */
 
 import { RecordingManager } from 'src/recording/RecordingManager';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at, defined } from '../helpers/assertions';
 import { RecordingStatus } from 'src/types';
 import {
@@ -149,9 +150,9 @@ describe('RecordingManager', () => {
 				expect.any(ArrayBuffer),
 			);
 			// ...that was finalized into a real part file...
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
-				expect.any(ArrayBuffer),
 			);
 			// ...and capture continued on a fresh recorder (stop + restart),
 			// so the next part starts with its own container header
@@ -295,9 +296,9 @@ describe('RecordingManager', () => {
 
 			await manager.stopRecording({ untilSaved: true });
 			expect(manager.getStatus()).toBe(RecordingStatus.Idle);
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/\.webm$/),
-				expect.any(ArrayBuffer),
 			);
 		});
 
@@ -506,9 +507,9 @@ describe('RecordingManager', () => {
 			pcmChunkCallback()(new ArrayBuffer(3_000_000));
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.wav$/),
-				expect.anything(),
 			);
 			const target = at(getInternals(manager).chunkTargets, 0);
 			expect(target.partIndex).toBe(1);
@@ -517,9 +518,9 @@ describe('RecordingManager', () => {
 			await manager.stopRecording({ untilSaved: true });
 
 			// The 708,000-byte carry becomes the residual second part
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part2\.wav$/),
-				expect.anything(),
 			);
 		});
 
@@ -656,9 +657,9 @@ describe('RecordingManager', () => {
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
 
 			const partCalls = (
-				mockApp.vault.createBinary as jest.Mock
+				mockApp.vault.adapter.rename as jest.Mock
 			).mock.calls.filter((call: unknown[]) =>
-				/-part\d+\.wav$/.test(String(call[0])),
+				/-part\d+\.wav$/.test(String(call[1])),
 			);
 			expect(partCalls).toHaveLength(0);
 		});
@@ -676,9 +677,9 @@ describe('RecordingManager', () => {
 			pcmChunkCallback()(new ArrayBuffer(6_000_000));
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-chunk1\.wav$/),
-				expect.anything(),
 			);
 		});
 
@@ -700,9 +701,9 @@ describe('RecordingManager', () => {
 			// Auto-split runs on the phone too. Without it a mobile part
 			// only lands at the 50 MB buffer boundary, and that boundary is
 			// the whole of what a crash can take with it.
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
-				expect.anything(),
 			);
 			await manager.stopRecording({ untilSaved: true });
 		});
@@ -756,13 +757,13 @@ describe('RecordingManager', () => {
 			await manager.stopRecording({ untilSaved: true });
 
 			const residualCall = (
-				mockApp.vault.createBinary as jest.Mock
+				mockApp.vault.adapter.rename as jest.Mock
 			).mock.calls.find((call: unknown[]) =>
-				/-part2\.wav$/.test(String(call[0])),
+				/-part2\.wav$/.test(String(call[1])),
 			);
 			expect(residualCall).toBeDefined();
-			expect(String(residualCall?.[0])).toContain('recording-');
-			expect(String(residualCall?.[0])).not.toContain('changed-');
+			expect(String(residualCall?.[1])).toContain('recording-');
+			expect(String(residualCall?.[1])).not.toContain('changed-');
 		});
 
 		it('rotates MediaRecorder parts after the configured duration', async () => {
@@ -784,9 +785,9 @@ describe('RecordingManager', () => {
 			await rotation;
 
 			// Part finalized as a real file and recorders restarted
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
-				expect.anything(),
 			);
 			expect(global.MediaRecorder).toHaveBeenCalledTimes(2);
 			expect(
@@ -799,9 +800,9 @@ describe('RecordingManager', () => {
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
 			await manager.stopRecording({ untilSaved: true });
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part2\.webm$/),
-				expect.anything(),
 			);
 		});
 
@@ -857,9 +858,9 @@ describe('RecordingManager', () => {
 		it('keeps recording when part finalization fails', async () => {
 			startOneMinuteSplitClock();
 			// Fail only the final part write; segment (.tmp) writes succeed
-			(mockApp.vault.createBinary as jest.Mock).mockImplementation(
+			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
 				(path: string) =>
-					/-part1\.webm$/.test(path)
+					TEMPORARY_NAME.test(path)
 						? Promise.reject(new Error('disk full'))
 						: Promise.resolve(),
 			);
@@ -929,14 +930,14 @@ describe('RecordingManager', () => {
 			);
 			await manager.stopRecording({ untilSaved: true });
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/\.wav$/),
-				expect.anything(),
 			);
 			const partWavCalls = (
-				mockApp.vault.createBinary as jest.Mock
+				mockApp.vault.adapter.rename as jest.Mock
 			).mock.calls.filter((call: unknown[]) =>
-				/-part\d+\.wav$/.test(String(call[0])),
+				/-part\d+\.wav$/.test(String(call[1])),
 			);
 			expect(partWavCalls).toHaveLength(0);
 		});
@@ -950,8 +951,8 @@ describe('RecordingManager', () => {
 				callLog.push('recorder-created');
 				return mockMediaRecorder;
 			});
-			(mockApp.vault.createBinary as jest.Mock).mockImplementation(
-				(path: string) => {
+			(mockApp.vault.adapter.rename as jest.Mock).mockImplementation(
+				(_from: string, path: string) => {
 					if (/-part1\.webm$/.test(path)) {
 						callLog.push('part-file-written');
 					}
@@ -1097,14 +1098,14 @@ describe('RecordingManager', () => {
 			await flushMicrotasks(10);
 			await getInternals(manager).rotationPromise;
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
-				expect.anything(),
 			);
 			const oggCalls = (
-				mockApp.vault.createBinary as jest.Mock
+				mockApp.vault.adapter.rename as jest.Mock
 			).mock.calls.filter((call: unknown[]) =>
-				String(call[0]).endsWith('.ogg'),
+				String(call[1]).endsWith('.ogg'),
 			);
 			expect(oggCalls).toHaveLength(0);
 		});
@@ -1134,9 +1135,9 @@ describe('RecordingManager', () => {
 			expect(stopNotices).toHaveLength(1);
 			// Exactly one final track file write (segments end in .tmp)
 			const finalWrites = (
-				mockApp.vault.createBinary as jest.Mock
+				mockApp.vault.adapter.rename as jest.Mock
 			).mock.calls.filter((call: unknown[]) =>
-				/\.webm$/.test(String(call[0])),
+				/\.webm$/.test(String(call[1])),
 			);
 			expect(finalWrites).toHaveLength(1);
 		});
@@ -1177,9 +1178,9 @@ describe('RecordingManager', () => {
 			// part was still written, and the session ended cleanly
 			expect(global.MediaRecorder).toHaveBeenCalledTimes(1);
 			expect(mockMediaRecorder.stop).toHaveBeenCalledTimes(1);
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
+			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
+				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
-				expect.anything(),
 			);
 			expect(manager.getStatus()).toBe(RecordingStatus.Idle);
 		});

@@ -545,3 +545,55 @@ export async function assembleWavFromPcmSegmentFiles(
 		format,
 	);
 }
+
+/** How the samples of raw PCM segments are stored. */
+export interface PcmLayout {
+	readonly channels: number;
+	readonly sampleRate: number;
+	readonly format: PcmSampleFormat;
+}
+
+/**
+ * The WAV file that flushed PCM segments make, piece by piece: the header, then
+ * each segment as it is read, so no more than one is held here.
+ *
+ * The header comes first and states the size of what follows, so the segments
+ * are measured before one is read, and a segment that then turns out to have
+ * another size ends the assembly. The sizes are read afresh the next time.
+ * @param segmentPaths - Segment files in capture order (vault-relative)
+ * @param layout - How the samples are stored
+ * @param app - Obsidian App instance
+ * @throws Error when a segment is gone or changed while it was being read
+ * @throws WavSizeLimitError when the segments together are too large for a WAV
+ *   container, before anything is yielded
+ */
+export async function* wavPiecesFromPcmSegmentFiles(
+	segmentPaths: readonly string[],
+	layout: PcmLayout,
+	app: App,
+): AsyncGenerator<ArrayBuffer> {
+	const { adapter } = app.vault;
+	let expected = 0;
+	for (const path of segmentPaths) {
+		const stat = await adapter.stat(path);
+		if (!stat) {
+			throw new Error(`PCM segment is missing: ${path}`);
+		}
+		expected += stat.size;
+	}
+	yield createWavHeader(
+		layout.channels,
+		layout.sampleRate,
+		expected,
+		layout.format,
+	);
+	let read = 0;
+	for (const path of segmentPaths) {
+		const segment = await adapter.readBinary(path);
+		read += segment.byteLength;
+		yield segment;
+	}
+	if (read !== expected) {
+		throw new Error('PCM segment changed during WAV assembly');
+	}
+}

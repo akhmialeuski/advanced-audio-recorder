@@ -26,7 +26,7 @@ import {
 } from '../constants';
 import { DebugLogger } from '../utils/DebugLogger';
 import {
-	assembleWavFromPcmSegmentFiles,
+	wavPiecesFromPcmSegmentFiles,
 	WAV_SIZE_LIMIT_MESSAGE,
 	WavSizeLimitError,
 } from '../audio/WavEncoder';
@@ -38,19 +38,22 @@ import {
 } from '../audio/RecordingFileManager';
 import {
 	isOfflineOnlyFormat,
-	convertBlobToWavBuffer,
-	convertBlobToFormatBuffer,
 	mergeAudioTracks,
 } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
-import { audioMimeForExtension } from '../audio/formatRegistry';
 import {
 	mergedFileFormat,
 	mergePlacement,
 	streamMixToWav,
 } from './mergeOutput';
 import { buildPartFileName } from './AudioSplitter';
+import { segmentPieces, writeAssembledFile } from './assembledFile';
 import { insertFileLinks } from './NoteInserter';
+import {
+	pcmSegmentsAsWavBlob,
+	readSegmentsAsBlob,
+	transcodeRecording,
+} from './segmentTranscoding';
 import type { TrackWriteQueue } from './TrackWriteQueue';
 import { SessionJournal } from './SessionJournal';
 
@@ -201,35 +204,9 @@ export class RecordingFinalizer {
 						'Merged multi-track output saved as .wav (encoding unavailable for this format).',
 					);
 				}
-				// PCM sessions mixing to WAV stream from disk in bounded
-				// memory; everything else (compressed outputs, rate
-				// mismatches, MediaRecorder sessions) uses the Web Audio
-				// mix, which is also the platform's resampler
-				let mergedAudio: Blob | null = null;
-				if (session.isWavPcm && targetFormat === FORMAT_WAV) {
-					mergedAudio = await this.tryStreamMixToWav(targets);
-				}
-				mergedAudio ??= await mergeAudioTracks(
+				const filePath = await this.writeMergedFile(
 					targets,
 					targetFormat,
-					session.bitrate,
-					session.isWavPcm,
-					(target) => this.buildPcmTrackWavBlob(target),
-					(target) => this.buildTrackBlob(target),
-					(percent, description) => {
-						this.reportProgress(percent, description);
-					},
-					mergePlacement(session.trackMix, session.alignTrackLevels),
-				);
-				this.reportProgress(60, 'Writing file...');
-				const fileName = `${renderRecordingFileName(session, {
-					source: MERGED_FILE_SOURCE_NAME,
-				})}.${targetFormat}`;
-				const filePath = await saveAudioFile(
-					mergedAudio,
-					fileName,
-					this.app,
-					this.settings,
 				);
 				if (filePath) {
 					this.reportProgress(80, 'Cleaning up...');
@@ -319,6 +296,46 @@ export class RecordingFinalizer {
 				: 'No audio data recorded',
 		);
 		return { audioPaths: fileLinks, notePath, trackFiles };
+	}
+
+	/**
+	 * Mixes the tracks into the session's one file.
+	 *
+	 * PCM sessions mixing to WAV stream from disk to disk in bounded memory;
+	 * everything else (compressed outputs, MediaRecorder sessions) uses the Web
+	 * Audio mix, which is also the platform's resampler.
+	 * @param targets - Recording targets with their buffers flushed
+	 * @param targetFormat - The format the file is written in
+	 * @returns Path of the file, or null when the mix held nothing
+	 */
+	private async writeMergedFile(
+		targets: RecordingTarget[],
+		targetFormat: string,
+	): Promise<string | null> {
+		const session = this.requireSession();
+		const fileName = `${renderRecordingFileName(session, {
+			source: MERGED_FILE_SOURCE_NAME,
+		})}.${targetFormat}`;
+		if (session.isWavPcm && targetFormat === FORMAT_WAV) {
+			const streamed = await this.tryStreamMixToWav(targets, fileName);
+			if (streamed !== null) {
+				return streamed;
+			}
+		}
+		const mergedAudio = await mergeAudioTracks(
+			targets,
+			targetFormat,
+			session.bitrate,
+			session.isWavPcm,
+			(target) => this.buildPcmTrackWavBlob(target),
+			(target) => this.buildTrackBlob(target),
+			(percent, description) => {
+				this.reportProgress(percent, description);
+			},
+			mergePlacement(session.trackMix, session.alignTrackLevels),
+		);
+		this.reportProgress(60, 'Writing file...');
+		return saveAudioFile(mergedAudio, fileName, this.app, this.settings);
 	}
 
 	/**
@@ -416,12 +433,12 @@ export class RecordingFinalizer {
 	}
 
 	/**
-	 * Transcodes and writes a list of raw segment files into one final
-	 * audio file in the session output format, then removes the
-	 * temporary segments (segments that cannot be removed are reported
-	 * and left on disk; the final file is always kept). Operates on an
-	 * explicit segment list so part rotation can finalize a detached
-	 * snapshot while the next part is recording.
+	 * Writes a list of raw segment files into one final audio file in the
+	 * session output format, then removes the temporary segments
+	 * (segments that cannot be removed are reported and left on disk; the
+	 * final file is always kept). Operates on an explicit segment list so
+	 * part rotation can finalize a detached snapshot while the next part is
+	 * recording.
 	 * @param segmentPaths - Segment files in capture order
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status
@@ -438,72 +455,27 @@ export class RecordingFinalizer {
 		if (segmentPaths.length === 0) {
 			return null;
 		}
-		const blob = await this.readSegmentsAsBlob(
-			segmentPaths,
-			session.recorderMimeType,
-		);
-		if (blob.size === 0) {
+		const report = (percent: number, description: string): void => {
+			if (reportProgress) {
+				this.reportProgress(percent, description);
+			}
+		};
+		// Recorded in the format it is saved in, so its bytes go to the file as
+		// they are and never have to be in memory together
+		const filePath =
+			session.outputFormat !== FORMAT_WAV &&
+			!isOfflineOnlyFormat(session.outputFormat, session.recorderFormat)
+				? await this.joinSegmentsToFile(segmentPaths, fileName, report)
+				: await this.transcodeSegmentsToFile(
+						segmentPaths,
+						fileName,
+						report,
+					);
+		if (filePath === null) {
 			return null;
 		}
 
-		const outputFormat = session.outputFormat;
-		const filePath = await resolveUniquePath(
-			fileName,
-			this.app,
-			this.settings,
-		);
-
-		if (outputFormat === FORMAT_WAV) {
-			if (reportProgress) {
-				this.reportProgress(40, 'Assembling audio...');
-			}
-			const wavData = await convertBlobToWavBuffer(blob, {
-				workerClient: this.getWorkerClient(),
-			});
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, wavData);
-		} else if (isOfflineOnlyFormat(outputFormat, session.recorderFormat)) {
-			// Offline-only format: decode intermediate blob, re-encode to target
-			if (reportProgress) {
-				this.reportProgress(40, 'Encoding audio...');
-			}
-			// A rate change is logged where it is made. The intermediate is
-			// recorded at the device's rate, which the encoders here take.
-			const { data: outputData } = await convertBlobToFormatBuffer(
-				blob,
-				outputFormat,
-				session.bitrate,
-				(percent) => {
-					if (reportProgress) {
-						this.reportProgress(
-							40 + Math.round(percent * 0.2),
-							'Encoding audio...',
-						);
-					}
-				},
-				// The intermediate blob was recorded at the session
-				// bitrate, so a codec-matching remux preserves it
-				{ allowRemux: true, workerClient: this.getWorkerClient() },
-			);
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, outputData);
-		} else {
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(
-				filePath,
-				await blob.arrayBuffer(),
-			);
-		}
-
-		if (reportProgress) {
-			this.reportProgress(80, 'Cleaning up...');
-		}
+		report(80, 'Cleaning up...');
 		await this.cleanupTemporarySegments(segmentPaths, () =>
 			removeTemporaryArtifacts(
 				segmentPaths,
@@ -516,6 +488,61 @@ export class RecordingFinalizer {
 	}
 
 	/**
+	 * Joins the segments of a recorder stream into the file they are cut from.
+	 * @param segmentPaths - Segment files in capture order
+	 * @param fileName - Final file name
+	 * @param report - Reports save progress
+	 * @returns Final file path, or null when the segments hold no data
+	 */
+	private async joinSegmentsToFile(
+		segmentPaths: string[],
+		fileName: string,
+		report: (percent: number, description: string) => void,
+	): Promise<string | null> {
+		const path = await resolveUniquePath(fileName, this.app, this.settings);
+		report(60, 'Writing file...');
+		const written = await writeAssembledFile(
+			this.app,
+			{ path, device: this.journal.device },
+			segmentPieces(segmentPaths, this.app),
+		);
+		return written ? path : null;
+	}
+
+	/**
+	 * Writes the segments of a recorder stream in the session's output format.
+	 * @param segmentPaths - Segment files in capture order
+	 * @param fileName - Final file name
+	 * @param report - Reports save progress
+	 * @returns Final file path, or null when the segments hold no data
+	 */
+	private async transcodeSegmentsToFile(
+		segmentPaths: string[],
+		fileName: string,
+		report: (percent: number, description: string) => void,
+	): Promise<string | null> {
+		const session = this.requireSession();
+		const blob = await readSegmentsAsBlob(
+			segmentPaths,
+			session.recorderMimeType,
+			this.app,
+		);
+		if (blob.size === 0) {
+			return null;
+		}
+		const path = await resolveUniquePath(fileName, this.app, this.settings);
+		const output = await transcodeRecording(
+			blob,
+			session,
+			this.getWorkerClient(),
+			report,
+		);
+		report(60, 'Writing file...');
+		await this.app.vault.createBinary(path, output);
+		return path;
+	}
+
+	/**
 	 * Assembles the flushed PCM segments of a target into a WAV file
 	 * and removes the consumed segments.
 	 * @param target - Recording target whose segments to assemble
@@ -525,15 +552,19 @@ export class RecordingFinalizer {
 		target: RecordingTarget,
 		filePath: string,
 	): Promise<void> {
-		const wavBuffer = await assembleWavFromPcmSegmentFiles(
-			target.segmentPaths,
-			target.pcmChannels,
-			target.pcmSampleRate,
+		await writeAssembledFile(
 			this.app,
-			target.pcmFormat,
+			{ path: filePath, device: this.journal.device },
+			wavPiecesFromPcmSegmentFiles(
+				target.segmentPaths,
+				{
+					channels: target.pcmChannels,
+					sampleRate: target.pcmSampleRate,
+					format: target.pcmFormat,
+				},
+				this.app,
+			),
 		);
-
-		await this.app.vault.createBinary(filePath, wavBuffer);
 
 		await this.cleanupTemporarySegments(target.segmentPaths, () =>
 			removeTemporaryArtifacts(
@@ -579,15 +610,17 @@ export class RecordingFinalizer {
 
 	/**
 	 * Attempts the bounded-memory streaming mix of flushed PCM tracks
-	 * into a WAV blob. Returns null when the tracks cannot be
-	 * stream-mixed (rate mismatch, no data, adapter without stat) or
-	 * the mix fails - the caller then uses the Web Audio path.
+	 * into a WAV file. Returns null when the tracks cannot be
+	 * stream-mixed (no data, a missing segment) or the mix fails -
+	 * the caller then uses the Web Audio path.
 	 * @param targets - Recording targets with flushed PCM segments
-	 * @returns Mixed WAV blob, or null to fall back
+	 * @param fileName - Name of the mixed file
+	 * @returns Path of the file, or null to fall back
 	 */
 	private async tryStreamMixToWav(
 		targets: RecordingTarget[],
-	): Promise<Blob | null> {
+		fileName: string,
+	): Promise<string | null> {
 		const session = this.requireSession();
 		const tracks = targets
 			// The placement is read before the filter, because it is aligned
@@ -600,10 +633,12 @@ export class RecordingFinalizer {
 				...(session.trackMix[index] ?? {}),
 			}))
 			.filter((track) => track.segmentPaths.length > 0);
+		const path = await resolveUniquePath(fileName, this.app, this.settings);
+		const target = { path, device: this.journal.device };
 		// A mix past the container ceiling is refused here rather than
 		// answered by the fallback, and the refusal names auto-split, which
 		// is what the user can act on.
-		const wavBuffer = await streamMixToWav(tracks, this.app, {
+		const written = await streamMixToWav(tracks, target, this.app, {
 			onProgress: (percent) => {
 				this.reportProgress(
 					40 + Math.round(percent * 0.2),
@@ -613,7 +648,7 @@ export class RecordingFinalizer {
 			alignLevels: session.alignTrackLevels,
 			format: session.pcmFormat,
 		});
-		if (wavBuffer === null) {
+		if (!written) {
 			this.debugLogger.log('Mixing through the Web Audio route', {
 				reason: 'the streaming mixer did not take these tracks',
 				tracks: tracks.length,
@@ -624,9 +659,7 @@ export class RecordingFinalizer {
 			tracks: tracks.length,
 			alignLevels: session.alignTrackLevels,
 		});
-		return new Blob([wavBuffer], {
-			type: audioMimeForExtension(FORMAT_WAV),
-		});
+		return path;
 	}
 
 	/**
@@ -651,16 +684,7 @@ export class RecordingFinalizer {
 			return null;
 		}
 
-		const wavBuffer = await assembleWavFromPcmSegmentFiles(
-			target.segmentPaths,
-			target.pcmChannels,
-			target.pcmSampleRate,
-			this.app,
-			target.pcmFormat,
-		);
-		return new Blob([wavBuffer], {
-			type: audioMimeForExtension(FORMAT_WAV),
-		});
+		return pcmSegmentsAsWavBlob(target, this.app);
 	}
 
 	/**
@@ -681,30 +705,12 @@ export class RecordingFinalizer {
 		}
 
 		const type = session.recorderMimeType;
-		const blob = await this.readSegmentsAsBlob(target.segmentPaths, type);
+		const blob = await readSegmentsAsBlob(
+			target.segmentPaths,
+			type,
+			this.app,
+		);
 
 		return new Blob([blob, ...target.bufferedChunks], { type });
-	}
-
-	/**
-	 * Reads segment files sequentially and accumulates them into one
-	 * Blob. Appending each segment to a growing Blob (a lazy
-	 * concatenation in Chromium) keeps at most one raw segment buffer
-	 * alive at a time, instead of fanning out every read at once and
-	 * holding the whole recording as ArrayBuffers.
-	 * @param segmentPaths - Segment files in capture order
-	 * @param type - MIME type for the resulting Blob
-	 * @returns Concatenated segment data
-	 */
-	private async readSegmentsAsBlob(
-		segmentPaths: string[],
-		type: string,
-	): Promise<Blob> {
-		let blob = new Blob([], { type });
-		for (const path of segmentPaths) {
-			const segment = await this.app.vault.adapter.readBinary(path);
-			blob = new Blob([blob, segment], { type });
-		}
-		return blob;
 	}
 }

@@ -11,6 +11,8 @@ import {
 	assembleWavFromPcmSegments,
 	assembleWavFromPcmSegmentFiles,
 	wavHeaderSize,
+	wavPiecesFromPcmSegmentFiles,
+	WavSizeLimitError,
 	wavMaxPcmBytes,
 	WAV_MAX_PCM_BYTES,
 	WAV_SIZE_LIMIT_MESSAGE,
@@ -20,6 +22,7 @@ import {
 } from 'src/audio/WavEncoder';
 import { PcmSampleFormat, floatToInt16 } from 'src/audio/pcm';
 import { ALL_FORMATS, AudioSampleSink, BufferSource, Input } from 'mediabunny';
+import { joined } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import { defined } from '../helpers/assertions';
 
@@ -215,43 +218,43 @@ describe('assembleWavFromPcmSegments', () => {
 	});
 });
 
-describe('assembleWavFromPcmSegmentFiles', () => {
-	/**
-	 * Builds a mock App over an in-memory file map. With stat support
-	 * the reported size comes from the stored buffer (overridable per
-	 * path to simulate files changing between stat and read).
-	 */
-	const buildApp = (
-		files: Map<string, ArrayBuffer>,
-		options: {
-			withStat?: boolean;
-			statSizes?: Map<string, number | null>;
-		} = {},
-	): App => {
-		const adapter: Record<string, unknown> = {
-			readBinary: jest.fn((path: string) => {
-				const data = files.get(path);
-				return data
-					? Promise.resolve(data)
-					: Promise.reject(new Error(`Missing file: ${path}`));
-			}),
-		};
-		// The shared App double always carries a `stat`, so the
-		// no-stat-support path needs the key explicitly blanked out.
-		adapter.stat = undefined;
-		if (options.withStat ?? true) {
-			adapter.stat = jest.fn((path: string) => {
-				if (options.statSizes?.has(path)) {
-					const size = options.statSizes.get(path);
-					return Promise.resolve(size === null ? null : { size });
-				}
-				const data = files.get(path);
-				return Promise.resolve(data ? { size: data.byteLength } : null);
-			});
-		}
-		return createMockApp({ vault: { adapter } }).app;
+/**
+ * Builds a mock App over an in-memory file map. With stat support
+ * the reported size comes from the stored buffer (overridable per
+ * path to simulate files changing between stat and read).
+ */
+const buildApp = (
+	files: Map<string, ArrayBuffer>,
+	options: {
+		withStat?: boolean;
+		statSizes?: Map<string, number | null>;
+	} = {},
+): App => {
+	const adapter: Record<string, unknown> = {
+		readBinary: jest.fn((path: string) => {
+			const data = files.get(path);
+			return data
+				? Promise.resolve(data)
+				: Promise.reject(new Error(`Missing file: ${path}`));
+		}),
 	};
+	// The shared App double always carries a `stat`, so the
+	// no-stat-support path needs the key explicitly blanked out.
+	adapter.stat = undefined;
+	if (options.withStat ?? true) {
+		adapter.stat = jest.fn((path: string) => {
+			if (options.statSizes?.has(path)) {
+				const size = options.statSizes.get(path);
+				return Promise.resolve(size === null ? null : { size });
+			}
+			const data = files.get(path);
+			return Promise.resolve(data ? { size: data.byteLength } : null);
+		});
+	}
+	return createMockApp({ vault: { adapter } }).app;
+};
 
+describe('assembleWavFromPcmSegmentFiles', () => {
 	it('streams segments into one preallocated buffer in capture order', async () => {
 		const files = new Map<string, ArrayBuffer>([
 			['pcm1.tmp', new Uint8Array([1, 2, 3]).buffer],
@@ -381,6 +384,70 @@ describe('assembleWavFromPcmSegmentFiles', () => {
 // the recording at its last step: setUint32 wrapped the number round and wrote
 // a file players read as truncated, or the allocation threw after the capture
 // had already stopped.
+describe('wavPiecesFromPcmSegmentFiles', () => {
+	const LAYOUT = {
+		channels: 2,
+		sampleRate: 48000,
+		format: PcmSampleFormat.Int16,
+	};
+	const SEGMENTS = new Map<string, ArrayBuffer>([
+		['pcm1.tmp', new Uint8Array([1, 2, 3, 4]).buffer],
+		['pcm2.tmp', new Uint8Array([5, 6, 7, 8]).buffer],
+	]);
+	const PATHS = [...SEGMENTS.keys()];
+
+	it('makes the same file as the assembly in memory', async () => {
+		const app = buildApp(SEGMENTS);
+
+		const pieces = await joined(
+			wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app),
+		);
+
+		expect(new Uint8Array(pieces)).toEqual(
+			new Uint8Array(
+				await assembleWavFromPcmSegmentFiles(PATHS, 2, 48000, app),
+			),
+		);
+	});
+
+	it('reads a segment only once the one before it was taken', async () => {
+		const app = buildApp(SEGMENTS);
+		const pieces = wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app);
+
+		await pieces.next();
+		await pieces.next();
+
+		expect(jest.mocked(app.vault.adapter.readBinary).mock.calls).toEqual([
+			['pcm1.tmp'],
+		]);
+	});
+
+	it('refuses segments past the container ceiling before reading one', async () => {
+		const app = buildApp(SEGMENTS, {
+			statSizes: new Map([['pcm1.tmp', 0xffffffff]]),
+		});
+
+		await expect(
+			joined(wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app)),
+		).rejects.toThrow(WavSizeLimitError);
+		expect(app.vault.adapter.readBinary).toHaveBeenCalledTimes(0);
+	});
+
+	it.each([
+		['is gone', null, /missing/],
+		['shrank after it was measured', 6, /changed/],
+		['grew after it was measured', 2, /changed/],
+	])('fails when a segment %s', async (_case, size, message) => {
+		const app = buildApp(SEGMENTS, {
+			statSizes: new Map([['pcm2.tmp', size]]),
+		});
+
+		await expect(
+			joined(wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app)),
+		).rejects.toThrow(message);
+	});
+});
+
 describe('the WAV container ceiling', () => {
 	it('describes the largest payload the size fields can hold', () => {
 		const header = createWavHeader(2, 48000, WAV_MAX_PCM_BYTES);

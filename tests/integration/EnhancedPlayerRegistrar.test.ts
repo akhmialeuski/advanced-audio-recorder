@@ -700,6 +700,19 @@ describe('EnhancedPlayerRegistrar vault rename/delete wiring', () => {
 		);
 	});
 
+	it('leaves the sidecar alone when a recording just written gets its name', () => {
+		const kindStore = kindStoreStub();
+		const { app, markerStore } = setup(true, kindStore);
+
+		vaultHandler(app, 'rename')(
+			fileFromPath('new.wav'),
+			'new.wav-aar0a1b2c3d-saving.tmp',
+		);
+
+		expect(markerStore.handleRename).toHaveBeenCalledTimes(0);
+		expect(kindStore.handleRename).toHaveBeenCalledTimes(0);
+	});
+
 	it('routes a non-audio rename to the recorded-output update', () => {
 		const { app, markerStore } = setup(true);
 
