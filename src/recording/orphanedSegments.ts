@@ -16,6 +16,7 @@
 
 import type { App } from 'obsidian';
 import { FORMAT_WAV, FORMAT_WEBM } from '../constants';
+import { fileNameOf } from '../utils/paths';
 import { parseSegmentFileName, type SegmentName } from './segmentFiles';
 import type {
 	JournalSession,
@@ -101,15 +102,15 @@ function findSegments(app: App): FoundSegment[] {
  * @param segments - The track's segments, in any order
  * @returns One run per recorder stream, each in capture order
  */
-function captureRuns(segments: readonly FoundSegment[]): FoundSegment[][] {
+function captureRuns(segments: readonly FoundSegment[]): string[][] {
 	const byNumber = (a: FoundSegment, b: FoundSegment): number =>
 		a.name.index - b.name.index;
 	const numbers = new Set(segments.map(({ name }) => name.index));
 	if (numbers.size === segments.length) {
-		return [[...segments].sort(byNumber)];
+		return [[...segments].sort(byNumber).map(({ path }) => path)];
 	}
-	const runs: FoundSegment[][] = [];
-	let run: FoundSegment[] = [];
+	const runs: string[][] = [];
+	let run: string[] = [];
 	let last = Number.POSITIVE_INFINITY;
 	for (const segment of [...segments].sort(
 		(a, b) => a.modifiedAt - b.modifiedAt || byNumber(a, b),
@@ -118,27 +119,65 @@ function captureRuns(segments: readonly FoundSegment[]): FoundSegment[][] {
 			run = [];
 			runs.push(run);
 		}
-		run.push(segment);
+		run.push(segment.path);
 		last = segment.name.index;
 	}
 	return runs;
 }
 
 /**
- * What the journal says about a run of segments. The first segment of a
- * recorder stream carries the container header, so a run that starts later
- * cannot be played.
- * @param run - Segments of one stream, in capture order
- * @returns The fields of its journal track
+ * Cuts the segments a journaled track lists where a new recorder stream
+ * begins. Their numbers start over there, and the journal has them in capture
+ * order. A part still being encoded at the crash leaves its stream in the list
+ * in front of the next one.
+ * @param paths - The segment paths, in capture order
+ * @returns One list per recorder stream
  */
-function runFields(
-	run: readonly FoundSegment[],
-): Pick<JournalTrack, 'segmentPaths' | 'headerLost'> {
-	const [first] = run;
-	return {
-		segmentPaths: run.map(({ path }) => path),
-		headerLost: first?.name.pcm === null && first.name.index !== 1,
-	};
+function journaledRuns(paths: readonly string[]): string[][] {
+	const runs: string[][] = [];
+	let run: string[] = [];
+	let last = 0;
+	for (const path of paths) {
+		// A name of an older version says no number, and stays where it is
+		const index = parseSegmentFileName(fileNameOf(path))?.index ?? last + 1;
+		if (runs.length === 0 || index <= last) {
+			run = [];
+			runs.push(run);
+		}
+		run.push(path);
+		last = index;
+	}
+	return runs;
+}
+
+/**
+ * Whether a run lacks the first segment of its recorder stream. That one
+ * carries the container header, so the rest cannot be played.
+ * @param run - Segment paths of one stream, in capture order
+ */
+function lacksHeader(run: readonly string[]): boolean {
+	const name = parseSegmentFileName(fileNameOf(run[0] ?? ''));
+	return name?.pcm === null && name.index !== 1;
+}
+
+/**
+ * Makes one track of each recorder stream of a journaled track.
+ * @param track - The track
+ * @param runs - Its segment paths, one list per stream
+ * @returns The tracks; the first keeps the finished parts
+ */
+function splitTrack(
+	track: JournalTrack,
+	runs: readonly string[][],
+): JournalTrack[] {
+	return runs.map((segmentPaths, index) => ({
+		...track,
+		segmentPaths,
+		partPaths: index === 0 ? track.partPaths : [],
+		headerLost:
+			(index === 0 && track.headerLost === true) ||
+			lacksHeader(segmentPaths),
+	}));
 }
 
 /**
@@ -157,16 +196,18 @@ function tracksFromNames(segments: readonly FoundSegment[]): JournalTrack[] {
 			pcmSampleRate: pcm?.sampleRate ?? 0,
 			...(pcm ? { pcmFormat: pcm.format } : {}),
 			partPaths: [],
-			...runFields(run),
+			segmentPaths: run,
+			headerLost: lacksHeader(run),
 		}));
 	});
 }
 
 /**
- * Adds the segments a journaled session does not list to its tracks.
+ * Adds the segments a journaled session does not list to its tracks, and
+ * gives each recorder stream a track of its own.
  * @param session - The journaled session
  * @param segments - Every segment of it found on disk
- * @returns The session, unchanged when the journal lists them all
+ * @returns The session as it can be recovered
  */
 function withUnlistedSegments(
 	session: JournalSession,
@@ -182,7 +223,8 @@ function withUnlistedSegments(
 	const tracks = session.tracks.flatMap((track) => {
 		const found = unlisted.get(track.fileBaseName);
 		if (!found) {
-			return [track];
+			const runs = journaledRuns(track.segmentPaths);
+			return runs.length > 1 ? splitTrack(track, runs) : [track];
 		}
 		// Once each: two tracks may share a name after an earlier launch
 		// split one into the streams it was made of
@@ -190,10 +232,7 @@ function withUnlistedSegments(
 		const known = segments.filter(({ path }) =>
 			track.segmentPaths.includes(path),
 		);
-		return captureRuns([...known, ...found]).map((run) => ({
-			...track,
-			...runFields(run),
-		}));
+		return splitTrack(track, captureRuns([...known, ...found]));
 	});
 	return {
 		...session,
