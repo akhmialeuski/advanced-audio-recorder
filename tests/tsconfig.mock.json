@@ -1,0 +1,20 @@
+{
+	// Compiles src/ with `obsidian` resolved to the test double instead of the
+	// published typings, as Jest resolves it at run time. A member the plugin
+	// uses that the double lacks, or answers with another type, is an error
+	// here, and so is one in a module written tomorrow. The published typings
+	// stay in the program for the globals they declare on DOM elements.
+	// `npm run typecheck` runs it.
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "..",
+		"noEmit": true,
+		"types": ["node", "jest"],
+		"paths": {
+			"src/*": ["../src/*"],
+			"obsidian": ["./mocks/obsidian.ts"]
+		}
+	},
+	"include": ["../src/**/*.ts", "../node_modules/obsidian/obsidian.d.ts"],
+	"exclude": []
+}

@@ -413,6 +413,8 @@ export default tseslint.config(
                 {
                     assertFunctionNames: [
                         'expect',
+                        // Fails the type check rather than the run.
+                        'expectTypeOf',
                         // Helpers that assert on the caller's behalf.
                         'settingRow',
                         'defined',

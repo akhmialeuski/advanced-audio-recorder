@@ -251,6 +251,23 @@ loaded. Something new that the plugin has to release gets a row in
 The mock has its own tests, under `tests/unit/mocks/`. A double complex enough
 to be wrong is complex enough to test.
 
+**`npm run typecheck` holds the mock to the published typings**, in two parts,
+because the package's `obsidian.d.ts` is the only word on what the app does and
+a wrong mock makes every suite over it pass for nothing:
+
+- `tests/tsconfig.mock.json` compiles `src/` with `obsidian` pointing at the
+  mock. A member the plugin uses that the mock lacks or types too narrowly is an
+  error at the line that uses it. New modules are covered as they are written.
+- `tests/unit/mocks/obsidianTypings.types.test.ts` compares every export and
+  every member the mock shares with the typings: parameters and result, one
+  level deep, and of an overloaded method the last signature. The error names
+  what differs, as `Vault.read`.
+
+What the mock has and Obsidian does not is a test hook, such as `vault.seed`. The
+second check fails until it is named in `tests/mocks/testHooks.ts`, so an
+invented member cannot pass for API, and fails again when a named one is gone.
+Neither check says that the mock _behaves_ like the app; its own tests do.
+
 The settings tab is the largest case of this. Obsidian renders a tab from the
 definitions `getSettingDefinitions()` returns, and none of that renderer ships
 in the `obsidian` package, so `tests/mocks/settingsFramework.ts` stands in for

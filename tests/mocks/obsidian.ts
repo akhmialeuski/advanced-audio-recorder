@@ -17,10 +17,16 @@
  *
  * ## What is not
  *
- * Editors beyond the handful of methods the plugin calls, views and leaves
- * beyond `getActiveViewOfType`, the canvas and bases APIs, and everything else
- * the plugin never touches. Absence is deliberate: an export nothing uses is an
- * export nothing keeps honest.
+ * The canvas and bases APIs, the members of editors, views and leaves the
+ * plugin does not call, and everything else it never touches. Absence is
+ * deliberate: an export nothing uses is an export nothing keeps honest.
+ *
+ * ## What keeps it honest
+ *
+ * `npm run typecheck` compiles src/ against this module, and compares what is
+ * here with the published typings (`tests/unit/mocks/obsidianTypings.types.test.ts`).
+ * A member Obsidian does not have is a test hook and is named in
+ * `tests/mocks/testHooks.ts`.
  *
  * ## Adding to it
  *
@@ -47,9 +53,13 @@
    each event name separately; the mock only has to accept any handler. */
 
 import { createRequire } from 'node:module';
-import type { moment as obsidianMoment } from 'obsidian';
+// By the file rather than by the package's name, because tests/tsconfig.mock.json
+// compiles src/ with the name pointing here.
+import type * as Api from 'obsidian/obsidian';
+import type { SettingsModal } from 'src/obsidian/settingsNavigation';
 import { StateField } from '@codemirror/state';
 import { parse as parseYamlText } from 'yaml';
+import { Editor } from './textEditor';
 
 /**
  * Obsidian's `moment` is the moment package itself, so the real one stands in:
@@ -59,7 +69,77 @@ import { parse as parseYamlText } from 'yaml';
  */
 export const moment = createRequire(require.resolve('obsidian/package.json'))(
 	'moment',
-) as typeof obsidianMoment;
+) as typeof Api.moment;
+
+export { Editor } from './textEditor';
+
+// The API's plain data has nothing to double: src/ and the mock read the
+// published shapes.
+export type {
+	CachedMetadata,
+	CliData,
+	CliFlag,
+	CliFlags,
+	CliHandler,
+	EditorPosition,
+	EmbedCache,
+	ReferenceCache,
+	SettingControl,
+	ViewStateResult,
+} from 'obsidian/obsidian';
+
+/** What a reading-view post-processor is given beside the rendered section. */
+export interface MarkdownPostProcessorContext extends Omit<
+	Api.MarkdownPostProcessorContext,
+	'addChild'
+> {
+	addChild(child: MarkdownRenderChild): void;
+}
+
+/** A reading-view post-processor, as a plugin registers one. */
+export type MarkdownPostProcessor = (
+	el: HTMLElement,
+	ctx: MarkdownPostProcessorContext,
+) => Promise<unknown> | void;
+
+/**
+ * A setting definition as published, with the row its `render` draws being the
+ * mock's.
+ */
+type DrawnOnMock<T> = T extends {
+	render: (setting: Api.Setting, group: infer G) => infer R;
+}
+	? Omit<T, 'render'> & { render: (setting: Setting, group: G) => R }
+	: T;
+
+/** One row of a settings tab. */
+export type SettingDefinition<K extends string = string> = DrawnOnMock<
+	Api.SettingDefinition<K>
+>;
+
+/** What a group of a settings tab holds. */
+export type SettingGroupItem<K extends string = string> =
+	| SettingDefinition<K>
+	| (Omit<Api.SettingDefinitionPage<K>, 'items'> & {
+			items?: SettingDefinitionItem<K>[];
+	  });
+
+/** A container of rows as published, holding and searching the mock's. */
+type HoldingMockRows<
+	T extends Api.SettingDefinitionGroup<K>,
+	K extends string,
+> = Omit<T, 'items' | 'search'> & {
+	items?: SettingGroupItem<K>[];
+	search?: Omit<NonNullable<T['search']>, 'match'> & {
+		match: (def: SettingDefinition, query: string) => boolean;
+	};
+};
+
+/** What a settings tab is declared as a list of. */
+export type SettingDefinitionItem<K extends string = string> =
+	| SettingGroupItem<K>
+	| HoldingMockRows<Api.SettingDefinitionGroup<K>, K>
+	| HoldingMockRows<Api.SettingDefinitionList<K>, K>;
 
 /** A subscriber registered through {@link Events.on}. */
 export type EventCallback = (...args: any[]) => void;
@@ -217,6 +297,24 @@ export class Component {
 		});
 	}
 
+	registerDomEvent<K extends keyof WindowEventMap>(
+		el: Window,
+		type: K,
+		callback: (this: HTMLElement, ev: WindowEventMap[K]) => unknown,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	registerDomEvent<K extends keyof DocumentEventMap>(
+		el: Document,
+		type: K,
+		callback: (this: HTMLElement, ev: DocumentEventMap[K]) => unknown,
+		options?: boolean | AddEventListenerOptions,
+	): void;
+	registerDomEvent<K extends keyof HTMLElementEventMap>(
+		el: HTMLElement,
+		type: K,
+		callback: (this: HTMLElement, ev: HTMLElementEventMap[K]) => unknown,
+		options?: boolean | AddEventListenerOptions,
+	): void;
 	registerDomEvent(
 		el: EventTarget,
 		type: string,
@@ -357,10 +455,23 @@ export class Plugin extends Component {
 	}
 
 	/** Reading-view post-processors the plugin registered, in order. */
-	readonly markdownPostProcessors: unknown[] = [];
+	readonly markdownPostProcessors: MarkdownPostProcessor[] = [];
 
-	registerMarkdownPostProcessor(processor: unknown): void {
+	registerMarkdownPostProcessor(
+		processor: MarkdownPostProcessor,
+	): MarkdownPostProcessor {
 		this.markdownPostProcessors.push(processor);
+		return processor;
+	}
+
+	/** What Obsidian calls when the user switches the plugin on. */
+	onUserEnable(): void {
+		// Overridden by subclasses
+	}
+
+	/** What Obsidian calls when a sync changed the plugin's data.json. */
+	onExternalSettingsChange(): unknown {
+		return undefined;
 	}
 
 	addStatusBarItem(): HTMLElement {
@@ -403,15 +514,15 @@ export class Plugin extends Component {
 	readonly registeredCliCommands: {
 		id: string;
 		description: string;
-		flags: unknown;
-		handler: (params: Record<string, string>) => string | Promise<string>;
+		flags: Api.CliFlags | null;
+		handler: Api.CliHandler;
 	}[] = [];
 
 	registerCliHandler(
 		command: string,
 		description: string,
-		flags: unknown,
-		handler: (params: Record<string, string>) => string | Promise<string>,
+		flags: Api.CliFlags | null,
+		handler: Api.CliHandler,
 	): void {
 		this.registeredCliCommands.push({
 			id: command,
@@ -522,11 +633,7 @@ export class App {
 	 * The settings dialog, which is internal API in the real app and absent
 	 * unless a test stands one up (see obsidian/settingsNavigation).
 	 */
-	setting?: {
-		closePage?: () => void;
-		open?: () => void;
-		openTabById?: (id: string) => void;
-	};
+	setting?: SettingsModal;
 
 	constructor() {
 		// The workspace builds leaves, and a leaf hands its view the app.
@@ -666,7 +773,7 @@ export class MetadataCache extends Events {
 	 */
 	resolvedLinks: Record<string, Record<string, number>> = {};
 
-	getFileCache = jest.fn((_file: TFile): unknown => null);
+	getFileCache = jest.fn((_file: TFile): Api.CachedMetadata | null => null);
 	getFirstLinkpathDest = jest.fn(
 		(_linkpath: string, _sourcePath: string): TFile | null => null,
 	);
@@ -704,6 +811,21 @@ export class Vault extends Events {
 			async (path: string): Promise<boolean> =>
 				this.text.has(path) || this.binary.has(path),
 		),
+		// Null for a path that holds nothing, as the real one answers.
+		stat: jest.fn(async (path: string): Promise<Api.Stat | null> => {
+			if (this.folders.has(path)) {
+				return { type: 'folder', size: 0, mtime: 0, ctime: 0 };
+			}
+			const text = this.text.get(path);
+			const size =
+				this.binary.get(path)?.byteLength ??
+				(text === undefined ? undefined : Buffer.byteLength(text));
+			if (size === undefined) {
+				return null;
+			}
+			const { mtime = 0, ctime = 0 } = this.files.get(path)?.stat ?? {};
+			return { type: 'file', size, mtime, ctime };
+		}),
 		read: jest.fn(
 			async (path: string): Promise<string> => this.text.get(path) ?? '',
 		),
@@ -768,6 +890,13 @@ export class Vault extends Events {
 		this.refuseTaken(path);
 		this.text.set(path, data);
 		return this.registerFile(path, data.length);
+	});
+
+	createFolder = jest.fn(async (path: string): Promise<TFolder> => {
+		if (this.folders.has(path)) {
+			throw new Error('Folder already exists.');
+		}
+		return this.registerFolder(path);
 	});
 
 	/**
@@ -998,7 +1127,16 @@ export class Vault extends Events {
 	 * @returns The folder directly holding the file
 	 */
 	private registerFolders(filePath: string): TFolder {
-		const segments = filePath.split('/').slice(0, -1);
+		return this.registerFolder(filePath.split('/').slice(0, -1).join('/'));
+	}
+
+	/**
+	 * Creates a folder and the ones above it, reusing any that already exist.
+	 * @param folderPath - Vault-relative path, empty for the root
+	 * @returns The folder
+	 */
+	private registerFolder(folderPath: string): TFolder {
+		const segments = folderPath.split('/').filter(Boolean);
 		let parent = this.root;
 		let prefix = '';
 		for (const segment of segments) {
@@ -1034,6 +1172,33 @@ export class Vault extends Events {
 	}
 }
 
+/** The generic call a jest.fn cannot carry, with the spy still reachable. */
+interface GenericViewLookup extends jest.MockInstance<
+	unknown,
+	[Api.Constructor<unknown>]
+> {
+	<T extends Component>(type: Api.Constructor<T>): T | null;
+}
+
+/** A debouncer a test can read the calls of. */
+type RecordedDebouncer = Debouncer<[], Promise<void>> &
+	jest.MockInstance<RecordedDebouncer, []>;
+
+/**
+ * A debouncer over nothing: a call is recorded, and there is never one pending.
+ * @returns The debouncer, itself a spy
+ */
+function recordedDebouncer(): RecordedDebouncer {
+	const debouncer = Object.assign(
+		jest.fn(() => debouncer),
+		{
+			cancel: jest.fn(() => debouncer),
+			run: jest.fn(() => undefined),
+		},
+	) as unknown as RecordedDebouncer;
+	return debouncer;
+}
+
 /**
  * Mock Workspace. Events-backed like the real one, so `window-open`,
  * `window-close`, and `active-leaf-change` can be delivered to whatever
@@ -1044,9 +1209,8 @@ export class Workspace extends Events {
 	private activeFile: TFile | null = null;
 
 	getActiveViewOfType = jest.fn(
-		<T>(_type: new (...args: unknown[]) => T): T | null =>
-			this.activeView as T | null,
-	);
+		() => this.activeView,
+	) as unknown as GenericViewLookup;
 
 	// The file every file-action command resolves itself against: the palette
 	// entries are checkCallbacks over whatever is open, so a workspace that
@@ -1058,7 +1222,7 @@ export class Workspace extends Events {
 		callback();
 	});
 
-	getLeavesOfType = jest.fn((_type: string): unknown[] => []);
+	getLeavesOfType = jest.fn((_type: string): WorkspaceLeaf[] => []);
 
 	/** The leaf getLeaf hands out, so a test can read what was opened in it. */
 	readonly leaf = {
@@ -1068,18 +1232,18 @@ export class Workspace extends Events {
 	getLeaf = jest.fn((_newLeaf?: unknown) => this.leaf);
 
 	/** Obsidian's debounced layout save, recorded rather than run. */
-	requestSaveLayout = jest.fn((): void => {
-		// Nothing is saved in a test
-	});
+	requestSaveLayout = recordedDebouncer();
 
-	iterateAllLeaves = jest.fn((_callback: (leaf: unknown) => void): void => {
-		// No leaves unless a test seeds them
-	});
+	iterateAllLeaves = jest.fn(
+		(_callback: (leaf: WorkspaceLeaf) => void): void => {
+			// No leaves unless a test seeds them
+		},
+	);
 
 	ensureSideLeaf = jest.fn(
 		async (
 			type: string,
-			_side: 'left' | 'right',
+			_side: Api.Side,
 			options: { active?: boolean; reveal?: boolean } = {},
 		): Promise<WorkspaceLeaf> => {
 			const leaf = new WorkspaceLeaf(this.app);
@@ -1118,11 +1282,24 @@ export class Workspace extends Events {
  * `jest.mocked(Notice).mock.calls` without re-mocking the module.
  * The global clearMocks option resets the calls between tests.
  */
-export const Notice = jest.fn(function (
+export const Notice = jest.fn(raiseNotice) as unknown as NoticeClass;
+export type Notice = NoticeInstance;
+
+/** The class as code under test constructs it, and the spy it is. */
+interface NoticeClass extends jest.MockInstance<
+	NoticeInstance,
+	[message: string | DocumentFragment, duration?: number]
+> {
+	new (message: string | DocumentFragment, duration?: number): NoticeInstance;
+	readonly prototype: NoticeInstance;
+}
+
+/** Records what the notice was raised with, as its constructor. */
+function raiseNotice(
 	this: NoticeInstance,
 	message: string | DocumentFragment,
 	timeout?: number,
-) {
+): void {
 	this.initialMessage = message;
 	this.message = message;
 	this.timeout = timeout;
@@ -1134,7 +1311,7 @@ export const Notice = jest.fn(function (
 	});
 	this.hide = jest.fn();
 	noticeInstances.push(this);
-});
+}
 
 /** A Notice the code under test raised. */
 export interface NoticeInstance {
@@ -1143,8 +1320,8 @@ export interface NoticeInstance {
 	/** What the notice currently reads, after any setMessage. */
 	message: string | DocumentFragment;
 	timeout: number | undefined;
-	setMessage: jest.Mock;
-	hide: jest.Mock;
+	setMessage: jest.Mock<NoticeInstance, [string | DocumentFragment]>;
+	hide: jest.Mock<void, []>;
 }
 
 /**
@@ -1336,18 +1513,24 @@ export class Menu {
 	}
 }
 
-/** Mock WorkspaceSidedock: a sidebar that can be collapsed and expanded. */
 /**
  * Mock WorkspaceLeaf: holds the view state it was given, the way a sidebar
  * tab the plugin opened would.
  */
 export class WorkspaceLeaf {
-	/** The view this leaf shows, when a test or setViewState put one there. */
-	view: unknown = null;
+	/** The view this leaf shows; an empty one until a test puts its own there. */
+	view: ItemView;
 	/** The last state set on the leaf. */
 	viewState: { type: string; active?: boolean } | null = null;
 
-	constructor(readonly app: App | null = null) {}
+	constructor(readonly app: App | null = null) {
+		this.view = new EmptyView(this);
+	}
+
+	/** The window the leaf is in: the main one, as no test double is popped out. */
+	getContainer(): { win: Window; doc: Document } {
+		return { win: window, doc: document };
+	}
 
 	setViewState = jest.fn(
 		(state: { type: string; active?: boolean }): Promise<void> => {
@@ -1386,11 +1569,11 @@ export abstract class ItemView extends Component {
 		return '';
 	}
 
-	onOpen(): Promise<void> {
+	protected onOpen(): Promise<void> {
 		return Promise.resolve();
 	}
 
-	onClose(): Promise<void> {
+	protected onClose(): Promise<void> {
 		return Promise.resolve();
 	}
 
@@ -1419,6 +1602,17 @@ export abstract class ItemView extends Component {
 
 	onPaneMenu(_menu: Menu, _source: string): void {
 		// Obsidian adds its own pane entries here; none matter to a test
+	}
+}
+
+/** The view Obsidian gives a leaf that shows nothing. */
+class EmptyView extends ItemView {
+	getViewType(): string {
+		return 'empty';
+	}
+
+	getDisplayText(): string {
+		return '';
 	}
 }
 
@@ -1918,8 +2112,8 @@ export class Setting {
 		containerEl.appendChild(this.settingEl);
 	}
 
-	setName(name: string): this {
-		this.nameEl.textContent = name;
+	setName(name: string | DocumentFragment): this {
+		this.nameEl.replaceChildren(name);
 		return this;
 	}
 
@@ -2051,7 +2245,7 @@ export class SettingTab {
 	containerEl: HTMLElement = addObsidianDomExtensions(
 		document.createElement('div'),
 	);
-	settingItems: unknown[] = [];
+	settingItems: SettingDefinitionItem[] = [];
 
 	/** The renderer drawing the tab while it is open, null while it is not. */
 	renderer: SettingTabRenderer | null = null;
@@ -2060,7 +2254,7 @@ export class SettingTab {
 		this.app = app;
 	}
 
-	getSettingDefinitions(): unknown[] {
+	getSettingDefinitions(): SettingDefinitionItem[] {
 		return [];
 	}
 
@@ -2122,15 +2316,17 @@ export function __openSettingTab(
  * `settings` object, as the real one's do.
  */
 export class PluginSettingTab extends SettingTab {
-	plugin: Plugin;
+	// Not `plugin`: the typings declare no such member, so a tab that reads one
+	// has to keep its own.
+	private readonly owner: Plugin;
 
 	constructor(app: App, plugin: Plugin) {
 		super(app);
-		this.plugin = plugin;
+		this.owner = plugin;
 	}
 
 	override getControlValue(key: string): unknown {
-		const settings: unknown = Reflect.get(this.plugin, 'settings');
+		const settings: unknown = Reflect.get(this.owner, 'settings');
 		return typeof settings === 'object' && settings !== null
 			? Reflect.get(settings, key)
 			: undefined;
@@ -2138,10 +2334,10 @@ export class PluginSettingTab extends SettingTab {
 }
 
 /**
- * Mock MarkdownView class.
+ * Mock MarkdownView: a view over a note, with the editor holding its text.
  */
-export class MarkdownView {
-	editor: Editor | null = null;
+export class MarkdownView extends ItemView {
+	editor = new Editor();
 	// The real MarkdownView carries the file through FileView; production code
 	// narrows a leaf to a MarkdownView and then reads view.file.
 	file: TFile | null = null;
@@ -2153,6 +2349,20 @@ export class MarkdownView {
 	// real view keeps its editor, hidden, and a write to it never reaches
 	// the note.
 	mode?: 'source' | 'preview';
+	/** The Reading view, whose redraw is recorded rather than run. */
+	previewMode = { rerender: jest.fn((_full?: boolean): void => undefined) };
+
+	constructor(leaf: WorkspaceLeaf = new WorkspaceLeaf()) {
+		super(leaf);
+	}
+
+	getViewType(): string {
+		return 'markdown';
+	}
+
+	getDisplayText(): string {
+		return this.file?.basename ?? '';
+	}
 
 	getViewData(): string {
 		return this.data;
@@ -2163,19 +2373,10 @@ export class MarkdownView {
 	}
 }
 
-/**
- * Mock Editor class.
- */
-export class Editor {
-	replaceSelection(_text: string): void {
-		// Mock implementation
-	}
-}
-
 /** The part of Obsidian's MarkdownFileInfo the editor field carries here. */
-export interface MockMarkdownFileInfo {
+export interface MarkdownFileInfo {
 	file: TFile | null;
-	editor?: unknown;
+	editor?: Editor;
 }
 
 /**
@@ -2189,7 +2390,7 @@ export interface MockMarkdownFileInfo {
  * for real instead of through a stubbed `posAtDOM`. A view built without
  * seeding it holds null, which reads as an editor Obsidian does not own.
  */
-export const editorInfoField = StateField.define<MockMarkdownFileInfo | null>({
+export const editorInfoField = StateField.define<MarkdownFileInfo | null>({
 	create: () => null,
 	update: (value) => value,
 });
@@ -2414,11 +2615,7 @@ export class TextComponent extends AbstractTextComponent<HTMLInputElement> {
  * Mock SearchComponent: a text input with Obsidian's search contract, which is
  * the same change wiring as a text field.
  */
-export class SearchComponent extends TextComponent {
-	clear(): void {
-		this.setValue('');
-	}
-}
+export class SearchComponent extends TextComponent {}
 
 /**
  * Mock ExtraButtonComponent: the compact icon-only button beside a control.
@@ -2719,11 +2916,6 @@ export class ProgressBarComponent {
 		this.lineEl.style.width = `${String(clamped)}%`;
 		return this;
 	}
-
-	setVisibility(visible: boolean): this {
-		this.progressBar.hidden = !visible;
-		return this;
-	}
 }
 
 /**
@@ -2914,6 +3106,9 @@ export interface MockRequestUrlResponse {
 	text: string;
 }
 
+/** The response under the name the API gives it. */
+export type RequestUrlResponse = MockRequestUrlResponse;
+
 /** Handler a test installs to script {@link requestUrl} responses. */
 export type RequestUrlHandler = (
 	param: MockRequestUrlParam,
@@ -2937,8 +3132,9 @@ export function __setRequestUrlHandler(
  * is installed so an unmocked network call fails loudly instead of hanging.
  */
 export function requestUrl(
-	param: MockRequestUrlParam,
+	request: MockRequestUrlParam | string,
 ): Promise<MockRequestUrlResponse> {
+	const param = typeof request === 'string' ? { url: request } : request;
 	if (!requestUrlHandler) {
 		return Promise.reject(
 			new Error(

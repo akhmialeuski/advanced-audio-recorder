@@ -16,7 +16,9 @@ import {
 	asMockPlugin,
 	asMockVault,
 	asMockWorkspace,
+	seedLeaves,
 } from '../helpers/obsidianMock';
+import { internalsOf } from '../helpers/doubles';
 import { allEls, el, maybeEl } from '../helpers/dom';
 import { RECORDING_PANEL } from '../helpers/selectors';
 import {
@@ -157,10 +159,11 @@ async function openPanel(): Promise<{
 	const factory = asMockPlugin(plugin).registeredViews.get(
 		RECORDING_PANEL_VIEW_TYPE,
 	)!;
-	const view = factory(leaf) as unknown as RecordingPanelView;
+	const view = factory(leaf);
 	leaf.view = view;
-	await view.onOpen();
-	return { view, app, plugin };
+	const panel = internalsOf<RecordingPanelView>(view);
+	await panel.onOpen();
+	return { view: panel, app, plugin };
 }
 
 describe('settings changing under an open panel', () => {
@@ -169,9 +172,7 @@ describe('settings changing under an open panel', () => {
 		const { view, app, plugin } = await openPanel();
 		const [file] = asMockVault(app.vault).seed([{ path: 'rec.webm' }]);
 		asMockWorkspace(app.workspace).seedActiveFile(file ?? null);
-		asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([
-			view.leaf,
-		]);
+		seedLeaves(app, [view.leaf]);
 		plugin.settings.transcriptionEnabled = false;
 		await view.refresh();
 		plugin.settings.transcriptionEnabled = true;
@@ -216,9 +217,7 @@ describe('the recording panel wired to the plugin', () => {
 		const recorder = at(jest.mocked(RecordingManager).mock.results, 0)
 			.value as RecorderDouble;
 		const onStatus = at(jest.mocked(RecordingManager).mock.calls, 0)[2];
-		asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([
-			view.leaf,
-		]);
+		seedLeaves(app, [view.leaf]);
 		recorder.getStatus.mockReturnValue(RecordingStatus.Recording);
 
 		onStatus(RecordingStatus.Recording);
@@ -297,10 +296,8 @@ describe('the recording panel wired to the plugin', () => {
 		const onStatus = at(jest.mocked(RecordingManager).mock.calls, 0)[2];
 		// A panel restored with the layout stays a placeholder until its tab
 		// is first shown, and there is no view to tell yet.
-		const deferred = new MockWorkspaceLeaf();
-		deferred.view = { getViewType: () => RECORDING_PANEL_VIEW_TYPE };
-		asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([
-			deferred,
+		seedLeaves(app, [
+			{ view: { getViewType: () => RECORDING_PANEL_VIEW_TYPE } },
 		]);
 
 		expect(() => onStatus(RecordingStatus.Recording)).not.toThrow();
@@ -314,7 +311,7 @@ describe('the recording panel wired to the plugin', () => {
  */
 async function panelHearingSaves(): Promise<RecordingPanelView> {
 	const { view, app } = await openPanel();
-	asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([view.leaf]);
+	seedLeaves(app, [view.leaf]);
 	return view;
 }
 

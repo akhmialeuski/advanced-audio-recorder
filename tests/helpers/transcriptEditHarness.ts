@@ -28,7 +28,7 @@ import type { Transcript } from 'src/transcription/TranscriptTypes';
 import type { TranscriptEditServices } from 'src/speakers/transcriptLineSource';
 import { flushMicrotasks } from './async';
 import { partial } from './doubles';
-import { asMockApp } from './obsidianMock';
+import { asMockApp, seedFileCaches } from './obsidianMock';
 import { rowSelect, settingRow } from './settingRows';
 import { cachedLink, wordsOf } from './transcriptFixtures';
 
@@ -310,7 +310,7 @@ export function createSut(options: SutOptions = {}): Sut {
 		`${renderedNote(transcript, options.inCallout)}${options.appended ?? ''}`,
 	);
 	const seededCache = editor.linkCache();
-	mock.metadataCache.getFileCache.mockImplementation(() =>
+	seedFileCaches(app, () =>
 		options.staleCache ? seededCache : editor.linkCache(),
 	);
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(

@@ -8,11 +8,11 @@
  */
 
 import { EditorState } from '@codemirror/state';
-import { editorInfoField, TFile } from '../../mocks/obsidian';
+import { Editor, editorInfoField, TFile } from '../../mocks/obsidian';
 
 describe('editorInfoField', () => {
 	it('hands back the info a view was seeded with', () => {
-		const info = { file: new TFile('Notes/a.md'), editor: {} };
+		const info = { file: new TFile('Notes/a.md'), editor: new Editor() };
 		const state = EditorState.create({
 			extensions: [editorInfoField.init(() => info)],
 		});

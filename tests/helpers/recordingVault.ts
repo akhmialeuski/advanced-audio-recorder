@@ -14,7 +14,7 @@ import type { FileContext } from 'src/actions/file/FileContext';
 import { RecordingOrigin } from 'src/actions/file/RecordingOrigin';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { mergeSettings } from 'src/settings/settingsSerialization';
-import { asMockApp } from './obsidianMock';
+import { asMockApp, seedFileCaches } from './obsidianMock';
 import { commonActionServices } from './doubles';
 import { noteReferences } from './createApp';
 
@@ -104,12 +104,10 @@ export function recordingVault(
 	const texts = new Map(
 		Object.entries(notes).map(([path, note]) => [path, textOf(note)]),
 	);
-	mock.metadataCache.getFileCache.mockImplementation(
-		(note: { path: string }) => {
-			const text = texts.get(note.path);
-			return text === undefined ? null : noteReferences(text);
-		},
-	);
+	seedFileCaches(app, (note) => {
+		const text = texts.get(note.path);
+		return text === undefined ? null : noteReferences(text);
+	});
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(
 		(link: string) => {
 			const linkpath = link.split('#')[0] ?? link;

@@ -29,7 +29,7 @@ import {
 } from '../helpers/transcriptEditHarness';
 import { TranscriptSplitModal } from 'src/ui/TranscriptSplitModal';
 import { TranscriptMergeModal } from 'src/ui/TranscriptMergeModal';
-import { asMockApp } from '../helpers/obsidianMock';
+import { asMockApp, seedLeaves } from '../helpers/obsidianMock';
 import { createMarkdownView } from '../helpers/createApp';
 import { silenceConsole } from '../helpers/doubles';
 import { at } from '../helpers/assertions';
@@ -510,9 +510,7 @@ describe('a transcript note open in Obsidian', () => {
 			);
 		const view = createMarkdownView({ file: sut.note });
 		Object.assign(view, { editor: sut.editor.asEditor() });
-		asMockApp(sut.app).workspace.getLeavesOfType.mockReturnValue([
-			{ view },
-		]);
+		seedLeaves(sut.app, [{ view }]);
 	}
 
 	it('is edited in its editor, by the line numbers the editor shows', async () => {
