@@ -275,6 +275,7 @@ the early users before we lock the API.
 ## Behavior and reliability
 
 - **Best-effort.** A failed call (bad key, network, timeout, blocked or empty answer) keeps the **raw transcript** with the notice `LLM post-processing failed; saving the raw transcript.` and the reason.
+- **A passing refusal is waited out.** When the provider answers that it is busy or that you sent too many requests, the same request is sent up to three times, after the pause it asks for or from two seconds, and the progress line says so with **Retrying the LLM request**. A job of several calls (a note template, a long translation, the context agents) waits two minutes in all, and once one call has given up the rest are tried once. A request that hit the timeout below is not repeated, because it may still be running and billed.
 - **Timeout:** each LLM request has a fixed 5-minute limit, separate from the transcription **Request timeout**.
 - **Cancel** reaches the LLM request at once. A call already sent finishes in the background and may be billed, but nothing is written and the run is reported as cancelled. The same applies to [context agents](transcription-dictionary.md#advanced-two-pass-transcription) and [auto chapters](transcription.md#auto-chapters). Closing the dialog cancels. [Minimize](transcription.md#progress-and-minimizing) keeps the run going.
 - **Truncation is never silent**: a reply cut by the token limit (or blocked by Gemini's safety policy) fails the step, so you never get a half-cleaned transcript.

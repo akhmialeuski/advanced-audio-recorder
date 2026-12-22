@@ -29,6 +29,7 @@ import type { TranscribeOptions } from '../providers/TranscriptionProvider';
 import { plainText, stitchChunks } from '../transcriptModel';
 import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
 import type { CancellationToken } from '../../utils/cancellation';
+import { llmRetryProgress } from '../retryPolicy';
 import type { PartFailure } from '../partFailure';
 import { rethrowIfRunCancelled, throwIfRunCancelled } from '../runCancellation';
 import {
@@ -212,10 +213,11 @@ export class AdvancedTwoPassRunner {
 	/** The scenario proper, from context generation to the adoption decision. */
 	private async attempt(): Promise<AdvancedPassOutcome> {
 		const { settings, baseline, transcribeOptions } = this.input;
-		this.input.onProgress?.(
-			this.input.progressBase,
-			'Analyzing transcript context...',
-		);
+		const report = (label: string): void => {
+			this.input.onProgress?.(this.input.progressBase, label);
+		};
+		const analyzing = 'Analyzing transcript context...';
+		report(analyzing);
 		// The agents run on the engine the two-pass mode names, which is a
 		// choice of its own rather than whatever post-processing points at.
 		// This run's Dictionary terms join as bias candidates, vetted against
@@ -241,6 +243,7 @@ export class AdvancedTwoPassRunner {
 			settings,
 			durationSeconds: baseline.segments.at(-1)?.end ?? null,
 			costSink: this.input.costSink,
+			retryObserver: llmRetryProgress(report, analyzing),
 		});
 		const bias = context
 			? planAdvancedBias(settings.transcriptionProvider, context)

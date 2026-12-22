@@ -9,19 +9,12 @@
  * @module transcription/partRunner
  */
 
-import {
-	MS_PER_SECOND,
-	PLUGIN_LOG_PREFIX,
-	TRANSCRIBE_RETRY_BASE_DELAY_MS,
-	TRANSCRIBE_RETRY_MAX_ATTEMPTS,
-	TRANSCRIBE_RETRY_MAX_DELAY_MS,
-} from '../constants';
+import { PLUGIN_LOG_PREFIX } from '../constants';
 import { errorMessage } from '../errors';
 import type { CancellationToken } from '../utils/cancellation';
-import { delay, formatTimecode } from '../utils/TimeUtils';
+import { formatTimecode } from '../utils/TimeUtils';
 import type { PassResult } from './advanced/AdvancedTwoPassRunner';
 import { ownStartSeconds, type PreparedPayload } from './audioPrep';
-import { HttpError } from './httpClient';
 import type { PartFailure } from './partFailure';
 import {
 	judgePartTimeline,
@@ -37,11 +30,8 @@ import type {
 	TranscriptionProvider,
 } from './providers/TranscriptionProvider';
 import type { WhisperResult } from './providers/whisperResponse';
-import {
-	rethrowIfRunCancelled,
-	throwIfRunCancelled,
-	TranscriptionCancelledError,
-} from './runCancellation';
+import { sendWithRetries } from './retryPolicy';
+import { rethrowIfRunCancelled, throwIfRunCancelled } from './runCancellation';
 import { TranscriptTruncatedError } from './transcriptionErrors';
 import { buildTranscript } from './transcriptModel';
 import type { TranscriptSegment, TranscriptionUsage } from './TranscriptTypes';
@@ -83,43 +73,6 @@ export interface PartRun {
 	 *   share its label
 	 */
 	onRetryWait(waitMs: number, label: string): void;
-}
-
-/**
- * How long to wait before sending a part again, or null when it should not be
- * sent again at all.
- *
- * Retrying was designed around one situation - a model that truncated its own
- * answer, where the point is to send smaller input - and the far more common
- * class of failure had no place in it: the temporary refusals that come with
- * every paid endpoint. A rate limit is temporary by definition and clears in
- * seconds, and the plugin already told the user so while doing nothing about it
- * itself.
- *
- * What the provider asks for beats any guess, so `Retry-After` wins when it
- * arrives. A provider asking for longer than the run is willing to sit out is
- * telling the user to come back later rather than to wait, so the part is
- * reported missing instead of freezing the run on a dialog that says nothing is
- * happening.
- * @param error - What the attempt failed with
- * @param attempt - Which attempt just failed, counting from one
- * @returns The pause in milliseconds, or null to stop trying
- */
-function retryWaitMs(error: unknown, attempt: number): number | null {
-	if (attempt >= TRANSCRIBE_RETRY_MAX_ATTEMPTS) {
-		return null;
-	}
-	if (!(error instanceof HttpError) || !error.retryable) {
-		return null;
-	}
-	const advised = error.retryAfterMs;
-	if (advised !== undefined) {
-		return advised <= TRANSCRIBE_RETRY_MAX_DELAY_MS ? advised : null;
-	}
-	return Math.min(
-		TRANSCRIBE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
-		TRANSCRIBE_RETRY_MAX_DELAY_MS,
-	);
 }
 
 /**
@@ -291,7 +244,7 @@ async function answerWithinPart(
 	part: PartRun,
 	payload: AudioPayload,
 ): Promise<WhisperResult> {
-	const first = await sendWithRetries(part, payload);
+	const first = await sendPayload(part, payload);
 	const span = estimatedSpan(part);
 	const firstFault = span && judgePartTimeline(first.segments, span);
 	if (!span || !firstFault) {
@@ -358,7 +311,7 @@ async function askAgain(
 	rejected: WhisperResult,
 ): Promise<{ answer: WhisperResult; retryFailure?: string }> {
 	try {
-		return { answer: await sendWithRetries(part, payload) };
+		return { answer: await sendPayload(part, payload) };
 	} catch (error) {
 		rethrowIfRunCancelled(error, part.token);
 		if (error instanceof TranscriptTruncatedError && error.usage) {
@@ -477,52 +430,32 @@ function recordFailure(part: PartRun, error: unknown): void {
 }
 
 /**
- * Sends one part, trying again while the refusal is a temporary one.
- *
- * The pause is interruptible, because a Cancel pressed while the run is
- * waiting must end it there rather than after the wait it was already
- * regretting.
+ * Sends one part, trying again while the refusal is a temporary one. A pause
+ * the cancel ended is told from a failure where {@link runPart} catches it.
  * @param part - The part being transcribed
  * @param payload - Its materialized bytes
  * @returns What the provider answered
  */
-async function sendWithRetries(
+function sendPayload(
 	part: PartRun,
 	payload: AudioPayload,
 ): Promise<WhisperResult> {
-	for (let attempt = 1; ; attempt++) {
-		assertUnconsumed(payload, part.label);
-		try {
-			return await part.provider.transcribe(
-				payload,
-				part.providerOptions,
-			);
-		} catch (error) {
-			const waitMs = retryWaitMs(error, attempt);
-			if (waitMs === null) {
-				throw error;
-			}
-			// The refusal is only ever shown as a passing progress line,
-			// and the error a run ends with is the last attempt's. Written
-			// here so the cause that started the retries is on record even
-			// when a later attempt fails differently - which is how a 503
-			// once hid behind an unrelated decode error.
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} ${part.label || 'The audio'} was ` +
-					`refused on attempt ${String(attempt)}; sending it ` +
-					`again in ${String(Math.ceil(waitMs / MS_PER_SECOND))}s.`,
-				error,
-			);
-			part.onRetryWait(waitMs, part.label);
-			try {
-				await delay(waitMs, part.token.signal);
-			} catch {
-				// The only thing that ends the pause early is the cancel.
-				throw new TranscriptionCancelledError();
-			}
-			throwIfRunCancelled(part.token);
-		}
-	}
+	const { label, provider, token } = part;
+	return sendWithRetries(
+		() => {
+			assertUnconsumed(payload, label);
+			return provider.transcribe(payload, part.providerOptions);
+		},
+		{
+			name: label || 'The audio',
+			token,
+			observer: {
+				onWait: (waitMs) => {
+					part.onRetryWait(waitMs, label);
+				},
+			},
+		},
+	);
 }
 
 /**

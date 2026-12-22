@@ -1400,8 +1400,8 @@ export const TRANSCRIBE_UPLOAD_BYTES_PER_MS = 1024;
 export const LLM_REQUEST_TIMEOUT_MS = 5 * 60_000;
 
 /**
- * How many times one part of a transcription is sent before it is reported as
- * missing, counting the first attempt. Three covers the temporary refusals that
+ * How many times a request, an audio part or an LLM step, is sent before its
+ * failure stands, counting the first attempt. Three covers the temporary refusals that
  * actually happen - a burst over a free-tier rate limit, a provider fault that
  * clears in seconds - without turning a persistent one into a long, paid
  * sequence of requests that fail the same way.
@@ -1409,19 +1409,25 @@ export const LLM_REQUEST_TIMEOUT_MS = 5 * 60_000;
 export const TRANSCRIBE_RETRY_MAX_ATTEMPTS = 3;
 
 /**
- * Pause before the second attempt at a part, in milliseconds; each further
- * attempt doubles it. Only used when the provider named no pause of its own
- * through `Retry-After`, which is the better answer whenever it arrives.
+ * Pause before the second attempt at a request, in milliseconds; each further
+ * attempt doubles it. Only used when the provider named no pause of its own, which is the better answer whenever it arrives.
  */
 export const TRANSCRIBE_RETRY_BASE_DELAY_MS = 2000;
 
 /**
  * Longest pause the run will sit out before another attempt, in milliseconds.
  * A provider asking for longer is telling the user to come back later rather
- * than to wait, so the part is reported as missing instead of freezing the run
- * on a dialog that says nothing is happening.
+ * than to wait, so the failure stands instead of freezing the run on a dialog that says nothing is happening.
  */
 export const TRANSCRIBE_RETRY_MAX_DELAY_MS = 60_000;
+
+/**
+ * Longest the calls of one job wait between them all, in milliseconds: what a
+ * single call can wait at most, so a job of many calls that meets one outage
+ * costs the user no more time than a job of one.
+ */
+export const TRANSCRIBE_RETRY_MAX_TOTAL_WAIT_MS =
+	(TRANSCRIBE_RETRY_MAX_ATTEMPTS - 1) * TRANSCRIBE_RETRY_MAX_DELAY_MS;
 
 /**
  * Default time limit for one local whisper.cpp run, in minutes.

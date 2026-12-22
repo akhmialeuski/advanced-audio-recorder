@@ -24,7 +24,6 @@ import type { App, TFile } from 'obsidian';
 import { NEVER_CANCELLED, type CancellationToken } from '../utils/cancellation';
 import {
 	BYTES_PER_MB,
-	MS_PER_SECOND,
 	PLUGIN_LOG_PREFIX,
 	TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 } from '../constants';
@@ -128,7 +127,7 @@ import {
 	undeliveredDiarizationNotice,
 } from './providers/capabilities';
 import type { LlmProvider } from './llm/LlmProvider';
-import { runLlmStep, type LlmCostSink } from './llm/llmStep';
+import { runLlmStep, type LlmCallScope, type LlmCostSink } from './llm/llmStep';
 import type { Transcript, TranscriptionUsage } from './TranscriptTypes';
 import {
 	type PromptExpander,
@@ -159,6 +158,7 @@ import {
 import { joinSeams } from './partSeams';
 import { runBounded } from '../utils/workerPool';
 import { describePart, runPart } from './partRunner';
+import { llmRetryProgress, retryWaitLabel } from './retryPolicy';
 import {
 	rethrowIfRunCancelled,
 	throwIfRunCancelled,
@@ -870,8 +870,9 @@ export class TranscriptionService {
 			throwIfRunCancelled(token);
 			const translating =
 				settings.llmPostProcessTask === LlmTask.Translate;
-			options.onProgress?.(
-				TRANSCRIBE_CHUNK_PROGRESS_CEILING,
+			const calls = this.llmCalls(
+				token,
+				options.onProgress,
 				translating
 					? 'Translating with LLM...'
 					: 'Post-processing with LLM...',
@@ -886,7 +887,7 @@ export class TranscriptionService {
 					translation = await this.translate(
 						settings,
 						transcript,
-						token,
+						calls,
 						render,
 						expandPrompt,
 					);
@@ -894,7 +895,7 @@ export class TranscriptionService {
 					const note = await this.rewrite(
 						factsSource,
 						markdown,
-						token,
+						calls,
 						expandPrompt,
 						noteRendering(transcript, markdownOptions, links),
 					);
@@ -1111,8 +1112,9 @@ export class TranscriptionService {
 		},
 	): Promise<string> {
 		throwIfRunCancelled(run.token);
-		run.onProgress?.(
-			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
+		const calls = this.llmCalls(
+			run.token,
+			run.onProgress,
 			'Rewriting with LLM...',
 		);
 		try {
@@ -1129,8 +1131,7 @@ export class TranscriptionService {
 				maxTokens: vendorMaxTokens(settings, vendorId),
 				settings,
 				durationSeconds: run.durationSeconds,
-				costSink: this.costSink,
-				signal: run.token.signal,
+				...calls,
 			});
 			return output.trim() || text;
 		} catch (error) {
@@ -1145,12 +1146,36 @@ export class TranscriptionService {
 	}
 
 	/**
+	 * Names the LLM stage on the progress line and wires its calls to the run:
+	 * the cancel, the spending, and the line while a refused call waits.
+	 * @param token - Cancellation for the run, so a Cancel pressed here ends
+	 *   the request instead of leaving it to its own timeout and the bill
+	 * @param onProgress - The run's progress line
+	 * @param running - What the line says while the stage runs
+	 */
+	private llmCalls(
+		token: CancellationToken,
+		onProgress: TranscribeRunOptions['onProgress'],
+		running: string,
+	): LlmCallScope {
+		const report = (label: string): void => {
+			onProgress?.(TRANSCRIBE_CHUNK_PROGRESS_CEILING, label);
+		};
+		report(running);
+		return {
+			signal: token.signal,
+			costSink: this.costSink,
+			retryObserver: llmRetryProgress(report, running),
+		};
+	}
+
+	/**
 	 * Translates the transcript into the configured language, rendering the
 	 * result with the same Markdown options the original was rendered with so
 	 * the two documents read alike.
 	 * @param settings - The run's settings snapshot
 	 * @param transcript - The transcript to translate
-	 * @param token - Cancellation token for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param render - Renders a transcript the way this run renders them
 	 * @param expandPrompt - Fills the run's facts into the translation prompt
 	 * @returns The translated transcript and its Markdown
@@ -1158,7 +1183,7 @@ export class TranscriptionService {
 	private async translate(
 		settings: AudioRecorderSettings,
 		transcript: Transcript,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		render: (source: Transcript) => string,
 		expandPrompt: PromptExpander,
 	): Promise<TranscriptTranslation> {
@@ -1169,8 +1194,7 @@ export class TranscriptionService {
 				settings,
 				llm: this.createLlm(settings, vendorId),
 				maxTokens: vendorMaxTokens(settings, vendorId),
-				costSink: this.costSink,
-				signal: token.signal,
+				...calls,
 				expandPrompt,
 			}).translate();
 		return {
@@ -1535,18 +1559,10 @@ export class TranscriptionService {
 			discardedUsage: context.discardedUsage,
 			onRetryWait: (waitMs, label) => {
 				// A pause is the run still working, and a progress line
-				// that stopped moving reads as a hang. It says what is
-				// happening and not why: the same pause covers a rate
-				// limit and a provider fault, this line cannot tell them
-				// apart, and naming one of them told a user waiting out a
-				// 502 that they had been sending too many requests. Which
-				// refusal it was reaches them in the error the run reports
-				// if the attempts run out.
+				// that stopped moving reads as a hang.
 				context.onProgress?.(
 					pass.progress(),
-					`Retrying ${label || 'the audio'} in ${String(
-						Math.ceil(waitMs / MS_PER_SECOND),
-					)}s...`,
+					retryWaitLabel(label || 'the audio', waitMs),
 				);
 			},
 		});
@@ -1679,7 +1695,7 @@ export class TranscriptionService {
 		settings: AudioRecorderSettings & { llmPostProcessTask: TextLlmTask },
 		transcript: Transcript,
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 	): Promise<string> {
 		const task = settings.llmPostProcessTask;
@@ -1713,8 +1729,7 @@ export class TranscriptionService {
 			// The transcript is what the pass reads, so its extent sizes the
 			// estimate exactly as the pre-run breakdown does.
 			durationSeconds: transcript.segments.at(-1)?.end ?? null,
-			costSink: this.costSink,
-			signal: token.signal,
+			...calls,
 		});
 		if (!output) {
 			return markdown;
@@ -1730,7 +1745,7 @@ export class TranscriptionService {
 	 * or a single prompt over the transcript.
 	 * @param source - The facts of the run, with its settings and transcript
 	 * @param markdown - The transcript as the note writes it
-	 * @param token - Cancellation for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into the prompts
 	 * @param rendering - How the transcript is written into a template
 	 * @returns The new body, and what a template changed about the transcript
@@ -1738,7 +1753,7 @@ export class TranscriptionService {
 	private async rewrite(
 		source: RunFactsSource & { readonly transcript: Transcript },
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
@@ -1748,7 +1763,7 @@ export class TranscriptionService {
 			return this.applyNoteTemplate(
 				source,
 				markdown,
-				token,
+				calls,
 				expandPrompt,
 				rendering,
 			);
@@ -1758,7 +1773,7 @@ export class TranscriptionService {
 				{ ...settings, llmPostProcessTask: task },
 				source.transcript,
 				markdown,
-				token,
+				calls,
 				expandPrompt,
 			),
 			transcript: { overrides: {} },
@@ -1771,16 +1786,16 @@ export class TranscriptionService {
 	 * the model, with the transcript where the template writes it.
 	 * @param source - The facts of the run, with its settings and transcript
 	 * @param markdown - The transcript as the note writes it
-	 * @param token - Cancellation for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into a profile a part names
 	 * @param rendering - How the transcript is written into the template
 	 * @returns The note, or the transcript unchanged when there is no
 	 *   template or it cannot be rendered
 	 */
 	private async applyNoteTemplate(
-		source: RunFactsSource,
+		source: RunFactsSource & { readonly transcript: Transcript },
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
@@ -1813,7 +1828,7 @@ export class TranscriptionService {
 					createLlm: this.createLlm,
 					costSink: this.costSink,
 				}),
-				signal: token.signal,
+				...calls,
 			}).run();
 		} catch (error) {
 			if (!(error instanceof TemplateRenderError)) {

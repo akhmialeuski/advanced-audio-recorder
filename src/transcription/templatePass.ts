@@ -71,7 +71,8 @@ import type { Transcript } from './TranscriptTypes';
 import { headingAbove } from './noteTopUp';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { LlmProvider } from './llm/LlmProvider';
-import { type LlmCostSink, runLlmStep } from './llm/llmStep';
+import { RetryBudget } from './retryPolicy';
+import { type LlmCallScope, runLlmStep } from './llm/llmStep';
 import { LlmJobId } from './llm/vendors';
 import {
 	collectRunFacts,
@@ -85,7 +86,7 @@ import {
 } from './templatePrompt';
 
 /** Everything one template pass needs. */
-export interface TemplatePassRequest {
+export interface TemplatePassRequest extends LlmCallScope {
 	/**
 	 * The template, as the selected profile holds it once its Templater
 	 * commands ran.
@@ -93,9 +94,10 @@ export interface TemplatePassRequest {
 	readonly template: string;
 	/** Name of the template's profile, for what the user is told. */
 	readonly templateName: string;
-	/** Where the facts of the run are read from; carries the settings. */
+	/** Where the facts of the run are read from, its transcript among them. */
 	readonly source: RunFactsSource & {
 		readonly settings: AudioRecorderSettings;
+		readonly transcript: Transcript;
 	};
 	/** The transcript written the way the note writes it. */
 	readonly transcriptMarkdown: string;
@@ -109,8 +111,6 @@ export interface TemplatePassRequest {
 	readonly chapters?: string | undefined;
 	readonly llm: LlmProvider;
 	readonly maxTokens: number;
-	readonly costSink?: LlmCostSink | undefined;
-	readonly signal?: AbortSignal | undefined;
 }
 
 /**
@@ -353,6 +353,9 @@ export class TemplatePass {
 	 */
 	private lastFailure: Error;
 
+	/** What the pass's calls may wait for refusals between them all. */
+	private readonly retryBudget = new RetryBudget();
+
 	constructor(private readonly request: TemplatePassRequest) {
 		this.lastFailure = new Error(
 			`No part of the note template "${request.templateName}" could be filled.`,
@@ -557,10 +560,6 @@ export class TemplatePass {
 		facts: RunFacts,
 	): Promise<Map<string, unknown> | undefined> {
 		const { request } = this;
-		const transcript = request.source.transcript ?? {
-			segments: [],
-			speakers: [],
-		};
 		try {
 			const output = await runLlmStep({
 				step: LlmJobId.PostProcess,
@@ -569,27 +568,17 @@ export class TemplatePass {
 					parts: group,
 					facts,
 					glossary: request.glossary,
-					transcript,
+					transcript: request.source.transcript,
 				}),
 				maxTokens: request.maxTokens,
 				settings: request.source.settings,
 				durationSeconds: facts.durationSeconds,
 				costSink: request.costSink,
 				signal: request.signal,
+				retryObserver: request.retryObserver,
+				retryBudget: this.retryBudget,
 			});
-			const answers = readTemplateAnswer(
-				output,
-				group.map((part) => part.spec.name),
-			);
-			if (!answers) {
-				this.lastFailure = new Error(
-					`The model's answer for the note template "${request.templateName}" held no JSON object naming its parts.`,
-				);
-				console.warn(
-					`${PLUGIN_LOG_PREFIX} ${this.lastFailure.message}`,
-				);
-			}
-			return answers;
+			return this.readAnswer(output, group);
 		} catch (error) {
 			// A cancel is not a failed part: it ends the whole run.
 			request.signal?.throwIfAborted();
@@ -601,5 +590,28 @@ export class TemplatePass {
 			);
 			return undefined;
 		}
+	}
+
+	/**
+	 * Reads what one call answered for its parts.
+	 * @param output - The model's answer
+	 * @param group - The parts the call asked for
+	 * @returns The answer per part, or undefined when it could not be read
+	 */
+	private readAnswer(
+		output: string,
+		group: CallGroup,
+	): Map<string, unknown> | undefined {
+		const answers = readTemplateAnswer(
+			output,
+			group.map((part) => part.spec.name),
+		);
+		if (!answers) {
+			this.lastFailure = new Error(
+				`The model's answer for the note template "${this.request.templateName}" held no JSON object naming its parts.`,
+			);
+			console.warn(`${PLUGIN_LOG_PREFIX} ${this.lastFailure.message}`);
+		}
+		return answers;
 	}
 }

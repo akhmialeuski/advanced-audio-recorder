@@ -36,6 +36,12 @@ import {
 	llmCallCostFromUsage,
 	type RunCostStepId,
 } from '../costs';
+import { tokenOf } from '../../utils/cancellation';
+import {
+	type RetryBudget,
+	type RetryObserver,
+	sendWithRetries,
+} from '../retryPolicy';
 import { LlmIncompleteAnswerError, type LlmUsage } from './llmResponse';
 import type { LlmPrompt } from '../llmPostProcess';
 import type {
@@ -65,8 +71,26 @@ export interface LlmCostSink {
 	): void;
 }
 
+/** What every LLM call of a run is wired to, whichever step makes it. */
+export interface LlmCallScope {
+	/**
+	 * Releases the call when the run it belongs to is cancelled.
+	 *
+	 * Carried on the request rather than inside {@link LlmStepRequest.options}
+	 * so a caller cannot forget it: cancellation used to reach the
+	 * transcription request alone, and every LLM step - post-processing, the
+	 * context agents, chapter generation - ran to its own five-minute timeout
+	 * after the user pressed Cancel, and was billed in full.
+	 */
+	readonly signal?: AbortSignal | undefined;
+	/** Where to report the call's estimated cost. */
+	readonly costSink?: LlmCostSink | undefined;
+	/** Follows the pauses before a refused call is sent again. */
+	readonly retryObserver?: RetryObserver | undefined;
+}
+
 /** What one accounted LLM call needs. */
-export interface LlmStepRequest {
+export interface LlmStepRequest extends LlmCallScope {
 	/** Which billable step this call belongs to. */
 	step: RunCostStepId;
 	/** The provider to call. */
@@ -85,22 +109,15 @@ export interface LlmStepRequest {
 	durationSeconds: number | null;
 	/** Optional generation options. */
 	options?: LlmCompleteOptions;
-	/**
-	 * Releases the call when the run it belongs to is cancelled.
-	 *
-	 * Carried on the request rather than inside {@link LlmStepRequest.options}
-	 * so a caller cannot forget it: cancellation used to reach the
-	 * transcription request alone, and every LLM step - post-processing, the
-	 * context agents, chapter generation - ran to its own five-minute timeout
-	 * after the user pressed Cancel, and was billed in full.
-	 */
-	signal?: AbortSignal | undefined;
-	/** Where to report the call's estimated cost. */
-	costSink?: LlmCostSink | undefined;
+	/** The budget a job of several calls shares between them. */
+	retryBudget?: RetryBudget | undefined;
 }
 
 /**
- * Completes a prompt and accounts the call.
+ * Completes a prompt and accounts the call. A temporary refusal is sent again
+ * by the rule audio parts follow, so a passing rate limit does not lose the
+ * clean-up of a transcript already paid for. A refused attempt was not billed
+ * and is not recorded.
  * @param request - The call and how to account it
  * @returns The assistant's text
  */
@@ -110,13 +127,12 @@ export async function runLlmStep(request: LlmStepRequest): Promise<string> {
 	request.signal?.throwIfAborted();
 	let completion: LlmCompletion;
 	try {
-		completion = await request.llm.complete(
-			request.prompt,
-			request.maxTokens,
-			request.signal
-				? { ...request.options, signal: request.signal }
-				: request.options,
-		);
+		completion = await sendWithRetries(() => complete(request), {
+			name: `The ${request.llm.label} request`,
+			token: tokenOf(request.signal),
+			observer: request.retryObserver,
+			budget: request.retryBudget,
+		});
 	} catch (error) {
 		// An incomplete answer was generated and may have been billed, though
 		// the client refuses it, so it is recorded like a finished one.
@@ -128,6 +144,20 @@ export async function runLlmStep(request: LlmStepRequest): Promise<string> {
 	}
 	recordCall(request, completion.usage);
 	return completion.text;
+}
+
+/**
+ * Sends a call once.
+ * @param request - The call
+ */
+function complete(request: LlmStepRequest): Promise<LlmCompletion> {
+	return request.llm.complete(
+		request.prompt,
+		request.maxTokens,
+		request.signal
+			? { ...request.options, signal: request.signal }
+			: request.options,
+	);
 }
 
 /**

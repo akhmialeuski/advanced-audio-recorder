@@ -30,6 +30,7 @@ import { dedupeTerms } from '../dictionary';
 import { WHISPER_PROMPT_TOKEN_LIMIT, tokenUpperBound } from '../dictionaryBias';
 import type { LlmProvider } from '../llm/LlmProvider';
 import { runLlmStep, type LlmCostSink } from '../llm/llmStep';
+import { RetryBudget, type RetryObserver } from '../retryPolicy';
 import { LlmJobId } from '../llm/vendors';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import type { Transcript } from '../TranscriptTypes';
@@ -172,6 +173,8 @@ export interface ContextPipelineOptions {
 	durationSeconds?: number | null;
 	/** Where each agent call reports its estimated cost. */
 	costSink?: LlmCostSink | undefined;
+	/** Follows the pauses before a refused agent call is sent again. */
+	retryObserver?: RetryObserver | undefined;
 }
 
 /** Raised when the caller's cancellation probe fires between agent calls. */
@@ -598,6 +601,8 @@ export async function generateContext(
 			throw new ContextGenerationCancelledError();
 		}
 	};
+	// The agents run on one engine, so an outage met by one is met by all.
+	const retryBudget = new RetryBudget();
 	/**
 	 * One best-effort agent call: null means the call itself failed (so the
 	 * stage can distinguish "errored" from "found nothing" and degrade
@@ -626,6 +631,8 @@ export async function generateContext(
 				durationSeconds: options.durationSeconds ?? null,
 				costSink: options.costSink,
 				signal: options.token?.signal,
+				retryObserver: options.retryObserver,
+				retryBudget,
 			});
 		} catch (error) {
 			// A cancel is not a failed agent. The probe above fires only

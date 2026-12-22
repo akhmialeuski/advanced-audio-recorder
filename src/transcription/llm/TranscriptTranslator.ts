@@ -24,7 +24,8 @@ import { tokenUpperBound } from '../dictionaryBias';
 import { buildPostProcessPrompt, LlmTask } from '../llmPostProcess';
 import type { Transcript, TranscriptSegment } from '../TranscriptTypes';
 import type { LlmProvider } from './LlmProvider';
-import { runLlmStep, type LlmCostSink } from './llmStep';
+import { runLlmStep, type LlmCallScope } from './llmStep';
+import { RetryBudget } from '../retryPolicy';
 import { LlmJobId } from './vendors';
 
 /** Field separator of one wire line: number, speaker, text. */
@@ -39,7 +40,7 @@ export interface TranslationResult {
 }
 
 /** What one translation pass needs. */
-export interface TranslationRequest {
+export interface TranslationRequest extends LlmCallScope {
 	/** The transcript to translate; never modified. */
 	transcript: Transcript;
 	/** The run's settings, which carry the prompt and the target language. */
@@ -48,10 +49,6 @@ export interface TranslationRequest {
 	llm: LlmProvider;
 	/** Output-token ceiling of the configured model. */
 	maxTokens: number;
-	/** Where to report the cost of each call. */
-	costSink?: LlmCostSink | undefined;
-	/** Releases the calls when the run is cancelled. */
-	signal?: AbortSignal | undefined;
 	/**
 	 * Fills the run's facts into the translation prompt. Absent, the prompt
 	 * is sent as it was typed.
@@ -131,6 +128,9 @@ function decodeLine(line: string): { index: number; text: string } | null {
 export class TranscriptTranslator {
 	/** The translation prompt with the run's facts filled in, once per run. */
 	private expandedPrompt: string | undefined;
+
+	/** What the chunks may wait for refusals between them all. */
+	private readonly retryBudget = new RetryBudget();
 
 	/**
 	 * @param request - The transcript, the provider, and how to account it
@@ -309,6 +309,8 @@ export class TranscriptTranslator {
 			durationSeconds: spanOf(chunk),
 			costSink: this.request.costSink,
 			signal: this.request.signal,
+			retryObserver: this.request.retryObserver,
+			retryBudget: this.retryBudget,
 		});
 		const answered = new Map<number, string>();
 		for (const line of text.split('\n')) {
