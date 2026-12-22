@@ -746,6 +746,35 @@ export function accountOf(
 }
 
 /**
+ * Whether this account is pointed at the vendor's own service, rather than at a
+ * compatible server the user named.
+ *
+ * Compared by host, since the path and a trailing slash are the user's
+ * business. A subdomain of the vendor's host is the vendor too: OpenAI serves
+ * its data-residency regions as `eu.api.openai.com` and the like. An endpoint
+ * that will not parse is treated as the user's own.
+ * @param connection - The endpoint being asked about
+ * @param settings - Plugin settings holding the configured endpoint
+ */
+export function reachesVendorEndpoint(
+	connection: ProviderConnection,
+	settings: AudioRecorderSettings,
+): boolean {
+	const configured = connection.baseUrl(settings).trim();
+	if (!configured) {
+		// A cleared field is the default endpoint, which is a cloud one.
+		return true;
+	}
+	try {
+		const vendor = new URL(connection.defaultBaseUrl).host;
+		const { host } = new URL(configured);
+		return host === vendor || host.endsWith(`.${vendor}`);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Whether a run through this account must have a key before it starts.
  *
  * Requiring one unconditionally treated the key as a property of the provider.
@@ -759,8 +788,6 @@ export function accountOf(
  * key cannot succeed and failing early says so in the plugin's own words.
  * Anywhere else the endpoint answers for itself: a host that does want a key
  * says 401, and that answer is never wrong the way a guess here would be.
- * Compared by host, since the path and a trailing slash are the user's
- * business. An endpoint that will not parse is treated as the user's own.
  * @param connection - The endpoint and key the run is reached through
  * @param settings - Plugin settings holding the configured endpoint
  * @returns True when a missing key should stop the run before it starts
@@ -769,18 +796,7 @@ export function accountRequiresKey(
 	connection: ProviderConnection,
 	settings: AudioRecorderSettings,
 ): boolean {
-	const configured = connection.baseUrl(settings).trim();
-	if (!configured) {
-		// A cleared field is the default endpoint, which is a cloud one.
-		return true;
-	}
-	try {
-		return (
-			new URL(configured).host === new URL(connection.defaultBaseUrl).host
-		);
-	} catch {
-		return false;
-	}
+	return reachesVendorEndpoint(connection, settings);
 }
 
 /**

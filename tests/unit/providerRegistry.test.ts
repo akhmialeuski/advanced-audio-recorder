@@ -211,6 +211,19 @@ describe('which endpoints actually need a key', () => {
 		);
 	});
 
+	// OpenAI serves its data-residency regions on subdomains of the same host.
+	it("requires one at a region of the vendor's own service", () => {
+		const settings = mergeSettings({});
+		ACCOUNTS[ACCOUNT_IDS.OPENAI].setBaseUrl(
+			settings,
+			'https://eu.api.openai.com/v1',
+		);
+
+		expect(accountRequiresKey(ACCOUNTS[ACCOUNT_IDS.OPENAI], settings)).toBe(
+			true,
+		);
+	});
+
 	// Another vendor's cloud host does want a key, but saying so here would be
 	// guessing: it answers 401 itself, in its own wording, which is the one
 	// answer that is never wrong.
