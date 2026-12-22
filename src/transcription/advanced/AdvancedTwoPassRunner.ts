@@ -30,6 +30,7 @@ import { plainText, stitchChunks } from '../transcriptModel';
 import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
 import type { CancellationToken } from '../../utils/cancellation';
 import type { PartFailure } from '../partFailure';
+import { rethrowIfRunCancelled, throwIfRunCancelled } from '../runCancellation';
 import {
 	AdvancedBiasChannel,
 	advancedBiasChannel,
@@ -120,13 +121,6 @@ export interface AdvancedTwoPassInput {
 	readonly costSink?: LlmCostSink | undefined;
 	/** Cancels the run. */
 	readonly token: CancellationToken;
-	/** Re-throws a cancellation instead of letting it read as a failure. */
-	readonly rethrowIfCancelled: (
-		error: unknown,
-		token: CancellationToken,
-	) => void;
-	/** Refuses a cancelled run between steps. */
-	readonly throwIfCancelled: (token: CancellationToken) => void;
 	/** Why this engine cannot carry a bias, when it cannot. */
 	readonly unsupportedReason: string | null;
 }
@@ -206,7 +200,7 @@ export class AdvancedTwoPassRunner {
 		try {
 			return await this.attempt();
 		} catch (error) {
-			this.input.rethrowIfCancelled(error, this.input.token);
+			rethrowIfRunCancelled(error, this.input.token);
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Advanced two-pass transcription failed; keeping the single-pass transcript.`,
 				error,
@@ -275,7 +269,7 @@ export class AdvancedTwoPassRunner {
 			this.input.progressSpan,
 			'Second pass: transcribing',
 		);
-		this.input.throwIfCancelled(this.input.token);
+		throwIfRunCancelled(this.input.token);
 
 		const secondPass = stitchChunks(this.input.secondPassResults, {
 			model: this.input.engineId,

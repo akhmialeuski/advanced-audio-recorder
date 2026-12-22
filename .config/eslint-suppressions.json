@@ -593,13 +593,13 @@
 	},
 	"src/transcription/TranscriptionService.ts": {
 		"complexity": {
-			"count": 4
+			"count": 3
 		},
 		"max-lines": {
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 4
+			"count": 3
 		},
 		"max-params": {
 			"count": 3
