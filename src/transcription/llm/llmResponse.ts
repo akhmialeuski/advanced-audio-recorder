@@ -7,18 +7,63 @@
  */
 
 import { isRecord } from '../../utils/objects';
+import { AnswerEnding } from '../answerEnding';
 import {
-	GEMINI_FINISH_MAX_TOKENS,
 	geminiCandidateText,
+	geminiEnding,
 	geminiFinishReason,
+	geminiPromptBlockReason,
 	geminiUsage,
 } from '../providers/geminiShared';
 
-/** `finish_reason` of an OpenAI-style choice that stopped at its token limit. */
-const OPENAI_FINISH_LENGTH = 'length';
+/**
+ * How an OpenAI-style choice ended, by its `finish_reason`. One table for the
+ * vendors that share the format, whose own names do not collide.
+ */
+const OPENAI_ENDINGS: ReadonlyMap<unknown, AnswerEnding> = new Map([
+	['length', AnswerEnding.OutputLimit],
+	['content_filter', AnswerEnding.Refused],
+	// Mistral
+	['model_length', AnswerEnding.ContextWindow],
+	['error', AnswerEnding.Interrupted],
+	// DeepSeek
+	['insufficient_system_resource', AnswerEnding.Interrupted],
+	['aborted', AnswerEnding.Interrupted],
+]);
 
-/** `stop_reason` of an Anthropic message that stopped at its token limit. */
-const ANTHROPIC_STOP_MAX_TOKENS = 'max_tokens';
+/**
+ * How an Anthropic message ended, by its `stop_reason`.
+ * See https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+ */
+const ANTHROPIC_ENDINGS: ReadonlyMap<unknown, AnswerEnding> = new Map([
+	['max_tokens', AnswerEnding.OutputLimit],
+	['model_context_window_exceeded', AnswerEnding.ContextWindow],
+	['refusal', AnswerEnding.Refused],
+	['pause_turn', AnswerEnding.Interrupted],
+	['schema_enforcement_failed', AnswerEnding.Interrupted],
+]);
+
+/**
+ * The refusal categories Anthropic bills even when the model wrote nothing.
+ * Every refusal reports usage, billed or not, and no field says which applies.
+ * See https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing
+ */
+const ANTHROPIC_BILLED_REFUSALS: ReadonlySet<unknown> = new Set([
+	'bio',
+	'frontier_llm',
+	'reasoning_extraction',
+]);
+
+/** How one response ended, read out of its vendor's wire format. */
+export interface AnswerReading {
+	readonly ending: AnswerEnding;
+	/** The vendor's own word for the ending, for the message. */
+	readonly reason?: string | undefined;
+	/** What the vendor billed, empty when it billed or reported nothing. */
+	readonly usage: LlmUsage;
+	/** Reasoning tokens of the answer, when the vendor reported them. */
+	readonly reasoningTokens?: number | undefined;
+}
 
 /** Whose limit an answer stopped at, and how large it was. */
 export interface OutputLimit {
@@ -29,24 +74,58 @@ export interface OutputLimit {
 }
 
 /**
- * An answer the vendor cut at its output token limit. Such an answer is the
- * start of the text and reads as the whole of it: a cleanup cut this way
- * replaced an hour-long transcript with its first nine minutes. Every LLM
- * client refuses the stop with this one error, so the notice that sizes the
- * limit reads the same counts whichever vendor answered.
- *
- * The message names the engine, the limit and where it is set, and the counts
- * the vendor reported ride along, so a caller that knows how long the answer
- * should have been can say how large the limit has to be. The vendor bills
- * the refused answer like a finished one, so its counts are also what the
- * session total records for it.
+ * An answer that is not the whole answer, whatever ended it early. Its text
+ * reads as a finished one, so every LLM client refuses it with an error of
+ * this class, and no caller can put a part of an answer in place of the text
+ * it was asked to work on.
  */
-export class LlmAnswerTruncatedError extends Error {
+export class LlmIncompleteAnswerError extends Error {
 	/**
 	 * What the vendor billed for the refused answer, absent when it reported
 	 * nothing, as the usage of a finished completion is.
 	 */
 	readonly usage: LlmUsage | undefined;
+
+	/**
+	 * @param message - What happened and what to do about it
+	 * @param usage - What the vendor billed for the answer
+	 * @param ending - How the answer ended
+	 */
+	constructor(
+		message: string,
+		usage: LlmUsage,
+		readonly ending: AnswerEnding,
+	) {
+		super(message);
+		this.name = 'LlmIncompleteAnswerError';
+		this.usage = Object.keys(usage).length > 0 ? usage : undefined;
+	}
+
+	/**
+	 * Whether the answer belongs in the cost total. One cut at a limit was
+	 * generated and billed in full, reported or not. One that was refused or
+	 * broken off may have cost nothing, so only reported usage is charged and
+	 * no estimate is made up for it.
+	 */
+	get billed(): boolean {
+		return (
+			this.usage !== undefined ||
+			this.ending === AnswerEnding.OutputLimit ||
+			this.ending === AnswerEnding.ContextWindow
+		);
+	}
+}
+
+/**
+ * An answer the vendor cut at its output token limit. Such an answer is the
+ * start of the text and reads as the whole of it: a cleanup cut this way
+ * replaced an hour-long transcript with its first nine minutes.
+ *
+ * The message names the engine, the limit and where it is set, and the counts
+ * the vendor reported ride along, so a caller that knows how long the answer
+ * should have been can say how large the limit has to be.
+ */
+export class LlmAnswerTruncatedError extends LlmIncompleteAnswerError {
 	/** Tokens of the prompt, when the vendor reported them. */
 	readonly inputTokens: number | undefined;
 
@@ -69,83 +148,172 @@ export class LlmAnswerTruncatedError extends Error {
 				', so the answer is incomplete. Raise Max output tokens on ' +
 				`the ${limit.label} page under Engines, or choose a model ` +
 				'with a larger output limit.',
+			usage,
+			AnswerEnding.OutputLimit,
 		);
 		this.name = 'LlmAnswerTruncatedError';
-		this.usage = Object.keys(usage).length > 0 ? usage : undefined;
 		this.inputTokens = usage.inputTokens;
 	}
 }
 
 /**
- * Refuses an OpenAI Chat Completions response whose first choice stopped at
- * the output token limit.
- * @param body - Parsed JSON response
+ * Refuses an answer that did not end on its own.
+ * @param reading - How the answer ended
  * @param limit - The limit the request carried, and whose it is
- * @throws {LlmAnswerTruncatedError} When the answer is incomplete
+ * @throws {LlmIncompleteAnswerError} When the answer is not complete
  */
-export function assertOpenAiNotTruncated(
-	body: unknown,
+export function assertAnswerComplete(
+	reading: AnswerReading,
 	limit: OutputLimit,
 ): void {
+	const { ending, usage } = reading;
+	const reason = reading.reason ? ` (${reading.reason})` : '';
+	switch (ending) {
+		case AnswerEnding.Complete:
+			return;
+		case AnswerEnding.OutputLimit:
+			throw new LlmAnswerTruncatedError(
+				limit,
+				usage,
+				reading.reasoningTokens,
+			);
+		case AnswerEnding.ContextWindow:
+			throw new LlmIncompleteAnswerError(
+				`${limit.label} filled the model's context window before it ` +
+					'finished, so the answer is incomplete. Use a shorter ' +
+					'recording, or choose a model with a larger context window.',
+				usage,
+				ending,
+			);
+		case AnswerEnding.Refused:
+			throw new LlmIncompleteAnswerError(
+				`${limit.label} blocked the request or declined to answer` +
+					`${reason}. Change the prompt, or choose another model.`,
+				usage,
+				ending,
+			);
+		case AnswerEnding.Interrupted:
+			throw new LlmIncompleteAnswerError(
+				`${limit.label} broke off before the answer was finished` +
+					`${reason}. Try again, or choose another model.`,
+				usage,
+				ending,
+			);
+	}
+}
+
+/**
+ * The first choice of an OpenAI Chat Completions response.
+ * @param body - Parsed JSON response
+ */
+function firstOpenAiChoice(body: unknown): Record<string, unknown> | undefined {
+	// Array.isArray narrows the element to `any`; pin it back to `unknown`
+	// so the record guard below stays type-safe.
 	const first: unknown =
 		isRecord(body) && Array.isArray(body.choices)
 			? body.choices[0]
 			: undefined;
-	if (!isRecord(first) || first.finish_reason !== OPENAI_FINISH_LENGTH) {
-		return;
-	}
-	const usage = isRecord(body) && isRecord(body.usage) ? body.usage : {};
-	const details = isRecord(usage.completion_tokens_details)
-		? usage.completion_tokens_details
-		: {};
-	throw new LlmAnswerTruncatedError(
-		limit,
-		extractOpenAiUsage(body),
-		tokenCount(details.reasoning_tokens),
-	);
+	return isRecord(first) ? first : undefined;
 }
 
 /**
- * Refuses an Anthropic Messages response that stopped at the output token
- * limit.
- * @param body - Parsed JSON response
- * @param limit - The limit the request carried, and whose it is
- * @throws {LlmAnswerTruncatedError} When the answer is incomplete
+ * The refusal a message carries in place of an answer. OpenAI sends it with an
+ * ordinary `stop`, so the finish reason alone would not show it.
+ * @param choice - The first choice of the response
  */
-export function assertAnthropicNotTruncated(
-	body: unknown,
-	limit: OutputLimit,
-): void {
-	if (!isRecord(body) || body.stop_reason !== ANTHROPIC_STOP_MAX_TOKENS) {
-		return;
-	}
-	throw new LlmAnswerTruncatedError(
-		limit,
-		extractAnthropicUsage(body),
-		undefined,
-	);
+function openAiRefusal(
+	choice: Record<string, unknown> | undefined,
+): string | undefined {
+	const message = choice?.message;
+	return isRecord(message) && typeof message.refusal === 'string'
+		? message.refusal.trim() || undefined
+		: undefined;
 }
 
 /**
- * Refuses a Gemini `generateContent` response that stopped at the output
- * token limit. Gemini counts its thinking against the same limit, as
+ * The reasoning tokens an OpenAI-style response breaks out of its completion.
+ * @param body - Parsed JSON response
+ */
+function openAiReasoningTokens(body: unknown): number | undefined {
+	const usage = isRecord(body) ? body.usage : undefined;
+	const details = isRecord(usage)
+		? usage.completion_tokens_details
+		: undefined;
+	return isRecord(details) ? tokenCount(details.reasoning_tokens) : undefined;
+}
+
+/**
+ * Reads how an OpenAI Chat Completions answer ended.
+ * @param body - Parsed JSON response
+ */
+export function readOpenAiEnding(body: unknown): AnswerReading {
+	const choice = firstOpenAiChoice(body);
+	const refusal = openAiRefusal(choice);
+	return {
+		ending: refusal
+			? AnswerEnding.Refused
+			: (OPENAI_ENDINGS.get(choice?.finish_reason) ??
+				AnswerEnding.Complete),
+		reason: refusal ?? textOrUndefined(choice?.finish_reason),
+		usage: extractOpenAiUsage(body),
+		reasoningTokens: openAiReasoningTokens(body),
+	};
+}
+
+/**
+ * What Anthropic bills for a refusal: nothing when it came before any output,
+ * outside the categories billed regardless.
+ * @param category - The refusal's category
+ * @param usage - The counts the response reported
+ */
+function billedForRefusal(category: unknown, usage: LlmUsage): LlmUsage {
+	return usage.outputTokens === 0 && !ANTHROPIC_BILLED_REFUSALS.has(category)
+		? {}
+		: usage;
+}
+
+/**
+ * Reads how an Anthropic Messages answer ended. A refusal is explained by its
+ * category, when it names one.
+ * @param body - Parsed JSON response
+ */
+export function readAnthropicEnding(body: unknown): AnswerReading {
+	const message = isRecord(body) ? body : {};
+	const usage = extractAnthropicUsage(body);
+	const stop = message.stop_reason;
+	const ending = ANTHROPIC_ENDINGS.get(stop) ?? AnswerEnding.Complete;
+	if (ending !== AnswerEnding.Refused) {
+		return { ending, reason: textOrUndefined(stop), usage };
+	}
+	const details = message.stop_details;
+	const category = isRecord(details) ? details.category : undefined;
+	return {
+		ending,
+		reason: textOrUndefined(category),
+		usage: billedForRefusal(category, usage),
+	};
+}
+
+/**
+ * Reads how a Gemini `generateContent` answer ended. A prompt blocked before
+ * anything was generated has no candidate and names its reason elsewhere.
+ * Gemini counts its thinking against the output limit, as
  * `thoughtsTokenCount`.
  * @param body - Parsed JSON response
- * @param limit - The limit the request carried, and whose it is
- * @throws {LlmAnswerTruncatedError} When the answer is incomplete
  */
-export function assertGeminiAnswerNotTruncated(
-	body: unknown,
-	limit: OutputLimit,
-): void {
-	if (geminiFinishReason(body) !== GEMINI_FINISH_MAX_TOKENS) {
-		return;
-	}
-	throw new LlmAnswerTruncatedError(
-		limit,
-		extractGeminiUsage(body),
-		geminiUsage(body).thoughtsTokenCount,
-	);
+export function readGeminiEnding(body: unknown): AnswerReading {
+	const blocked = geminiPromptBlockReason(body);
+	return {
+		ending: blocked ? AnswerEnding.Refused : geminiEnding(body),
+		reason: blocked ?? geminiFinishReason(body),
+		usage: extractGeminiUsage(body),
+		reasoningTokens: geminiUsage(body).thoughtsTokenCount,
+	};
+}
+
+/** The value when it is a string, or undefined. */
+function textOrUndefined(value: unknown): string | undefined {
+	return typeof value === 'string' ? value : undefined;
 }
 
 /**
@@ -175,23 +343,8 @@ function joinTextChunks(chunks: readonly unknown[]): string {
  * @returns The message content, or empty string when absent
  */
 export function extractOpenAiText(body: unknown): string {
-	if (!isRecord(body)) {
-		return '';
-	}
-
-	const choices = body.choices;
-	if (!Array.isArray(choices) || choices.length === 0) {
-		return '';
-	}
-
-	// Array.isArray narrows the element to `any`; pin it back to `unknown`
-	// so the record guards below stay type-safe.
-	const first: unknown = choices[0];
-	if (!isRecord(first) || !isRecord(first.message)) {
-		return '';
-	}
-
-	const content: unknown = first.message.content;
+	const message = firstOpenAiChoice(body)?.message;
+	const content: unknown = isRecord(message) ? message.content : undefined;
 	if (Array.isArray(content)) {
 		return joinTextChunks(content);
 	}

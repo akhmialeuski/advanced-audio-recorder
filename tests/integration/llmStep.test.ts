@@ -12,6 +12,7 @@ import { estimateLlmCallCost, estimateStepCost } from 'src/transcription/costs';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import {
+	AnthropicLlmProvider,
 	GeminiLlmProvider,
 	type LlmProvider,
 } from 'src/transcription/llm/LlmProvider';
@@ -22,6 +23,7 @@ import { withRequestUrl } from '../helpers/network';
 import {
 	extractGeminiUsage,
 	LlmAnswerTruncatedError,
+	LlmIncompleteAnswerError,
 	type LlmUsage,
 } from 'src/transcription/llm/llmResponse';
 import { EngineLabel } from 'src/providers/providers';
@@ -397,6 +399,53 @@ describe('runLlmStep', () => {
 		expect(sink.records).toEqual([
 			[LLM_PROVIDER_IDS.GEMINI, 'autoChapters', 2.8, false],
 		]);
+	});
+
+	/** A Claude refusal before any output, which reports usage regardless. */
+	const refusedByClaude = (category: string): string =>
+		JSON.stringify({
+			stop_reason: 'refusal',
+			stop_details: { type: 'refusal', category },
+			content: [],
+			usage: { input_tokens: 1_000_000, output_tokens: 0 },
+		});
+
+	it.each([
+		{
+			name: 'charges a refusal in a category Anthropic bills',
+			text: refusedByClaude('bio'),
+			records: [[LLM_PROVIDER_IDS.ANTHROPIC, 'autoChapters', 4, false]],
+		},
+		{
+			name: 'charges nothing for a refusal Anthropic does not bill',
+			text: refusedByClaude('cyber'),
+			records: [],
+		},
+		{
+			name: 'makes up no estimate for a refusal that reported no usage',
+			text: JSON.stringify({ stop_reason: 'refusal', content: [] }),
+			records: [],
+		},
+	])('$name', async ({ text, records }) => {
+		withRequestUrl(() => ({ status: 200, headers: {}, text }));
+		const sink = stubSink();
+
+		await expect(
+			chapterStep(
+				new AnthropicLlmProvider({
+					baseUrl: 'https://anthropic.example',
+					apiKey: 'k',
+					model: 'claude-opus-5-6',
+				}),
+				sink,
+				mergeSettings({
+					chaptersLlmProvider: LLM_PROVIDER_IDS.ANTHROPIC,
+					llmAnthropicModel: 'claude-opus-5-6',
+				}),
+			),
+		).rejects.toThrow(LlmIncompleteAnswerError);
+
+		expect(sink.records).toEqual(records);
 	});
 
 	it('runs without a sink for callers that do not account spending', async () => {

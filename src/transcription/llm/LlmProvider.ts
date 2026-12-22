@@ -22,15 +22,16 @@ import {
 	temperatureField,
 } from './chatControls';
 import {
-	assertAnthropicNotTruncated,
-	assertGeminiAnswerNotTruncated,
-	assertOpenAiNotTruncated,
+	assertAnswerComplete,
 	extractAnthropicText,
 	extractAnthropicUsage,
 	extractGeminiText,
 	extractGeminiUsage,
 	extractOpenAiText,
 	extractOpenAiUsage,
+	readAnthropicEnding,
+	readGeminiEnding,
+	readOpenAiEnding,
 	type LlmUsage,
 } from './llmResponse';
 import {
@@ -39,7 +40,6 @@ import {
 	refusesParam,
 } from './optionalFields';
 import {
-	assertGeminiNotBlocked,
 	geminiGenerateContentUrl,
 	geminiGenerationControls,
 	type GeminiGenerationControls,
@@ -224,7 +224,10 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 			// Recorded after the call rather than after the parse: an answer this
 			// client cannot read is still an answer the parameter was accepted for.
 			this.acceptedParam = param;
-			assertOpenAiNotTruncated(json, { label: this.label, maxTokens });
+			assertAnswerComplete(readOpenAiEnding(json), {
+				label: this.label,
+				maxTokens,
+			});
 			return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
 		}
 		// Unreachable: the loop either returns or throws on its last attempt.
@@ -336,7 +339,10 @@ export class AnthropicLlmProvider implements LlmProvider {
 					signal: options?.signal,
 				}),
 		);
-		assertAnthropicNotTruncated(json, { label: this.label, maxTokens });
+		assertAnswerComplete(readAnthropicEnding(json), {
+			label: this.label,
+			maxTokens,
+		});
 		return withUsage(
 			extractAnthropicText(json),
 			extractAnthropicUsage(json),
@@ -425,8 +431,10 @@ export class GeminiLlmProvider implements LlmProvider {
 					signal: options?.signal,
 				}),
 		);
-		assertGeminiAnswerNotTruncated(json, { label: this.label, maxTokens });
-		assertGeminiNotBlocked(json);
+		assertAnswerComplete(readGeminiEnding(json), {
+			label: this.label,
+			maxTokens,
+		});
 		return withUsage(extractGeminiText(json), extractGeminiUsage(json));
 	}
 }

@@ -13,7 +13,10 @@ import {
 	DEFAULT_LLM_TRANSLATE_PROMPT,
 } from '../constants';
 import { errorMessage } from '../errors';
-import { LlmAnswerTruncatedError } from './llm/llmResponse';
+import {
+	LlmAnswerTruncatedError,
+	LlmIncompleteAnswerError,
+} from './llm/llmResponse';
 
 /**
  * What the LLM should do with the transcript text.
@@ -287,4 +290,21 @@ export function postProcessFailureNotice(
 		`${String(error.inputTokens)} tokens here, so the limit has to be ` +
 		`at least ${String(needed)}.`
 	);
+}
+
+/** What the user is told when the rewrite of a dictation did not finish. */
+const QUICK_NOTE_REWRITE_FAILED =
+	'Quick note rewrite failed; inserting the text as dictated.';
+
+/**
+ * The notice for a quick note rewrite that failed. It adds the reason only for
+ * an incomplete answer, whose message says what to change; a transport failure
+ * stays in the log, so a dictation is not followed by a wall of response text.
+ * @param error - What the rewrite failed with
+ * @returns The notice text
+ */
+export function quickNoteFailureNotice(error: unknown): string {
+	return error instanceof LlmIncompleteAnswerError
+		? `${QUICK_NOTE_REWRITE_FAILED} ${error.message}`
+		: QUICK_NOTE_REWRITE_FAILED;
 }

@@ -83,6 +83,7 @@ import {
 	buildPostProcessPrompt,
 	LlmTask,
 	postProcessFailureNotice,
+	quickNoteFailureNotice,
 	type TextLlmTask,
 	writesTemplateNote,
 } from './llmPostProcess';
@@ -1363,9 +1364,7 @@ export class TranscriptionService {
 				`${PLUGIN_LOG_PREFIX} Quick note rewrite failed; keeping the dictated text.`,
 				error,
 			);
-			new Notice(
-				'Quick note rewrite failed; inserting the text as dictated.',
-			);
+			new Notice(quickNoteFailureNotice(error));
 			return text;
 		}
 	}

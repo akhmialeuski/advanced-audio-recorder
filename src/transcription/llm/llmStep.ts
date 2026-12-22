@@ -26,7 +26,7 @@
  * different things from a failure (post-processing falls back to the raw
  * transcript, an agent degrades its own stage, chapters report and stop) - so
  * this wrapper never swallows or reshapes an error. The one failure it
- * accounts is an answer cut at the output limit, which the vendor billed.
+ * accounts is an incomplete answer the vendor billed.
  * @module transcription/llm/llmStep
  */
 
@@ -36,7 +36,7 @@ import {
 	llmCallCostFromUsage,
 	type RunCostStepId,
 } from '../costs';
-import { LlmAnswerTruncatedError, type LlmUsage } from './llmResponse';
+import { LlmIncompleteAnswerError, type LlmUsage } from './llmResponse';
 import type { LlmPrompt } from '../llmPostProcess';
 import type {
 	LlmCompleteOptions,
@@ -83,7 +83,7 @@ export interface LlmStepRequest {
 	 * the call is recorded as unpriced rather than as free.
 	 */
 	durationSeconds: number | null;
-	/** Optional generation options (temperature). */
+	/** Optional generation options. */
 	options?: LlmCompleteOptions;
 	/**
 	 * Releases the call when the run it belongs to is cancelled.
@@ -118,10 +118,10 @@ export async function runLlmStep(request: LlmStepRequest): Promise<string> {
 				: request.options,
 		);
 	} catch (error) {
-		// An answer cut at the output limit was generated and billed in full,
-		// though the client refuses it, so it is recorded like a finished one.
+		// An incomplete answer was generated and may have been billed, though
+		// the client refuses it, so it is recorded like a finished one.
 		// Any other failure was not billed, and is left to the caller.
-		if (error instanceof LlmAnswerTruncatedError) {
+		if (error instanceof LlmIncompleteAnswerError && error.billed) {
 			recordCall(request, error.usage);
 		}
 		throw error;

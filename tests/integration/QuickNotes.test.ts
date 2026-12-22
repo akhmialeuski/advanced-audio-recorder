@@ -20,6 +20,8 @@ import {
 	setSelectedProfileId,
 } from 'src/settings/profiles';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
+import { LlmIncompleteAnswerError } from 'src/transcription/llm/llmResponse';
+import { AnswerEnding } from 'src/transcription/answerEnding';
 import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { RecordingStatus } from 'src/types';
 import { EngineLabel } from 'src/providers/providers';
@@ -385,6 +387,26 @@ describe('quick notes', () => {
 			'Quick note rewrite failed; inserting the text as dictated.',
 		);
 		expect(h.controller.getStatus()).toBe(RecordingStatus.Idle);
+	});
+
+	it('says why when the model declined to rewrite the dictation', async () => {
+		silenceConsole('warn');
+		const h = harness();
+		selectQuickNoteProfile(h.settings, LIST_INSTRUCTION);
+		h.llm.complete.mockRejectedValue(
+			new LlmIncompleteAnswerError(
+				'The model declined to answer.',
+				{},
+				AnswerEnding.Refused,
+			),
+		);
+
+		await dictate(h.controller);
+
+		expect(h.note.text()).toBe(noteWith(HEARD));
+		expect(noticeMessages()).toContain(
+			'Quick note rewrite failed; inserting the text as dictated. The model declined to answer.',
+		);
 	});
 
 	it('records what the dictation cost in the session total', async () => {

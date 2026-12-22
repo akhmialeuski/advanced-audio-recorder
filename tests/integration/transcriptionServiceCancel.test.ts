@@ -531,11 +531,15 @@ describe('a cleanup pass the vendor did not finish', () => {
 		);
 	}
 
-	it('keeps the raw transcript when the answer was cut at the output limit', async () => {
+	it.each([
+		{ name: 'was cut at the output limit', reason: 'length' },
+		{ name: 'was withheld by a filter', reason: 'content_filter' },
+		{ name: 'was broken off by the service', reason: 'aborted' },
+	])('keeps the raw transcript when the answer $name', async ({ reason }) => {
 		const service = serviceOverWire(200, {
 			choices: [
 				{
-					finish_reason: 'length',
+					finish_reason: reason,
 					message: { content: '[[recording' },
 				},
 			],

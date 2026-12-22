@@ -208,6 +208,28 @@ describe('geminiUsage', () => {
 });
 
 describe('assertGeminiNotBlocked', () => {
+	// The transcription client reads the same table as the LLM client: a part
+	// broken off this way used to be saved as if it were the whole of it.
+	it.each([
+		{ finishReason: 'LANGUAGE', message: /without usable output/ },
+		{ finishReason: 'OTHER', message: /broke off .*Try again/ },
+		{ finishReason: 'MALFORMED_RESPONSE', message: /broke off/ },
+	])(
+		'throws on partial output that ended with $finishReason',
+		({ finishReason, message }) => {
+			expect(() =>
+				assertGeminiNotBlocked({
+					candidates: [
+						{
+							finishReason,
+							content: { parts: [{ text: 'Hello' }] },
+						},
+					],
+				}),
+			).toThrow(message);
+		},
+	);
+
 	it('throws on a prompt-level block reason', () => {
 		expect(() =>
 			assertGeminiNotBlocked({
