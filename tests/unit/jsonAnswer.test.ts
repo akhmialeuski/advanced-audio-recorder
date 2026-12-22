@@ -46,6 +46,16 @@ describe('parseJsonAnswer', () => {
 			'{"summary": "Use ```npm test``` first.", "actions": ["x"]}',
 			{ summary: 'Use ```npm test``` first.', actions: ['x'] },
 		],
+		[
+			'an answer whose value holds JSON in a fence of its own',
+			'{"summary": "Send ```{}``` to reset."}',
+			{ summary: 'Send ```{}``` to reset.' },
+		],
+		[
+			'a fenced answer after a sentence with brackets',
+			'For {date}:\n```json\n{"a": 1}\n```',
+			{ a: 1 },
+		],
 	])('reads %s', (_title, output, expected) => {
 		expect(parseJsonAnswer(output, 'object')).toEqual(expected);
 	});

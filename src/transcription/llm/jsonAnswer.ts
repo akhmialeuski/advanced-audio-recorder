@@ -55,10 +55,12 @@ export function parseJsonAnswer(
 	output: string,
 	kind: JsonAnswerKind,
 ): Record<string, unknown> | unknown[] | undefined {
-	// The first fence may sit inside a string value - a summary holding a code
-	// block - and cut the JSON short, so the whole answer is tried after it.
+	// The whole answer goes first. A fence may sit inside a string value - a
+	// summary holding a code block - and what it holds can be JSON of its own,
+	// which would then pass for the answer. The fence is for an answer whose
+	// text around the JSON has brackets too.
 	const fenced = FENCE.exec(output)?.[1];
-	const candidates = fenced === undefined ? [output] : [fenced, output];
+	const candidates = fenced === undefined ? [output] : [output, fenced];
 	for (const candidate of candidates) {
 		const parsed = parsedJson(bracketed(candidate, kind));
 		if (kind === 'array' ? Array.isArray(parsed) : isRecord(parsed)) {
