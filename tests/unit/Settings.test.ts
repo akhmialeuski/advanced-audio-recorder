@@ -17,6 +17,7 @@ import {
 import {
 	mergeSettings,
 	mergeSettingsAsync,
+	serializeSettings,
 } from 'src/settings/settingsSerialization';
 import type { Profile } from 'src/settings/profiles';
 import {
@@ -302,22 +303,119 @@ describe('Settings', () => {
 	});
 
 	describe('mergeSettings', () => {
-		it('returns default settings when given empty object', () => {
-			const result = mergeSettings({});
-			// The shipped preset is completed on load, so its text is the
-			// one field that grows; everything else is the defaults.
-			expect({
-				...result,
-				profiles: result.profiles.map((profile) => ({
-					...profile,
-					body: profile.kind === 'runPreset' ? '' : profile.body,
-				})),
-			}).toEqual({
-				...DEFAULT_SETTINGS,
-				profiles: DEFAULT_SETTINGS.profiles.map((profile) => ({
-					...profile,
-					body: profile.kind === 'runPreset' ? '' : profile.body,
-				})),
+		// The shipped preset is completed on load, so its text is the one
+		// field that grows; everything else is the defaults.
+		const withoutPresetText = (
+			from: AudioRecorderSettings,
+		): AudioRecorderSettings => ({
+			...from,
+			profiles: from.profiles.map((profile) => ({
+				...profile,
+				body: profile.kind === 'runPreset' ? '' : profile.body,
+			})),
+		});
+
+		it('returns the defaults for an install with nothing stored', () => {
+			expect(withoutPresetText(mergeSettings(null))).toEqual(
+				withoutPresetText(DEFAULT_SETTINGS),
+			);
+		});
+
+		it('returns the defaults, on the engine of its time, for an empty stored file', () => {
+			expect(withoutPresetText(mergeSettings({}))).toEqual({
+				...withoutPresetText(DEFAULT_SETTINGS),
+				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+				quickNoteTranscriptionProvider:
+					TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+			});
+		});
+
+		describe('the transcription engine of a new install and of a stored file', () => {
+			const { DEEPGRAM, GEMINI, WHISPER_API } =
+				TRANSCRIPTION_PROVIDER_IDS;
+
+			it.each([
+				{ name: 'nothing stored', stored: null, engine: DEEPGRAM },
+				{ name: 'an empty object', stored: {}, engine: WHISPER_API },
+				{
+					// Written before the engine was a setting of its own, or
+					// saved with only what the user changed.
+					name: 'a file that names no engine',
+					stored: {
+						transcriptionEnabled: true,
+						whisperApiKey: 'sk-1',
+						whisperApiModel: 'whisper-1',
+					},
+					engine: WHISPER_API,
+				},
+				{
+					name: 'a file that names the Whisper API',
+					stored: { transcriptionProvider: WHISPER_API },
+					engine: WHISPER_API,
+				},
+				{
+					name: 'a file that names another engine',
+					stored: { transcriptionProvider: GEMINI },
+					engine: GEMINI,
+				},
+			] satisfies {
+				name: string;
+				stored: AudioRecorderSettingsInput | null;
+				engine: string;
+			}[])('runs $name on $engine', ({ stored, engine }) => {
+				const merged = mergeSettings(stored);
+
+				expect(merged.transcriptionProvider).toBe(engine);
+				expect(merged.quickNoteTranscriptionProvider).toBe(engine);
+			});
+
+			it('keeps the recordings on the Whisper API when only quick notes name an engine', () => {
+				const merged = mergeSettings({
+					quickNoteTranscriptionProvider: GEMINI,
+				});
+
+				expect(merged.transcriptionProvider).toBe(WHISPER_API);
+				expect(merged.quickNoteTranscriptionProvider).toBe(GEMINI);
+			});
+
+			it.each([
+				{
+					name: 'a stored file that names no engine',
+					base: {},
+					engine: WHISPER_API,
+				},
+				{
+					name: 'a stored file that names one',
+					base: { transcriptionProvider: GEMINI },
+					engine: GEMINI,
+				},
+			])(
+				'completes a preset that omits the engine with the one of $name',
+				({ base, engine }) => {
+					const merged = mergeSettings({
+						...base,
+						profiles: [
+							{
+								id: 'p',
+								kind: 'runPreset' as const,
+								name: 'P',
+								body: 'diarize: on',
+							},
+						],
+					});
+
+					expect(
+						merged.profiles.find(({ id }) => id === 'p')?.body,
+					).toContain(`engine: ${engine}`);
+				},
+			);
+
+			it('stores the engine of a new install, so the next load reads it back', () => {
+				const stored = serializeSettings(mergeSettings(null));
+
+				expect(mergeSettings(stored).transcriptionProvider).toBe(
+					DEEPGRAM,
+				);
 			});
 		});
 
@@ -760,7 +858,7 @@ describe('Settings', () => {
 			const result = mergeSettings(corrupt);
 
 			expect(result.transcriptionProvider).toBe(
-				DEFAULT_SETTINGS.transcriptionProvider,
+				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 			);
 		});
 
@@ -818,7 +916,7 @@ describe('Settings', () => {
 				TRANSCRIPTION_PROVIDER_IDS.GEMINI,
 			);
 			expect(gone.quickNoteTranscriptionProvider).toBe(
-				DEFAULT_SETTINGS.quickNoteTranscriptionProvider,
+				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 			);
 		});
 

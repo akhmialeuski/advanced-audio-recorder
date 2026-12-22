@@ -133,7 +133,8 @@ export class SettingsFile {
 		}
 
 		this.loadFailed = false;
-		this.deps.setSettings(await mergeSettingsAsync(data ?? {}));
+		// Null, not an empty object, for a new install: see mergeSettings.
+		this.deps.setSettings(await mergeSettingsAsync(data ?? null));
 		this.initialized = true;
 		const migration = this.keyMigration.migrate(this.deps.getSettings());
 		resolveApiKeys(this.deps.getSettings(), this.deps.app.secretStorage);

@@ -354,6 +354,63 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		expect(await writesDrivenBySave(plugin, saveData)).toBe(1);
 	});
 
+	// What tells a new install from an existing one is that nothing is stored
+	// at all: a stored file that names no engine was written while the Whisper
+	// API was the default, and its owner keeps transcribing with it.
+	it.each([
+		{ name: 'a new install', data: null, engine: 'deepgram' },
+		{
+			name: 'a missing file reported as a failed read',
+			data: undefined,
+			engine: 'deepgram',
+		},
+		{ name: 'an empty data.json', data: {}, engine: 'whisper-api' },
+		{
+			name: 'a data.json that names no engine',
+			data: { transcriptionEnabled: true, whisperApiKey: 'sk-1' },
+			engine: 'whisper-api',
+		},
+		{
+			name: 'a data.json that names one',
+			data: { transcriptionProvider: 'gemini' },
+			engine: 'gemini',
+		},
+	])('starts $name on $engine', async ({ data, engine }) => {
+		const { plugin } = createPlugin([data]);
+
+		await onloadWithTimers(plugin);
+
+		expect(plugin.settings.transcriptionProvider).toBe(engine);
+		expect(plugin.settings.quickNoteTranscriptionProvider).toBe(engine);
+	});
+
+	it('restores a backup that names no engine onto the Whisper API', async () => {
+		const { plugin, adapterRead, adapterExists } = createPlugin([null]);
+		adapterExists.mockImplementation(
+			async (path: string) => path === BACKUP_PATH,
+		);
+		adapterRead.mockResolvedValue(
+			JSON.stringify({ filePrefix: 'from-backup' }),
+		);
+
+		await onloadWithTimers(plugin);
+
+		expect(plugin.settings.transcriptionProvider).toBe('whisper-api');
+	});
+
+	it('does not take a data.json it cannot read for a new install', async () => {
+		const { plugin, adapterRead, adapterExists } = createPlugin([
+			undefined,
+			undefined,
+		]);
+		adapterExists.mockResolvedValue(true);
+		adapterRead.mockRejectedValue(new Error('EBUSY'));
+
+		await onloadWithTimers(plugin);
+
+		expect(plugin.settings.transcriptionProvider).toBe('whisper-api');
+	});
+
 	it('allows saving when a missing data.json is reported as a failed read', async () => {
 		// On some filesystems reading a missing file fails with a
 		// non-ENOENT code, so loadData() returns undefined instead of

@@ -36,6 +36,7 @@ import {
 	LLM_OPENAI_MODEL_SUGGESTIONS,
 	MODEL_SEED_GENERATION,
 	PLUGIN_LOG_PREFIX,
+	TRANSCRIPTION_PROVIDER_IDS,
 	VOXTRAL_MODEL_SUGGESTIONS,
 	ASSEMBLYAI_MODEL_SUGGESTIONS,
 	WHISPER_API_MODEL_SUGGESTIONS,
@@ -300,21 +301,39 @@ export function serializeSettings(
 }
 
 /**
+ * The engine a stored file means when it names none, or one that no longer
+ * exists. The Whisper API was the shipped default until Deepgram took its
+ * place, so that is what the file's owner has been transcribing with and may
+ * hold a key for; the current default is for an install with no file at all.
+ */
+const LEGACY_TRANSCRIPTION_PROVIDER = TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
+
+/**
  * Merges user settings with defaults and resolves the active platform's
  * scoped branch into the flat runtime fields.
- * @param userSettings - Partial user settings
+ *
+ * Null and an empty object are different answers. Null is a new install, which
+ * starts on everything this version ships. An object is a stored file, however
+ * little it says, and what it leaves out keeps the meaning it had when it was
+ * written (see {@link LEGACY_TRANSCRIPTION_PROVIDER}).
+ * @param stored - The settings read from storage, or null when nothing was
+ *   ever stored
  * @param platformKind - Platform whose branch becomes active (defaults
  *   to the current platform)
  * @returns Complete settings object
  */
 export function mergeSettings(
-	userSettings: AudioRecorderSettingsInput = {},
+	stored: AudioRecorderSettingsInput | null = null,
 	platformKind: PlatformKind = getPlatformKind(),
 ): AudioRecorderSettings {
+	const userSettings = stored ?? {};
 	const perPlatform = normalizePerPlatformSettings(userSettings);
 	const active = perPlatform[platformKind];
 	const merged: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
+		...(stored && {
+			transcriptionProvider: LEGACY_TRANSCRIPTION_PROVIDER,
+		}),
 		...userSettings,
 		// Spread over the defaults rather than replacing them: a config saved
 		// before a kind existed names no selection for it, and the kind then
@@ -397,22 +416,22 @@ function isShippedDefault(
  * nothing claims: the factory that builds a client, the ceiling that bounds an
  * answer, the cost model that prices a call. A hand-edited or downgraded
  * `data.json` would therefore fail deep inside a run rather than at the field
- * holding the bad value, so an unclaimed id is answered here, once, with the
- * value this version ships. Which registry the field names is the only thing
- * that differs between the jobs and transcription, so it is the only thing
- * passed in.
+ * holding the bad value, so an unclaimed id is answered here, once. Which
+ * registry the field names and what stands in for the bad value are all that
+ * differs between the jobs and transcription, so they are passed in.
  * @param merged - The merged settings to reconcile in place
  * @param key - The field naming an entry
  * @param registry - The entries that field may name
+ * @param fallback - The entry an unclaimed id becomes
  */
 function reconcileRegistryId(
 	merged: AudioRecorderSettings,
 	key: PrimitiveSettingKey,
 	registry: Readonly<Record<string, unknown>>,
+	fallback: unknown = DEFAULT_SETTINGS[key],
 ): void {
 	if (!((merged[key] as string) in registry)) {
-		(merged as unknown as Record<string, unknown>)[key] =
-			DEFAULT_SETTINGS[key];
+		(merged as unknown as Record<string, unknown>)[key] = fallback;
 	}
 }
 
@@ -436,7 +455,12 @@ function reconcileTranscriptionEngines(
 	merged: AudioRecorderSettings,
 	raw: AudioRecorderSettingsInput,
 ): void {
-	reconcileRegistryId(merged, 'transcriptionProvider', TRANSCRIPTION_ENGINES);
+	reconcileRegistryId(
+		merged,
+		'transcriptionProvider',
+		TRANSCRIPTION_ENGINES,
+		LEGACY_TRANSCRIPTION_PROVIDER,
+	);
 	// Quick notes used to be transcribed by the recordings' engine. A stored
 	// config holds a key for that one and may hold none for the shipped
 	// default, so dictation starts where it was.
@@ -447,6 +471,7 @@ function reconcileTranscriptionEngines(
 		merged,
 		'quickNoteTranscriptionProvider',
 		TRANSCRIPTION_ENGINES,
+		LEGACY_TRANSCRIPTION_PROVIDER,
 	);
 }
 
@@ -1083,14 +1108,15 @@ function migrateModelCatalogues(
  * entirely where device selection is unavailable (mobile): capture uses
  * the system default microphone there, and probing would put up a
  * microphone permission prompt at app start for nothing.
- * @param userSettings - Partial user settings from storage
+ * @param stored - The settings read from storage, or null when nothing was
+ *   ever stored, which is a new install (see {@link mergeSettings})
  * @returns Complete settings object with default device if needed
  */
 export async function mergeSettingsAsync(
-	userSettings: AudioRecorderSettingsInput = {},
+	stored: AudioRecorderSettingsInput | null = null,
 	platformKind: PlatformKind = getPlatformKind(),
 ): Promise<AudioRecorderSettings> {
-	const merged = mergeSettings(userSettings, platformKind);
+	const merged = mergeSettings(stored, platformKind);
 
 	// Auto-select default device if no device is configured
 	if (

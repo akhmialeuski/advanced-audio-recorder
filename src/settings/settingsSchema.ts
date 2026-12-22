@@ -504,7 +504,7 @@ export interface AudioRecorderSettings {
 	 * transcribe dialog (built-in approximate rates; cloud engines only).
 	 */
 	transcriptionShowCostEstimates: boolean;
-	/** Transcription engine: Whisper API or local whisper.cpp */
+	/** Transcription engine, one of TRANSCRIPTION_PROVIDER_IDS */
 	transcriptionProvider: TranscriptionProviderId;
 	/** Language hint ('auto' to detect) */
 	transcriptionLanguage: string;
@@ -1074,7 +1074,9 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	transcriptionEnabled: false,
 	transcribeOnSave: false,
 	transcriptionShowCostEstimates: true,
-	transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+	// For a new install only: a stored file that names no engine means the
+	// Whisper API (see LEGACY_TRANSCRIPTION_PROVIDER in settingsSerialization).
+	transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 	transcriptionLanguage: 'auto',
 	transcriptionTranslateToEnglish: false,
 	transcriptionDiarize: false,
@@ -1086,7 +1088,7 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	transcriptionAutoChaptersEnabled: false,
 	transcriptionAutoChaptersOnTranscribe: false,
 	quickNotesEnabled: false,
-	quickNoteTranscriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+	quickNoteTranscriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 	transcriptionChunkMb: DEFAULT_TRANSCRIBE_CHUNK_MB,
 	transcriptionTimeoutMinutes: DEFAULT_TRANSCRIPTION_TIMEOUT_MINUTES,
 	unconfirmedApiKeySecrets: {},
