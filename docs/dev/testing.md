@@ -25,7 +25,10 @@ file shows: a ceiling over the suite, duplication, coverage.
 | integration | `tests/integration/` | A handful of real modules wired together     |
 | e2e         | `tests/e2e/`         | The plugin driven the way Obsidian drives it |
 
-They are Jest projects, declared in `jest.config.mjs`, so a layer can be run on
+A fourth, small suite runs the built plugin in the real app, see
+[§12](#12-the-smoke-suite-the-plugin-in-real-obsidian).
+
+The three layers are Jest projects, declared in `jest.config.mjs`, so a layer can be run on
 its own:
 
 ```bash
@@ -498,3 +501,56 @@ either cause, and CI runs it after the lint:
 ```bash
 npm run lint:scan
 ```
+
+## 12. The smoke suite: the plugin in real Obsidian
+
+Everything above runs on the mock of §9, which says what we think Obsidian and
+Chromium do. `tests/smoke/` asks them. It runs the production build in a
+downloaded Obsidian through [WebdriverIO](https://webdriver.io) and
+[wdio-obsidian-service](https://github.com/jesse-r-s-hines/wdio-obsidian-service):
+
+```bash
+npm run test:smoke
+OBSIDIAN_VERSION=latest npm run test:smoke -- --spec tests/smoke/recording.smoke.ts
+```
+
+It runs in two versions, one after the other: `earliest`, the `minAppVersion` of
+the manifest on the oldest installer, and so the oldest Electron, that opens it;
+and `latest`, the newest public app and installer. `OBSIDIAN_VERSION` picks one,
+or names a version. The first run downloads about 130 MB for each into
+`.obsidian-cache/`. Every run opens a copy of `tests/smoke/vault/` with a profile
+of its own, so an Obsidian installed on the machine is not touched. On Linux
+without a display it needs `xvfb`, and behind a proxy Node 22 needs
+`NODE_USE_ENV_PROXY=1`. A failed check leaves a screenshot in `smoke-failures/`.
+Both directories are ignored by git: **never commit Obsidian's files.**
+
+What it checks: the load leaves no error in the console, a setting changed in
+its tab survives a restart, an embed gets the plugin's player and plays, the
+file menu has the plugin's items, a recording is saved and linked in the
+recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
+offered for recovery, and disabling and enabling the plugin changes the open
+note at once and leaves nothing behind.
+
+The microphone is Chromium's fake one, which beeps once a second. It is a stereo
+device, and under voice processing its track says it is mono. The length of a
+recording is compared with the time that passed for that reason: every part of a
+WAV with a wrong channel count agrees with every other, and only the clock shows
+that it plays at half speed.
+
+- **It is small on purpose.** A restart takes seconds. A check belongs here when
+  what it proves is the app's answer: an event that fires, a file that is
+  indexed, a sound that decodes. A rule of the plugin's own is a Jest test, and
+  a bug found here gets one as well.
+- **Mocha, not Jest.** `describe` and `it` are Mocha's and `expect` comes from
+  `@wdio/globals`, so the directory has its own `tsconfig.json`, which
+  `npm run typecheck` runs, and Jest never sees it.
+- **A function given to `browser.executeObsidian` runs in the app.** It is sent
+  as text, so it cannot use a variable around it; pass values as arguments.
+- **Obsidian shows its settings in a window of their own.** Work there goes
+  through `inSettings` in `tests/smoke/app.ts`.
+- **One error is let through:** starting any AudioWorklet makes Electron's own
+  Node log a missing `TextDecoder`, with no plugin installed too.
+
+`.github/workflows/smoke.yml` runs it weekly and on demand, not for pull
+requests: it depends on downloads, and it mostly says whether a new Obsidian
+broke something.

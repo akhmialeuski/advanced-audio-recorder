@@ -24,6 +24,10 @@ data.json
 # tests
 coverage/
 
+# The smoke suite: Obsidian is downloaded, never committed
+.obsidian-cache/
+smoke-failures/
+
 # Claude Code local config
 CLAUDE.md
 .claude/scheduled_tasks.lock

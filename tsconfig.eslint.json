@@ -12,5 +12,6 @@
 		"types": ["node", "jest"]
 	},
 	"include": ["src/**/*.ts", "tests/**/*.ts"],
-	"exclude": ["node_modules", "dist"]
+	// The smoke suite has Mocha's globals and a program of its own.
+	"exclude": ["node_modules", "dist", "tests/smoke"]
 }

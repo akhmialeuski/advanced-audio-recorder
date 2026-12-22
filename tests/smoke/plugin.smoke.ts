@@ -1,0 +1,140 @@
+/**
+ * What the plugin puts into Obsidian: its settings, player, menu and surfaces,
+ * and that all of it goes away again.
+ * @module tests/smoke/plugin.smoke
+ */
+
+import { browser, expect } from '@wdio/globals';
+import { obsidianPage } from 'wdio-obsidian-service';
+import { PLAYER } from '../helpers/selectors';
+import {
+	consoleErrors,
+	inSettings,
+	PLUGIN_ID,
+	newAudioFile,
+	openNote,
+	runCommand,
+	startRecording,
+} from './app';
+
+/** The switch of one settings row, by the name the user reads. */
+const settingSwitch = (name: string) =>
+	browser.$(
+		`//*[contains(@class,"setting-item ") or @class="setting-item"][.//*[contains(@class,"setting-item-name") and .="${name}"]]//*[contains(@class,"checkbox-container")]`,
+	);
+
+/** Whether a row of the open settings tab is switched on. */
+const isOn = async (name: string): Promise<boolean> =>
+	(await settingSwitch(name).getAttribute('class'))?.includes('is-enabled') ??
+	false;
+
+/** Everything of the plugin that Obsidian holds or shows right now. */
+async function traces(): Promise<Record<string, number>> {
+	return browser.executeObsidian(({ app }, id) => {
+		const own = (keys: string[]): number =>
+			keys.filter((key) => key.startsWith(id) || key.startsWith('aar-'))
+				.length;
+		return {
+			commands: own(Object.keys(app.commands.commands)),
+			views: own(Object.keys(app.viewRegistry.viewByType)),
+			ribbon: document.querySelectorAll(
+				'.side-dock-ribbon-action[aria-label^="Advanced Audio Recorder"]',
+			).length,
+			statusBar: document.querySelectorAll(
+				`.status-bar-item.plugin-${id}`,
+			).length,
+			elements: document.querySelectorAll('[class*="aar-"]').length,
+		};
+	}, PLUGIN_ID);
+}
+
+describe('the plugin in Obsidian', () => {
+	it('loads without an error in the console', async () => {
+		const errors = await consoleErrors();
+		const found = await traces();
+
+		expect(errors).toEqual([]);
+		expect(found.commands).toBeGreaterThan(30);
+		expect(found.ribbon).toBe(1);
+		expect(found.statusBar).toBe(1);
+	});
+
+	it('keeps a setting changed in its tab over a restart', async () => {
+		const name = 'Save recordings near active file';
+		const [before, after] = await inSettings(async () => {
+			const was = await isOn(name);
+			await settingSwitch(name).click();
+			return [was, await isOn(name)];
+		});
+		expect(after).toBe(!before);
+
+		await browser.reloadObsidian();
+
+		expect(await inSettings(() => isOn(name))).toBe(after);
+	});
+
+	describe('with a recording in the note', () => {
+		let recording: string;
+
+		before(async () => {
+			await browser.reloadObsidian({ vault: 'tests/smoke/vault' });
+			await openNote();
+			await startRecording();
+			await browser.pause(1500);
+			await runCommand('start-stop-recording');
+			recording = await newAudioFile([]);
+		});
+
+		it('shows its own player for the embed, which plays', async () => {
+			const player = browser.$(PLAYER.root);
+			await player.waitForDisplayed();
+
+			await player.$(PLAYER.play).click();
+
+			await expect(player.$(PLAYER.time)).not.toHaveText(/^0:00/);
+		});
+
+		it('adds its items to the menu of the file', async () => {
+			await browser
+				.$(`.nav-file-title[data-path="${recording}"]`)
+				.click({ button: 'right' });
+			const titles = await browser
+				.$$('.menu .menu-item-title')
+				.map((title) => title.getText());
+
+			expect(titles).toEqual(
+				expect.arrayContaining([
+					'Audio file info',
+					'Convert audio format',
+				]),
+			);
+			await browser.keys('Escape');
+		});
+
+		it('leaves nothing behind when it is disabled', async () => {
+			await browser.$(PLAYER.root).waitForExist();
+
+			await obsidianPage.disablePlugin(PLUGIN_ID);
+
+			// The note stays open: Obsidian's own player takes the embed back
+			await browser
+				.$('.internal-embed audio, .internal-embed video')
+				.waitForExist();
+			expect(await traces()).toEqual({
+				commands: 0,
+				views: 0,
+				ribbon: 0,
+				statusBar: 0,
+				elements: 0,
+			});
+			expect(await consoleErrors()).toEqual([]);
+		});
+
+		it('takes over the player of an open note when it is enabled again', async () => {
+			await obsidianPage.enablePlugin(PLUGIN_ID);
+
+			await expect(browser.$(PLAYER.root)).toExist();
+			expect((await traces()).ribbon).toBe(1);
+		});
+	});
+});
