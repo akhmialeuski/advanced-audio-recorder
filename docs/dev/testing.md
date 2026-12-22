@@ -198,6 +198,16 @@ ones in this codebase:
 - **Platform**: mobile as well as desktop for anything touching hardware,
   files, or the status bar.
 
+**Where a statement holds for every input, let the inputs be generated.** What is
+written has to be read back, a second load of the settings changes nothing, and
+a reader of someone else's JSON never throws: `expectForAll(arbitrary, statement)`
+in `tests/helpers/property.ts` checks such a statement on 200 inputs from
+[fast-check](https://fast-check.dev). The seed is fixed, so every run checks the
+same cases; a failure prints it with the smallest input that still fails. Add
+that input as an ordinary test beside the fix. `PROPERTY_SEED=7 npx jest
+properties` looks at other cases. Do not restate the implementation as a
+property: with no rule to state, a table is the better test.
+
 An error path is a behaviour: assert what the user is told, not only that
 something threw.
 
