@@ -25,7 +25,11 @@ import {
 } from '../../constants';
 import { isLocalTranscriptionSupported } from '../../platform/capabilities';
 import type { TranscriptionProviderId } from '../../settings/settingsSchema';
-import { engineOfTranscription } from '../../providers/providers';
+import {
+	ENGINE_ORDER,
+	ENGINES,
+	engineOfTranscription,
+} from '../../providers/providers';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import {
 	AdvancedBiasChannel,
@@ -371,13 +375,14 @@ export function diarizationUnavailableNote(
  * is named without anyone remembering this sentence.
  */
 function diarizingEngineNames(): string {
-	const names = Object.values(TRANSCRIPTION_PROVIDER_IDS)
+	const names = ENGINE_ORDER.map((id) => ENGINES[id])
 		.filter(
-			(id) =>
-				TRANSCRIPTION_PROVIDER_CAPABILITIES[id].diarization ===
-				DiarizationSupport.Native,
+			({ transcriptionId }) =>
+				transcriptionId !== null &&
+				TRANSCRIPTION_PROVIDER_CAPABILITIES[transcriptionId]
+					.diarization === DiarizationSupport.Native,
 		)
-		.map((id) => engineOfTranscription(id)?.label ?? id);
+		.map(({ label }) => label);
 	return new Intl.ListFormat('en', { type: 'disjunction' }).format(names);
 }
 

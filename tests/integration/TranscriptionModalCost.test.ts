@@ -33,10 +33,8 @@ import {
 	transcribeFile,
 	type TranscriptOutputSidecar,
 } from 'src/transcription/runTranscription';
-import {
-	RecordingTranscriber,
-	TranscriptionCancelledError,
-} from 'src/transcription/api';
+import { RecordingTranscriber } from 'src/transcription/api';
+import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
 import { createFile } from '../helpers/createApp';
 import { tick } from '../helpers/async';
 import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
