@@ -774,39 +774,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			await this.readStoredSettings();
 
 		if (blockSaving) {
-			this.settingsLoadFailed = true;
-			// A readable backup keeps the session usable on the
-			// initial load; a failed reload keeps the current
-			// in-memory settings (external change while the file is
-			// locked). Saving stays blocked either way so the possibly
-			// intact and possibly newer stored settings are never
-			// overwritten by this session.
-			const backupApplies =
-				!this.settingsInitialized &&
-				data !== undefined &&
-				data !== null;
-			new Notice(
-				backupApplies
-					? 'Advanced Audio Recorder: the settings file could not ' +
-							'be read. Settings from the backup file are used ' +
-							'for this session, and saving is disabled to ' +
-							'protect the stored file. Restart Obsidian to ' +
-							'recover.'
-					: 'Advanced Audio Recorder: the settings file could not ' +
-							'be read. Settings stored on disk are untouched, ' +
-							'and saving is disabled to protect them. Restart ' +
-							'Obsidian to recover.',
-			);
-			if (backupApplies) {
-				this.settings = await mergeSettingsAsync(data);
-			} else if (!this.settingsInitialized) {
-				this.settings = await mergeSettingsAsync({});
-			}
-			// Resolved but not migrated: a key moved into the keychain is only
-			// out of data.json once data.json is written, and nothing may be
-			// written this session.
-			resolveApiKeys(this.settings, this.app.secretStorage);
-			this.settingsInitialized = true;
+			await this.adoptUnsavableSettings(data);
 			return;
 		}
 
@@ -822,7 +790,14 @@ export default class AudioRecorderPlugin extends Plugin {
 			// copy until the user happens to change a setting.
 			// saveSettings() is not usable here: loadSettings() runs
 			// before the RecordingManager is constructed in onload.
-			await this.saveData(serializeSettings(this.settings));
+			const recreated = await this.tryWriteLoadedSettings(
+				'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
+			);
+			if (!recreated) {
+				// The backup is still the only copy on disk, so it is not
+				// written over by a disk that has just refused a write.
+				return;
+			}
 		}
 		// After the restore's own write rather than instead of it: a backup
 		// written by an earlier version holds the keys in plain text too, and
@@ -831,6 +806,64 @@ export default class AudioRecorderPlugin extends Plugin {
 			await this.persistApiKeyMigration(migration.linked);
 		}
 		await this.backupSettings();
+	}
+
+	/**
+	 * Settles on what the session runs on when a settings file exists on disk
+	 * and could not be read, with saving blocked and the user told why.
+	 * @param data - The backup's settings, when it could be read
+	 */
+	private async adoptUnsavableSettings(
+		data: StoredSettingsReadResult['data'],
+	): Promise<void> {
+		this.settingsLoadFailed = true;
+		// A readable backup keeps the session usable on the
+		// initial load; a failed reload keeps the current
+		// in-memory settings (external change while the file is
+		// locked). Saving stays blocked either way so the possibly
+		// intact and possibly newer stored settings are never
+		// overwritten by this session.
+		const backupApplies =
+			!this.settingsInitialized && data !== undefined && data !== null;
+		new Notice(
+			backupApplies
+				? 'Advanced Audio Recorder: the settings file could not ' +
+						'be read. Settings from the backup file are used ' +
+						'for this session, and saving is disabled to ' +
+						'protect the stored file. Restart Obsidian to ' +
+						'recover.'
+				: 'Advanced Audio Recorder: the settings file could not ' +
+						'be read. Settings stored on disk are untouched, ' +
+						'and saving is disabled to protect them. Restart ' +
+						'Obsidian to recover.',
+		);
+		if (backupApplies) {
+			this.settings = await mergeSettingsAsync(data);
+		} else if (!this.settingsInitialized) {
+			this.settings = await mergeSettingsAsync({});
+		}
+		// Resolved but not migrated: a key moved into the keychain is only
+		// out of data.json once data.json is written, and nothing may be
+		// written this session.
+		resolveApiKeys(this.settings, this.app.secretStorage);
+		this.settingsInitialized = true;
+	}
+
+	/**
+	 * Writes data.json as part of loading the settings. A failed write is not a
+	 * failed load: the settings are in memory and whatever was on disk still
+	 * is, so the plugin comes up and the next load does the write again.
+	 * @param failure - What the log says when the write fails
+	 * @returns Whether data.json was written
+	 */
+	private async tryWriteLoadedSettings(failure: string): Promise<boolean> {
+		try {
+			await this.saveData(serializeSettings(this.settings));
+			return true;
+		} catch (error) {
+			console.warn(`${PLUGIN_LOG_PREFIX} ${failure}`, error);
+			return false;
+		}
 	}
 
 	/**
@@ -848,16 +881,10 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * @param linked - The accounts linked to a secret by this load
 	 */
 	private async persistApiKeyMigration(linked: AccountId[]): Promise<void> {
-		try {
-			await this.saveData(serializeSettings(this.settings));
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:`,
-				error,
-			);
-			return;
-		}
-		if (linked.length === 0) {
+		const written = await this.tryWriteLoadedSettings(
+			"The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:",
+		);
+		if (!written || linked.length === 0) {
 			return;
 		}
 		const names = linked.map((id) => ACCOUNTS[id].keyFieldName);

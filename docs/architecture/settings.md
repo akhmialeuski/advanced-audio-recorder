@@ -30,7 +30,7 @@ flowchart TD
 ```
 
 - **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
-- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy.
+- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
 - **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
 - **API keys leave `data.json` after a restart.** See [API keys and the keychain](api-keys.md).

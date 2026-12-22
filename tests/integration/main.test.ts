@@ -380,6 +380,34 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		expect(await writesDrivenBySave(plugin, saveData)).toBe(1);
 	});
 
+	it('still loads when the restored settings cannot be written', async () => {
+		const { plugin, adapterRead, adapterWrite, adapterExists, saveData } =
+			createPlugin([null]);
+		adapterExists.mockImplementation((path: string) =>
+			Promise.resolve(path === BACKUP_PATH),
+		);
+		adapterRead.mockResolvedValue(
+			JSON.stringify({ filePrefix: 'from-backup' }),
+		);
+		const refused = new Error('ENOSPC');
+		saveData.mockRejectedValue(refused);
+		const warn = jest.spyOn(console, 'warn').mockImplementation();
+
+		await onloadWithTimers(plugin);
+
+		expect(plugin.settings.filePrefix).toBe('from-backup');
+		expect(asMockPlugin(plugin).settingTabs).toHaveLength(1);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('restored from the backup'),
+			refused,
+		);
+		// The backup is still the only copy, so it is not written over.
+		expect(adapterWrite).not.toHaveBeenCalledWith(
+			BACKUP_PATH,
+			expect.anything(),
+		);
+	});
+
 	it('blocks saving when data.json is missing and the backup cannot be read', async () => {
 		// With data.json missing, the backup is the only remaining
 		// copy of the settings: a transient read failure must block
