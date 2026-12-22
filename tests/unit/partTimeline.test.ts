@@ -51,6 +51,15 @@ describe('judgePartTimeline', () => {
 		).toBeNull();
 	});
 
+	it.each([
+		{ name: 'inside the tolerance', past: 3 },
+		{ name: 'at its edge', past: PART_OVERRUN_TOLERANCE_SECONDS },
+	])('accepts a line that starts $name', ({ past }) => {
+		const start = PART_SECONDS + past;
+
+		expect(judgePartTimeline([line(start, start + 1)], MIDDLE)).toBeNull();
+	});
+
 	it('reports an answer whose lines start past the tolerance', () => {
 		expect(judgePartTimeline([line(0, 30), line(840, 842)], LAST)).toEqual({
 			kind: TimelineFaultKind.Overrun,
@@ -97,6 +106,12 @@ describe('trimToPart', () => {
 			[720, PART_SECONDS],
 		]);
 	});
+
+	it('drops a line that starts where the part ends', () => {
+		expect(
+			trimToPart([line(PART_SECONDS, PART_SECONDS + 1)], PART_SECONDS),
+		).toEqual([]);
+	});
 });
 
 describe('timelineFaultMessage', () => {
@@ -140,6 +155,28 @@ describe('timelineFaultMessage', () => {
 			}),
 		).toBe(
 			'Google Gemini stopped at 7:30 in a part 12:06 long, after a first answer that placed lines up to 14:02, so the rest of the part may be missing.',
+		);
+	});
+
+	it('names where the first answer stopped when the second overran', () => {
+		expect(
+			timelineFaultMessage(OVERRUN, MIDDLE, 'Google Gemini', {
+				firstFault: SHORT,
+			}),
+		).toBe(
+			'Google Gemini placed lines up to 14:02 in a part 12:06 long, after a first answer that stopped at 7:30, so the lines past 12:06 were dropped.',
+		);
+	});
+
+	it('writes every time at the width of the longest one', () => {
+		const fault = { ...OVERRUN, reachedSeconds: 3700 };
+
+		expect(
+			timelineFaultMessage(fault, LAST, 'Google Gemini', {
+				firstFault: OVERRUN,
+			}),
+		).toBe(
+			'Google Gemini placed lines up to 1:01:40 in a part 0:12:06 long, on both attempts, so the lines past 0:12:06 were dropped.',
 		);
 	});
 });

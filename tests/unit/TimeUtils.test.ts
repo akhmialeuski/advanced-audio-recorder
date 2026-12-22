@@ -81,6 +81,12 @@ describe('formatTimecode with a reference duration', () => {
 			expected: '2:05',
 		},
 		{
+			name: 'a few seconds of exactly an hour',
+			seconds: 5,
+			total: 3600,
+			expected: '0:00:05',
+		},
+		{
 			name: 'the full length',
 			seconds: 743,
 			total: 743,
@@ -164,6 +170,7 @@ describe('parseTimecode', () => {
 		{ name: 'a negative value', input: '-5' },
 		{ name: 'a negative segment', input: '1:-5' },
 		{ name: 'a segment with a stray letter', input: '1a:30' },
+		{ name: 'a letter after the last segment', input: '1:30s' },
 	])('returns null for $name', ({ input }) => {
 		expect(parseTimecode(input)).toBeNull();
 	});
@@ -214,6 +221,8 @@ describe('delay', () => {
 		controller.abort(reason);
 
 		await expect(waiting).rejects.toBe(reason);
+		// The run is over, so nothing may be left to wake up for it.
+		expect(jest.getTimerCount()).toBe(0);
 	});
 
 	// A rejection carries an Error here by rule, and the platform's own
