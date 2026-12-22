@@ -69,7 +69,8 @@ function answer(format: Format, body: object): Promise<Outcome<LlmCompletion>> {
 	);
 }
 
-const { ContextWindow, Interrupted, OutputLimit, Refused } = AnswerEnding;
+const { ContextWindow, Interrupted, OutputLimit, Refused, SchemaUnmet } =
+	AnswerEnding;
 
 describe('an answer that did not end on its own', () => {
 	it.each([
@@ -91,6 +92,11 @@ describe('an answer that did not end on its own', () => {
 		},
 		{ format: 'anthropic', reason: 'refusal', ending: Refused },
 		{ format: 'anthropic', reason: 'pause_turn', ending: Interrupted },
+		{
+			format: 'anthropic',
+			reason: 'schema_enforcement_failed',
+			ending: SchemaUnmet,
+		},
 		{ format: 'gemini', reason: 'MAX_TOKENS', ending: OutputLimit },
 		{ format: 'gemini', reason: 'CONTINUATION', ending: OutputLimit },
 		{ format: 'gemini', reason: 'SAFETY', ending: Refused },

@@ -40,7 +40,7 @@ const ANTHROPIC_ENDINGS: ReadonlyMap<unknown, AnswerEnding> = new Map([
 	['model_context_window_exceeded', AnswerEnding.ContextWindow],
 	['refusal', AnswerEnding.Refused],
 	['pause_turn', AnswerEnding.Interrupted],
-	['schema_enforcement_failed', AnswerEnding.Interrupted],
+	['schema_enforcement_failed', AnswerEnding.SchemaUnmet],
 ]);
 
 /**
@@ -189,6 +189,13 @@ export function assertAnswerComplete(
 			throw new LlmIncompleteAnswerError(
 				`${limit.label} blocked the request or declined to answer` +
 					`${reason}. Change the prompt, or choose another model.`,
+				usage,
+				ending,
+			);
+		case AnswerEnding.SchemaUnmet:
+			throw new LlmIncompleteAnswerError(
+				`${limit.label} could not write its answer in the format it was ` +
+					`asked for${reason}. Try again, or choose another model.`,
 				usage,
 				ending,
 			);

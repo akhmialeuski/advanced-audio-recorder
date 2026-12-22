@@ -17,9 +17,10 @@ import {
 	type LlmProvider,
 } from 'src/transcription/llm/LlmProvider';
 import type { RunCostStepId } from 'src/transcription/costs';
-import { at, defined } from '../helpers/assertions';
+import { objectOf, TEXT } from 'src/transcription/llm/answerSchema';
+import { at, defined, jsonBody } from '../helpers/assertions';
 import { billed, completed, geminiCutAnswer } from '../helpers/llmDoubles';
-import { withRequestUrl } from '../helpers/network';
+import { queueResponses, withRequestUrl } from '../helpers/network';
 import {
 	extractGeminiUsage,
 	LlmAnswerTruncatedError,
@@ -399,6 +400,50 @@ describe('runLlmStep', () => {
 		expect(sink.records).toEqual([
 			[LLM_PROVIDER_IDS.GEMINI, 'autoChapters', 2.8, false],
 		]);
+	});
+
+	it('asks once more without the schema when Claude could not meet it, billing both', async () => {
+		const usage = { input_tokens: 1_000_000, output_tokens: 0 };
+		const sent = queueResponses([
+			{
+				text: JSON.stringify({
+					stop_reason: 'schema_enforcement_failed',
+					content: [{ type: 'text', text: '{"a' }],
+					usage,
+				}),
+			},
+			{
+				text: JSON.stringify({
+					stop_reason: 'end_turn',
+					content: [{ type: 'text', text: '{"a":"b"}' }],
+					usage,
+				}),
+			},
+		]);
+		const sink = stubSink();
+
+		const text = await runLlmStep({
+			step: 'autoChapters',
+			llm: new AnthropicLlmProvider({
+				baseUrl: 'https://anthropic.example',
+				apiKey: 'k',
+				model: 'claude-opus-5-6',
+			}),
+			prompt: { system: 's', user: 'u' },
+			maxTokens: 100,
+			settings,
+			durationSeconds: 600,
+			options: {
+				answer: { name: 'a', schema: objectOf([['a', TEXT]]) },
+			},
+			costSink: sink,
+		});
+
+		expect(text).toBe('{"a":"b"}');
+		expect(jsonBody(at(sent, 1))).not.toHaveProperty(
+			'output_config.format',
+		);
+		expect(sink.records).toHaveLength(2);
 	});
 
 	/** A Claude refusal before any output, which reports usage regardless. */
