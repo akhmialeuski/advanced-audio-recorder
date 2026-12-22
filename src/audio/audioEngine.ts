@@ -93,7 +93,7 @@ async function runEngineScript(source: string): Promise<AudioEngine> {
 			script.addEventListener('error', () => {
 				reject(new Error('The audio engine script failed to load'));
 			});
-			document.head.appendChild(script);
+			window.document.head.appendChild(script);
 		});
 	} finally {
 		window.removeEventListener('error', onWindowError);

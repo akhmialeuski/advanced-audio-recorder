@@ -148,32 +148,73 @@ const localRules = {
     },
 };
 
+const SOURCE_FILES = 'src/**/*.ts';
+
+/**
+ * Narrow an entry of the obsidianmd recommended set to plugin source. A scope
+ * the entry already has is kept and intersected, never replaced: some entries
+ * exist to switch rules off for one kind of file, and the one for LICENSE, given
+ * all of src/, would silently turn every type-aware rule off there. Entries that
+ * name single files (manifest.json, package.json, LICENSE) stay as they are.
+ */
+function scopeToSource(entry) {
+    if (!entry.rules) {
+        return entry;
+    }
+    if (!entry.files) {
+        return { ...entry, files: [SOURCE_FILES] };
+    }
+    if (entry.files.flat().every((pattern) => !pattern.includes('*'))) {
+        return entry;
+    }
+    return {
+        ...entry,
+        files: entry.files.map((pattern) => [SOURCE_FILES, pattern].flat()),
+    };
+}
+
 export default tseslint.config(
-    eslint.configs.recommended,
-    ...tseslint.configs.recommended,
-    // Obsidian Plugin Rules (Recommended): a flat config array since
-    // eslint-plugin-obsidianmd 0.3.0. Its rule entries target plugin
-    // source code (and ship partially unscoped, which breaks on JSON
-    // manifests where type-aware rules cannot execute), so they are
-    // constrained to src/. The plugin's own JSON manifest linting
-    // entries keep their original file scope.
-    //
-    // From 0.4.1 the recommended set also carries the four settings-tab
-    // rules - prefer-setting-definitions, require-display,
-    // prefer-update-over-display, no-deprecated-display - which check the
-    // definition-driven settings tab this plugin already renders. They are
-    // taken as they ship rather than re-levelled here.
-    ...obsidianmd.configs.recommended.map((entry) => {
-        if (!entry.rules) {
-            return entry;
-        }
-        const isJsonEntry =
-            (typeof entry.language === 'string' &&
-                entry.language.startsWith('json')) ||
-            (Array.isArray(entry.files) &&
-                entry.files.every((file) => String(file).endsWith('.json')));
-        return isJsonEntry ? entry : { ...entry, files: ['src/**/*.ts'] };
-    }),
+    {
+        // Language-specific sets, so they stop at the files of that language:
+        // the obsidianmd set below also lints manifests and LICENSE, whose
+        // parsers offer no comments or tokens for these rules to read.
+        files: ['**/*.ts'],
+        extends: [
+            eslint.configs.recommended,
+            ...tseslint.configs.recommended,
+        ],
+    },
+    // Obsidian Plugin Rules (Recommended), narrowed to plugin source. The
+    // settings-tab, command and promise rules are taken at the levels it ships.
+    ...obsidianmd.configs.recommended.map(scopeToSource),
+    {
+        files: [SOURCE_FILES],
+        rules: {
+            // The typings are newer than minAppVersion, so the compiler accepts
+            // a call the oldest supported app does not have. This rule reads
+            // minAppVersion from manifest.json and is what refuses it; stated
+            // here so an update of the recommended set cannot drop it.
+            'obsidianmd/no-unsupported-api': 'error',
+            // Obsidian 1.16.0 deprecates instanceOf() because its own
+            // `instanceof` works across windows from then on. The apps from
+            // minAppVersion to 1.15 have no such `instanceof`, so there
+            // instanceOf() is the only check that holds in a popout. Drop
+            // this with minAppVersion 1.16.0.
+            '@typescript-eslint/no-deprecated': [
+                'warn',
+                {
+                    allow: [
+                        { from: 'lib', name: 'caretRangeFromPoint' },
+                        {
+                            from: 'package',
+                            package: 'obsidian',
+                            name: 'instanceOf',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
     {
         // Typed linting applies to TypeScript sources only: the
         // obsidianmd recommended config also lints JSON manifests,

@@ -46,15 +46,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the real API types
    each event name separately; the mock only has to accept any handler. */
 
+import { createRequire } from 'node:module';
+import type { moment as obsidianMoment } from 'obsidian';
 import { StateField } from '@codemirror/state';
-import momentLib from 'moment';
 import { parse as parseYamlText } from 'yaml';
 
 /**
  * Obsidian's `moment` is the moment package itself, so the real one stands in:
- * a test of a date format then checks Moment's output, not a double's.
+ * a test of a date format then checks Moment's output, not a double's. It is
+ * taken from where the obsidian package finds its own, the version its typings
+ * are written for, because this project does not depend on moment itself.
  */
-export const moment = momentLib;
+export const moment = createRequire(require.resolve('obsidian/package.json'))(
+	'moment',
+) as typeof obsidianMoment;
 
 /** A subscriber registered through {@link Events.on}. */
 export type EventCallback = (...args: any[]) => void;
