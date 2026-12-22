@@ -132,8 +132,8 @@ describe('RecordingManager', () => {
 			// capture, and converts the segment into a final part file
 			await waitFor(
 				() =>
-					jest.mocked(mockApp.vault.createBinary).mock.calls.length >
-					0,
+					jest.mocked(mockApp.vault.adapter.rename).mock.calls
+						.length > 0,
 			);
 
 			// The flush wrote a raw recorder-container segment...
