@@ -9,7 +9,7 @@
  * @module tests/unit/multiWindowDomEvents.test
  */
 
-import { Component } from 'obsidian';
+import { Component, Events } from 'obsidian';
 import type { App, WorkspaceLeaf } from 'obsidian';
 import { registerDomEventOnAllWindows } from 'src/utils/multiWindowDomEvents';
 import { partialPlugin } from '../helpers/obsidianMock';
@@ -24,11 +24,11 @@ interface WindowLike {
 /**
  * A faithful plugin/app double: a real Component (so addChild/removeChild and
  * registerDomEvent behave like Obsidian's, attaching and detaching listeners
- * for real) plus a workspace that records its window-open/close callbacks and
+ * for real) plus a workspace that delivers its window-open/close events and
  * iterates a configurable set of already-open leaves.
  */
 class FakePlugin extends Component {
-	readonly windowListeners: Record<string, (win: WindowLike) => void> = {};
+	private readonly windowEvents = new Events();
 	readonly app: App;
 
 	constructor(preOpenDocs: Document[]) {
@@ -43,17 +43,15 @@ class FakePlugin extends Component {
 				iterateAllLeaves: (cb: (leaf: WorkspaceLeaf) => void): void => {
 					leaves.forEach(cb);
 				},
-				on: (name: string, cb: (win: WindowLike) => void): object => {
-					this.windowListeners[name] = cb;
-					return {};
-				},
+				on: (name: string, cb: (win: WindowLike) => void): object =>
+					this.windowEvents.on(name, cb as () => void),
 			},
 		}).app;
 	}
 
 	/** Fires a recorded workspace window event, as Obsidian would. */
 	emit(name: 'window-open' | 'window-close', doc: Document): void {
-		this.windowListeners[name]?.({ doc });
+		this.windowEvents.trigger(name, { doc });
 	}
 }
 

@@ -59,8 +59,13 @@ export const moment = momentLib;
 /** A subscriber registered through {@link Events.on}. */
 export type EventCallback = (...args: any[]) => void;
 
-/** Handle returned by {@link Events.on}, accepted by offref. */
+/**
+ * Handle returned by {@link Events.on}, accepted by offref. It carries the
+ * object it came from, as Obsidian's does, because registerEvent is handed
+ * nothing else to unsubscribe through.
+ */
 export interface EventRef {
+	source: Events;
 	name: string;
 	callback: EventCallback;
 }
@@ -82,7 +87,7 @@ export class Events {
 		const set = this.handlers.get(name) ?? new Set<EventCallback>();
 		set.add(callback);
 		this.handlers.set(name, set);
-		return { name, callback };
+		return { source: this, name, callback };
 	}
 
 	off(name: string, callback: EventCallback): void {
@@ -108,11 +113,17 @@ export class Events {
 	/**
 	 * How many handlers are listening, for a test asserting that a component
 	 * unsubscribed on unload.
-	 * @param name - Event name
+	 * @param name - Event name, or nothing to count every event
 	 * @returns Number of live handlers
 	 */
-	countHandlers(name: string): number {
-		return this.handlers.get(name)?.size ?? 0;
+	countHandlers(name?: string): number {
+		if (name !== undefined) {
+			return this.handlers.get(name)?.size ?? 0;
+		}
+		return [...this.handlers.values()].reduce(
+			(total, set) => total + set.size,
+			0,
+		);
 	}
 }
 
@@ -120,13 +131,125 @@ export { addObsidianDomExtensions } from './domExtensions';
 import { addObsidianDomExtensions } from './domExtensions';
 
 /**
- * Mock Plugin class.
+ * Mock Component: the lifecycle the real Plugin, views and render children
+ * all inherit.
+ *
+ * The unload order is Obsidian's, and teardown code depends on it: the
+ * children first, then everything registered, last registered first, and
+ * onunload after all of it. A component that was never loaded, or was unloaded
+ * already, unloads nothing.
  */
-export class Plugin {
+export class Component {
+	private loaded = false;
+	private readonly children: Component[] = [];
+	private readonly registrations: Array<() => void> = [];
+
+	/**
+	 * Loads this component and its children. It counts as loaded before onload
+	 * runs, so one whose onload throws, or has not finished, still unloads.
+	 * @returns What onload returned, which for a plugin is a promise
+	 */
+	load(): void | Promise<void> {
+		if (this.loaded) {
+			return;
+		}
+		this.loaded = true;
+		const result = this.onload();
+		this.children.forEach((child) => void child.load());
+		return result;
+	}
+
+	onload(): void | Promise<void> {
+		// Overridden by subclasses
+	}
+
+	unload(): void {
+		if (!this.loaded) {
+			return;
+		}
+		this.loaded = false;
+		while (this.children.length > 0) {
+			this.children.pop()?.unload();
+		}
+		while (this.registrations.length > 0) {
+			this.registrations.pop()?.();
+		}
+		this.onunload();
+	}
+
+	onunload(): void {
+		// Overridden by subclasses
+	}
+
+	addChild<T extends Component>(child: T): T {
+		this.children.push(child);
+		if (this.loaded) {
+			void child.load();
+		}
+		return child;
+	}
+
+	removeChild<T extends Component>(child: T): T {
+		const index = this.children.indexOf(child);
+		if (index >= 0) {
+			this.children.splice(index, 1);
+		}
+		child.unload();
+		return child;
+	}
+
+	register(cb: () => void): void {
+		this.registrations.push(cb);
+	}
+
+	/**
+	 * Unsubscribes an event handler on unload.
+	 * @param ref - Handle returned by an Events.on call
+	 */
+	registerEvent(ref: EventRef): void {
+		this.register(() => {
+			ref.source.offref(ref);
+		});
+	}
+
+	registerDomEvent(
+		el: EventTarget,
+		type: string,
+		callback: EventListenerOrEventListenerObject,
+		options?: boolean | AddEventListenerOptions,
+	): void {
+		// Faithful enough for tests: attach the listener and auto-remove it on
+		// unload, so delegated handlers actually fire when events are dispatched.
+		// The options travel to both calls, as they do in Obsidian: a capture
+		// listener is only removed by a call that names capture as well.
+		if (el && typeof el.addEventListener === 'function') {
+			el.addEventListener(type, callback, options);
+			this.register(() => {
+				el.removeEventListener(type, callback, options);
+			});
+		}
+	}
+
+	registerInterval(id: number): number {
+		// Obsidian clears the interval on unload and hands the id back, so a
+		// caller can write `this.registerInterval(window.setInterval(...))`.
+		this.register(() => {
+			window.clearInterval(id);
+		});
+		return id;
+	}
+}
+
+/**
+ * Mock Plugin: a Component over an app, recording what the plugin registered
+ * so a test can find it and run it.
+ */
+export class Plugin extends Component {
 	app: App;
 	manifest: PluginManifest;
 
 	constructor(app: App, manifest: PluginManifest) {
+		super();
 		this.app = app;
 		this.manifest = manifest;
 	}
@@ -228,42 +351,36 @@ export class Plugin {
 		this.editorExtensions.push(extension);
 	}
 
+	/** Reading-view post-processors the plugin registered, in order. */
+	readonly markdownPostProcessors: unknown[] = [];
+
+	registerMarkdownPostProcessor(processor: unknown): void {
+		this.markdownPostProcessors.push(processor);
+	}
+
 	addStatusBarItem(): HTMLElement {
 		const el = addObsidianDomExtensions(document.createElement('div'));
 		this.statusBarItems.push(el);
 		return el;
 	}
 
-	registerInterval(id: number): number {
+	override registerInterval(id: number): number {
 		this.registeredIntervals.push(id);
-		return id;
+		return super.registerInterval(id);
 	}
 
 	/**
-	 * Records an event registration so a test can assert the plugin releases
-	 * it. The real Plugin unsubscribes these on unload; so does this one.
+	 * Records an event registration, on top of releasing it on unload, so a
+	 * test can assert what was hooked up.
 	 * @param ref - Handle returned by an Events.on call
-	 * @returns The same handle, as the real API does
 	 */
-	registerEvent(ref: EventRef): EventRef {
+	override registerEvent(ref: EventRef): void {
 		this.registeredEvents.push(ref);
-		return ref;
+		super.registerEvent(ref);
 	}
 
 	/** Event handles passed to {@link registerEvent}, in order. */
 	readonly registeredEvents: EventRef[] = [];
-
-	/**
-	 * Records a teardown callback. The real Plugin runs these as it unloads;
-	 * a test that unloads the plugin runs them from here.
-	 * @param callback - What to run on unload
-	 */
-	register(callback: () => void): void {
-		this.registeredCleanups.push(callback);
-	}
-
-	/** Callbacks passed to {@link register}, in order. */
-	readonly registeredCleanups: Array<() => void> = [];
 
 	async loadData(): Promise<unknown> {
 		return {};
@@ -1210,100 +1327,6 @@ export class Menu {
 			);
 		}
 		item.click();
-	}
-}
-
-/**
- * Mock Component class mirroring Obsidian's load/unload child tree.
- * Faithful enough for embed controllers: addChild loads the child when the
- * parent is loaded, removeChild unloads it, and register callbacks fire on
- * unload.
- */
-export class Component {
-	private loaded = false;
-	private readonly children: Component[] = [];
-	private readonly registrations: Array<() => void> = [];
-
-	load(): void {
-		if (this.loaded) {
-			return;
-		}
-		this.loaded = true;
-		this.onload();
-		this.children.forEach((child) => child.load());
-	}
-
-	onload(): void {
-		// Overridden by subclasses
-	}
-
-	unload(): void {
-		if (!this.loaded) {
-			return;
-		}
-		this.loaded = false;
-		while (this.children.length > 0) {
-			this.children.pop()?.unload();
-		}
-		this.onunload();
-		this.registrations.forEach((cb) => cb());
-		this.registrations.length = 0;
-	}
-
-	onunload(): void {
-		// Overridden by subclasses
-	}
-
-	addChild<T extends Component>(child: T): T {
-		this.children.push(child);
-		if (this.loaded) {
-			child.load();
-		}
-		return child;
-	}
-
-	removeChild<T extends Component>(child: T): T {
-		const index = this.children.indexOf(child);
-		if (index >= 0) {
-			this.children.splice(index, 1);
-		}
-		child.unload();
-		return child;
-	}
-
-	register(cb: () => void): void {
-		this.registrations.push(cb);
-	}
-
-	registerEvent(_eventRef: unknown): void {
-		// Mock implementation
-	}
-
-	registerDomEvent(
-		el: EventTarget,
-		type: string,
-		callback: EventListenerOrEventListenerObject,
-		options?: boolean | AddEventListenerOptions,
-	): void {
-		// Faithful enough for tests: attach the listener and auto-remove it on
-		// unload, so delegated handlers actually fire when events are dispatched.
-		// The options travel to both calls, as they do in Obsidian: a capture
-		// listener is only removed by a call that names capture as well.
-		if (el && typeof el.addEventListener === 'function') {
-			el.addEventListener(type, callback, options);
-			this.register(() => {
-				el.removeEventListener(type, callback, options);
-			});
-		}
-	}
-
-	registerInterval(id: number): number {
-		// Obsidian clears the interval on unload and hands the id back, so a
-		// caller can write `this.registerInterval(window.setInterval(...))`.
-		this.register(() => {
-			window.clearInterval(id);
-		});
-		return id;
 	}
 }
 

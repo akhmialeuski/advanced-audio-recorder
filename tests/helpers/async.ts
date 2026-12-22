@@ -23,6 +23,24 @@ export interface WaitForOptions {
 	message?: string;
 }
 
+/** A promise a test settles itself, for work it wants to hold in flight. */
+export interface Deferred<T> {
+	promise: Promise<T>;
+	resolve: (value: T) => void;
+}
+
+/**
+ * Creates a promise that stays pending until the test answers it.
+ * @returns The promise and what resolves it
+ */
+export function deferred<T>(): Deferred<T> {
+	let resolve: (value: T) => void = () => undefined;
+	const promise = new Promise<T>((settle) => {
+		resolve = settle;
+	});
+	return { promise, resolve };
+}
+
 /**
  * Yields one macrotask turn, letting already-resolved promise chains run.
  * @returns A promise that resolves on the next timer turn

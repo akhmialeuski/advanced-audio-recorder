@@ -88,6 +88,44 @@ describe('Component children', () => {
 	});
 });
 
+describe('the order a Component unloads in', () => {
+	it('runs children, then registrations from the last one, then onunload', () => {
+		const { parent, child } = createSut();
+		const order: string[] = [];
+		child.register(() => order.push('child'));
+		parent.register(() => order.push('first registered'));
+		parent.register(() => order.push('last registered'));
+		jest.spyOn(parent, 'onunload').mockImplementation(() => {
+			order.push('onunload');
+		});
+
+		parent.unload();
+
+		expect(order).toEqual([
+			'child',
+			'last registered',
+			'first registered',
+			'onunload',
+		]);
+	});
+
+	it('still unloads a component whose onload threw', () => {
+		const component = new Component();
+		const cleanup = jest.fn();
+		jest.spyOn(component, 'onload').mockImplementation(() => {
+			component.register(cleanup);
+			throw new Error('load failed');
+		});
+		expect(() => {
+			component.load();
+		}).toThrow('load failed');
+
+		component.unload();
+
+		expect(cleanup).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('Component.registerDomEvent', () => {
 	it('delivers events to the listener while loaded', () => {
 		const { child } = createSut();

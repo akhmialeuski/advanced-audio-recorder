@@ -16,7 +16,11 @@ import { createFile } from '../helpers/createApp';
 import { allEls, el, textOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
-import { asMockPlugin, asMockVault } from '../helpers/obsidianMock';
+import {
+	asMockPlugin,
+	asMockVault,
+	startPlugin,
+} from '../helpers/obsidianMock';
 import { SHIPPED_PROFILES_GIVEN } from '../helpers/settingsFixtures';
 import { modalInstances } from '../mocks/obsidian';
 import { ReleaseNotesModal } from 'src/ui/ReleaseNotesModal';
@@ -265,11 +269,11 @@ function createPlugin(
 }
 
 /**
- * Runs plugin.onload while advancing the retry timer, so loads that
+ * Loads the plugin while advancing the retry timer, so loads that
  * hit the retry path resolve under fake timers.
  */
 async function onloadWithTimers(plugin: AudioRecorderPlugin): Promise<void> {
-	const promise = plugin.onload();
+	const promise = startPlugin(plugin);
 	await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
 	await promise;
 }
@@ -1690,7 +1694,7 @@ describe('AudioRecorderPlugin transcription queue', () => {
 	// would store it back over the change.
 	it('lets an action draw the open settings tab again', async () => {
 		const { plugin } = createPlugin([null]);
-		await plugin.onload();
+		await startPlugin(plugin);
 		const tab = at(asMockPlugin(plugin).settingTabs, 0);
 		const update = jest.spyOn(
 			tab as unknown as { update(): void },
@@ -1742,7 +1746,7 @@ describe('AudioRecorderPlugin announcing what changed', () => {
 	 * @param plugin - The plugin to load
 	 */
 	async function settle(plugin: AudioRecorderPlugin): Promise<void> {
-		await plugin.onload();
+		await startPlugin(plugin);
 		await Promise.resolve();
 		await Promise.resolve();
 	}

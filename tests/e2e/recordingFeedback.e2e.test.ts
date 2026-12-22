@@ -254,7 +254,7 @@ describe('the status bar during a recording', () => {
 	// must not reach back into a status bar the plugin has torn down.
 	it('shows nothing of a save that reports after the plugin unloaded', async () => {
 		const plugin = await loadRecording();
-		plugin.onunload();
+		plugin.unload();
 
 		reportSave({ percent: 40, description: 'Assembling audio...' });
 

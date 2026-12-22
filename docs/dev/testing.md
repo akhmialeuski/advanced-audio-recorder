@@ -33,7 +33,7 @@ there is no argument to have, and `scripts/layer-check.mjs` (run in CI, or
 `npm run test:layers`) fails the build naming the file and its count.
 
 An e2e test loads `src/main.ts` and goes through the plugin's own entry points:
-`onload()`, a registered command, a ribbon click. `tests/e2e/pluginLifecycle.e2e.test.ts`
+loading it, a registered command, a ribbon click. `tests/e2e/pluginLifecycle.e2e.test.ts`
 is the reference.
 
 ## 2. One behaviour per test, Arrange / Act / Assert
@@ -216,6 +216,13 @@ options, and the first is usually the better one:
     every file-action command is a checkCallback over it, so no e2e test could
     invoke any of them at all. A journey the suite cannot reach reads as a
     journey nobody wrote a test for.
+
+A plugin is loaded with `loadPlugin()` (`tests/helpers/pluginHarness.ts`) or
+`startPlugin()` and unloaded with `plugin.unload()`, never through `onload()`
+and `onunload()` directly. The mock `Plugin` is a `Component`, as the real one
+is, so `unload()` also releases the events, intervals and callbacks the plugin
+registered, in Obsidian's order, and does nothing to a plugin that was never
+loaded.
 
 The mock has its own tests, under `tests/unit/mocks/`. A double complex enough
 to be wrong is complex enough to test.

@@ -81,6 +81,17 @@ export function asMockPlugin(plugin: Plugin): MockPlugin {
 }
 
 /**
+ * Loads a plugin the way Obsidian does: through load(), which is what makes a
+ * later unload() run anything. Calling onload() directly leaves a plugin that
+ * was never loaded, and unloading that is a no-op.
+ * @param plugin - The plugin to load
+ * @returns Settles as its onload does
+ */
+export async function startPlugin(plugin: Plugin): Promise<void> {
+	await asMockPlugin(plugin).load();
+}
+
+/**
  * A partial stand-in typed as the App the code under test expects.
  *
  * Sugar over {@link partial} for the type nearly every suite needs one of.

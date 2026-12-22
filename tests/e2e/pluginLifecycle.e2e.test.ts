@@ -14,7 +14,7 @@
 
 import { COMMAND_IDS } from 'src/constants';
 import { at } from '../helpers/assertions';
-import { asMockPlugin } from '../helpers/obsidianMock';
+import { asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { setPlatform } from '../helpers/platform';
 import { showDeviceSelectionModal } from 'src/ui/DeviceSelectionModal';
 import { RecordingManager } from 'src/recording/RecordingManager';
@@ -457,7 +457,7 @@ describe('unloading the plugin', () => {
 	it('releases the recorder and the player registrar', async () => {
 		const { plugin } = await loadPlugin();
 
-		plugin.onunload();
+		plugin.unload();
 
 		expect(recorder().cleanup).toHaveBeenCalledTimes(1);
 	});
@@ -466,7 +466,7 @@ describe('unloading the plugin', () => {
 		const { plugin } = await loadPlugin();
 		const mock = asMockPlugin(plugin);
 
-		plugin.onunload();
+		plugin.unload();
 
 		// A plugin that unloads mid-recording must not leave a red dot behind.
 		expect(at(mock.ribbonIcons, 0).el.classList).not.toContain(
@@ -478,10 +478,10 @@ describe('unloading the plugin', () => {
 	it('can be unloaded twice without complaint', async () => {
 		const { plugin } = await loadPlugin();
 
-		plugin.onunload();
+		plugin.unload();
 
 		expect(() => {
-			plugin.onunload();
+			plugin.unload();
 		}).not.toThrow();
 	});
 });
@@ -499,7 +499,7 @@ describe('loading the plugin when its stored settings are unusable', () => {
 		const persistence = plugin as unknown as Record<string, unknown>;
 		persistence.loadData = loadData;
 		persistence.saveData = jest.fn().mockResolvedValue(undefined);
-		await plugin.onload();
+		await startPlugin(plugin);
 		return plugin;
 	}
 
@@ -569,7 +569,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 		const { plugin } = await loadPlugin();
 		recorder().getStatus.mockReturnValue(RecordingStatus.Recording);
 
-		plugin.onunload();
+		plugin.unload();
 
 		expect(recorder().cleanup).toHaveBeenCalledTimes(1);
 	});
@@ -585,7 +585,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 			0,
 		)[2];
 		const mock = asMockPlugin(plugin);
-		plugin.onunload();
+		plugin.unload();
 
 		onStatusChange(RecordingStatus.Recording);
 
@@ -612,7 +612,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 		const onSaved = at(jest.mocked(RecordingManager).mock.calls, 0)[5] as (
 			saved: RecordingSaveResult,
 		) => void;
-		plugin.onunload();
+		plugin.unload();
 
 		onSaved({
 			audioPaths: ['Recordings/take.webm'],

@@ -10,7 +10,7 @@
 import { App } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
 import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
-import { asMockApp, asMockPlugin } from '../helpers/obsidianMock';
+import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
@@ -255,7 +255,7 @@ describe('loading a data.json that holds API keys in plain text', () => {
 		const saveData = jest.fn().mockRejectedValue(new Error('EACCES'));
 		persistence.saveData = saveData;
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
-		await plugin.onload();
+		await startPlugin(plugin);
 		expect(keychainNotices()).toEqual([]);
 
 		saveData.mockResolvedValue(undefined);
@@ -300,7 +300,7 @@ describe('loading while data.json cannot be used', () => {
 		const saveData = jest.fn().mockResolvedValue(undefined);
 		persistence.saveData = saveData;
 
-		await plugin.onload();
+		await startPlugin(plugin);
 
 		expect(keychainOf(app).listSecrets()).toEqual([]);
 		expect(saveData).not.toHaveBeenCalled();

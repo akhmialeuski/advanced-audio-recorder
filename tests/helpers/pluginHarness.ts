@@ -2,7 +2,7 @@
  * Loading the plugin the way Obsidian loads it.
  *
  * Every e2e suite starts the same way - construct the plugin over a manifest,
- * stand in for the data.json read and write, and await `onload()` - and each
+ * stand in for the data.json read and write, and await its load - and each
  * one used to spell it out. The manifest in particular has to be real enough
  * for `manifest.dir` to name a plugin folder, since that is where the settings
  * backup and the media-kind store live.
@@ -13,6 +13,7 @@ import { App } from 'obsidian';
 import type { PluginManifest } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { partial } from './doubles';
+import { startPlugin } from './obsidianMock';
 
 /** The manifest Obsidian hands a plugin it loaded from disk. */
 export const MANIFEST: PluginManifest = partial<PluginManifest>({
@@ -48,6 +49,6 @@ export async function loadPlugin(
 	const persistence = plugin as unknown as Record<string, unknown>;
 	persistence.loadData = loadData;
 	persistence.saveData = saveData;
-	await plugin.onload();
+	await startPlugin(plugin);
 	return { plugin, app, loadData, saveData };
 }

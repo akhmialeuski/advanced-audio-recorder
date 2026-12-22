@@ -130,7 +130,7 @@ describe('the quick note button', () => {
 		// default device, and released it.
 		const releasedBefore = microphone.trackStop.mock.calls.length;
 
-		plugin.onunload();
+		plugin.unload();
 
 		// The audio had nowhere to go, so the device is released and nothing
 		// is transcribed.
