@@ -27,6 +27,7 @@ import { dedupeTerms } from '../dictionary';
 import {
 	authHeader,
 	HttpError,
+	NO_HTTP_STATUS,
 	requestJson,
 	trimTrailingSlash,
 	uploadTimeoutMs,
@@ -42,9 +43,6 @@ import type {
 	TranscribeOptions,
 	TranscriptionProvider,
 } from './TranscriptionProvider';
-
-/** Status used for failures that never reached an HTTP response. */
-const NO_HTTP_STATUS = 0;
 
 /** The job status that ends the wait with a transcript. */
 const STATUS_COMPLETED = 'completed';

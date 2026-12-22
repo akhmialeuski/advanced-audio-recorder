@@ -163,8 +163,11 @@ export function inferenceTimeoutMs(
 	);
 }
 
-/** Status used for errors that never reached an HTTP response (transport/timeout). */
-const NO_HTTP_STATUS = 0;
+/**
+ * Status of a failure that no HTTP response stands behind: a transport error,
+ * a timeout, or an answer whose body says what its status does not.
+ */
+export const NO_HTTP_STATUS = 0;
 
 /** Maximum length of a response-body excerpt embedded in an error message. */
 const ERROR_BODY_EXCERPT_LENGTH = 500;

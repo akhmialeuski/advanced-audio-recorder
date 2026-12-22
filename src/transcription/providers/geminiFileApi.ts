@@ -18,6 +18,7 @@ import {
 import {
 	authHeader,
 	HttpError,
+	NO_HTTP_STATUS,
 	requestJson,
 	requestRaw,
 	trimTrailingSlash,
@@ -50,9 +51,6 @@ export interface GeminiFile {
 	/** Processing state: PROCESSING, ACTIVE, or FAILED. */
 	state: string;
 }
-
-/** Status used for failures that never reached an HTTP response. */
-const NO_HTTP_STATUS = 0;
 
 const FILE_STATE_ACTIVE = 'ACTIVE';
 const FILE_STATE_PROCESSING = 'PROCESSING';
