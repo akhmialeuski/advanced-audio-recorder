@@ -1459,8 +1459,8 @@ export class TranscriptionService {
 			// silently inconsistent speaker labels.
 			new Notice(
 				'Recording was split into parts for this engine; speaker labels may ' +
-					'differ between parts. Use Deepgram or split the recording for ' +
-					'consistent speakers.',
+					'differ between parts. For consistent speakers, use an engine ' +
+					'that takes a longer recording whole.',
 			);
 		}
 		return prepared;

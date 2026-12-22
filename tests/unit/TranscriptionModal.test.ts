@@ -1339,21 +1339,8 @@ describe('TranscriptionModal running the job', () => {
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 	});
 
-	it('comes back into view when a minimized run fails', async () => {
-		// A notice alone would leave the failure unexplained behind a status
-		// bar the user has stopped watching.
-		transcriber.transcribe.mockResolvedValue({
-			status: 'failed',
-			message: 'no network',
-		});
-		const { internals } = openRunnable();
-		internals.minimize();
-
-		await internals.startRun(true);
-
-		expect(internals.minimized).toBe(false);
-	});
-
+	// A notice alone would leave a failure unexplained behind a status bar the
+	// user has stopped watching.
 	describe('that ends while the dialog is minimized', () => {
 		/** A run minimized after it began, and what ends it. */
 		function minimizedRun(): {
