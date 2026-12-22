@@ -90,8 +90,12 @@ export interface SettingsSectionContext {
 	save: () => Promise<void>;
 	/** Re-renders the whole tab (used after a value that shows/hides others). */
 	rerender: () => void;
-	/** Schedules a debounced persist (used by text inputs). */
-	saveDebounced: () => void;
+	/**
+	 * Schedules a debounced persist (used by text inputs). Takes the name of
+	 * the field and how to write its text again, for a surface whose settings
+	 * can be replaced before the persist runs.
+	 */
+	saveDebounced: (field: string, write: () => void) => void;
 	/**
 	 * Called after any control writes a new value, before the value is
 	 * persisted. For a surface that renders something derived from the whole
@@ -170,7 +174,9 @@ export function addText(
 			}
 			config.set(value);
 			ctx.onValueChanged?.();
-			ctx.saveDebounced();
+			ctx.saveDebounced(config.name, () => {
+				config.set(value);
+			});
 		});
 		if (config.disabled) {
 			text.setDisabled(true);

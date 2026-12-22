@@ -152,6 +152,10 @@ const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
 	channelLimits: new Map(),
 };
 
+/** Fields that hold a caret, which a redraw of the tab would throw out. */
+const TEXT_FIELD_SELECTOR =
+	'textarea, input:not([type="checkbox"], [type="range"], [type="color"])';
+
 /** A field of a profile its page edits as text. */
 type ProfileTextField = 'body' | 'routeTag' | 'routeFolder';
 
@@ -235,7 +239,30 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 */
 	private readonly saveTextSettingDebounced = debounce(
 		() => {
-			void this.plugin.saveSettings();
+			void this.saveTextEdits();
+		},
+		TEXT_SETTING_SAVE_DEBOUNCE_MS,
+		true,
+	);
+
+	/**
+	 * Text typed and not on disk yet, by field: how to write it into the live
+	 * settings again. Settings that arrive from outside replace the object the
+	 * text was typed into, and with it the text.
+	 */
+	private readonly unsavedText = new Map<string, () => void>();
+
+	/** The text field a redraw is waiting for the user to leave. */
+	private redrawWaitsFor: Element | null = null;
+
+	/**
+	 * Draws the tab again shortly after a text field was left. Not at once: a
+	 * field is often left by clicking another control, and a redraw between
+	 * the press and the release of that click would swallow it.
+	 */
+	private readonly redrawSoon = debounce(
+		() => {
+			this.redraw();
 		},
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
 		true,
@@ -590,11 +617,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	): void | Promise<void> {
 		const option = this.presetOptionFor(key);
 		if (option) {
-			return this.writePresetOption(option, value);
+			return this.writePresetOption(key, option, value);
 		}
 		const field = this.profileTextFieldFor(key);
 		if (field) {
-			this.writeProfileText(field, String(value));
+			this.writeProfileText(key, field, String(value));
 			return;
 		}
 		const source = this.profileFieldFor(key, this.profileNotes);
@@ -681,7 +708,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (this.debouncedControlKeys.has(key)) {
 			// A text field changes on every keystroke. The value is live in
 			// memory either way; only the write to disk waits.
-			this.saveTextSettingDebounced();
+			this.saveControlTextLater(key, value);
 			return;
 		}
 		const saved = this.plugin.saveSettings();
@@ -808,10 +835,12 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	/**
 	 * Writes a text field of a profile as it is typed, checking a template
 	 * again when its body changed.
+	 * @param key - The control key the text came from
 	 * @param field - The profile, undefined when it is gone, and the field
 	 * @param text - The text typed
 	 */
 	private writeProfileText(
+		key: string,
 		field: { profile: Profile | undefined; name: ProfileTextField },
 		text: string,
 	): void {
@@ -823,7 +852,91 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		}
 		// The body is a text area, so this fires per keystroke: the value is
 		// live in memory either way, only the write to disk waits.
+		this.saveControlTextLater(key, text);
+	}
+
+	/**
+	 * Saves text typed into a control once the typing pauses.
+	 * @param key - The control key
+	 * @param value - The value the control produced, already written
+	 */
+	private saveControlTextLater(key: string, value: unknown): void {
+		this.saveTextLater(key, () => {
+			void this.setControlValue(key, value);
+		});
+	}
+
+	/**
+	 * Saves text once the typing pauses, and keeps how to write it again until
+	 * it is saved.
+	 * @param field - Names the field, so its latest text replaces the earlier
+	 * @param write - Writes the text into the live settings
+	 */
+	private saveTextLater(field: string, write: () => void): void {
+		this.unsavedText.set(field, write);
 		this.saveTextSettingDebounced();
+	}
+
+	/**
+	 * Saves the text typed so far. It counts as unsaved until the save is
+	 * through, and text typed meanwhile keeps counting after it.
+	 */
+	private async saveTextEdits(): Promise<void> {
+		const saving = [...this.unsavedText];
+		await this.plugin.saveSettings();
+		for (const [field, write] of saving) {
+			if (this.unsavedText.get(field) === write) {
+				this.unsavedText.delete(field);
+			}
+		}
+	}
+
+	/**
+	 * Holds the save of text just typed while the settings are read again from
+	 * disk. The settings it would write are about to be replaced, and written
+	 * now they would replace what is being read.
+	 */
+	holdTextEdits(): void {
+		this.saveTextSettingDebounced.cancel();
+	}
+
+	/**
+	 * Writes the text not saved yet into the live settings, and saves it after
+	 * the usual pause. Called once a read replaced them.
+	 */
+	restoreTextEdits(): void {
+		const writes = [...this.unsavedText.values()];
+		for (const write of writes) {
+			write();
+		}
+		if (writes.length > 0) {
+			this.saveTextSettingDebounced();
+		}
+	}
+
+	/**
+	 * Draws the tab again for settings that changed outside it. While a text
+	 * field has the focus the redraw waits until the user leaves it, because
+	 * drawing it again would take the caret and the text not committed yet.
+	 */
+	redraw(): void {
+		const { activeElement } = this.containerEl.ownerDocument;
+		if (!activeElement?.matches(TEXT_FIELD_SELECTOR)) {
+			this.update();
+			return;
+		}
+		if (this.redrawWaitsFor === activeElement) {
+			return;
+		}
+		this.redrawWaitsFor = activeElement;
+		activeElement.addEventListener(
+			'blur',
+			() => {
+				this.redrawWaitsFor = null;
+				this.redrawSoon();
+			},
+			{ once: true },
+		);
 	}
 
 	/**
@@ -852,10 +965,12 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * typing to stop before it reaches the disk; any other row is saved and
 	 * the page read again, since an engine picked changes the models the row
 	 * under it offers.
+	 * @param key - The control key of the row
 	 * @param option - The option and its preset
 	 * @param value - What the row's control produced
 	 */
 	private writePresetOption(
+		key: string,
 		option: { param: string; preset: Profile | undefined },
 		value: unknown,
 	): void | Promise<void> {
@@ -868,7 +983,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				value,
 			);
 		if (typed) {
-			this.saveTextSettingDebounced();
+			this.saveControlTextLater(key, value);
 			return;
 		}
 		return this.commit();
@@ -1172,15 +1287,21 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					initial: profile.name,
 					rejection: (name) => rejection(id, name),
 					onSubmit: (name) => {
+						// Found again: settings that arrived while the dialog
+						// was open hold a profile object of their own.
+						const renamed = findProfile(ofKind(), id);
+						if (!renamed) {
+							return;
+						}
 						// A preset names a profile by its name, so the ones
 						// naming this one follow it to the new name.
 						followProfileInPresets(
 							this.plugin.settings.profiles,
 							kindId,
-							profile.name,
+							renamed.name,
 							name,
 						);
-						profile.name = name;
+						renamed.name = name;
 						void this.commit().then(() => {
 							// The page is addressed by the name it just lost,
 							// so it cannot stay open on it.
@@ -1293,10 +1414,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					? appendTextToNote(this.app.vault, note, profile.body)
 					: Promise.resolve();
 				void moved.then(
-					() => {
-						this.profileText.bindNote(profile, path);
-						return this.commit();
-					},
+					() => this.bindLiveProfile(profile.id, path),
 					(error: unknown) => {
 						// Pointed at the note without the text, the profile
 						// would lose it, so it stays as it is.
@@ -1311,6 +1429,21 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				);
 			},
 		}).open();
+	}
+
+	/**
+	 * Points a profile at a note after a question about it was answered. The
+	 * profile is found again by its id: settings that arrived while the
+	 * question was open hold a profile object of their own.
+	 * @param id - The profile
+	 * @param path - The note's vault path
+	 */
+	private bindLiveProfile(id: string, path: string): Promise<void> {
+		const profile = findProfile(this.plugin.settings.profiles, id);
+		if (profile) {
+			this.profileText.bindNote(profile, path);
+		}
+		return this.commit();
 	}
 
 	/**
@@ -1393,15 +1526,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		host: HTMLElement,
 		render: (ctx: SettingsSectionContext) => void,
 	): void {
+		const { plugin } = this;
 		const draw = (): void => {
 			host.empty();
 			render({
 				containerEl: host,
-				settings: this.plugin.settings,
+				// Asked per use: a reload replaces the settings under a block
+				// that is still on screen.
+				get settings(): AudioRecorderSettings {
+					return plugin.settings;
+				},
 				save: () => this.plugin.saveSettings(),
 				rerender: draw,
-				saveDebounced: () => {
-					this.saveTextSettingDebounced();
+				saveDebounced: (field, write) => {
+					this.saveTextLater(field, write);
 				},
 			});
 		};
@@ -1517,6 +1655,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				// value it writes is one the encoder accepts and the next
 				// fill has nothing left to move.
 				onSettled: (bitrate) => {
+					// The probe answered for settings a reload has replaced;
+					// the redraw that follows asks again for the new ones.
+					if (this.plugin.settings !== settings) {
+						return;
+					}
 					settings.bitrate = bitrate;
 					void this.commit();
 				},
@@ -1528,7 +1671,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				},
 			});
 			dropdown.onChange(async (value) => {
-				settings.bitrate = parseInt(value, 10);
+				this.plugin.settings.bitrate = parseInt(value, 10);
 				// The summary row beneath reads this, so the tree is rebuilt
 				// rather than patched.
 				await this.commit();

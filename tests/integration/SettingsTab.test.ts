@@ -56,6 +56,7 @@ import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import {
 	rowButton,
 	rowDescription,
+	rowInput,
 	rowOptionValues,
 	rowSecretId,
 	rowSelect,
@@ -2193,6 +2194,21 @@ describe('AudioRecorderSettingTab', () => {
 					expect(saveSettingsMock).toHaveBeenCalledTimes(1);
 				});
 
+				it('points the profile of settings that arrived while the question was open', async () => {
+					await pickOverTyped('- Argo');
+					const arrived = {
+						...mockSettings,
+						profiles: mockSettings.profiles.map((stored) => ({
+							...stored,
+						})),
+					};
+					tab.plugin.settings = arrived;
+
+					await answer('Use the note');
+
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
+				});
+
 				it('keeps the typed text when the question is cancelled', async () => {
 					const profile = await pickOverTyped('- Argo');
 
@@ -2905,6 +2921,30 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 
 		expect(lastPrompt().initial).toBe('Legal');
 		expect(lastPrompt().confirmText).toBe('Rename');
+	});
+
+	it('renames the profile of settings that arrived while the dialog was open', async () => {
+		profileAction('Legal', 'Rename profile')();
+		const arrived = {
+			...mockSettings,
+			profiles: mockSettings.profiles.map((profile) => ({ ...profile })),
+		};
+		tab.plugin.settings = arrived;
+
+		lastPrompt().onSubmit('Contracts');
+		await tick();
+
+		expect(at(glossaries(arrived), 0).name).toBe('Contracts');
+	});
+
+	it('leaves the settings alone when the profile being renamed is gone by then', async () => {
+		profileAction('Legal', 'Rename profile')();
+		tab.plugin.settings = { ...mockSettings, profiles: [] };
+
+		lastPrompt().onSubmit('Contracts');
+		await tick();
+
+		expect(saveSettings).not.toHaveBeenCalled();
 	});
 
 	it('stores the new name and leaves the page it just renamed', async () => {
@@ -3782,6 +3822,33 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		expect(mockSettings.bitrate).toBe(24000);
 	});
 
+	it('does not move the bitrate of settings that arrived during the probe', async () => {
+		// The answer is about the format that was replaced.
+		acceptBitratesFrom(64000);
+		mockSettings.recordingFormat = 'm4a';
+		mockSettings.bitrate = 24000;
+		bitrateRow();
+		const arrived = { ...mockSettings, recordingFormat: 'webm' };
+		tab.plugin.settings = arrived;
+
+		await tick();
+		await tick();
+
+		expect(arrived.bitrate).toBe(24000);
+	});
+
+	it('stores a picked bitrate in settings that arrived under the open row', async () => {
+		const dropdown = await probedBitrateRow();
+		const arrived = { ...mockSettings };
+		tab.plugin.settings = arrived;
+
+		dropdown.value = '192000';
+		dropdown.dispatchEvent(new Event('change'));
+		await tick();
+
+		expect(arrived.bitrate).toBe(192000);
+	});
+
 	it('offers only the bitrates this device can encode', async () => {
 		// The AAC case: WebCodecs hands the limit to the platform encoder, so
 		// only a probe can say where it lies. The values it refuses leave the
@@ -4110,5 +4177,61 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 
 		expect(settings.deepgramApiKeySecret).toBe('');
 		expect(settings.deepgramApiKey).toBe('');
+	});
+});
+
+describe('AudioRecorderSettingTab text typed while settings arrive', () => {
+	/** The open tab over the given settings, on a desktop. */
+	function createSut(
+		settings: AudioRecorderSettings,
+	): AudioRecorderSettingTab {
+		useDesktopPlatform();
+		const tab = tabOver(settings);
+		openSettingTab(tab);
+		return tab;
+	}
+
+	it.each([
+		{
+			name: 'a declared field',
+			row: 'File prefix',
+			stored: (settings: AudioRecorderSettings) => settings.filePrefix,
+		},
+		{
+			name: 'a field of the local engine',
+			row: 'Model path',
+			stored: (settings: AudioRecorderSettings) =>
+				settings.localWhisperModelPath,
+		},
+	])('is written again into them from $name', ({ row, stored }) => {
+		const tab = createSut({
+			...defaultSettings(),
+			transcriptionEnabled: true,
+		});
+		const input = rowInput(settingRow(tab.containerEl, row));
+		input.value = 'typed';
+		input.dispatchEvent(new Event('input'));
+		const arrived = defaultSettings();
+
+		tab.holdTextEdits();
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+		tab.hide();
+
+		expect(stored(arrived)).toBe('typed');
+		expect(tab.plugin.saveSettings).toHaveBeenCalledTimes(1);
+	});
+
+	it('is not written again once it is saved', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'typed');
+		tab.hide();
+		await tick();
+		const arrived = { ...defaultSettings(), filePrefix: 'synced' };
+
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+
+		expect(arrived.filePrefix).toBe('synced');
 	});
 });

@@ -48,6 +48,7 @@ import { ContextMenu } from 'src/actions/ContextMenu';
 import type { ActionServices } from 'src/actions/core/actionServices';
 import type { TFolder } from 'obsidian';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
+import type { AudioRecorderSettingTab } from 'src/settings/SettingsTab';
 
 /**
  * The catalogue the announcement tests run against, named here rather than
@@ -206,6 +207,8 @@ const PLUGIN_DIR = 'config-dir/plugins/advanced-audio-recorder';
 const DATA_PATH = `${PLUGIN_DIR}/data.json`;
 const BACKUP_PATH = `${PLUGIN_DIR}/data.json.bak`;
 const RETRY_DELAY_MS = 250;
+/** Pause after the typing before the settings tab saves text. */
+const TEXT_SAVE_DELAY_MS = 500;
 
 const MANIFEST = {
 	id: 'advanced-audio-recorder',
@@ -714,6 +717,146 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 		expect(loadData).toHaveBeenCalledTimes(2);
 		expect(plugin.settings.filePrefix).toBe('after-sync');
+	});
+
+	describe('new settings in effect', () => {
+		/** The double a mocked manager was built as. */
+		const built = (constructor: unknown): Record<string, jest.Mock> =>
+			at((constructor as jest.Mock).mock.results, 0).value as Record<
+				string,
+				jest.Mock
+			>;
+
+		/** The settings tab, with a spy on its redraw. */
+		const tabOf = (
+			plugin: AudioRecorderPlugin,
+		): { tab: AudioRecorderSettingTab; update: jest.SpyInstance } => {
+			const tab = at(
+				asMockPlugin(plugin).settingTabs,
+				0,
+			) as unknown as AudioRecorderSettingTab;
+			// Read once by Obsidian as the tab is added, for the search.
+			tab.getSettingDefinitions();
+			return { tab, update: jest.spyOn(tab, 'update') };
+		};
+
+		it.each([
+			{
+				name: 'a save here',
+				change: (plugin: AudioRecorderPlugin) => plugin.saveSettings(),
+			},
+			{
+				name: 'a change that arrived by sync',
+				change: (plugin: AudioRecorderPlugin) =>
+					plugin.onExternalSettingsChange(),
+			},
+		])(
+			'reach the recorder and the open players after $name',
+			async ({ change }) => {
+				const { plugin } = createPlugin([
+					{ filePrefix: 'before' },
+					{ filePrefix: 'after' },
+				]);
+				await onloadWithTimers(plugin);
+				await jest.advanceTimersByTimeAsync(0);
+				const refresh = built(EnhancedPlayerRegistrar)['refresh'];
+				const recorder = built(RecordingManager);
+				refresh?.mockClear();
+
+				await change(plugin);
+
+				expect(refresh).toHaveBeenCalledTimes(1);
+				expect(recorder['updateSettings']).toHaveBeenLastCalledWith(
+					plugin.settings,
+				);
+				expect(recorder['stopRecording']).not.toHaveBeenCalled();
+			},
+		);
+
+		it('redraw the settings tab when they arrived from outside', async () => {
+			const { plugin } = createPlugin([{}, { filePrefix: 'after' }]);
+			await onloadWithTimers(plugin);
+			const { update } = tabOf(plugin);
+
+			await plugin.onExternalSettingsChange();
+
+			expect(update).toHaveBeenCalledTimes(1);
+		});
+
+		it('leave the settings tab alone after a save here', async () => {
+			const { plugin } = createPlugin([{}]);
+			await onloadWithTimers(plugin);
+			const { update } = tabOf(plugin);
+
+			await plugin.saveSettings();
+
+			expect(update).not.toHaveBeenCalled();
+		});
+
+		it('keep text typed into the tab before they arrived', async () => {
+			const { plugin, saveData } = createPlugin([
+				{ filePrefix: 'before' },
+				{ filePrefix: 'synced', saveFolder: 'Synced' },
+			]);
+			await onloadWithTimers(plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			saveData.mockClear();
+
+			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
+			await plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(saveData.mock.calls).toEqual([
+				[
+					expect.objectContaining({
+						filePrefix: 'typed',
+						saveFolder: 'Synced',
+					}),
+				],
+			]);
+		});
+
+		it('are not overwritten by text saved while they are being read', async () => {
+			const { plugin, loadData, saveData, adapterExists } = createPlugin([
+				{ filePrefix: 'before' },
+			]);
+			await onloadWithTimers(plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			saveData.mockClear();
+			// The first read of the reload fails, so the reload waits before
+			// the second one, and the save of the text falls due in that wait.
+			adapterExists.mockResolvedValue(true);
+			loadData
+				.mockResolvedValueOnce(undefined)
+				.mockResolvedValue({ filePrefix: 'before', saveFolder: 'New' });
+			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS - 100);
+
+			const reload = plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+			await reload;
+
+			expect(saveData).not.toHaveBeenCalled();
+		});
+
+		it('redraw the tab only once the text field in use is left', async () => {
+			const { plugin } = createPlugin([{}, { filePrefix: 'after' }]);
+			await onloadWithTimers(plugin);
+			const { update } = tabOf(plugin);
+			const field = document.createElement('textarea');
+			document.body.appendChild(field);
+			field.focus();
+
+			await plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+			const whileTyping = update.mock.calls.length;
+			field.blur();
+			field.remove();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(whileTyping).toBe(0);
+			expect(update).toHaveBeenCalledTimes(1);
+		});
 	});
 
 	describe('a profile whose body is read from a note', () => {

@@ -14,7 +14,6 @@ import { isProviderAvailableOnPlatform } from '../../transcription/providers/cap
 
 /** Local whisper.cpp engine fields (binary path, model path, extra args). */
 export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
-	const s = ctx.settings;
 	// A stored local-whisper selection synced to a platform that cannot
 	// run it (mobile) keeps its fields visible but blocked, so the user
 	// sees why transcription will not run instead of editable settings
@@ -28,8 +27,8 @@ export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
 	addText(ctx, {
 		name: 'whisper.cpp binary path',
 		desc: `Absolute path to the whisper.cpp executable.${unavailableHint}`,
-		get: () => s.localWhisperBinaryPath,
-		set: (v) => (s.localWhisperBinaryPath = v),
+		get: () => ctx.settings.localWhisperBinaryPath,
+		set: (v) => (ctx.settings.localWhisperBinaryPath = v),
 		disabled: unavailable,
 	});
 	addText(ctx, {
@@ -39,15 +38,15 @@ export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
 			label: 'Download whisper.cpp models',
 			url: LOCAL_WHISPER_MODELS_DOC_URL,
 		},
-		get: () => s.localWhisperModelPath,
-		set: (v) => (s.localWhisperModelPath = v),
+		get: () => ctx.settings.localWhisperModelPath,
+		set: (v) => (ctx.settings.localWhisperModelPath = v),
 		disabled: unavailable,
 	});
 	addText(ctx, {
 		name: 'Extra arguments',
 		desc: 'Optional extra CLI arguments, space-separated.',
-		get: () => s.localWhisperExtraArgs,
-		set: (v) => (s.localWhisperExtraArgs = v),
+		get: () => ctx.settings.localWhisperExtraArgs,
+		set: (v) => (ctx.settings.localWhisperExtraArgs = v),
 		disabled: unavailable,
 	});
 }

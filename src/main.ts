@@ -242,6 +242,12 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private settingTab: AudioRecorderSettingTab | null = null;
 	/**
+	 * The settings object the subsystems and the settings tab work from. A
+	 * reload replaces the live one, and the difference between the two is how
+	 * {@link AudioRecorderPlugin.applySettings} knows that it did.
+	 */
+	private appliedSettings: AudioRecorderSettings | null = null;
+	/**
 	 * data.json and its backup: what may be read from them, and when they may
 	 * be written. Kept for the life of the plugin, because it remembers a
 	 * failed read and which keychain secrets this instance wrote.
@@ -269,6 +275,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (this.unloaded) {
 			return;
 		}
+		this.appliedSettings = this.settings;
 		// Each object below hands its release to releaseOnUnload where it is
 		// built, so a load that fails partway releases what it got to and
 		// nothing else. Obsidian runs the releases last registered first.
@@ -801,7 +808,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * outside it, so an open page shows the values as they now are.
 	 */
 	redrawSettings(): void {
-		this.settingTab?.update();
+		this.settingTab?.redraw();
 	}
 
 	/**
@@ -825,20 +832,22 @@ export default class AudioRecorderPlugin extends Plugin {
 			// calling saveSettings: propagate them so every subsystem
 			// sees the same session state even though nothing is
 			// persisted
-			this.applySavedSettings();
+			this.applySettings();
 			return;
 		}
 		await this.settingsFile.write();
-		this.applySavedSettings();
+		this.applySettings();
 	}
 
 	/**
-	 * Tells every subsystem about the settings a save left. A save that was
-	 * still writing when the plugin unloaded finishes its write and stops
-	 * there: the subsystems are released, and a quick note button added now
-	 * would stay in the ribbon.
+	 * Puts the live settings into effect everywhere. The one way there, for a
+	 * change saved here and for one that arrived from outside, so a subsystem
+	 * added to one cannot be missed by the other.
+	 *
+	 * Work still going when the plugin unloaded stops here: the subsystems are
+	 * released, and a quick note button added now would stay in the ribbon.
 	 */
-	private applySavedSettings(): void {
+	private applySettings(): void {
 		if (this.unloaded) {
 			return;
 		}
@@ -850,6 +859,13 @@ export default class AudioRecorderPlugin extends Plugin {
 		// to open embeds immediately, without re-opening the note
 		this.playerRegistrar.refresh();
 		this.refreshRecordingPanels();
+		// A tab that saved an edit shows it already, and drawing it again
+		// would move the focus. A reload is different: the rows on screen were
+		// built over settings that are no longer the live ones.
+		if (this.appliedSettings !== this.settings) {
+			this.appliedSettings = this.settings;
+			this.redrawSettings();
+		}
 	}
 
 	/**
@@ -857,20 +873,26 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * manual edit) while the plugin is loaded. Reloads settings so the
 	 * stale in-memory copy does not overwrite the external change on
 	 * the next save.
+	 *
+	 * Text typed into the settings tab and not saved yet outlives the reload.
+	 * Its save is held while the file is read, because the settings it would
+	 * write are the ones being replaced, and the text is then written into the
+	 * settings that arrived.
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
-		await this.loadSettings();
+		this.settingTab?.holdTextEdits();
+		try {
+			await this.loadSettings();
+		} finally {
+			if (!this.unloaded) {
+				this.settingTab?.restoreTextEdits();
+			}
+		}
 		// The bodies that arrived were cached on another device and may be
 		// older than the notes here. Read again, and not written back: writing
 		// would send data.json straight back to the device it came from.
 		await this.profileNotes.reconcile();
-		if (this.unloaded) {
-			return;
-		}
-		this.recordingManager.updateSettings(this.settings);
-		this.applyQuickNoteSettings();
-		this.renderRecordingBanner();
-		this.refreshRecordingPanels();
+		this.applySettings();
 	}
 
 	/**

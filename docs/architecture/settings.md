@@ -33,6 +33,8 @@ flowchart TD
 - **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
 - **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
+- **New settings take effect in one place.** `applySettings` in `main.ts` tells the recorder, quick notes, the banner, open players and the recording panels, after a save here and after an external change alike. A reload replaces the settings object, so the settings tab is drawn again too. A save here does not redraw it.
+- **An external change keeps the text being typed.** Text typed into the settings tab and not saved yet is written into the settings that arrived and then saved, so that field keeps the local text and every other setting takes the synced value. While a text field has the focus, the redraw waits until it is left. A recording in progress goes on, as it does after a save here.
 - **API keys leave `data.json` after a restart.** See [API keys and the keychain](api-keys.md).
 
 ## The settings tab as definitions
