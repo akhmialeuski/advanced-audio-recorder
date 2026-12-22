@@ -291,8 +291,8 @@ describe('the notices still up when the plugin unloads', () => {
 		const { plugin } = await loadPlugin(QUICK_NOTES_ON);
 		noticeInstances.length = 0;
 		internalsOf<{
-			handleQuickNoteStatus(status: RecordingStatus): void;
-		}>(plugin).handleQuickNoteStatus(RecordingStatus.Recording);
+			surfaces: { showQuickNote(status: RecordingStatus): void };
+		}>(plugin).surfaces.showQuickNote(RecordingStatus.Recording);
 		const notice = at(noticeInstances, 0);
 		expect(notice.hide).not.toHaveBeenCalled();
 
