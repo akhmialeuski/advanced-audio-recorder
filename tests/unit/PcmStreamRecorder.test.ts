@@ -604,6 +604,17 @@ describe('PcmCaptureProcessor worklet logic', () => {
 		return { processor, posted };
 	}
 
+	it('posts what it had gathered when the capture pauses', () => {
+		const { processor, posted } = instantiate();
+		processor.process([[new Float32Array([0.5, 0.5])]]);
+
+		processor.port.onmessage?.({ data: { type: 'pause' } });
+
+		// No acknowledgement beside it: a stop right after the pause waits for
+		// one, and must not take this for the answer to its own flush
+		expect(posted).toEqual([expect.any(ArrayBuffer)]);
+	});
+
 	/** Feeds one render quantum and flushes, returning the posted PCM. */
 	function captureBytes(
 		channelMode: string | undefined,

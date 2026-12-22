@@ -12,9 +12,13 @@ import { Notice } from 'obsidian';
 import type { App } from 'obsidian';
 import type { RecordingSessionConfig, RecordingTarget } from '../types';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
-import { PLUGIN_LOG_PREFIX } from '../constants';
+import { PLUGIN_LOG_PREFIX, SEGMENT_FLUSH_INTERVAL_MS } from '../constants';
 import { concatArrayBuffers } from '../utils/buffers';
-import { resolveUniquePath } from '../audio/RecordingFileManager';
+import {
+	ensureFolderExists,
+	getBaseSaveDirectory,
+	resolveUniquePathInDirectory,
+} from '../audio/RecordingFileManager';
 import { SessionJournal } from './SessionJournal';
 
 /**
@@ -26,6 +30,17 @@ export class TrackWriteQueue {
 	private session: RecordingSessionConfig | null = null;
 	/** Whether a buffered-write failure Notice is currently shown. */
 	private writeFailureNotified = false;
+	/**
+	 * The folder the session's segments go to, fixed at its start. With "save
+	 * near the active note" the folder follows the note in front, and a flush
+	 * every half minute would create a recording folder beside every note
+	 * read during a long meeting.
+	 */
+	private segmentDirectory = '';
+	/** When the session began, on the monotonic clock. */
+	private sessionBeganAt = 0;
+	/** When each track's buffer last went to disk, or was last tried. */
+	private readonly flushedAt = new WeakMap<RecordingTarget, number>();
 
 	/**
 	 * Creates a new TrackWriteQueue.
@@ -58,6 +73,8 @@ export class TrackWriteQueue {
 	beginSession(session: RecordingSessionConfig): void {
 		this.session = session;
 		this.writeFailureNotified = false;
+		this.segmentDirectory = getBaseSaveDirectory(this.settings, this.app);
+		this.sessionBeganAt = performance.now();
 	}
 
 	/**
@@ -87,6 +104,66 @@ export class TrackWriteQueue {
 		});
 		target.pendingWrite = link;
 		return link;
+	}
+
+	/**
+	 * Runs a task in the target's write chain for a caller that has to know
+	 * how it went. The chain itself carries on after a failure, as with
+	 * {@link TrackWriteQueue.enqueue}. A flush made outside the chain could
+	 * meet a queued one, and both would write the same buffered audio.
+	 * @param target - Recording target whose chain to append to
+	 * @param task - Operation to serialize
+	 * @returns What the task answered, or its rejection
+	 */
+	runInChain<T>(target: RecordingTarget, task: () => Promise<T>): Promise<T> {
+		const result = target.pendingWrite.then(task);
+		target.pendingWrite = result.then(
+			() => undefined,
+			() => undefined,
+		);
+		return result;
+	}
+
+	/**
+	 * Queues a flush of every track whose buffered audio is due on disk: it
+	 * waited {@link SEGMENT_FLUSH_INTERVAL_MS}, or the capture is paused and
+	 * nothing more will join it. A track with nothing buffered is passed over.
+	 *
+	 * Called as chunks arrive rather than from a timer, because Chromium slows
+	 * the timers of a hidden window down to one a minute. Every track is
+	 * looked at each time, so one whose device went away is written out while
+	 * the others still record.
+	 * @param targets - The session's tracks
+	 * @param paused - Whether the capture is paused
+	 */
+	flushDue(targets: readonly RecordingTarget[], paused: boolean): void {
+		for (const target of targets) {
+			if (this.isFlushDue(target, paused)) {
+				void this.enqueue(target, () => this.flushBuffers(target));
+			}
+		}
+	}
+
+	/** Whether a track holds audio that should be on disk by now. */
+	private isFlushDue(target: RecordingTarget, paused: boolean): boolean {
+		if (
+			target.bufferedChunks.length === 0 &&
+			target.pcmBuffers.length === 0
+		) {
+			return false;
+		}
+		const since = this.flushedAt.get(target) ?? this.sessionBeganAt;
+		return paused || performance.now() - since >= SEGMENT_FLUSH_INTERVAL_MS;
+	}
+
+	/**
+	 * Writes out whatever a track holds, on either capture path. Runs inside
+	 * the track's write chain.
+	 * @param target - Recording target to flush
+	 */
+	async flushBuffers(target: RecordingTarget): Promise<void> {
+		await this.flushChunkBuffer(target);
+		await this.flushPcmBuffer(target);
 	}
 
 	/**
@@ -137,38 +214,16 @@ export class TrackWriteQueue {
 			return;
 		}
 		const session = this.requireSession();
-		// The index is committed only after a successful write so a
-		// failed flush retries under the same segment number
-		const segmentIndex = target.segmentIndex + 1;
-		const segmentName = `${target.fileBaseName}-part${String(segmentIndex)}.${session.recorderFormat}.tmp`;
-		const segmentPath = await resolveUniquePath(
-			segmentName,
-			this.app,
-			this.settings,
-		);
 		const combined = new Blob(target.bufferedChunks, {
 			type: session.recorderMimeType,
 		});
-		// Temporary segment: a plain adapter write skips
-		// createBinary's synchronous vault-index update and event
-		// dispatch on the hot recording path (the watcher
-		// reconciles the file later); final files use createBinary
-		await this.app.vault.adapter.writeBinary(
-			segmentPath,
-			await combined.arrayBuffer(),
+		await this.writeSegment(
+			target,
+			(index) => `-part${index}.${session.recorderFormat}.tmp`,
+			() => combined.arrayBuffer(),
 		);
-		target.segmentPaths.push(segmentPath);
-		this.journal.addSegment(
-			session.sessionId,
-			target.fileBaseName,
-			segmentPath,
-		);
-
-		target.segmentIndex = segmentIndex;
 		target.bufferedChunks = [];
 		target.bufferedBytes = 0;
-		// A successful flush ends the failure streak: re-arm the Notice
-		this.writeFailureNotified = false;
 	}
 
 	/**
@@ -180,34 +235,83 @@ export class TrackWriteQueue {
 		if (target.pcmBuffers.length === 0) {
 			return;
 		}
-		const session = this.requireSession();
-		// The index is committed only after a successful write so a
-		// failed flush retries under the same segment number
-		const segmentIndex = target.segmentIndex + 1;
-		const segmentName = `${target.fileBaseName}-pcm-part${String(segmentIndex)}.tmp`;
-		const segmentPath = await resolveUniquePath(
-			segmentName,
-			this.app,
-			this.settings,
-		);
-
-		const merged = concatArrayBuffers(target.pcmBuffers);
-
-		// Temporary segment: a plain adapter write skips createBinary's
-		// synchronous vault-index update and event dispatch on the hot
-		// recording path (the watcher reconciles the file later);
-		// final files use createBinary
-		await this.app.vault.adapter.writeBinary(segmentPath, merged.buffer);
-		target.segmentIndex = segmentIndex;
-		target.segmentPaths.push(segmentPath);
-		this.journal.addSegment(
-			session.sessionId,
-			target.fileBaseName,
-			segmentPath,
+		await this.writeSegment(
+			target,
+			(index) => `-pcm-part${index}.tmp`,
+			() => Promise.resolve(concatArrayBuffers(target.pcmBuffers).buffer),
 		);
 		target.pcmBuffers = [];
 		target.pcmBufferedBytes = 0;
+	}
+
+	/**
+	 * Writes one segment file of a target and journals it. The buffer it was
+	 * made from is the caller's to drop, once this has resolved.
+	 *
+	 * A new file each time rather than an append to one: a write that is cut
+	 * short damages only itself, a segment is journaled only once it is whole,
+	 * and a sync client uploads each piece once instead of the whole recording
+	 * at every flush.
+	 * @param target - Recording target the audio belongs to
+	 * @param ending - What the name adds to the track's base name
+	 * @param read - Reads the bytes to write
+	 */
+	private async writeSegment(
+		target: RecordingTarget,
+		ending: (index: string) => string,
+		read: () => Promise<ArrayBuffer>,
+	): Promise<void> {
+		// Counted from the attempt, so a disk that refuses is asked again
+		// after the interval and not at every chunk
+		this.flushedAt.set(target, performance.now());
+		// The index is committed only after a successful write so a
+		// failed flush retries under the same segment number
+		const segmentIndex = target.segmentIndex + 1;
+		await ensureFolderExists(this.segmentDirectory, this.app);
+		const segmentPath = await resolveUniquePathInDirectory(
+			this.segmentDirectory,
+			`${target.fileBaseName}${ending(String(segmentIndex))}`,
+			this.app,
+		);
+		const bytes = await read();
+		try {
+			// Temporary segment: a plain adapter write skips
+			// createBinary's synchronous vault-index update and event
+			// dispatch on the hot recording path (the watcher
+			// reconciles the file later); final files use createBinary
+			await this.app.vault.adapter.writeBinary(segmentPath, bytes);
+		} catch (error) {
+			await this.dropPartialSegment(segmentPath);
+			throw error;
+		}
+		target.segmentIndex = segmentIndex;
+		target.segmentPaths.push(segmentPath);
+		this.journal.addSegment(
+			this.requireSession().sessionId,
+			target.fileBaseName,
+			segmentPath,
+		);
 		// A successful flush ends the failure streak: re-arm the Notice
 		this.writeFailureNotified = false;
+	}
+
+	/**
+	 * Removes what a failed segment write may have left. Its audio is still
+	 * buffered and goes out again under another name, so a piece left behind
+	 * would be heard twice in a recovery.
+	 * @param path - Path the write failed on
+	 */
+	private async dropPartialSegment(path: string): Promise<void> {
+		try {
+			if (await this.app.vault.adapter.exists(path)) {
+				await this.app.vault.adapter.remove(path);
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Failed to remove a partly written segment:`,
+				path,
+				error,
+			);
+		}
 	}
 }

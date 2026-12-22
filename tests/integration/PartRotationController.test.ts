@@ -33,6 +33,7 @@ describe('PartRotationController', () => {
 	};
 	let writeQueue: {
 		drain: jest.Mock;
+		runInChain: jest.Mock;
 		flushChunkBuffer: jest.Mock;
 		flushPcmBuffer: jest.Mock;
 	};
@@ -72,6 +73,9 @@ describe('PartRotationController', () => {
 		};
 		writeQueue = {
 			drain: jest.fn().mockResolvedValue(undefined),
+			runInChain: jest.fn((_target, task: () => Promise<unknown>) =>
+				task(),
+			),
 			flushChunkBuffer: jest.fn().mockResolvedValue(undefined),
 			flushPcmBuffer: jest.fn().mockResolvedValue(undefined),
 		};

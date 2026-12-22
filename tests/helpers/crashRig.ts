@@ -1,0 +1,160 @@
+/**
+ * A desktop recording that a test can lose at any moment, and the launch that
+ * follows. The manager, write queue, journal and recovery are the real ones
+ * over an in-memory vault, so what a crash leaves is exactly what reached it.
+ *
+ * A suite using this mocks `AudioStreamHandler`, `AudioEncoder` and
+ * `PcmStreamRecorder` with the doubles of tests/mocks/modules, because
+ * jest.mock() has to stand in the suite itself.
+ * @module tests/helpers/crashRig
+ */
+
+import type { App } from 'obsidian';
+import type { RecordingManager } from 'src/recording/RecordingManager';
+import { collectRecoverableSessions } from 'src/recording/RecoveryService';
+import {
+	SessionJournal,
+	type JournalSession,
+} from 'src/recording/SessionJournal';
+import {
+	DEFAULT_SETTINGS,
+	type AudioRecorderSettings,
+} from 'src/settings/settingsSchema';
+import { at } from './assertions';
+import { flushMicrotasks } from './async';
+import { internalsOf } from './doubles';
+import {
+	createVaultApp,
+	installMultiTrackRecorders,
+	startJournaledRecording,
+	type MediaRecorderDoubleInstance,
+	type VaultFiles,
+} from './recordingManagerTestKit';
+
+/** Where the journal lives next to the plugin's data.json. */
+export const JOURNAL_PATH = '.obsidian/plugins/aar/recording-journal.json';
+
+/** A running recording over an in-memory vault. */
+export interface CrashRig {
+	readonly app: App;
+	readonly files: VaultFiles;
+	readonly manager: RecordingManager;
+	readonly journal: SessionJournal;
+	/** The recorders of a compressed session, one per track. */
+	readonly recorders: MediaRecorderDoubleInstance[];
+	/**
+	 * Moves the monotonic clock to a second of the recording.
+	 * @param seconds - Seconds since the recording started
+	 */
+	at(seconds: number): void;
+	/**
+	 * Delivers captured bytes, the way the session's capture path does.
+	 * @param bytes - What the chunk carries
+	 * @param track - Which track it belongs to
+	 */
+	capture(bytes: readonly number[], track?: number): Promise<void>;
+	/** Waits until everything already asked of the disk is on it. */
+	settle(): Promise<void>;
+	/** Paths of the segment files on disk, sorted. */
+	segments(): string[];
+	/**
+	 * Loses the app as it is and starts the next one, on the same disk.
+	 * @returns What it offers to recover, and its journal
+	 */
+	relaunch(): Promise<{
+		offered: JournalSession[];
+		journal: SessionJournal;
+	}>;
+}
+
+/** What a suite varies about the recording. */
+export interface CrashRigOptions {
+	readonly settings?: Partial<AudioRecorderSettings>;
+	readonly tracks?: number;
+	/** The app to record into, when a test prepared one. */
+	readonly files?: VaultFiles;
+}
+
+/** What the rig waits on. */
+interface ManagerInternals {
+	chunkTargets: { pendingWrite: Promise<void> }[];
+}
+
+/**
+ * Starts a recording at second 0 of a clock the test moves.
+ * @param options - What this test needs different from one WebM track
+ * @returns The rig
+ */
+export async function startCrashRig(
+	options: CrashRigOptions = {},
+): Promise<CrashRig> {
+	const files = options.files ?? { text: new Map(), binary: new Map() };
+	const app = createVaultApp(files);
+	const now = jest.spyOn(performance, 'now').mockReturnValue(0);
+	const recorders = installMultiTrackRecorders(options.tracks ?? 1);
+	const settings: AudioRecorderSettings = {
+		...DEFAULT_SETTINGS,
+		recordingFormat: 'webm',
+		saveFolder: 'Audio',
+		showInputLevelMeter: false,
+		...options.settings,
+	};
+	const { journal, manager } = await startJournaledRecording(
+		app,
+		settings,
+		JOURNAL_PATH,
+	);
+	const internals = internalsOf<ManagerInternals>(manager);
+	const settle = async (): Promise<void> => {
+		// A write that ends may queue the next one, so the tails are waited
+		// for until they stand still
+		let waited: Promise<void>[] = [];
+		let tails = internals.chunkTargets.map((track) => track.pendingWrite);
+		while (tails.some((tail, index) => tail !== waited[index])) {
+			await Promise.all(tails);
+			await flushMicrotasks();
+			waited = tails;
+			tails = internals.chunkTargets.map((track) => track.pendingWrite);
+		}
+		await journal.flush();
+	};
+	return {
+		app,
+		files,
+		manager,
+		journal,
+		recorders,
+		settle,
+		at: (seconds) => {
+			now.mockReturnValue(seconds * 1000);
+		},
+		capture: async (bytes, track = 0) => {
+			const data = new Uint8Array(bytes);
+			if (settings.recordingFormat === 'wav') {
+				const { PcmStreamRecorder } = jest.requireMock<{
+					PcmStreamRecorder: jest.Mock;
+				}>('src/recording/PcmStreamRecorder');
+				const onChunk = at(PcmStreamRecorder.mock.calls, track)[2] as (
+					chunk: ArrayBuffer,
+				) => void;
+				onChunk(data.buffer);
+			} else {
+				at(recorders, track).ondataavailable?.({
+					data: new Blob([data], { type: 'audio/webm' }),
+				} as BlobEvent);
+			}
+			await settle();
+		},
+		segments: () =>
+			[...files.binary.keys()]
+				.filter((path) => path.endsWith('.tmp'))
+				.sort(),
+		relaunch: async () => {
+			const next = new SessionJournal(JOURNAL_PATH, app);
+			return {
+				offered: await collectRecoverableSessions(next, app),
+				journal: next,
+			};
+		},
+	};
+}

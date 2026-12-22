@@ -965,11 +965,26 @@ export class RecordingManager {
 	private async flushRemainingBuffers(): Promise<void> {
 		await Promise.all(
 			this.chunkTargets.map((target) =>
-				this.writeQueue.enqueue(target, async () => {
-					await this.writeQueue.flushChunkBuffer(target);
-					await this.writeQueue.flushPcmBuffer(target);
-				}),
+				this.writeQueue.enqueue(target, () =>
+					this.writeQueue.flushBuffers(target),
+				),
 			),
+		);
+	}
+
+	/**
+	 * Puts audio that waited long enough on disk, and all of it while the
+	 * capture is paused. Only where a flush may write a raw mid-stream
+	 * segment: where every flush has to be a file that plays on its own,
+	 * flushing means a part rotation, and those come at their own boundaries.
+	 */
+	private flushDueBuffers(): void {
+		if (this.rotation.sizeRotationBytes() !== null) {
+			return;
+		}
+		this.writeQueue.flushDue(
+			this.chunkTargets,
+			this.status === RecordingStatus.Paused,
 		);
 	}
 
@@ -987,6 +1002,9 @@ export class RecordingManager {
 			// Freeze active-time accounting used by auto-split rotation
 			this.rotation.markPaused();
 			this.setStatus(RecordingStatus.Paused);
+			// What the recorders still hand over arrives as one more chunk,
+			// which is written out as it comes
+			this.flushDueBuffers();
 			new Notice('Recording paused');
 		} else if (this.status === RecordingStatus.Paused) {
 			// A track stopped by an in-flight part rotation is skipped; it
@@ -1068,6 +1086,8 @@ export class RecordingManager {
 			}
 		});
 
+		this.flushDueBuffers();
+
 		// Rotation spans all tracks and restarts the recorders, so it
 		// runs outside the per-target pendingWrite chain, guarded
 		// against reentry inside the controller. It fires on the
@@ -1107,6 +1127,8 @@ export class RecordingManager {
 				await this.writeQueue.flushPcmBuffer(target);
 			}
 		});
+
+		this.flushDueBuffers();
 	}
 
 	/**

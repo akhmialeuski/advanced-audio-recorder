@@ -141,6 +141,9 @@ export class MediaRecorderCaptureTrack implements CaptureTrack {
 	pause(): void {
 		if (this.recorder && this.recorder.state !== 'inactive') {
 			this.recorder.pause();
+			// A paused recorder keeps up to a timeslice of audio to itself
+			// until the resume, so it is asked for it now
+			this.recorder.requestData();
 		}
 	}
 

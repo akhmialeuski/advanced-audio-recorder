@@ -64,7 +64,10 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 			: '${PcmSampleFormat.Int16}';
 		this._width = SAMPLE_WIDTH[this._format];
 		this.port.onmessage = (e) => {
-			if (e.data.type === 'pause') this._paused = true;
+			if (e.data.type === 'pause') {
+				this._paused = true;
+				this._postPartial();
+			}
 			if (e.data.type === 'resume') this._paused = false;
 			if (e.data.type === 'flush') this._flush();
 		};
@@ -77,12 +80,16 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 		this._writeIndex = 0;
 	}
 
-	_flush() {
+	_postPartial() {
 		if (this._bytes && this._writeIndex > 0) {
 			const chunk = this._bytes.slice(0, this._writeIndex);
 			this.port.postMessage(chunk.buffer, [chunk.buffer]);
 			this._writeIndex = 0;
 		}
+	}
+
+	_flush() {
+		this._postPartial();
 		this.port.postMessage({ type: 'flushed' });
 	}
 
@@ -314,7 +321,8 @@ export class PcmStreamRecorder {
 	}
 
 	/**
-	 * Pauses PCM capture. Audio frames are silently discarded in the worklet.
+	 * Pauses PCM capture. The worklet posts what it had gathered, so a pause
+	 * leaves no audio on its side, and discards frames until the resume.
 	 */
 	pause(): void {
 		this.workletNode?.port.postMessage({ type: 'pause' });

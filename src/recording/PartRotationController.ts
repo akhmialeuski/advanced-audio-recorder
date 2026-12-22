@@ -365,10 +365,11 @@ export class PartRotationController {
 			await this.writeQueue.drain(targets);
 
 			for (const target of targets) {
+				let segmentPaths: string[];
 				try {
 					// Plain file write of already-captured bytes; the
 					// expensive transcoding happens after the restart
-					await this.writeQueue.flushChunkBuffer(target);
+					segmentPaths = await this.detachSegments(target);
 				} catch (error) {
 					// Chunks stay buffered in capture order and land in
 					// the next part
@@ -381,13 +382,8 @@ export class PartRotationController {
 					);
 					continue;
 				}
-				if (target.segmentPaths.length > 0) {
-					snapshots.push({
-						target,
-						segmentPaths: target.segmentPaths,
-					});
-					target.segmentPaths = [];
-					target.segmentIndex = 0;
+				if (segmentPaths.length > 0) {
+					snapshots.push({ target, segmentPaths });
 				}
 			}
 		} catch (error) {
@@ -429,6 +425,24 @@ export class PartRotationController {
 				boundaryActiveMs,
 			);
 		}
+	}
+
+	/**
+	 * Writes out a track's buffer and takes its segments for the part that
+	 * just ended, as one step of the track's write chain: a flush queued by a
+	 * pause at the same moment then finds the buffer empty instead of writing
+	 * the same audio again.
+	 * @param target - Recording target whose part ended
+	 * @returns The part's segment files in capture order
+	 */
+	private detachSegments(target: RecordingTarget): Promise<string[]> {
+		return this.writeQueue.runInChain(target, async () => {
+			await this.writeQueue.flushChunkBuffer(target);
+			const segmentPaths = target.segmentPaths;
+			target.segmentPaths = [];
+			target.segmentIndex = 0;
+			return segmentPaths;
+		});
 	}
 
 	/**

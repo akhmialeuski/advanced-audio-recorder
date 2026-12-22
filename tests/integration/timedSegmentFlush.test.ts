@@ -1,0 +1,286 @@
+/**
+ * What a crash leaves of a desktop recording, driven through the real
+ * RecordingManager, write queue, journal and recovery over one in-memory
+ * vault. Audio used to wait for a 50 MB buffer before it reached the disk,
+ * which is up to an hour of a compressed recording.
+ * @module tests/integration/timedSegmentFlush.test
+ */
+
+import { recoverSession } from 'src/recording/RecoveryService';
+import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
+import { RecordingStatus } from 'src/types';
+import { at } from '../helpers/assertions';
+import {
+	JOURNAL_PATH,
+	startCrashRig,
+	type CrashRig,
+} from '../helpers/crashRig';
+import { deferred, flushMicrotasks, tick } from '../helpers/async';
+import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
+import {
+	installRecordingMediaStubs,
+	pcmRecorderDoubles,
+} from '../helpers/recordingManagerTestKit';
+
+jest.mock('src/recording/AudioStreamHandler', () =>
+	require('../mocks/modules/audioStreamHandler'),
+);
+jest.mock('src/audio/AudioEncoder', () =>
+	require('../mocks/modules/audioEncoder'),
+);
+jest.mock('src/recording/PcmStreamRecorder', () =>
+	require('../mocks/modules/pcmStreamRecorder'),
+);
+
+installRecordingMediaStubs();
+
+/** Bytes of the canonical header in front of the PCM of a WAV file. */
+const WAV_HEADER_BYTES = 44;
+
+/**
+ * Loses the app, recovers on the next launch and reads the one file back.
+ * @param rig - The recording that is lost
+ * @returns The bytes of the recovered file
+ */
+async function recoveredBytes(rig: CrashRig): Promise<Uint8Array> {
+	const { offered, journal } = await rig.relaunch();
+	expect(offered).toHaveLength(1);
+	const result = await recoverSession(at(offered, 0), journal, rig.app);
+	expect(result.failedTracks).toEqual([]);
+	const path = at(result.recoveredPaths, 0);
+	return new Uint8Array(await rig.app.vault.adapter.readBinary(path));
+}
+
+/** The PCM a recovered WAV holds behind its header. */
+const pcmOf = (wav: Uint8Array): number[] => [...wav.slice(WAV_HEADER_BYTES)];
+
+describe('a desktop recording lost between two flushes', () => {
+	beforeEach(() => {
+		useDesktopPlatform();
+	});
+
+	it('gives back everything up to the last flush of a compressed recording', async () => {
+		const rig = await startCrashRig();
+		rig.at(5);
+		await rig.capture([1]);
+		rig.at(30);
+		await rig.capture([2]);
+		rig.at(55);
+		await rig.capture([3]);
+		rig.at(60);
+		await rig.capture([4]);
+		rig.at(85);
+		await rig.capture([5]);
+
+		expect([...(await recoveredBytes(rig))]).toEqual([1, 2, 3, 4]);
+	});
+
+	it('gives back a WAV holding everything up to the last flush', async () => {
+		const rig = await startCrashRig({
+			settings: { recordingFormat: 'wav' },
+		});
+		await rig.capture([1, 0]);
+		rig.at(30);
+		await rig.capture([2, 0]);
+		rig.at(60);
+		await rig.capture([3, 0]);
+		rig.at(89);
+		await rig.capture([4, 0]);
+
+		const wav = await recoveredBytes(rig);
+
+		expect(pcmOf(wav)).toEqual([1, 0, 2, 0, 3, 0]);
+		// The header describes the bytes that came back, not the session
+		expect(new DataView(wav.buffer).getUint32(40, true)).toBe(6);
+	});
+
+	it('leaves nothing behind once the recovery is done', async () => {
+		const rig = await startCrashRig();
+		rig.at(30);
+		await rig.capture([1]);
+
+		await recoveredBytes(rig);
+
+		expect(rig.segments()).toEqual([]);
+		expect(rig.files.text.has(JOURNAL_PATH)).toBe(false);
+	});
+
+	it('gives back a paused recording whole', async () => {
+		const rig = await startCrashRig();
+		rig.at(3);
+		await rig.capture([1]);
+
+		rig.manager.togglePauseResume();
+		// The tail the recorder still held, handed over because it was asked
+		expect(at(rig.recorders, 0).requestData).toHaveBeenCalledTimes(1);
+		await rig.capture([2]);
+
+		expect([...(await recoveredBytes(rig))]).toEqual([1, 2]);
+	});
+
+	it('gives back a paused WAV recording whole', async () => {
+		const rig = await startCrashRig({
+			settings: { recordingFormat: 'wav' },
+		});
+		rig.at(3);
+		await rig.capture([1, 0]);
+
+		rig.manager.togglePauseResume();
+		await rig.capture([2, 0]);
+
+		expect(at(pcmRecorderDoubles(), 0).pause).toHaveBeenCalledTimes(1);
+		expect(pcmOf(await recoveredBytes(rig))).toEqual([1, 0, 2, 0]);
+	});
+});
+
+describe('writing buffered audio out on time', () => {
+	beforeEach(() => {
+		useDesktopPlatform();
+	});
+
+	it('writes no file while nothing is buffered', async () => {
+		const rig = await startCrashRig();
+		rig.at(300);
+
+		rig.manager.togglePauseResume();
+		await rig.settle();
+
+		expect(rig.segments()).toEqual([]);
+	});
+
+	it('writes out a track that went silent while another records on', async () => {
+		const rig = await startCrashRig({
+			tracks: 2,
+			settings: { outputMode: 'multiple' },
+		});
+		rig.at(5);
+		await rig.capture([1], 0);
+		rig.at(30);
+
+		await rig.capture([2], 1);
+
+		expect(rig.segments()).toHaveLength(2);
+	});
+
+	it('asks a disk that refused again after the interval, not at every chunk', async () => {
+		jest.spyOn(console, 'error').mockImplementation();
+		const rig = await startCrashRig();
+		const { writeBinary } = rig.app.vault.adapter;
+		jest.mocked(writeBinary).mockRejectedValueOnce(new Error('disk full'));
+		rig.at(30);
+		await rig.capture([1]);
+		rig.at(35);
+		await rig.capture([2]);
+		expect(writeBinary).toHaveBeenCalledTimes(1);
+
+		rig.at(60);
+		await rig.capture([3]);
+
+		expect([...(await recoveredBytes(rig))]).toEqual([1, 2, 3]);
+	});
+
+	it('removes what a failed write left, so its audio is not there twice', async () => {
+		jest.spyOn(console, 'error').mockImplementation();
+		const rig = await startCrashRig();
+		jest.mocked(rig.app.vault.adapter.writeBinary).mockImplementationOnce(
+			(path) => {
+				rig.files.binary.set(path, new ArrayBuffer(0));
+				return Promise.reject(new Error('disk full'));
+			},
+		);
+		rig.at(30);
+
+		await rig.capture([1]);
+
+		expect(rig.segments()).toEqual([]);
+	});
+
+	it('keeps to the folder the recording started in', async () => {
+		const rig = await startCrashRig();
+		rig.at(30);
+		await rig.capture([1]);
+		rig.manager.updateSettings({
+			...DEFAULT_SETTINGS,
+			saveFolder: 'Elsewhere',
+		});
+		rig.at(60);
+
+		await rig.capture([2]);
+
+		expect(rig.segments().map((path) => path.split('/')[0])).toEqual([
+			'Audio',
+			'Audio',
+		]);
+	});
+
+	it('saves the same recording a stop saved before', async () => {
+		const rig = await startCrashRig();
+		rig.at(30);
+		await rig.capture([1]);
+		rig.manager.togglePauseResume();
+		rig.manager.togglePauseResume();
+		rig.at(61);
+		await rig.capture([2]);
+		await rig.capture([3]);
+
+		expect(
+			await rig.manager.stopRecording({ untilSaved: true }),
+		).toBeNull();
+
+		const [path] = [...rig.files.binary.keys()];
+		expect(rig.files.binary.size).toBe(1);
+		expect([
+			...new Uint8Array(rig.files.binary.get(String(path)) ?? []),
+		]).toEqual([1, 2, 3]);
+		expect(rig.manager.getStatus()).toBe(RecordingStatus.Idle);
+	});
+
+	it('writes a pause that lands on a part rotation once', async () => {
+		const start = Date.now();
+		const rig = await startCrashRig({
+			settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
+		});
+		rig.at(5);
+		await rig.capture([1]);
+		const writing = deferred<void>();
+		const { writeBinary } = rig.app.vault.adapter;
+		jest.mocked(writeBinary).mockImplementationOnce(async (path, data) => {
+			await writing.promise;
+			rig.files.binary.set(path, data);
+		});
+		jest.spyOn(Date, 'now').mockReturnValue(start + 61_000);
+		at(rig.recorders, 0).ondataavailable?.({
+			data: new Blob([new Uint8Array([2])]),
+		} as BlobEvent);
+		// The rotation is writing out the part's buffer when the user pauses
+		await flushMicrotasks(50);
+		await tick();
+		expect(writeBinary).toHaveBeenCalledTimes(1);
+
+		rig.manager.togglePauseResume();
+		await flushMicrotasks(50);
+		await tick();
+		writing.resolve();
+		await rig.settle();
+
+		expect(
+			jest
+				.mocked(writeBinary)
+				.mock.calls.flatMap(([, data]) => [...new Uint8Array(data)]),
+		).toEqual([1, 2]);
+	});
+});
+
+describe('a mobile recording', () => {
+	it('writes no segment on time or on a pause, where each would be a part', async () => {
+		useMobilePlatform();
+		const rig = await startCrashRig();
+		rig.at(300);
+		await rig.capture([1]);
+
+		rig.manager.togglePauseResume();
+		await rig.settle();
+
+		expect(rig.segments()).toEqual([]);
+	});
+});
