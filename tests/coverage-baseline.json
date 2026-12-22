@@ -1,9 +1,9 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.31,
-			"branches": 96.84,
-			"functions": 99.43,
+			"statements": 99.32,
+			"branches": 96.87,
+			"functions": 99.44,
 			"lines": 99.32
 		},
 		"files": {
@@ -316,7 +316,7 @@
 			"src/main.ts": {
 				"statements": 99.8,
 				"branches": 98.18,
-				"functions": 99.34,
+				"functions": 99.35,
 				"lines": 100
 			},
 			"src/markers/MarkerSearchIndex.ts": {
@@ -374,6 +374,12 @@
 				"lines": 100
 			},
 			"src/obsidian/noteRecordings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/quitTasks.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -692,16 +698,16 @@
 				"lines": 100
 			},
 			"src/recording/PartRotationController.ts": {
-				"statements": 97.1,
+				"statements": 97.18,
 				"branches": 87.75,
-				"functions": 94.44,
-				"lines": 97.1
+				"functions": 95,
+				"lines": 97.18
 			},
 			"src/recording/PcmStreamRecorder.ts": {
-				"statements": 97.61,
+				"statements": 97.72,
 				"branches": 96.42,
-				"functions": 92.85,
-				"lines": 97.61
+				"functions": 93.75,
+				"lines": 97.72
 			},
 			"src/recording/RecorderFactory.ts": {
 				"statements": 100,
@@ -716,10 +722,10 @@
 				"lines": 96.58
 			},
 			"src/recording/RecordingManager.ts": {
-				"statements": 99.09,
-				"branches": 93.54,
+				"statements": 99.13,
+				"branches": 93.89,
 				"functions": 100,
-				"lines": 99.08
+				"lines": 99.12
 			},
 			"src/recording/RecordingMarkerCoordinator.ts": {
 				"statements": 100,
@@ -734,16 +740,16 @@
 				"lines": 100
 			},
 			"src/recording/RecoveryService.ts": {
-				"statements": 99.21,
-				"branches": 97.05,
+				"statements": 99.27,
+				"branches": 98.7,
 				"functions": 100,
-				"lines": 99.2
+				"lines": 99.25
 			},
 			"src/recording/SessionJournal.ts": {
-				"statements": 98.38,
-				"branches": 96.22,
+				"statements": 98.64,
+				"branches": 97.4,
 				"functions": 100,
-				"lines": 98.38
+				"lines": 98.64
 			},
 			"src/recording/SourceReplacer.ts": {
 				"statements": 100,
@@ -787,6 +793,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/recording/orphanedSegments.ts": {
+				"statements": 98.94,
+				"branches": 94.73,
+				"functions": 100,
+				"lines": 98.88
+			},
 			"src/recording/recordingErrors.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -804,6 +816,12 @@
 				"branches": 85.71,
 				"functions": 100,
 				"lines": 94.28
+			},
+			"src/recording/segmentFiles.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/recording/silentChannelDetector.ts": {
 				"statements": 96.61,
@@ -842,16 +860,16 @@
 				"lines": 100
 			},
 			"src/settings/SettingsFile.ts": {
-				"statements": 98.95,
-				"branches": 97.95,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 98.94
+				"lines": 100
 			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 97.44,
-				"branches": 95.69,
-				"functions": 96.66,
-				"lines": 97.43
+				"statements": 97.45,
+				"branches": 95.72,
+				"functions": 96.69,
+				"lines": 97.44
 			},
 			"src/settings/apiKeySecrets.ts": {
 				"statements": 100,
@@ -1364,10 +1382,10 @@
 				"lines": 100
 			},
 			"src/transcription/TranscriptionQueue.ts": {
-				"statements": 99.12,
+				"statements": 99.16,
 				"branches": 100,
-				"functions": 97.29,
-				"lines": 99.09
+				"functions": 97.36,
+				"lines": 99.13
 			},
 			"src/transcription/TranscriptionService.ts": {
 				"statements": 99.69,
@@ -2107,6 +2125,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/jsonBackup.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/listLines.ts": {
 				"statements": 100,
 				"branches": 96.96,
@@ -2188,9 +2212,9 @@
 		}
 	},
 	"suite": {
-		"suites": 410,
-		"tests": 9943,
-		"passed": 9943,
+		"suites": 421,
+		"tests": 10119,
+		"passed": 10119,
 		"failed": 0,
 		"todo": 0
 	}
