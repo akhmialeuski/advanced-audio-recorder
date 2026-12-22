@@ -157,6 +157,17 @@ describe('resolveEnginePricing', () => {
 			model: 'voxtral-mini-latest',
 			expected: { kind: 'perMinute', usdPerMinute: 0.003 },
 		},
+		...[
+			['voxtral-mini-transcribe-latest', 0.0035],
+			['voxtral-mini-transcribe-3-0', 0.0035],
+			['voxtral-mini-transcribe-3-1', 0.0035],
+			['voxtral-small-transcribe-latest', 0.004],
+		].map(([model, usdPerMinute]) => ({
+			name: `${String(model)}, at the Transcribe 3 rate`,
+			engine: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
+			model: String(model),
+			expected: { kind: 'perMinute', usdPerMinute },
+		})),
 		{
 			// The longest matching fragment wins, or the realtime model would
 			// be priced at the cheaper batch rate its name contains.

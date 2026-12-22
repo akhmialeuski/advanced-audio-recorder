@@ -39,9 +39,11 @@ export const DEEPGRAM_KEYTERM_TOKEN_LIMIT = 500;
 export const DEEPGRAM_KEYWORDS_LIMIT = 100;
 
 /**
- * Voxtral accepts at most this many context_bias entries in a single request.
- * Entries beyond it are dropped by the endpoint rather than merely ignored, so
- * the list is trimmed before it is sent.
+ * How many context_bias entries one Voxtral request is sent. Transcribe 2
+ * accepts no more, and entries beyond it are dropped by the endpoint rather than
+ * merely ignored, so the list is trimmed before it is sent. Transcribe 3
+ * documents no count, but its entries share the context window with the audio
+ * and a request over that window is refused whole, so the same bound holds.
  */
 export const VOXTRAL_CONTEXT_BIAS_LIMIT = 100;
 
@@ -274,29 +276,39 @@ export function termsWithinDeepgramKeyterm(terms: string[]): string[] {
 }
 
 /**
+ * Model ids of Voxtral Transcribe 3 and later: the dated 3.x ids, and the
+ * "transcribe-latest" aliases, which name that family. `voxtral-mini-latest`
+ * is not one of them; it stays on Transcribe 2.
+ */
+const VOXTRAL_TRANSCRIBE_3 = /-transcribe-(?:latest|3)(?:-|$)/;
+
+/**
  * One dictionary term as `context_bias` takes it, or '' when it carries nothing
  * the endpoint could bias toward.
  *
- * Mistral's own examples write every multi-word entry with the words joined by
- * underscores (`affordable_health_care`, `work_of_citizenship`), which is what
- * happens here. Whether a space or a comma could survive inside one entry is
- * unsettled: the guide calls the parameter "up to 100 words or phrases" and
- * documents no pattern, and the generated client types it as a plain
- * `Array<string>`, so the vendor's example formatting is the only evidence there
- * is. Worth one request against a live key, because sending a phrase as the user
- * typed it would bias better if the endpoint takes it.
+ * Voxtral Transcribe 3 takes a phrase as it is written: its guide says spaces,
+ * commas and other punctuation are accepted and sends `Alder Creek Design`.
+ * The guide of Transcribe 2 documents no pattern and writes every multi-word
+ * entry with its words joined by underscores (`affordable_health_care`), so
+ * that is what that model is sent.
  *
- * A term made only of separators encodes to underscores alone, which biases
- * nothing and would spend one of the hundred entries; it alone is dropped.
- * Trimming the underscores off every entry instead would rewrite one that
- * carries them on purpose, turning a glossary's `__init__` into `init` while
- * the notice still shows the user the spelling they typed.
+ * A term made only of separators biases nothing and would spend one of the
+ * hundred entries; it alone is dropped. Trimming the underscores off every
+ * entry instead would rewrite one that carries them on purpose, turning a
+ * glossary's `__init__` into `init` while the notice still shows the user the
+ * spelling they typed.
+ * @param model - The selected Voxtral model id
  * @param term - One parsed dictionary term
  * @returns The entry to send, or '' when the term encodes to nothing usable
  */
-function contextBiasEntry(term: string): string {
+function contextBiasEntry(model: string, term: string): string {
 	const encoded = term.trim().replace(/[,\s]+/g, '_');
-	return encoded && !ONLY_UNDERSCORES.test(encoded) ? encoded : '';
+	if (!encoded || ONLY_UNDERSCORES.test(encoded)) {
+		return '';
+	}
+	return VOXTRAL_TRANSCRIBE_3.test(model.trim().toLowerCase())
+		? term.trim().replace(/\s+/g, ' ')
+		: encoded;
 }
 
 /**
@@ -309,12 +321,16 @@ function contextBiasEntry(term: string): string {
  * The encoding lives at the wire rather than in the plan, so the notice keeps
  * showing the user the spelling they typed. Idempotent, so a provider can
  * re-apply it defensively on an already bounded list without changing it.
+ * @param model - The selected Voxtral model id
  * @param terms - Parsed dictionary terms, in priority order
  * @returns The entries to send, within the request limit
  */
-export function voxtralContextBiasTerms(terms: string[]): string[] {
+export function voxtralContextBiasTerms(
+	model: string,
+	terms: string[],
+): string[] {
 	const encoded = terms
-		.map(contextBiasEntry)
+		.map((term) => contextBiasEntry(model, term))
 		.filter((entry) => entry.length > 0);
 	return dedupeTerms(encoded).slice(0, VOXTRAL_CONTEXT_BIAS_LIMIT);
 }
@@ -333,14 +349,18 @@ export function voxtralContextBiasTerms(terms: string[]): string[] {
  * A term that costs no new entry is kept rather than dropped: the entry already
  * on the list biases recognition toward it too. Idempotent, so re-applying it
  * to an already bounded list changes nothing.
+ * @param model - The selected Voxtral model id
  * @param terms - Parsed dictionary terms, in priority order
  * @returns The prefix of terms whose entries fit the request limit
  */
-export function termsWithinVoxtralContextBias(terms: string[]): string[] {
+export function termsWithinVoxtralContextBias(
+	model: string,
+	terms: string[],
+): string[] {
 	const entries = new Set<string>();
 	const applied: string[] = [];
 	for (const term of terms) {
-		const entry = contextBiasEntry(term).toLowerCase();
+		const entry = contextBiasEntry(model, term).toLowerCase();
 		if (entry && !entries.has(entry)) {
 			if (entries.size === VOXTRAL_CONTEXT_BIAS_LIMIT) {
 				break;
@@ -415,7 +435,7 @@ const OMISSION_MESSAGES: Record<
 		'Shorten or remove long multi-word terms.',
 	'context-bias-limit': (sent, total) =>
 		`Custom dictionary: only the first ${sent} of ${total} ` +
-		`terms were sent (Voxtral accepts at most ${VOXTRAL_CONTEXT_BIAS_LIMIT} context bias terms per request).`,
+		`terms were sent (a Voxtral request carries at most ${VOXTRAL_CONTEXT_BIAS_LIMIT} context bias terms).`,
 	'keyterms-prompt-limit': (sent, total) =>
 		`Custom dictionary: only ${sent} of ${total} terms were sent ` +
 		`(AssemblyAI takes phrases of at most ${ASSEMBLYAI_KEYTERM_PHRASE_WORDS} words, and ` +

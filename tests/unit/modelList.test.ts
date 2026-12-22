@@ -221,4 +221,18 @@ describe('model list settings defaults', () => {
 		expect(merged.geminiModel).toBe(november.geminiModel);
 		expect(merged.llmMistralModel).toBe(november.llmMistralModel);
 	});
+
+	it('offers Voxtral Transcribe 3 to a list saved before it, keeping its choice', () => {
+		const merged = mergeSettings({
+			modelSeedGeneration: 5,
+			voxtralModels: ['voxtral-mini-latest'],
+			voxtralModel: 'voxtral-mini-latest',
+		});
+
+		expect(merged.voxtralModels).toEqual([
+			'voxtral-mini-latest',
+			'voxtral-mini-transcribe-latest',
+		]);
+		expect(merged.voxtralModel).toBe('voxtral-mini-latest');
+	});
 });

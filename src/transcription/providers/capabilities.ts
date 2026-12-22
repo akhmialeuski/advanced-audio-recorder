@@ -193,7 +193,8 @@ export const GEMINI_CAPABILITIES: ProviderCapabilities = {
 };
 
 /**
- * Mistral Voxtral Mini Transcribe 2: one request carries about three hours of
+ * Mistral Voxtral, held to what Voxtral Mini Transcribe 2 documents, since
+ * Transcribe 3 documents no lower limit: one request carries about three hours of
  * audio, so a recording is sent whole and speaker numbering stays consistent.
  *
  * The three-hour cap is the endpoint's own, and it is not proven through the

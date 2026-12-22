@@ -7,7 +7,8 @@
  * back only when a timestamp granularity is asked for, so the segment level is
  * sent on every run, and it is the only level sent because the endpoint cannot
  * receive a second one (see {@link SEGMENT_GRANULARITY}). And Mistral documents
- * that granularity as incompatible with a language hint, so the hint is never
+ * that granularity as incompatible with a language hint on Transcribe 2, and
+ * does not say that Transcribe 3 lifted it, so the hint is never
  * sent and the engine detects the language itself, which the capability
  * `readsLanguageHint` states and the settings row repeats to the user.
  * @module transcription/providers/VoxtralProvider
@@ -44,8 +45,9 @@ const VOXTRAL_TRANSCRIPTIONS_PATH = '/audio/transcriptions';
  * The one timestamp level a request can carry. Without a granularity the
  * response holds no segments at all, only the flat transcript text.
  *
- * The endpoint's own enum takes `word` as well, and Mistral lists word-level
- * timestamps among this model's features, but neither way of asking for them is
+ * Transcribe 3 refuses the `word` level. For Transcribe 2 the endpoint's own
+ * enum takes it as well, and Mistral lists word-level timestamps among that
+ * model's features, but neither way of asking for them is
  * usable here. Naming both levels is refused, because the endpoint concatenates
  * the two form fields of this name into one value:
  *
@@ -164,6 +166,8 @@ export class VoxtralProvider implements TranscriptionProvider {
 			...(options.keyterms ?? []),
 			...(options.dictionary ?? []),
 		]);
-		return terms.length ? voxtralContextBiasTerms(terms) : [];
+		return terms.length
+			? voxtralContextBiasTerms(this.config.model, terms)
+			: [];
 	}
 }

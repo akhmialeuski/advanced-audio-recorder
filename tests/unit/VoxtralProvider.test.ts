@@ -95,11 +95,11 @@ function fieldValues(body: string, name: string): string[] {
 	return [...body.matchAll(pattern)].map((match) => match[1] ?? '');
 }
 
-function provider(): VoxtralProvider {
+function provider(model = MODEL): VoxtralProvider {
 	return new VoxtralProvider({
 		baseUrl: BASE_URL,
 		apiKey: 'k',
-		model: MODEL,
+		model,
 	});
 }
 
@@ -180,8 +180,9 @@ describe('VoxtralProvider request fields', () => {
 
 describe('VoxtralProvider context bias', () => {
 	it('joins a multi-word term with underscores', async () => {
-		// Mistral's own examples write a phrase as `affordable_health_care`;
-		// whether a space could survive inside one entry is undocumented.
+		// Mistral's examples for Transcribe 2 write a phrase as
+		// `affordable_health_care`; whether a space could survive inside one
+		// entry of that model is undocumented.
 		const calls = capture();
 
 		await provider().transcribe(
@@ -194,6 +195,19 @@ describe('VoxtralProvider context bias', () => {
 		expect(fieldValues(requestBodyText(calls), 'context_bias')).toEqual([
 			'affordable_health_care',
 			'Kubernetes',
+		]);
+	});
+
+	it('sends a multi-word term to Transcribe 3 as it is written', async () => {
+		const calls = capture();
+
+		await provider('voxtral-mini-transcribe-latest').transcribe(
+			payload(),
+			transcribeOptions({ dictionary: ['Alder Creek Design'] }),
+		);
+
+		expect(fieldValues(requestBodyText(calls), 'context_bias')).toEqual([
+			'Alder Creek Design',
 		]);
 	});
 
