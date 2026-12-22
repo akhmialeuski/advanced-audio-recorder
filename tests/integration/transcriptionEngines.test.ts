@@ -484,11 +484,17 @@ describe('the AssemblyAI rate, which the run adds to', () => {
 			perHour('universal-2', { diarize: true, biased: false }),
 		).toBeCloseTo(0.17, 10);
 		expect(
-			perHour('universal-2', { diarize: false, biased: true }),
-		).toBeCloseTo(0.2, 10);
+			perHour('assemblyai-stt-3-7', { diarize: false, biased: true }),
+		).toBeCloseTo(0.26, 10);
 		expect(
 			perHour('assemblyai-stt-3-7', { diarize: true, biased: true }),
 		).toBeCloseTo(0.28, 10);
+	});
+
+	it('adds nothing for keyterms on Universal-2, whose rate includes them', () => {
+		expect(
+			perHour('universal-2', { diarize: false, biased: true }),
+		).toBeCloseTo(0.15, 10);
 	});
 
 	it('bills a deprecated Universal-3 id at the flagship rate', () => {

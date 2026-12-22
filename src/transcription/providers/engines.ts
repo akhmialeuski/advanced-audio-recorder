@@ -43,6 +43,7 @@ import {
 	DEEPGRAM_KEYWORDS_LIMIT,
 	deepgramBiasMechanism,
 	DeepgramBiasMechanism,
+	isAssemblyAiUniversal2,
 	termsWithinAssemblyAiKeyterms,
 	termsWithinDeepgramKeyterm,
 	termsWithinVoxtralContextBias,
@@ -241,7 +242,7 @@ const ASSEMBLYAI_DIARIZATION_USD_PER_MINUTE = 0.02 / 60;
 
 /**
  * What AssemblyAI adds per audio minute for keyterms prompting, published as
- * $0.05 per hour on both seeded models.
+ * $0.05 per hour on the flagship. Universal-2 includes them in its rate.
  */
 const ASSEMBLYAI_KEYTERMS_USD_PER_MINUTE = 0.05 / 60;
 
@@ -433,7 +434,8 @@ export const TRANSCRIPTION_ENGINES: Record<
 		pricingUrl: 'https://www.assemblyai.com/pricing',
 		model: (s) => s.assemblyAiModel,
 		// The one engine that bills what the run asks for on top of the model:
-		// speaker labels and keyterms are each an extra per audio hour.
+		// speaker labels are an extra per audio hour, and so are keyterms on
+		// the flagship.
 		pricing: (model, run) => {
 			const rate = matchRate(ASSEMBLYAI_RATES, model);
 			return perMinutePricing(
@@ -443,7 +445,7 @@ export const TRANSCRIPTION_ENGINES: Record<
 							(run?.diarize
 								? ASSEMBLYAI_DIARIZATION_USD_PER_MINUTE
 								: 0) +
-							(run?.biased
+							(run?.biased && !isAssemblyAiUniversal2(model)
 								? ASSEMBLYAI_KEYTERMS_USD_PER_MINUTE
 								: 0),
 			);
