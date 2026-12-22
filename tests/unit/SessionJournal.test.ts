@@ -329,7 +329,9 @@ describe('SessionJournal', () => {
 			);
 			await journal.flush();
 
-			expect(writeMock).toHaveBeenCalledTimes(1);
+			expect(
+				writeMock.mock.calls.filter(([path]) => path === JOURNAL_PATH),
+			).toHaveLength(1);
 			expect(
 				at(at(readStoredJournal().sessions, 0).tracks, 0).segmentPaths,
 			).toEqual(['a.tmp', 'b.tmp']);
@@ -402,9 +404,107 @@ describe('SessionJournal', () => {
 
 			const result = await journal.readJournal();
 
-			expect(result).toEqual({ data: null, corrupt: false });
+			expect(result).toEqual({
+				data: null,
+				corrupt: false,
+				unreadable: true,
+			});
 			expect(files.has(JOURNAL_PATH)).toBe(true);
 		});
+	});
+
+	describe('the backup beside the journal', () => {
+		const BACKUP_PATH = `${JOURNAL_PATH}.bak`;
+
+		/** Journals one session the way a running recording does. */
+		const journalOneSession = async (): Promise<void> => {
+			journal.startSession(createSession());
+			await journal.flush();
+		};
+
+		/** The session ids a launch that knows only the disk reads. */
+		const idsAtNextLaunch = async (): Promise<string[] | undefined> =>
+			(
+				await new SessionJournal(JOURNAL_PATH, mockApp).readJournal()
+			).data?.sessions.map((session) => session.sessionId);
+
+		it('holds what the journal holds', async () => {
+			await journalOneSession();
+
+			expect(files.get(BACKUP_PATH)).toBe(files.get(JOURNAL_PATH));
+		});
+
+		it.each([
+			{
+				name: 'cut short by a crash',
+				damage: () => files.set(JOURNAL_PATH, '{"version":1,"sess'),
+			},
+			{
+				name: 'left empty by a power loss',
+				damage: () => files.set(JOURNAL_PATH, ''),
+			},
+			{
+				name: 'holding a track without its lists',
+				damage: () =>
+					files.set(
+						JOURNAL_PATH,
+						JSON.stringify({
+							version: JOURNAL_VERSION,
+							sessions: [{ sessionId: 'x', tracks: [{}] }],
+						}),
+					),
+			},
+			{ name: 'gone', damage: () => files.delete(JOURNAL_PATH) },
+		])('answers for a journal $name', async ({ damage }) => {
+			await journalOneSession();
+			damage();
+
+			expect(await idsAtNextLaunch()).toEqual([SESSION_ID]);
+		});
+
+		it('keeps the sessions it holds when a recording starts over a damaged journal', async () => {
+			await journalOneSession();
+			files.set(JOURNAL_PATH, '{');
+
+			const next = new SessionJournal(JOURNAL_PATH, mockApp);
+			next.startSession(createSession({ sessionId: 'next' }));
+			await next.flush();
+
+			expect(await idsAtNextLaunch()).toEqual([SESSION_ID, 'next']);
+		});
+
+		it('goes with the journal when the last session ends', async () => {
+			await journalOneSession();
+
+			journal.endSession(SESSION_ID);
+			await journal.flush();
+
+			expect([...files.keys()]).toEqual([]);
+		});
+
+		it('does not cost the journal write when the copy fails', async () => {
+			writeMock.mockImplementation((path: string, data: string) => {
+				if (path === BACKUP_PATH) {
+					return Promise.reject(new Error('disk full'));
+				}
+				files.set(path, data);
+				return Promise.resolve();
+			});
+
+			await journalOneSession();
+
+			expect(readStoredJournal().sessions).toHaveLength(1);
+		});
+	});
+
+	it('makes a failed write again on the next flush', async () => {
+		writeMock.mockRejectedValueOnce(new Error('locked'));
+		journal.startSession(createSession());
+		await journal.flush();
+
+		await journal.flush();
+
+		expect(readStoredJournal().sessions).toHaveLength(1);
 	});
 
 	// The journal is read at startup to offer crash recovery, so a file that
@@ -483,7 +583,7 @@ describe('SessionJournal', () => {
 			await journal.flush();
 
 			expect(consoleWarnSpy).toHaveBeenCalledWith(
-				expect.stringContaining('Failed to load the recording journal'),
+				expect.stringContaining('Failed to read the recording journal'),
 				expect.any(Error),
 			);
 			expect(

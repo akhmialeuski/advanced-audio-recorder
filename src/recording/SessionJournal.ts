@@ -12,6 +12,7 @@
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { PcmSampleFormat } from '../audio/pcm';
+import { BACKUP_SUFFIX, JsonBackup } from '../utils/jsonBackup';
 import { isRecord } from '../utils/objects';
 
 /** Journal file name inside the plugin folder. */
@@ -182,9 +183,26 @@ function isValidJournal(value: unknown): value is JournalFile {
 		}
 		return (
 			typeof session.sessionId === 'string' &&
-			Array.isArray(session.tracks)
+			Array.isArray(session.tracks) &&
+			session.tracks.every(isValidTrack)
 		);
 	});
+}
+
+/**
+ * Checks what every reader of a track relies on. A track without its lists
+ * would fail the recovery check on every launch instead of counting as damage
+ * the backup can answer for.
+ * @param track - Parsed JSON value
+ * @returns True for a structurally valid track
+ */
+function isValidTrack(track: unknown): boolean {
+	return (
+		isRecord(track) &&
+		typeof track.fileBaseName === 'string' &&
+		Array.isArray(track.segmentPaths) &&
+		Array.isArray(track.partPaths)
+	);
 }
 
 /**
@@ -193,8 +211,21 @@ function isValidJournal(value: unknown): value is JournalFile {
 export interface JournalReadResult {
 	/** Parsed journal, or null when missing or not usable. */
 	data: JournalFile | null;
-	/** True when the file exists but its content is not a journal. */
+	/**
+	 * True when the file exists but its content is not a journal, and the
+	 * backup does not hold one either.
+	 */
 	corrupt: boolean;
+	/**
+	 * True when the file could not be read at all, which says nothing about
+	 * what it lists.
+	 */
+	unreadable?: boolean;
+}
+
+/** An empty journal, for a session to be added to. */
+function emptyJournal(): JournalFile {
+	return { version: JOURNAL_VERSION, sessions: [] };
 }
 
 /**
@@ -216,6 +247,8 @@ export class SessionJournal {
 	private dirty = false;
 	/** Whether a coalesced write is already queued on the chain. */
 	private writeScheduled = false;
+	/** The copy a damaged journal is read from instead. */
+	private readonly backup: JsonBackup;
 
 	/**
 	 * Creates a new SessionJournal.
@@ -226,17 +259,35 @@ export class SessionJournal {
 	constructor(
 		private readonly journalPath: string | null,
 		private readonly app: App,
-	) {}
+	) {
+		this.backup = new JsonBackup(app, 'recording journal', () =>
+			journalPath === null ? null : `${journalPath}${BACKUP_SUFFIX}`,
+		);
+	}
 
 	/**
-	 * Reads and parses the journal from disk, bypassing the in-memory
-	 * state. Used by the startup recovery check.
+	 * Reads the journal from disk, bypassing the in-memory state. Used by the
+	 * startup recovery check. A journal that is missing or damaged is answered
+	 * for by its backup, which is at most one write older.
 	 * @returns Parsed journal; corrupt is set when the file exists but
-	 * does not parse into a valid journal. A transient read failure
-	 * reports neither data nor corruption so the file survives for the
-	 * next launch.
+	 * neither it nor the backup parses into a valid journal. A transient
+	 * read failure reports neither data nor corruption so the file
+	 * survives for the next launch.
 	 */
 	async readJournal(): Promise<JournalReadResult> {
+		const main = await this.readMainFile();
+		if (main.data || main.unreadable) {
+			return main;
+		}
+		const backup = await this.readBackup();
+		return backup ? { data: backup, corrupt: false } : main;
+	}
+
+	/**
+	 * Reads the journal file alone.
+	 * @returns What the file itself says, whatever its backup holds
+	 */
+	private async readMainFile(): Promise<JournalReadResult> {
 		if (!this.journalPath) {
 			return { data: null, corrupt: false };
 		}
@@ -251,7 +302,7 @@ export class SessionJournal {
 				`${PLUGIN_LOG_PREFIX} Failed to read the recording journal:`,
 				error,
 			);
-			return { data: null, corrupt: false };
+			return { data: null, corrupt: false, unreadable: true };
 		}
 		try {
 			const parsed: unknown = JSON.parse(raw);
@@ -265,23 +316,42 @@ export class SessionJournal {
 	}
 
 	/**
-	 * Removes the journal file from disk and resets the in-memory
-	 * state. Used by the recovery check for corrupt journals.
+	 * Reads the journal's backup.
+	 * @returns The journal it holds, or null when it holds none
+	 */
+	private async readBackup(): Promise<JournalFile | null> {
+		const content = await this.backup.read();
+		return isValidJournal(content) ? content : null;
+	}
+
+	/**
+	 * Removes the journal file and its backup from disk and resets the
+	 * in-memory state. Used by the recovery check for corrupt journals.
 	 */
 	async discardJournalFile(): Promise<void> {
 		if (!this.journalPath) {
 			return;
 		}
 		try {
-			if (await this.app.vault.adapter.exists(this.journalPath)) {
-				await this.app.vault.adapter.remove(this.journalPath);
-			}
+			await this.removeFiles(this.journalPath);
 			this.state = null;
 		} catch (error) {
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Failed to remove the recording journal:`,
 				error,
 			);
+		}
+	}
+
+	/**
+	 * Removes the backup and then the journal. A failure in between leaves the
+	 * journal, whose entries the next launch prunes by what is on disk.
+	 * @param path - The journal file
+	 */
+	private async removeFiles(path: string): Promise<void> {
+		await this.backup.remove();
+		if (await this.app.vault.adapter.exists(path)) {
+			await this.app.vault.adapter.remove(path);
 		}
 	}
 
@@ -403,9 +473,13 @@ export class SessionJournal {
 
 	/**
 	 * Waits until every queued journal operation (including the
-	 * coalesced write) has settled.
+	 * coalesced write) has settled. A write that failed earlier is made once
+	 * more.
 	 */
 	async flush(): Promise<void> {
+		if (this.dirty) {
+			this.scheduleWrite();
+		}
 		// Operations enqueue follow-up writes while running, so the
 		// chain may grow while it is being awaited
 		let tail: Promise<void>;
@@ -490,37 +564,32 @@ export class SessionJournal {
 	}
 
 	/**
-	 * Loads the journal into memory once. A missing, corrupt, or
-	 * unreadable file starts from an empty journal - for mutations the
-	 * recording data matters more than preserving unreadable history.
+	 * Loads the journal into memory once, from the backup when the file
+	 * cannot answer. Only when neither can does it start empty: for mutations
+	 * the recording being made matters more than unreadable history.
 	 */
 	private async ensureLoaded(): Promise<void> {
 		if (this.state || !this.journalPath) {
 			return;
 		}
-		try {
-			if (!(await this.app.vault.adapter.exists(this.journalPath))) {
-				this.state = { version: JOURNAL_VERSION, sessions: [] };
-				return;
-			}
-			const raw = await this.app.vault.adapter.read(this.journalPath);
-			const parsed: unknown = JSON.parse(raw);
-			this.state = isValidJournal(parsed)
-				? parsed
-				: { version: JOURNAL_VERSION, sessions: [] };
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to load the recording journal; starting empty:`,
-				error,
-			);
-			this.state = { version: JOURNAL_VERSION, sessions: [] };
+		const main = await this.readMainFile();
+		if (main.data) {
+			this.state = main.data;
+			return;
 		}
+		const backup = await this.readBackup();
+		if (main.corrupt && !backup) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} The recording journal is damaged and has no usable backup; starting empty`,
+			);
+		}
+		this.state = backup ?? emptyJournal();
 	}
 
 	/**
-	 * Writes the in-memory state to disk. An empty journal removes the
-	 * file (falling back to writing an empty journal when the removal
-	 * fails, so a stale journal never triggers a bogus recovery).
+	 * Writes the in-memory state to disk, then to the backup. An empty
+	 * journal removes both (falling back to writing an empty journal when the
+	 * removal fails, so a stale journal never triggers a bogus recovery).
 	 */
 	private async persist(): Promise<void> {
 		if (!this.journalPath || !this.state || !this.dirty) {
@@ -530,9 +599,7 @@ export class SessionJournal {
 		const path = this.journalPath;
 		if (this.state.sessions.length === 0) {
 			try {
-				if (await this.app.vault.adapter.exists(path)) {
-					await this.app.vault.adapter.remove(path);
-				}
+				await this.removeFiles(path);
 				return;
 			} catch (removeError) {
 				console.warn(
@@ -542,6 +609,16 @@ export class SessionJournal {
 				// Fall through to writing the empty journal instead
 			}
 		}
-		await this.app.vault.adapter.write(path, JSON.stringify(this.state));
+		try {
+			await this.app.vault.adapter.write(
+				path,
+				JSON.stringify(this.state),
+			);
+		} catch (error) {
+			// Still owed to the disk: the next change or flush makes it
+			this.dirty = true;
+			throw error;
+		}
+		await this.backup.write(this.state);
 	}
 }
