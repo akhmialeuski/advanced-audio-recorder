@@ -95,6 +95,7 @@ import { RecordingSidecarStore } from './sidecar/RecordingSidecarStore';
 import { AutoChapterService } from './chapters/AutoChapterService';
 import { RecordingMarkerModal } from './ui/MarkerModal';
 import { onLayoutReadyWhileLoaded } from './obsidian/layoutReady';
+import { finishBeforeQuit, RunningWork } from './obsidian/quitTasks';
 import { openPluginSettings } from './obsidian/settingsNavigation';
 import { quickNotesAvailable } from './settings/settingsSchema';
 import { QuickNoteController } from './quicknotes/QuickNoteController';
@@ -219,6 +220,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		() => this.settings,
 		() => this.saveSettingsInBackground(),
 	);
+
+	/** Settings saves in progress, which the app waits for when it closes. */
+	private readonly settingsSaves = new RunningWork();
 
 	/** Saves the settings where nobody waits to hear that it failed. */
 	private readonly backgroundSave = new BackgroundSave(() =>
@@ -523,6 +527,25 @@ export default class AudioRecorderPlugin extends Plugin {
 		onLayoutReadyWhileLoaded(this, this.app, () => {
 			void coordinator.resumeIfPending();
 		});
+
+		finishBeforeQuit(this, this.app, [
+			{
+				name: 'recording',
+				finish: () => this.recordingManager.secureForQuit(),
+			},
+			{
+				name: 'settings',
+				// Text first: its save is one of those waited for
+				finish: () => {
+					void this.settingTab?.saveTextNow();
+					return this.settingsSaves.settled();
+				},
+			},
+			{
+				name: 'transcription queue',
+				finish: () => queue.pendingFlush(),
+			},
+		]);
 
 		// Media kinds persist across sessions so the first open of a note
 		// never repeats a file's probe (and the embed upgrade behind it)
@@ -835,7 +858,12 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * Writes the settings and puts them into effect.
 	 * @returns Whether they were written; false while saving is blocked
 	 */
-	private async persistSettings(): Promise<boolean> {
+	private persistSettings(): Promise<boolean> {
+		return this.settingsSaves.track(this.writeSettings());
+	}
+
+	/** Does the work of {@link AudioRecorderPlugin.persistSettings}. */
+	private async writeSettings(): Promise<boolean> {
 		// First, because the change being saved may be a newly linked secret:
 		// the key it names is what every subsystem told below has to see.
 		resolveApiKeys(this.settings, this.app.secretStorage);

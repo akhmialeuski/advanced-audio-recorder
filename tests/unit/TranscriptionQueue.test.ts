@@ -270,6 +270,34 @@ describe('surviving a restart', () => {
 		expect(onDisk(files).entries).toEqual(ONE_WAITING);
 	});
 
+	it('writes a pending change for the closing app, and then has none', async () => {
+		const { queue, files } = await queued();
+
+		await queue.pendingFlush();
+
+		expect(onDisk(files).entries).toEqual(ONE_WAITING);
+		expect(queue.pendingFlush()).toBeNull();
+	});
+
+	it('still has a change pending that arrived during a write', async () => {
+		const { queue } = await queued();
+		const writing = queue.flush();
+		await Promise.resolve();
+
+		queue.setPaused(true);
+		await writing;
+
+		expect(queue.pendingFlush()).not.toBeNull();
+	});
+
+	it('has nothing pending in a queue nobody changed', async () => {
+		const { queue } = createSut();
+
+		await queue.load();
+
+		expect(queue.pendingFlush()).toBeNull();
+	});
+
 	// The debounce used to be a sleep inside the same serialized chain every
 	// write goes through, so a flush queued up behind it and ran only once the
 	// timer had elapsed. Unload does not get that half second: Obsidian tears

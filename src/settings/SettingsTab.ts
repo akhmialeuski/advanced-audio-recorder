@@ -242,9 +242,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * per character. Toggles, dropdowns, and sliders save directly.
 	 */
 	private readonly saveTextSettingDebounced = debounce(
-		() => {
-			void this.saveTextEdits();
-		},
+		(): Promise<void> => this.saveTextEdits(),
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
 		true,
 	);
@@ -879,6 +877,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	private saveTextLater(field: string, write: () => void): void {
 		this.unsavedText.set(field, write);
 		this.saveTextSettingDebounced();
+	}
+
+	/**
+	 * Saves text waiting for the typing to pause, without the pause.
+	 * @returns Settles once the save has ended, or null when none was waiting
+	 */
+	saveTextNow(): Promise<void> | null {
+		return this.saveTextSettingDebounced.run() ?? null;
 	}
 
 	/**
@@ -1990,7 +1996,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		// detaching controls.
 		this.deviceRefreshGeneration++;
 		this.formatAvailabilityGeneration++;
-		this.saveTextSettingDebounced.run();
+		void this.saveTextNow();
 		// A switch to a note that was never picked stored nothing, so the
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();

@@ -961,10 +961,13 @@ export class RecordingManager {
 	 * track's own write chain so it lands after every write already queued.
 	 * Never rejects: a flush that fails keeps its data buffered for the next
 	 * attempt, which the save makes before reading the segments.
+	 * @param targets - The tracks to write out, the session's by default
 	 */
-	private async flushRemainingBuffers(): Promise<void> {
+	private async flushRemainingBuffers(
+		targets: readonly RecordingTarget[] = this.chunkTargets,
+	): Promise<void> {
 		await Promise.all(
-			this.chunkTargets.map((target) =>
+			targets.map((target) =>
 				this.writeQueue.enqueue(target, () =>
 					this.writeQueue.flushBuffers(target),
 				),
@@ -1017,6 +1020,45 @@ export class RecordingManager {
 			new Notice('Recording resumed');
 		} else {
 			new Notice('No active recording to pause or resume');
+		}
+	}
+
+	/**
+	 * Puts everything captured on disk because the app is closing.
+	 *
+	 * A recording still running is ended but not saved. Mixing and encoding it
+	 * can take minutes, so its journal entry stays and the next launch offers
+	 * it, as after a crash, only with nothing missing. A session already
+	 * handed to the save queue is on disk and journaled by then.
+	 * @returns Settles once it is on disk, or null when nothing is pending
+	 */
+	secureForQuit(): Promise<void> | null {
+		return this.status === RecordingStatus.Idle
+			? this.journal.pendingFlush()
+			: this.endCaptureForQuit();
+	}
+
+	/**
+	 * Ends the capture and writes out its last audio. The recorders are
+	 * stopped here even when a stop is already under way: that one may be
+	 * waiting for an auto-split part to be encoded, and leaves them running
+	 * meanwhile. Both then flush through the same write chain, where the later
+	 * one finds the buffers empty.
+	 */
+	private async endCaptureForQuit(): Promise<void> {
+		// Also keeps a part rotation from starting the recorders again
+		const endsHere = this.rotation.requestStop();
+		const targets = this.chunkTargets;
+		this.captureLoss.release();
+		// A track that fails to stop must not cost the others their audio
+		await Promise.allSettled(
+			this.captureTracks.map((track) => track.stop()),
+		);
+		await this.flushRemainingBuffers(targets);
+		await this.journal.flush();
+		if (endsHere) {
+			this.releaseSessionResources();
+			this.setStatus(RecordingStatus.Idle);
 		}
 	}
 

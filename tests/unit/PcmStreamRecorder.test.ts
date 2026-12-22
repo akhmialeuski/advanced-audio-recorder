@@ -480,6 +480,30 @@ describe('PcmStreamRecorder', () => {
 		});
 	});
 
+	it('has a second stop wait for the flush the first one asked for', async () => {
+		mockWorkletPort.postMessage.mockImplementation((message) => {
+			workletPortMessages.push(message);
+		});
+		const recorder = new PcmStreamRecorder(
+			createMockStream(),
+			44100,
+			onChunkMock,
+		);
+		await recorder.start();
+		const second = jest.fn();
+
+		const first = recorder.stop();
+		const waiting = recorder.stop().then(second);
+
+		expect(workletPortMessages).toEqual([{ type: 'flush' }]);
+		mainPortOnMessage?.(
+			new MessageEvent('message', { data: { type: 'flushed' } }),
+		);
+		await first;
+		await waiting;
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
 	// Only the flushed sentinel ends the flush. Anything else the worklet
 	// says meanwhile, a status object or a bare value, leaves the flush
 	// handler installed and goes to the handler that was listening before,

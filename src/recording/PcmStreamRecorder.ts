@@ -206,6 +206,8 @@ export class PcmStreamRecorder {
 	private audioContext: AudioContext | null = null;
 	private sourceNode: MediaStreamAudioSourceNode | null = null;
 	private workletNode: AudioWorkletNode | null = null;
+	/** The stop in progress, if any. */
+	private stopping: Promise<void> | null = null;
 	private gainNode: GainNode | null = null;
 	private workletBlobUrl: string | null = null;
 	private channelCount: number = 1;
@@ -374,9 +376,19 @@ export class PcmStreamRecorder {
 	}
 
 	/**
-	 * Stops PCM capture and releases all audio resources.
+	 * Stops PCM capture and releases all audio resources. A call that arrives
+	 * while a stop is running waits for that one, because its last audio is
+	 * still on the way.
 	 */
-	async stop(): Promise<void> {
+	stop(): Promise<void> {
+		this.stopping ??= this.shutDown().finally(() => {
+			this.stopping = null;
+		});
+		return this.stopping;
+	}
+
+	/** Collects the last audio, then releases the capture. */
+	private async shutDown(): Promise<void> {
 		await this.flushWorklet();
 		await this.releaseResources();
 	}

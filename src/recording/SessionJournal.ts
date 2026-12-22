@@ -257,6 +257,8 @@ export class SessionJournal {
 	private readonly openSessionIds = new Set<string>();
 	/** Serialized operation chain (never rejected). */
 	private opChain: Promise<void> = Promise.resolve();
+	/** Operations queued on the chain or running. */
+	private pendingOperations = 0;
 	/** Whether the in-memory state has unwritten changes. */
 	private dirty = false;
 	/** Whether a coalesced write is already queued on the chain. */
@@ -499,6 +501,14 @@ export class SessionJournal {
 	}
 
 	/**
+	 * Writes out what is not on disk yet, for the app closing.
+	 * @returns Settles once it is written, or null when nothing is pending
+	 */
+	pendingFlush(): Promise<void> | null {
+		return this.dirty || this.pendingOperations > 0 ? this.flush() : null;
+	}
+
+	/**
 	 * Waits until every queued journal operation (including the
 	 * coalesced write) has settled. A write that failed earlier is made once
 	 * more.
@@ -566,12 +576,18 @@ export class SessionJournal {
 	 * @param operation - Operation to serialize
 	 */
 	private enqueue(operation: () => Promise<void>): void {
-		this.opChain = this.opChain.then(operation).catch((error: unknown) => {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Recording journal operation failed:`,
-				error,
-			);
-		});
+		this.pendingOperations += 1;
+		this.opChain = this.opChain
+			.then(operation)
+			.catch((error: unknown) => {
+				console.warn(
+					`${PLUGIN_LOG_PREFIX} Recording journal operation failed:`,
+					error,
+				);
+			})
+			.then(() => {
+				this.pendingOperations -= 1;
+			});
 	}
 
 	/**
