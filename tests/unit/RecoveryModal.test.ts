@@ -4,6 +4,7 @@
  */
 
 import { RecoveryModal } from 'src/ui/RecoveryModal';
+import { drainPromises } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { App, Notice } from 'obsidian';
@@ -187,7 +188,7 @@ describe('RecoveryModal', () => {
 		const modal = openModal([createSession()]);
 
 		clickButton('Recover audio');
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(onRecover).toHaveBeenCalledTimes(1);
 		expect(onDiscard).not.toHaveBeenCalled();
@@ -198,7 +199,7 @@ describe('RecoveryModal', () => {
 		const modal = openModal([createSession()]);
 
 		clickButton('Discard');
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(onDiscard).toHaveBeenCalledTimes(1);
 		expect(onRecover).not.toHaveBeenCalled();
@@ -227,7 +228,7 @@ describe('RecoveryModal', () => {
 		clickButton('Recover audio');
 		clickButton('Recover audio');
 		release();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(onRecover).toHaveBeenCalledTimes(1);
 	});
@@ -239,9 +240,7 @@ describe('RecoveryModal', () => {
 
 		clickButton('Recover audio');
 		// Drain the rejected action and the catch/finally microtasks
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		// The click handler fires-and-forgets the action: a rejection
 		// must be contained here, not surface as an unhandled rejection
@@ -261,11 +260,9 @@ describe('RecoveryModal', () => {
 		openModal([createSession()]);
 
 		clickButton('Recover audio');
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 		clickButton('Discard');
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(onDiscard).toHaveBeenCalledTimes(1);
 	});

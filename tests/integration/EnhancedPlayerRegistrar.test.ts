@@ -48,7 +48,7 @@ import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import type { RecordingSidecar } from 'src/sidecar/recordingSidecarModel';
 import { asMockApp, partialPlugin } from '../helpers/obsidianMock';
 import { partial } from '../helpers/doubles';
-import { pastDebounce } from '../helpers/async';
+import { drainPromises, pastDebounce } from '../helpers/async';
 import { makePlaybackState } from '../helpers/playbackHarness';
 import { createMockApp } from '../helpers/createApp';
 import { mountLiveEditor, rangeOf } from '../helpers/liveEditor';
@@ -1887,7 +1887,7 @@ describe('EnhancedPlayerRegistrar keeping the marker index current', () => {
 		]);
 
 		vaultHandler(app, event)(fileFromPath('rec.mp4.markers.json'));
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(markerStore.getMarkers).toHaveBeenCalledWith('rec.mp4');
 	});
@@ -1896,7 +1896,7 @@ describe('EnhancedPlayerRegistrar keeping the marker index current', () => {
 		const { app, markerStore } = await indexed();
 
 		vaultHandler(app, 'modify')(fileFromPath('note.md'));
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(markerStore.getMarkers).not.toHaveBeenCalled();
 	});

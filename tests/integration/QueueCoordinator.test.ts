@@ -15,7 +15,7 @@ import { createMockApp } from '../helpers/createApp';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { ConfirmModal } from 'src/ui/ConfirmModal';
 import { TranscriptionQueueModal } from 'src/ui/TranscriptionQueueModal';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { FINISHED_RUN } from '../helpers/doubles';
 import { el } from '../helpers/dom';
@@ -275,8 +275,7 @@ describe('a queue a previous session left', () => {
 			).modalEl.querySelectorAll('button'),
 		);
 		buttons.find((b) => b.textContent === 'Continue')?.click();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(transcribed).toEqual(['a.webm']);
 	});
@@ -319,7 +318,7 @@ describe('after the plugin unloaded', () => {
 		coordinator.start();
 
 		coordinator.stop();
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(transcribed).toEqual(['a.webm']);
 	});
@@ -337,8 +336,7 @@ describe('after the plugin unloaded', () => {
 		Array.from(offer.modalEl.querySelectorAll('button'))
 			.find((button) => button.textContent === 'Continue')
 			?.click();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(transcribed).toEqual([]);
 	});
@@ -403,8 +401,7 @@ describe('driving the queue without its dialog', () => {
 		]);
 
 		coordinator.start();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(transcribed).toEqual(['a.webm']);
 	});

@@ -12,6 +12,7 @@
 jest.mock('mediabunny', () => require('../mocks/modules/mediabunny'));
 
 import { offlineEncodeSampleRate } from 'src/audio/AudioFormatConverter';
+import { drainPromises } from '../helpers/async';
 import { installAudioContextRate } from '../helpers/mediaMocks';
 
 /** The rate the settings ask for, which the device does not run at. */
@@ -101,8 +102,7 @@ describe('the rate an offline encode runs at', () => {
 		expect(offlineEncodeSampleRate(REQUESTED_RATE)).toBe(DEVICE_RATE);
 		// The rejection is delivered on a later microtask; the handler must
 		// already be attached by then.
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringContaining('Failed to close the AudioContext'),

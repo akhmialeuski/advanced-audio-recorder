@@ -9,7 +9,7 @@
  */
 
 import { App, Modal } from 'obsidian';
-import { flushMicrotasks } from '../../helpers/async';
+import { drainPromises } from '../../helpers/async';
 import { makePopoutWindow as popoutWindow } from '../../helpers/popoutHarness';
 import { addObsidianDomExtensions } from '../../mocks/domExtensions';
 
@@ -130,7 +130,7 @@ describe('onNodeInserted', () => {
 		element.onNodeInserted(listener);
 
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
@@ -142,7 +142,7 @@ describe('onNodeInserted', () => {
 		element.onNodeInserted(listener);
 
 		document.body.appendChild(parent);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
@@ -165,7 +165,7 @@ describe('onNodeInserted', () => {
 		element.onNodeInserted(listener);
 
 		document.body.appendChild(extendedEl());
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).not.toHaveBeenCalled();
 	});
@@ -183,11 +183,11 @@ describe('onNodeInserted', () => {
 		element.onNodeInserted(listener, once);
 
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 		element.remove();
-		await flushMicrotasks();
+		await drainPromises();
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(calls);
 	});
@@ -199,7 +199,7 @@ describe('onNodeInserted', () => {
 
 		unregister();
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).not.toHaveBeenCalled();
 	});
@@ -213,7 +213,7 @@ describe('onNodeInserted', () => {
 		element.onNodeInserted(listener);
 
 		popout.document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
@@ -227,7 +227,7 @@ describe('onNodeInserted', () => {
 
 		element.onNodeInserted(listener);
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(installed).not.toHaveBeenCalled();
 		expect(listener).toHaveBeenCalledTimes(1);
@@ -242,7 +242,7 @@ describe('onNodeInserted', () => {
 
 		element.remove();
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
@@ -276,7 +276,7 @@ describe('onWindowMigrated', () => {
 		const { element, listener, popout } = watchedElement();
 
 		popout.document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledWith(popout);
 	});
@@ -285,9 +285,9 @@ describe('onWindowMigrated', () => {
 		const { element, listener } = watchedElement();
 
 		element.remove();
-		await flushMicrotasks();
+		await drainPromises();
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).not.toHaveBeenCalled();
 	});
@@ -296,9 +296,9 @@ describe('onWindowMigrated', () => {
 		const { element, listener, popout } = watchedElement();
 
 		popout.document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 		document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).toHaveBeenCalledTimes(2);
 		expect(listener).toHaveBeenLastCalledWith(window);
@@ -309,7 +309,7 @@ describe('onWindowMigrated', () => {
 
 		unregister();
 		popout.document.body.appendChild(element);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(listener).not.toHaveBeenCalled();
 	});

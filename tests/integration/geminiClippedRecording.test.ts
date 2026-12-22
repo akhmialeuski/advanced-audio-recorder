@@ -195,9 +195,9 @@ function scriptGemini(
 		wire.mostAtOnce = Math.max(wire.mostAtOnce, inFlight);
 		await tick();
 		const wait = refusedAfter.get(stretch.from);
-		for (let turn = 0; turn < (wait ?? 0); turn++) {
-			await tick();
-		}
+		await new Promise((resolve) => {
+			setTimeout(resolve, wait ?? 0);
+		});
 		inFlight--;
 		if (refuseEveryPart || wait !== undefined) {
 			return { ...ok, status: 400, text: '{"error":{"message":"bad"}}' };

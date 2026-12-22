@@ -96,7 +96,6 @@ function clickToggle(container: HTMLElement, name: string): void {
 /** Lets the queued run() settle (one yield plus the async pipeline). */
 async function settle(): Promise<void> {
 	await tick();
-	await tick();
 }
 
 describe('AudioProcessingModal', () => {

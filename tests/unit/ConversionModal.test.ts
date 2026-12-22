@@ -658,7 +658,6 @@ describe('ConversionModal', () => {
 
 			settle();
 			await tick();
-			await tick();
 			expect(convert.disabled).toBe(false);
 			expect(
 				jest.mocked(convertBlobToFormatBuffer),
@@ -698,7 +697,6 @@ describe('ConversionModal', () => {
 
 			await cancel.click();
 			await tick();
-			await tick();
 
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
 			expect(jest.mocked(updateLinksInVault)).not.toHaveBeenCalled();
@@ -722,7 +720,6 @@ describe('ConversionModal', () => {
 			expect(noticeText(background)).toBe(
 				'Converting "recording.wav": cancelling... Cancel',
 			);
-			await tick();
 			await tick();
 
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();

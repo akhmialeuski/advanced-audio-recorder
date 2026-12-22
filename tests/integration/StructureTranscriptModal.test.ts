@@ -17,7 +17,7 @@ import {
 	openingTemplateId,
 } from 'src/ui/StructureTranscriptModal';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { tenMinuteSource } from '../helpers/transcriptFixtures';
 import { noticeMessages } from '../mocks/obsidian';
 import { asMockApp } from '../helpers/obsidianMock';
@@ -97,7 +97,7 @@ function build(
  */
 async function open(modal: StructureTranscriptModal): Promise<void> {
 	modal.onOpen();
-	await flushMicrotasks();
+	await drainPromises();
 }
 
 /** The labels of the dialog's buttons. */
@@ -300,13 +300,13 @@ describe('StructureTranscriptModal', () => {
 		const output = at([...modal.contentEl.querySelectorAll('select')], 1);
 		output.value = 'separate';
 		output.dispatchEvent(new Event('change'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(modal.contentEl.textContent).toContain(
 			'Written as a note of its own next to rec.webm, linked from Meetings/Sync.md.',
 		);
 		at(buttons(modal), 0).click();
-		await flushMicrotasks();
+		await drainPromises();
 		expect(structure).toHaveBeenCalledWith(
 			expect.objectContaining({ output: 'separate' }),
 		);
@@ -320,12 +320,12 @@ describe('StructureTranscriptModal', () => {
 			select.value = 'b';
 			select.dispatchEvent(new Event('change'));
 		}
-		await flushMicrotasks();
+		await drainPromises();
 
 		buttons(modal)
 			.find((button) => button.textContent === 'Structure')
 			?.click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(structure).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -349,7 +349,7 @@ describe('StructureTranscriptModal', () => {
 		buttons(modal)
 			.find((button) => button.textContent === 'Structure')
 			?.click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(modal.contentEl.textContent).toContain(
 			'Structuring the transcript',

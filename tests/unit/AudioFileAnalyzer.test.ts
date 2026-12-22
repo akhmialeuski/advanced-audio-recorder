@@ -10,6 +10,7 @@ import {
 	probeDurationSeconds,
 	readAudioMetadata,
 } from 'src/utils/AudioFileAnalyzer';
+import { drainPromises } from '../helpers/async';
 import { App, Notice } from 'obsidian';
 import type { TFile } from 'obsidian';
 import { createFile } from '../helpers/createApp';
@@ -247,7 +248,7 @@ describe('getAudioFileInfo', () => {
 					// One turn of the event loop is all a real read needs to
 					// outlive a scope that ended at the return instead of at
 					// the answer.
-					await Promise.resolve();
+					await drainPromises();
 					if (input.disposed) {
 						throw new Error('Input has been disposed.');
 					}

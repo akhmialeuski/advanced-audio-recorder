@@ -10,6 +10,7 @@
  */
 
 import { RecordingMarkerCoordinator } from 'src/recording/RecordingMarkerCoordinator';
+import { drainPromises } from '../helpers/async';
 import { MARKER_KIND, type PlayerMarker } from 'src/markers/markerModel';
 import type { RecordingSaveResult } from 'src/types';
 import { at } from '../helpers/assertions';
@@ -317,7 +318,7 @@ describe('a naming modal still open when the session ended', () => {
 
 		await coordinator.persistMarkers(coordinator.takeDrafts(), ONE_FILE);
 		handle.commit('Named after the fact', MARKER_KIND.chapter);
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(at(read('Audio/rec.webm'), 0)).toEqual(
 			expect.objectContaining({
@@ -336,7 +337,7 @@ describe('a naming modal still open when the session ended', () => {
 
 		await coordinator.persistMarkers(coordinator.takeDrafts(), TWO_TRACKS);
 		handle.commit('Late name', MARKER_KIND.bookmark);
-		await Promise.resolve();
+		await drainPromises();
 
 		for (const path of TWO_TRACKS.audioPaths) {
 			expect(at(read(path), 0).label).toBe('Late name');
@@ -352,7 +353,7 @@ describe('a naming modal still open when the session ended', () => {
 
 		await coordinator.persistMarkers(coordinator.takeDrafts(), ONE_FILE);
 		handle.cancel();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(read('Audio/rec.webm')).toEqual([]);
 	});
@@ -369,7 +370,7 @@ describe('a naming modal still open when the session ended', () => {
 
 		await coordinator.persistMarkers(coordinator.takeDrafts(), ONE_FILE);
 		handle.cancel();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(read('Audio/rec.webm')).toHaveLength(1);
 		expect(at(read('Audio/rec.webm'), 0).label).toBe('Kept');
@@ -383,7 +384,7 @@ describe('a naming modal still open when the session ended', () => {
 		});
 
 		handle.commit('Named while recording', MARKER_KIND.bookmark);
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(store.writes).toEqual([]);
 	});
@@ -392,7 +393,7 @@ describe('a naming modal still open when the session ended', () => {
 		const { handle, error } = await persistedThenReadOnly();
 
 		handle.commit('Late name', MARKER_KIND.bookmark);
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(error).toHaveBeenCalledWith(
 			expect.stringContaining('Failed to update persisted marker'),
@@ -404,7 +405,7 @@ describe('a naming modal still open when the session ended', () => {
 		const { handle, error } = await persistedThenReadOnly();
 
 		handle.cancel();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(error).toHaveBeenCalledWith(
 			expect.stringContaining('Failed to remove persisted marker'),

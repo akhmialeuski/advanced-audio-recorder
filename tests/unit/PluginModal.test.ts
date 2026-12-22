@@ -8,6 +8,7 @@
  */
 
 import { ButtonComponent, Notice } from 'obsidian';
+import { drainPromises } from '../helpers/async';
 import type { App, TFile } from 'obsidian';
 import { PluginModal } from 'src/ui/PluginModal';
 import { el, maybeEl, textOf } from '../helpers/dom';
@@ -110,8 +111,7 @@ describe('PluginModal action row', () => {
 		});
 		modal.contentEl.querySelector('button')?.click();
 		// Let the rejection settle through the frame's reporter.
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 		expect(Notice).toHaveBeenCalledWith('boom');
 	});
 });

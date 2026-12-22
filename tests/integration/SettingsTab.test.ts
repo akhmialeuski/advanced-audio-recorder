@@ -49,7 +49,7 @@ import {
 	useDesktopPlatform,
 	useMobilePlatform,
 } from '../helpers/platform';
-import { tick, tickTimes } from '../helpers/async';
+import { tick } from '../helpers/async';
 import { allEls, el, maybeEl, textsOf } from '../helpers/dom';
 import { SETTING } from '../helpers/selectors';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
@@ -2514,7 +2514,6 @@ describe('AudioRecorderSettingTab', () => {
 		async function renderAndSettle(): Promise<void> {
 			openSettingTab(tab);
 			await tick();
-			await tick();
 		}
 
 		/** Toggles the named setting the way a click would. */
@@ -2769,7 +2768,6 @@ describe('AudioRecorderSettingTab', () => {
 			openSettingTab(tab);
 			// The availability probe is async: let it annotate the options
 			await tick();
-			await tick();
 
 			const options = new Map(
 				Array.from(dropdownIn('Recording format').options).map(
@@ -2802,7 +2800,6 @@ describe('AudioRecorderSettingTab', () => {
 			);
 			openSettingTab(tab);
 			await tick();
-			await tick();
 
 			const note = el(
 				rowNamed('Recording format'),
@@ -2818,7 +2815,6 @@ describe('AudioRecorderSettingTab', () => {
 
 		it('keeps every recordable format selectable on a permissive desktop profile', async () => {
 			openSettingTab(tab);
-			await tick();
 			await tick();
 
 			const options = Array.from(dropdownIn('Recording format').options);
@@ -3576,7 +3572,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 	async function probedBitrateRow(): Promise<HTMLSelectElement> {
 		const dropdown = bitrateRow();
 		await tick();
-		await tick();
 		return dropdown;
 	}
 
@@ -3717,7 +3712,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 
 		const { dropdown, descEl } = formatRow();
 		await tick();
-		await tick();
 
 		for (const option of Array.from(dropdown.options)) {
 			expect(option.disabled).toBe(false);
@@ -3731,7 +3725,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		mockSettings.recordingFormat = 'aiff';
 
 		const { dropdown } = formatRow();
-		await tick();
 		await tick();
 
 		expect(dropdown.value).toBe('aiff');
@@ -3822,7 +3815,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		tab.plugin.settings = arrived;
 
 		await tick();
-		await tick();
 
 		expect(arrived.bitrate).toBe(24000);
 	});
@@ -3888,7 +3880,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		);
 		channels.value = 'source';
 		channels.dispatchEvent(new Event('change'));
-		await tickTimes(4);
+		await tick();
 
 		expect(inMono).toContain('32000');
 		expect(shownBitrates()).not.toContain('32000');
@@ -3951,7 +3943,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 
 		openSettingTab(tab);
 		asked.mockClear();
-		await tick();
 		await tick();
 
 		expect(
@@ -4077,7 +4068,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		mockSettings.recordingFormat = 'webm';
 
 		const { descEl } = formatRow();
-		await tick();
 		await tick();
 
 		expect(el(descEl, SETTING.formatFallbackNote).textContent).toBe(

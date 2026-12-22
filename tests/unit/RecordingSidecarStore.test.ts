@@ -14,7 +14,7 @@
 import type { App } from 'obsidian';
 import { noticeMessages } from '../mocks/obsidian';
 import { at, defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import type { PlayerMarker } from 'src/markers/markerModel';
 import { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import type { NoteOutput } from 'src/sidecar/recordingSidecarModel';
@@ -1017,9 +1017,7 @@ describe('RecordingSidecarStore', () => {
 			const loadA = store.getMarkers('rec.wav');
 			const loadB = store.getMarkers('rec.wav');
 			// Drain microtasks until both loads sit inside their read().
-			for (let i = 0; i < 100 && reads.length < 2; i++) {
-				await Promise.resolve();
-			}
+			await drainPromises();
 			expect(reads).toHaveLength(2);
 			// A resolves first and caches; B then fails its read.
 			reads[0]?.();
@@ -1917,7 +1915,7 @@ describe('what readers are and are not told', () => {
 
 		const read = store.getMarkers('target.wav');
 		// Long enough for a read that does not wait to reach the disk.
-		await flushMicrotasks();
+		await drainPromises();
 		finishSecondMove();
 
 		expect(await read).toEqual([marker('second', 2)]);

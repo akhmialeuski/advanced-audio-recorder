@@ -26,7 +26,7 @@ import {
 } from 'src/transcription/transcriptFormat';
 import type { Transcript } from 'src/transcription/TranscriptTypes';
 import type { TranscriptEditServices } from 'src/speakers/transcriptLineSource';
-import { flushMicrotasks } from './async';
+import { drainPromises } from './async';
 import { partial } from './doubles';
 import { asMockApp, seedFileCaches } from './obsidianMock';
 import { rowSelect, settingRow } from './settingRows';
@@ -393,6 +393,6 @@ export async function openLineDialog<M extends { open(): void }>(
 		probeDuration: sut.probeDuration,
 	});
 	modal.open();
-	await flushMicrotasks(20);
+	await drainPromises();
 	return modal;
 }

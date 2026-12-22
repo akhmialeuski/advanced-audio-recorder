@@ -128,8 +128,17 @@ type check then refuses a stub, the stub is what is wrong: build the answer with
 spy's calls carry one overload only.
 
 Timers, randomness, and platform are switched through helpers, never by
-assignment: `tests/helpers/async.ts` (`tick`, `waitFor`),
+assignment: `tests/helpers/async.ts` (`waitFor`, `drainPromises`, `tick`),
 `tests/helpers/platform.ts` (`useMobilePlatform`), `jest.spyOn(Math, 'random')`.
+
+**Wait for the work, never for a number of turns.** Await the promise the code
+returns. Where it returns none, `waitFor()` the condition; where nothing is
+left to observe, `drainPromises()` runs every started promise chain to its end,
+on the real clock or a fake one. Work that waits on a timer needs the clock
+moved: `jest.advanceTimersByTimeAsync(ms)`, or `tick()` for a real
+`setTimeout(0)`. A count of turns is right only for the awaits the code has
+today. ESLint refuses `await Promise.resolve()` as a wait, two yields in a row,
+and a yield in a `for` loop.
 
 ## 6. Tables for three or more cases of the same shape
 

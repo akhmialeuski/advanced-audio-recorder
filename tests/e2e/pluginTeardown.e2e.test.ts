@@ -24,7 +24,7 @@ import { TranscriptionQueue } from 'src/transcription/TranscriptionQueue';
 import { RecordingStatus } from 'src/types';
 import { RecordingBanner } from 'src/ui/RecordingBanner';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { internalsOf, partial } from '../helpers/doubles';
 import {
 	asMockApp,
@@ -258,7 +258,7 @@ describe('the notices still up when the plugin unloads', () => {
 		internalsOf<{ handleRecordingSaved(result: object): void }>(
 			plugin,
 		).handleRecordingSaved({ audioPaths: ['take.wav'], notePath: null });
-		await flushMicrotasks(20);
+		await drainPromises();
 		const notice = at(noticeInstances, 0);
 		expect(notice.hide).not.toHaveBeenCalled();
 
@@ -281,7 +281,7 @@ describe('the notices still up when the plugin unloads', () => {
 
 		plugin.unload();
 		check.resolve(partial({ silentChannel: 1, keepMode: 'mono-left' }));
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(noticeInstances).toHaveLength(0);
 	});
@@ -407,7 +407,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 
 		plugin.unload();
 		layoutReady();
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(liveHandlers(app)).toBe(0);
 		expect(modalInstances).toHaveLength(0);
@@ -425,7 +425,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 		check.resolve([
 			partial<JournalSession>({ sessionId: 's', tracks: [] }),
 		]);
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(modalInstances).toHaveLength(0);
 	});

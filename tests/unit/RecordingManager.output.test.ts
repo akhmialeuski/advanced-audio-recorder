@@ -7,6 +7,7 @@
 
 import { RecordingManager } from 'src/recording/RecordingManager';
 import { TEMPORARY_NAME } from '../helpers/assembledFiles';
+import { drainPromises } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { RecordingStatus } from 'src/types';
 import {
@@ -237,7 +238,7 @@ describe('RecordingManager', () => {
 
 			const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
 			pcmChunkCallback()(pcmData);
-			await Promise.resolve();
+			await drainPromises();
 
 			await manager.stopRecording({ untilSaved: true });
 
@@ -445,7 +446,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			// Multi-track single output encodes to target format (webm) via offline encoding
@@ -505,7 +506,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
@@ -579,7 +580,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			// Must produce MP4 (properly mixed via OfflineAudioContext + offline encoding)
@@ -616,7 +617,7 @@ describe('RecordingManager', () => {
 			const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
 			pcmChunkCallback()(pcmData);
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			expect(

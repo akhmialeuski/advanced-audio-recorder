@@ -13,7 +13,7 @@ import { CaptureLossWatcher } from 'src/recording/CaptureLossWatcher';
 import { missingCaptureIndexes } from 'src/recording/AudioStreamHandler';
 import { partial } from '../helpers/doubles';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 
 // The real track subscription is what this watcher is built on, so only the
 // device re-check is replaced: it is the one call that would otherwise reach
@@ -110,7 +110,7 @@ describe('CaptureLossWatcher', () => {
 	 */
 	async function announceDeviceChange(): Promise<void> {
 		at(deviceChangeHandlers, 0)();
-		await flushMicrotasks();
+		await drainPromises();
 	}
 
 	it('reports how many streams are still live when one ends', () => {
@@ -273,7 +273,7 @@ describe('CaptureLossWatcher', () => {
 		const next = jest.fn();
 		watcher.start([streamDouble()], next);
 		answer([0]);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(next).not.toHaveBeenCalled();
 	});

@@ -27,7 +27,7 @@ import {
 } from '../helpers/obsidianMock';
 import { allEls, el, maybeEl } from '../helpers/dom';
 import { at, defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { RECORDING_PANEL } from '../helpers/selectors';
 import { IDLE_SAVE_STATE, savingState } from '../helpers/saveStateFixtures';
 
@@ -156,7 +156,7 @@ async function createSut(
 	};
 	const view = new RecordingPanelView(leafOver(app), host);
 	await view.onOpen();
-	await flushMicrotasks();
+	await drainPromises();
 	return {
 		view,
 		app,
@@ -268,7 +268,7 @@ async function pick(view: RecordingPanelView, path: string): Promise<void> {
 	const select = el<HTMLSelectElement>(view.contentEl, 'select');
 	select.value = path;
 	select.dispatchEvent(new Event('change'));
-	await flushMicrotasks();
+	await drainPromises();
 }
 
 /** A transcript naming who took part, with a profile on record. */
@@ -527,7 +527,7 @@ describe('the actions the panel offers', () => {
 		});
 
 		el(view.contentEl, RECORDING_PANEL.action('Transcribe audio')).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(transcribe.run).toHaveBeenCalledWith(
 			expect.objectContaining<Partial<FileContext>>({ file }),
@@ -546,7 +546,7 @@ describe('the actions the panel offers', () => {
 		});
 
 		el(view.contentEl, RECORDING_PANEL.action('Audio file info')).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(error).toHaveBeenCalledWith(
 			expect.stringContaining('audio-file-info failed'),
@@ -647,7 +647,7 @@ describe('the menus of the panel', () => {
 		view.onPaneMenu(menu, 'more-options');
 
 		at(asMockMenu(menu).items, 0).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(info.run).toHaveBeenCalledTimes(1);
 	});
@@ -742,7 +742,7 @@ describe('the panel buttons', () => {
 		toggleRecording.mockRejectedValue(new Error('no microphone'));
 
 		panelButton(view, 'Start recording').click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(error).toHaveBeenCalledWith(
 			expect.stringContaining('Starting or stopping a recording'),
@@ -986,7 +986,7 @@ describe('folding a section', () => {
 
 		asMockApp(app).workspace.seedActiveFile(recording('b.webm'));
 		app.workspace.trigger('file-open');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(
 			section(view, 'Recording').classList.contains('is-collapsed'),
@@ -1075,7 +1075,7 @@ describe('what the panel reads and shows when reading fails', () => {
 		});
 
 		await view.refresh();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(readDuration).toHaveBeenCalledTimes(1);
 	});
@@ -1092,7 +1092,7 @@ describe('what the panel reads and shows when reading fails', () => {
 		getTranscript.mockResolvedValue(transcriptWithPeople());
 
 		await view.refresh();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(propertyValue(view, 'Duration')).toBe('1:35');
 	});
@@ -1124,7 +1124,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		sidecarChanged('sync.webm');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1135,7 +1135,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		sidecarChanged('other.webm');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(1);
 	});
@@ -1145,7 +1145,7 @@ describe('what makes the panel read again', () => {
 
 		asMockApp(app).workspace.seedActiveFile(recording('b.webm'));
 		app.workspace.trigger('file-open');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(propertyValue(view, 'File')).toBe('b.webm');
 	});
@@ -1154,7 +1154,7 @@ describe('what makes the panel read again', () => {
 		const { app, getTranscript } = await createSut(meetingNote());
 
 		app.metadataCache.trigger('changed', note('Meeting.md'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1163,7 +1163,7 @@ describe('what makes the panel read again', () => {
 		const { app, getTranscript } = await createSut(meetingNote());
 
 		app.metadataCache.trigger('changed', note('Other.md'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(1);
 	});
@@ -1174,7 +1174,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		app.vault.trigger('rename', recording('new.webm'), 'sync.webm');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1185,7 +1185,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		app.vault.trigger('rename', recording('b.png'), 'a.png');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(1);
 	});
@@ -1196,7 +1196,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		app.vault.trigger('delete', recording('sync.webm'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1207,7 +1207,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		app.vault.trigger('delete', recording('other.webm'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(1);
 	});
@@ -1218,7 +1218,7 @@ describe('what makes the panel read again', () => {
 		});
 
 		app.vault.trigger('modify', recording('sync.webm'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1234,7 +1234,7 @@ describe('what makes the panel read again', () => {
 		);
 
 		app.metadataCache.trigger('resolved');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(propertyValue(view, 'File')).toBe('later.webm');
 	});
@@ -1248,7 +1248,7 @@ describe('what makes the panel read again', () => {
 		sidecarChanged('new.webm');
 		release();
 		await opening;
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(getTranscript).toHaveBeenCalledTimes(2);
 	});
@@ -1297,7 +1297,7 @@ describe('when the panel redraws', () => {
 		const drawn = propertyRow(view, 'File');
 
 		sidecarChanged('sync.webm');
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(propertyRow(view, 'File')).toBe(drawn);
 	});
@@ -1324,11 +1324,11 @@ describe('when the panel redraws', () => {
 		);
 		// The rename is seen first, while the note still links the old name.
 		app.vault.trigger('rename', files.renamed, 'b.m4a');
-		await flushMicrotasks();
+		await drainPromises();
 		metadata.getFileCache.mockReturnValue(embedding('a.m4a', 'b2.m4a'));
 
 		app.metadataCache.trigger('changed', note('Meeting.md'));
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(propertyValue(view, 'File')).toBe('b2.m4a');
 	});

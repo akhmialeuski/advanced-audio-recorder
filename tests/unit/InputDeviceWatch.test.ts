@@ -6,11 +6,8 @@
 
 import { InputDeviceWatch } from 'src/recording/InputDeviceWatch';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { mediaDevice, withMediaDevices } from '../helpers/mediaMocks';
-
-/** Turns an enumeration takes to reach the watcher. */
-const SETTLE = 10;
 
 const devices = withMediaDevices(() => ({
 	enumerateDevices: jest
@@ -28,7 +25,7 @@ async function changeDevices(...list: MediaDeviceInfo[]): Promise<void> {
 		() => void,
 	];
 	handler();
-	await flushMicrotasks(SETTLE);
+	await drainPromises();
 }
 
 /** A watch that has read the first list. */
@@ -39,7 +36,7 @@ async function startedWatch(): Promise<{
 	const onChange = jest.fn();
 	const watch = new InputDeviceWatch(onChange);
 	watch.start();
-	await flushMicrotasks(SETTLE);
+	await drainPromises();
 	return { watch, onChange };
 }
 
@@ -67,7 +64,7 @@ describe('watching the audio inputs', () => {
 		const { watch, onChange } = await startedWatch();
 
 		watch.start();
-		await flushMicrotasks(SETTLE);
+		await drainPromises();
 
 		expect(onChange).toHaveBeenCalledTimes(1);
 		expect(devices().addEventListener).toHaveBeenCalledTimes(1);
@@ -102,7 +99,7 @@ describe('watching the audio inputs', () => {
 
 		watch.stop();
 		answer.resolve([mediaDevice('mic-1', 'Desk')]);
-		await flushMicrotasks(SETTLE);
+		await drainPromises();
 
 		expect(onChange).not.toHaveBeenCalled();
 		expect(labels(watch)).toEqual([]);

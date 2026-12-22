@@ -13,7 +13,7 @@ import {
 import type { EncodingOptions } from 'src/audio/AudioEncoder';
 import { EncodingError } from 'src/errors';
 import { CancellationSource } from 'src/utils/cancellation';
-import { flushMicrotasks, outcomeOf } from '../helpers/async';
+import { drainPromises, outcomeOf } from '../helpers/async';
 import { createMockAudioBuffer } from '../helpers/createMockAudioBuffer';
 import { canEncodeAudio, Quality } from 'mediabunny';
 import { registerMp3Encoder } from '@mediabunny/mp3-encoder';
@@ -407,7 +407,7 @@ describe('AudioEncoder', () => {
 					source.token,
 				),
 			);
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(warn).toHaveBeenCalledWith(
 				expect.stringContaining('could not be stopped'),

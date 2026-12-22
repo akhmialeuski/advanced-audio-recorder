@@ -14,7 +14,7 @@ import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { noticeMessages, type SecretStorage } from '../mocks/obsidian';
 import { EngineLabel } from 'src/providers/providers';
@@ -405,7 +405,7 @@ describe('a secret changed in the keychain page of Obsidian', () => {
 		saveData.mockClear();
 
 		keychainOf(app).deleteSecret('deepgram-api-key');
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(plugin.settings.deepgramApiKey).toBe('');
 		expect(saveData).not.toHaveBeenCalled();
@@ -415,7 +415,7 @@ describe('a secret changed in the keychain page of Obsidian', () => {
 		const first = await loadPlugin({ ...PLAIN_TEXT_KEYS });
 
 		keychainOf(first.app).deleteSecret('deepgram-api-key');
-		await flushMicrotasks(20);
+		await drainPromises();
 		const restarted = await startObsidian(
 			lastWrite(first.saveData),
 			secretsOf(first.app),
@@ -435,7 +435,7 @@ describe('a secret changed in the keychain page of Obsidian', () => {
 		const log = jest.spyOn(console, 'error').mockImplementation(() => {});
 
 		keychainOf(app).deleteSecret('deepgram-api-key');
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(log).toHaveBeenCalledWith(
 			expect.stringContaining('Saving the settings failed'),

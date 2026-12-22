@@ -33,14 +33,12 @@ import {
 	useDesktopPlatform,
 	useMobilePlatform,
 } from '../helpers/platform';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises, waitFor } from '../helpers/async';
 import { Notice } from 'obsidian';
-import { createFile } from '../helpers/createApp';
 import { noticeMessages } from '../mocks/obsidian';
 import { internalsOf } from '../helpers/doubles';
 import { PcmStreamRecorder } from 'src/recording/PcmStreamRecorder';
 import { WAV_PCM_WARNING_BYTES } from 'src/audio/WavEncoder';
-import { tickTimes } from '../helpers/async';
 
 // Mock AudioStreamHandler
 jest.mock('src/recording/AudioStreamHandler', () =>
@@ -132,9 +130,11 @@ describe('RecordingManager', () => {
 			// Let the size rotation run to completion: it stops the
 			// recorders, flushes a self-contained raw segment, restarts
 			// capture, and converts the segment into a final part file
-			for (let i = 0; i < 10; i++) {
-				await tickTimes(2);
-			}
+			await waitFor(
+				() =>
+					jest.mocked(mockApp.vault.createBinary).mock.calls.length >
+					0,
+			);
 
 			// The flush wrote a raw recorder-container segment...
 			expect(mockApp.vault.adapter.writeBinary).toHaveBeenCalledWith(
@@ -170,7 +170,7 @@ describe('RecordingManager', () => {
 					data: chunk,
 				} as BlobEvent);
 			}
-			await Promise.resolve();
+			await drainPromises();
 
 			await manager.stopRecording({ untilSaved: true });
 
@@ -208,7 +208,7 @@ describe('RecordingManager', () => {
 			const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
 			pcmChunkCallback()(pcmData);
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			// Should have created WAV file via mergeAudioTracks path
@@ -260,9 +260,8 @@ describe('RecordingManager', () => {
 			};
 
 			sendChunk();
-			await tickTimes(2);
+			await target.pendingWrite;
 			sendChunk();
-			await tickTimes(2);
 
 			// Two failed flushes: chain must stay resolvable, one Notice
 			await expect(target.pendingWrite).resolves.toBeUndefined();
@@ -271,7 +270,7 @@ describe('RecordingManager', () => {
 
 			// Disk "recovers": the next chunk flushes the retained data
 			sendChunk();
-			await tickTimes(2);
+			await target.pendingWrite;
 
 			expect(writeBinary).toHaveBeenCalledTimes(3);
 			expect(writeBinary).toHaveBeenLastCalledWith(
@@ -304,23 +303,16 @@ describe('RecordingManager', () => {
 
 			writeBinary.mockRejectedValueOnce(new Error('disk full'));
 			sendChunk();
-			await tickTimes(2);
-			// Await the write chain itself rather than trusting flushAsync's
-			// fixed macrotask count: under load the failure handler (which emits
-			// the Notice) can settle a turn later, which would otherwise leave
-			// this at 0 and leak the Notice into the next test.
 			await expect(target.pendingWrite).resolves.toBeUndefined();
 			expect(getWriteFailureNotices()).toHaveLength(1);
 
 			// Successful flush ends the failure streak
 			sendChunk();
-			await tickTimes(2);
 			await expect(target.pendingWrite).resolves.toBeUndefined();
 
 			// New streak: a second Notice is allowed again
 			writeBinary.mockRejectedValueOnce(new Error('disk full'));
 			sendChunk();
-			await tickTimes(2);
 			await expect(target.pendingWrite).resolves.toBeUndefined();
 			expect(getWriteFailureNotices()).toHaveLength(2);
 
@@ -361,13 +353,11 @@ describe('RecordingManager', () => {
 			};
 
 			sendPcm();
-			await tickTimes(2);
-
 			await expect(target.pendingWrite).resolves.toBeUndefined();
 			expect(getWriteFailureNotices()).toHaveLength(1);
 
 			sendPcm();
-			await tickTimes(2);
+			await target.pendingWrite;
 
 			expect(writeBinary).toHaveBeenCalledTimes(2);
 			expect(writeBinary).toHaveBeenLastCalledWith(
@@ -680,7 +670,7 @@ describe('RecordingManager', () => {
 				}),
 			} as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			await getInternals(manager).rotationPromise;
 
 			// Auto-split runs on the phone too. Without it a mobile part
@@ -763,7 +753,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 
 			const rotation = getInternals(manager).rotationPromise;
 			expect(rotation).not.toBeNull();
@@ -808,14 +798,14 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			expect(getInternals(manager).rotationPromise).toBeNull();
 
 			// Active time reaches 30 s + 35 s = 65 s, beyond the boundary
 			jest.setSystemTime(165_000);
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 
 			const rotation = getInternals(manager).rotationPromise;
 			expect(rotation).not.toBeNull();
@@ -858,7 +848,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			await getInternals(manager).rotationPromise;
 
 			expect(Notice).toHaveBeenCalledWith(
@@ -953,7 +943,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			await getInternals(manager).rotationPromise;
 
 			// Restart (2nd construction) precedes the part file write so
@@ -1006,7 +996,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 
 			// Paused inside the rotation window, where the recorders are
 			// momentarily gone: the restart is what has to re-apply it
@@ -1045,17 +1035,12 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			await getInternals(manager).rotationPromise;
 
 			// The internally fired stopRecording is not awaitable from the
-			// outside; drain microtasks until its chain settles
-			for (let i = 0; i < 20; i++) {
-				if (manager.getStatus() === RecordingStatus.Idle) {
-					break;
-				}
-				await flushMicrotasks(10);
-			}
+			// outside, so its chain is run to the end
+			await drainPromises();
 
 			expect(Notice).toHaveBeenCalledWith(
 				'Could not restart recording after saving a part. Stopping and saving the recording.',
@@ -1080,7 +1065,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			await getInternals(manager).rotationPromise;
 
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
@@ -1151,7 +1136,7 @@ describe('RecordingManager', () => {
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
+			await drainPromises();
 			expect(getInternals(manager).rotationPromise).not.toBeNull();
 
 			// The rotation already stopped the recorders; the stop call

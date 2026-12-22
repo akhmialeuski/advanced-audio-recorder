@@ -10,6 +10,7 @@
  */
 
 import { InputLevelMonitor } from 'src/recording/InputLevelMonitor';
+import { drainPromises } from '../helpers/async';
 
 /** The audio graph the monitor builds, with every node a spy. */
 interface AudioGraphDouble {
@@ -133,7 +134,7 @@ describe('InputLevelMonitor.start', () => {
 		const monitor = new InputLevelMonitor();
 
 		monitor.start(stream);
-		await Promise.resolve();
+		await drainPromises();
 
 		// Non-fatal: the meter reads zero rather than the recording failing.
 		expect(monitor.getLevel()).toBe(0);
@@ -272,7 +273,7 @@ describe('InputLevelMonitor.stop', () => {
 		monitor.start(stream);
 
 		monitor.stop();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(close).toHaveBeenCalled();
 	});

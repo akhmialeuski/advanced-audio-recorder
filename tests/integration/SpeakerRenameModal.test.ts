@@ -39,7 +39,7 @@ import {
 	rowToggle,
 	settingRow,
 } from '../helpers/settingRows';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { installControlledAudio } from '../helpers/mediaMocks';
 import type { ControlledAudio } from '../helpers/mediaMocks';
 import { SHIPPED_PROFILES_GIVEN } from '../helpers/settingsFixtures';
@@ -737,7 +737,7 @@ describe('SpeakerRenameModal', () => {
 		const newProfile = settingRow(modal.contentEl, 'New profile');
 		rowInput(newProfile).value = 'Weekly sync';
 		rowButton(newProfile, 'Create').click();
-		await flushMicrotasks(10);
+		await drainPromises();
 
 		const rosters = settings.profiles.filter(
 			(profile) => profile.kind === 'participants',
@@ -1624,7 +1624,7 @@ describe('the rename dialog pressed as the user presses it', () => {
 			settingRow(modal.contentEl, 'Rename in notes without timecodes'),
 		).click();
 		button(modal, 'Apply').click();
-		await flushMicrotasks(10);
+		await drainPromises();
 
 		expect(applyMock).toHaveBeenCalledWith(
 			app,
@@ -1651,7 +1651,7 @@ describe('the rename dialog pressed as the user presses it', () => {
 		await internals.render();
 
 		button(modal, 'Undo last rename').click();
-		await flushMicrotasks(10);
+		await drainPromises();
 
 		expect(sidecar.popHistory).toHaveBeenCalledWith(audioFile.path);
 	});

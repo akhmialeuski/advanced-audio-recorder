@@ -22,7 +22,7 @@ import type {
 	ChapterGenerationOptions,
 } from 'src/chapters/AutoChapterService';
 import { at, defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { tenMinuteSource } from '../helpers/transcriptFixtures';
 import { modalInstances } from '../mocks/obsidian';
 
@@ -73,9 +73,7 @@ function build(
 /** Opens the dialog and lets its async render settle. */
 async function open(modal: ChapterGenerationModal): Promise<void> {
 	modal.onOpen();
-	await Promise.resolve();
-	await Promise.resolve();
-	await Promise.resolve();
+	await drainPromises();
 }
 
 /** The dialog's buttons, in render order. */
@@ -186,7 +184,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
+		await drainPromises();
 		modal.onClose();
 
 		expect(settings.chaptersLlmProvider).toBe(LLM_PROVIDER_IDS.GEMINI);
@@ -226,8 +224,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		at(buttons(modal), 0).click();
 
@@ -256,14 +253,12 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		const model = at(dropdowns(modal), 2);
 		model.value = 'claude-sonnet-5-6';
 		model.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		at(buttons(modal), 0).click();
 
@@ -306,8 +301,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.GEMINI;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(descriptionOf(modal, optionLabel('chaptersllm'))).toContain(
 			'the model picked here is the one transcription runs on too',
@@ -342,7 +336,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const profile = at(dropdowns(modal), 0);
 		profile.value = 'p1';
 		profile.dispatchEvent(new Event('change'));
-		await Promise.resolve();
+		await drainPromises();
 
 		// The picker names the text of the guidance it now holds.
 		expect(descriptionOf(modal, 'Chapter guidance profile')).toContain(
@@ -396,7 +390,7 @@ describe('ChapterGenerationModal with existing chapters', () => {
 		[...defined(confirm).modalEl.querySelectorAll('button')]
 			.find((button) => button.textContent === 'Continue')
 			?.click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(generate).toHaveBeenCalledTimes(1);
 	});
@@ -449,7 +443,7 @@ describe('a generation the user can stop', () => {
 		generate.mockImplementation(running);
 		await open(modal);
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
+		await drainPromises();
 		return { modal, running };
 	}
 
@@ -473,7 +467,7 @@ describe('a generation the user can stop', () => {
 		const { modal, running } = await generationInFlight();
 
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(handedSignal(running).aborted).toBe(true);
 	});
@@ -498,7 +492,7 @@ describe('a generation the user can stop', () => {
 		await open(modal);
 
 		at(buttons(modal), 0).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		const signal = defined(
 			(at(at(generate.mock.calls, 0), 2) as ChapterGenerationOptions)
@@ -514,9 +508,7 @@ describe('a generation the user can stop', () => {
 		await open(modal);
 
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(close).toHaveBeenCalledTimes(1);
 	});

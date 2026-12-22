@@ -162,6 +162,29 @@ const localRules = {
     },
 };
 
+/** An `await tick()` or `await drainPromises()` standing as a statement. */
+const YIELD =
+    'ExpressionStatement[expression.type="AwaitExpression"][expression.argument.callee.name=/^(tick|drainPromises)$/]';
+
+/**
+ * A wait that counts turns holds only for the number of awaits the code under
+ * test has today: one more there and the assertion runs too early, or a test
+ * that nothing happened stops noticing that it does.
+ */
+const COUNTED_WAITS = [
+    {
+        selector:
+            'ExpressionStatement > AwaitExpression > CallExpression[callee.object.name="Promise"][callee.property.name="resolve"][arguments.length=0]',
+        message:
+            'This waits for one await of the code under test. Await its promise, waitFor() a condition, or drainPromises() from tests/helpers/async.',
+    },
+    {
+        selector: `${YIELD} + ${YIELD}, ForStatement > BlockStatement > ${YIELD}`,
+        message:
+            'Yielding a number of turns guesses how many the code under test takes. Await its promise or waitFor() a condition.',
+    },
+];
+
 const SOURCE_FILES = 'src/**/*.ts';
 
 /**
@@ -448,6 +471,7 @@ export default tseslint.config(
                 },
             ],
             'jest/no-done-callback': 'error',
+            'no-restricted-syntax': ['error', ...COUNTED_WAITS],
             // Awaiting is the difference between asserting and hoping.
             'jest/no-conditional-in-test': 'off',
             'jest/prefer-to-be': 'error',

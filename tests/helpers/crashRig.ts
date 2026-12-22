@@ -22,7 +22,7 @@ import {
 } from 'src/settings/settingsSchema';
 import { TEMPORARY_NAME } from './assembledFiles';
 import { at, defined } from './assertions';
-import { deferred, flushMicrotasks, waitFor } from './async';
+import { deferred, drainPromises, waitFor } from './async';
 import { internalsOf } from './doubles';
 import {
 	createVaultApp,
@@ -120,7 +120,7 @@ export async function startCrashRig(
 		let tails = internals.chunkTargets.map((track) => track.pendingWrite);
 		while (tails.some((tail, index) => tail !== waited[index])) {
 			await Promise.all(tails);
-			await flushMicrotasks();
+			await drainPromises();
 			waited = tails;
 			tails = internals.chunkTargets.map((track) => track.pendingWrite);
 		}

@@ -4,6 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
+import { drainPromises } from '../helpers/async';
 import { at, defined } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
@@ -2098,8 +2099,7 @@ describe('AudioRecorderPlugin announcing what changed', () => {
 	 */
 	async function settle(plugin: AudioRecorderPlugin): Promise<void> {
 		await startPlugin(plugin);
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 	}
 
 	/**

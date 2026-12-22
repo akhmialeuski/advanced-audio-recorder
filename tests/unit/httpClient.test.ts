@@ -24,7 +24,7 @@ import {
 } from 'src/constants';
 import { captureRequests, withRequestUrl } from '../helpers/network';
 import { defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 
 /**
  * Sends one request against a scripted answer and returns the failure it
@@ -529,7 +529,7 @@ describe("the run's cancel", () => {
 			}
 			answer();
 			await settled;
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(abandoned).toHaveLength(handedOver);
 		},

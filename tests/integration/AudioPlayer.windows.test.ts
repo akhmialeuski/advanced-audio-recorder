@@ -15,7 +15,7 @@ import { AudioPlayer } from 'src/player/AudioPlayer';
 import { WaveformPeakCache, waveformCacheKey } from 'src/player/WaveformData';
 import type { ResolvedPlayerSettings } from 'src/player/playerSettings';
 import { WAVEFORM_CACHE_BUCKETS } from 'src/constants';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { installCanvas2dContext } from '../helpers/canvas';
 import type { CanvasContextDouble } from '../helpers/canvas';
 import { el } from '../helpers/dom';
@@ -97,7 +97,7 @@ describe('a player whose note moves into a pop-out', () => {
 		jest.replaceProperty(popout, 'devicePixelRatio', 2);
 
 		popout.document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(baseCanvas(container).width).toBe(SEEK_WIDTH * 2);
 	});
@@ -111,10 +111,10 @@ describe('a player whose note moves into a pop-out', () => {
 		jest.replaceProperty(first, 'devicePixelRatio', 2);
 		jest.replaceProperty(second, 'devicePixelRatio', 3);
 		first.document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		second.document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(baseCanvas(container).width).toBe(SEEK_WIDTH * 3);
 	});
@@ -127,9 +127,9 @@ describe('a player whose note moves into a pop-out', () => {
 		const before = baseCanvas(container);
 
 		container.remove();
-		await flushMicrotasks();
+		await drainPromises();
 		document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(baseCanvas(container)).toBe(before);
 	});
@@ -141,7 +141,7 @@ describe('a player whose note moves into a pop-out', () => {
 
 		player.unload();
 		popout.document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(baseCanvas(container)).toBe(before);
 	});

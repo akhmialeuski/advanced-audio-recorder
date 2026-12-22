@@ -18,7 +18,7 @@ import { PLAYER_PLAYBACK_RATE_PRESETS } from 'src/constants';
 import { App as ObsidianApp, Modal } from 'obsidian';
 import { at } from '../helpers/assertions';
 import { PLAYER } from '../helpers/selectors';
-import { flushMicrotasks, tick } from '../helpers/async';
+import { drainPromises, tick } from '../helpers/async';
 import {
 	addObsidianDomExtensions,
 	menuInstances,
@@ -170,7 +170,7 @@ describe('waiting for Obsidian to populate the embed', () => {
 		loaded = true;
 		container.appendChild(document.createElement('span'));
 		// A MutationObserver delivers on a microtask, not a timer.
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(run).toHaveBeenCalledTimes(1);
 
@@ -242,7 +242,7 @@ describe('waiting for the embed to be attached to the document', () => {
 		const container = detachedContainer();
 
 		makePlayer(container, makeRegistry(makeFakeAudio())).onload();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(container.matches(PLAYER.readonly)).toBe(false);
 	});
@@ -252,7 +252,7 @@ describe('waiting for the embed to be attached to the document', () => {
 		makePlayer(container, makeRegistry(makeFakeAudio())).onload();
 
 		document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(container.matches(PLAYER.readonly)).toBe(true);
 	});
@@ -269,7 +269,7 @@ describe('waiting for the embed to be attached to the document', () => {
 		makePlayer(container, makeRegistry(makeFakeAudio())).onload();
 
 		popoutDoc.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(container.matches(PLAYER.readonly)).toBe(true);
 	});
@@ -283,7 +283,7 @@ describe('waiting for the embed to be attached to the document', () => {
 
 		player.unload();
 		document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(container.matches(PLAYER.readonly)).toBe(false);
 	});
@@ -299,7 +299,7 @@ describe('waiting for the embed to be attached to the document', () => {
 		const applyMode = jest.spyOn(internals(player), 'applyMode');
 
 		document.body.appendChild(container);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(applyMode).toHaveBeenCalledTimes(1);
 	});

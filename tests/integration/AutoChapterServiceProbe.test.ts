@@ -9,6 +9,7 @@
  */
 
 import { noSelectedProfiles } from 'src/settings/profiles';
+import { drainPromises } from '../helpers/async';
 import { AutoChapterService } from 'src/chapters/AutoChapterService';
 import { AUTO_CHAPTER_ID_PREFIX } from 'src/chapters/chapterGeneration';
 import {
@@ -158,13 +159,7 @@ describe('AutoChapterService duration probe', () => {
 	 * everything between generate() and the probe is already-resolved promises.
 	 */
 	async function untilProbeStarted(): Promise<AudioElementDouble> {
-		for (
-			let tick = 0;
-			tick < 10 && audioMock.instances.length === 0;
-			tick++
-		) {
-			await Promise.resolve();
-		}
+		await drainPromises();
 		return defined(audioMock.instances.at(-1), 'audio element');
 	}
 

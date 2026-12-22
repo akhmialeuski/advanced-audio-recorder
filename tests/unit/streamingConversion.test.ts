@@ -25,7 +25,7 @@ import { BufferTarget } from 'mediabunny';
 import { encodableSampleRate } from 'src/audio/AudioEncoder';
 import { partial } from '../helpers/doubles';
 import { CancellationSource } from 'src/utils/cancellation';
-import { flushMicrotasks, outcomeOf, waitFor } from '../helpers/async';
+import { drainPromises, outcomeOf, waitFor } from '../helpers/async';
 
 jest.mock('src/audio/AudioEncoder', () =>
 	require('../mocks/modules/streamingAudioEncoder'),
@@ -139,7 +139,7 @@ describe('runStreamingConversion', () => {
 			await waitFor(() => execute.mock.calls.length > 0);
 			source.cancel();
 			await outcomeOf(conversion);
-			await flushMicrotasks();
+			await drainPromises();
 
 			const [[logged, reason]] = warn.mock.calls as [[string, Error]];
 			expect(logged).toContain('could not be stopped');

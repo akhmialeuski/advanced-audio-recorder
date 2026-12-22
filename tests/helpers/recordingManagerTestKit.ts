@@ -8,6 +8,7 @@
  */
 
 import type { App, TFile } from 'obsidian';
+import { drainPromises } from './async';
 import { RecordingManager } from 'src/recording/RecordingManager';
 import { SessionJournal } from 'src/recording/SessionJournal';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
@@ -647,7 +648,7 @@ export const recordOneChunk = async (
 		data: new Blob([bytes], { type: 'audio/webm' }),
 	} as BlobEvent);
 	// The Blob read the write chain performs settles a microtask later.
-	await Promise.resolve();
+	await drainPromises();
 	await manager.stopRecording({ untilSaved: true });
 };
 

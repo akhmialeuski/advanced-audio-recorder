@@ -4,6 +4,7 @@
  */
 
 import { AudioFileInfoModal } from 'src/ui/AudioFileInfoModal';
+import { drainPromises } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import type { AudioFileInfo } from 'src/utils/AudioFileAnalyzer';
 import { App } from 'obsidian';
@@ -105,7 +106,7 @@ describe('AudioFileInfoModal copy button', () => {
 			'button',
 		) as HTMLButtonElement;
 		btn.click();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
 			expectedMarkdown,
@@ -120,7 +121,7 @@ describe('AudioFileInfoModal copy button', () => {
 		const modal = makeModal();
 		const button = el<HTMLButtonElement>(modal.contentEl, 'button');
 		button.click();
-		await Promise.resolve();
+		await drainPromises();
 		return button;
 	}
 

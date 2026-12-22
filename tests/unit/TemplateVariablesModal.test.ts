@@ -4,6 +4,7 @@
  */
 
 import { App } from 'obsidian';
+import { drainPromises } from '../helpers/async';
 import {
 	TemplateVariablesModal,
 	type TemplateVariablesView,
@@ -102,7 +103,7 @@ describe('TemplateVariablesModal', () => {
 		);
 
 		button.click();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(writeText).toHaveBeenCalledWith(variablesMarkdown(viewWith()));
 	});

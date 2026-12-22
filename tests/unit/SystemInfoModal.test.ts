@@ -4,6 +4,7 @@
  */
 
 import { SystemInfoModal } from 'src/diagnostics/SystemInfoModal';
+import { drainPromises } from '../helpers/async';
 import type {
 	ActiveRecordingConfig,
 	DiagnosticsData,
@@ -154,7 +155,7 @@ describe('SystemInfoModal copy button', () => {
 			'button',
 		) as HTMLButtonElement;
 		btn.click();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
 			expectedJson,
@@ -169,7 +170,7 @@ describe('SystemInfoModal copy button', () => {
 		const modal = makeModal();
 		const button = el<HTMLButtonElement>(modal.contentEl, 'button');
 		button.click();
-		await Promise.resolve();
+		await drainPromises();
 		return button;
 	}
 

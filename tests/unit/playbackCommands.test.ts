@@ -14,6 +14,7 @@ import {
 	toggleAudioMuted,
 	togglePlayback,
 } from 'src/player/playbackCommands';
+import { drainPromises } from '../helpers/async';
 import { installControlledAudio } from '../helpers/mediaMocks';
 
 describe('playAudio', () => {
@@ -34,7 +35,7 @@ describe('playAudio', () => {
 		fake.play.mockRejectedValueOnce(new Error('blocked'));
 		const onError = jest.fn();
 		playAudio(fake.audio, onError);
-		await Promise.resolve();
+		await drainPromises();
 		expect(onError).toHaveBeenCalledTimes(1);
 	});
 });

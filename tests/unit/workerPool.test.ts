@@ -5,6 +5,7 @@
  */
 
 import { runBounded } from 'src/utils/workerPool';
+import { drainPromises } from '../helpers/async';
 
 /** A task the test finishes by hand, so what runs together can be counted. */
 interface Gate {
@@ -35,9 +36,7 @@ function gate(): Gate {
 
 /** Lets every promise that is ready run. */
 async function settle(): Promise<void> {
-	for (let turn = 0; turn < 10; turn++) {
-		await Promise.resolve();
-	}
+	await drainPromises();
 }
 
 describe('runBounded', () => {
