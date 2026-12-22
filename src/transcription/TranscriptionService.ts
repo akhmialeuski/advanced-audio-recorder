@@ -1226,10 +1226,13 @@ export class TranscriptionService {
 			translateToEnglish: boolean;
 		},
 	): { transcribeOptions: TranscribeOptions; dictionaryTerms: string[] } {
+		const engineId = settings.transcriptionProvider;
+		const spoken = settings.transcriptionLanguage;
+		const model = selectedEngineModel(settings, engineId);
 		const dictionaryTerms = resolveDictionaryTermList(settings);
 		const dictionaryPlan = planDictionaryBias(
-			settings.transcriptionProvider,
-			selectedEngineModel(settings, settings.transcriptionProvider),
+			engineId,
+			model,
 			dictionaryTerms,
 		);
 		const dictionaryNotice = describeDictionaryOmission(dictionaryPlan);
@@ -1245,20 +1248,14 @@ export class TranscriptionService {
 				// Gated like diarize: an engine that detects the language
 				// itself never sees a hint it would have to refuse, and a code
 				// stored while another engine was selected stops travelling.
-				language: effectiveLanguage(
-					settings.transcriptionProvider,
-					settings.transcriptionLanguage,
-				),
-				languages: effectiveLanguages(
-					settings.transcriptionProvider,
-					settings.transcriptionLanguage,
-				),
+				language: effectiveLanguage(engineId, spoken),
+				languages: effectiveLanguages(engineId, model, spoken),
 				diarize: wanted.diarize,
 				// Gated like diarize: an engine that returns segment-level
 				// timing only never sees a request it would drop, and a stored
 				// "on" left from an engine that reads it stops travelling.
 				wordTimestamps: effectiveWordTimestamps(
-					settings.transcriptionProvider,
+					engineId,
 					wanted.wordTimestamps,
 				),
 				dictionary: dictionaryPlan.applied.length
@@ -1267,7 +1264,7 @@ export class TranscriptionService {
 				// Gated like diarize: an engine with no translating operation
 				// never sees a request it has nothing to answer with.
 				translateToEnglish: effectiveSpeechTranslation(
-					settings.transcriptionProvider,
+					engineId,
 					wanted.translateToEnglish,
 				),
 				// Releases the request in flight the moment the user cancels,

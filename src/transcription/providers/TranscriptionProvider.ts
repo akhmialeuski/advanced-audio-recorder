@@ -18,7 +18,7 @@ export interface TranscribeOptions {
 	/**
 	 * Every language the recording switches between, when more than one is
 	 * configured and the engine reads a list (see
-	 * {@link ProviderCapabilities.readsLanguageList}). {@link language} then
+	 * {@link ProviderCapabilities.languageList}). {@link language} then
 	 * holds the first of them for whatever reads a single code.
 	 */
 	languages?: string[] | undefined;
@@ -256,6 +256,23 @@ export const DurationCapCheck = {
 export type DurationCapCheck =
 	(typeof DurationCapCheck)[keyof typeof DurationCapCheck];
 
+/** What an engine does with a list of the languages of a recording. */
+export const LanguageListSupport = {
+	/** Takes one language, or none. */
+	None: 'none',
+	/** Writes each segment in the language it was spoken in. */
+	PerSegment: 'per-segment',
+	/**
+	 * Switches between the languages when its model covers all of them, and
+	 * otherwise settles on one language, looking for the listed ones first.
+	 */
+	WhereCovered: 'where-covered',
+} as const;
+
+/** One way of reading a list (derived from {@link LanguageListSupport}). */
+export type LanguageListSupport =
+	(typeof LanguageListSupport)[keyof typeof LanguageListSupport];
+
 /**
  * What a provider can accept in a single request. The service uses these
  * to decide whether to send the original file untouched or to decode and
@@ -338,13 +355,12 @@ export interface ProviderCapabilities {
 	 */
 	readsLanguageHint: boolean;
 	/**
-	 * Whether the engine can be told every language a recording switches
-	 * between and answer with the language of each segment. Only Gemini can,
-	 * because its instruction and response schema are ours to write; every
-	 * other request field takes one code, so those engines receive the first
-	 * code of a configured list.
+	 * What the engine does with a list of the languages a recording switches
+	 * between. It can depend on the model, as it does on Deepgram. Where a
+	 * list is not read, the engine receives its first code.
+	 * @param model - The model the run uses
 	 */
-	readsLanguageList: boolean;
+	languageList: (model: string) => LanguageListSupport;
 	/**
 	 * Whether one request can both hear the audio and rewrite what it heard
 	 * by an instruction (see {@link TranscribeOptions.rewrite}). True for an

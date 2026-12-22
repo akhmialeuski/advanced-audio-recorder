@@ -25,7 +25,6 @@ interface JobRequest {
 	speech_models: string[];
 	speaker_labels: boolean;
 	disfluencies: boolean;
-	language_code?: string;
 	language_detection?: boolean;
 	keyterms_prompt?: string[];
 }
@@ -190,19 +189,78 @@ describe('AssemblyAiProvider', () => {
 		expect(at(result.segments, 0).speaker).toBe('Speaker 1');
 	});
 
-	it('sends the language in the spelling the endpoint takes', async () => {
+	/** The fields of a job that say what language the recording is in. */
+	const languageFields = async (
+		options: Parameters<typeof transcribeOptions>[0],
+		model = MODEL,
+	): Promise<Record<string, unknown>> => {
 		const sent = queueResponses(WHOLE_JOB);
-
-		await provider().transcribe(
+		await provider({ model }).transcribe(
 			PAYLOAD,
-			transcribeOptions({ language: 'en-US' }),
+			transcribeOptions(options),
 		);
+		return Object.fromEntries(
+			Object.entries(
+				jsonBody<Record<string, unknown>>(at(sent, 1)),
+			).filter(([name]) => name.startsWith('language')),
+		);
+	};
 
-		const job = jsonBody<JobRequest>(at(sent, 1));
-		expect(job.language_code).toBe('en_us');
-		// A named language and detection are alternatives
-		expect(job.language_detection).toBeUndefined();
+	it.each([
+		{ language: 'en-US', code: 'en_us' },
+		{ language: 'en-GB', code: 'en_uk' },
+		{ language: 'pl-PL', code: 'pl' },
+		{ language: 'DE', code: 'de' },
+	])('sends $language as $code, and asks for no detection', async (row) => {
+		expect(await languageFields({ language: row.language })).toEqual({
+			language_code: row.code,
+		});
 	});
+
+	/** What a job says when the model cannot switch between the languages. */
+	const expecting = (...codes: string[]): object => ({
+		language_detection: true,
+		language_detection_options: { expected_languages: codes },
+	});
+
+	it.each([
+		{
+			model: MODEL,
+			languages: ['en-US', 'es'],
+			fields: { language_codes: ['en', 'es'] },
+		},
+		// Ukrainian is on Universal-2 alone
+		{
+			model: MODEL,
+			languages: ['de', 'uk'],
+			fields: expecting('de', 'uk'),
+		},
+		{
+			model: 'universal-2',
+			languages: ['pl', 'en'],
+			fields: { language_codes: ['pl', 'en'] },
+		},
+		{
+			model: 'universal-2',
+			languages: ['pl', 'uk'],
+			fields: expecting('pl', 'uk'),
+		},
+		{
+			model: MODEL,
+			languages: ['en-US', 'en-GB'],
+			fields: { language_code: 'en_us' },
+		},
+	])(
+		'tells $model of $languages in the fields it switches on',
+		async ({ model, languages, fields }) => {
+			const sent = await languageFields(
+				{ language: languages[0], languages },
+				model,
+			);
+
+			expect(sent).toEqual(fields);
+		},
+	);
 
 	it('puts the generated terms ahead of the dictionary, each once', async () => {
 		const sent = queueResponses(WHOLE_JOB);

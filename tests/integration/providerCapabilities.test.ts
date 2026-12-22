@@ -18,9 +18,9 @@ import {
 	configuredLanguages,
 	effectiveLanguage,
 	effectiveLanguages,
+	languageListSupport,
 	languageNote,
 	providerReadsLanguageHint,
-	providerReadsLanguageList,
 	isProviderAvailableOnPlatform,
 	LOCAL_WHISPER_CAPABILITIES,
 	effectiveWordTimestamps,
@@ -535,10 +535,10 @@ describe('the language hint gate', () => {
 	});
 
 	it('names the engine behaviour in the note the row shows', () => {
-		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.WHISPER_API)).toMatch(
-			/ISO code/,
-		);
-		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL)).toMatch(
+		expect(
+			languageNote(TRANSCRIPTION_PROVIDER_IDS.WHISPER_API, ''),
+		).toMatch(/ISO code/);
+		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL, '')).toMatch(
 			/detects the spoken language/,
 		);
 	});
@@ -553,7 +553,7 @@ describe('the language hint gate', () => {
 			effectiveLanguage(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL, 'ru'),
 		).toBeUndefined();
 		expect(configuredLanguageHint('ru')).toBe('ru');
-		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL)).toMatch(
+		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL, '')).toMatch(
 			/Auto chapters still read it/,
 		);
 	});
@@ -571,16 +571,58 @@ describe('a field naming several languages', () => {
 		expect(configuredLanguages('pl, PL, uk, pl')).toEqual(['pl', 'uk']);
 		// So a repeated single code keeps the single-language request.
 		expect(
-			effectiveLanguages(TRANSCRIPTION_PROVIDER_IDS.GEMINI, 'pl, pl'),
+			effectiveLanguages(TRANSCRIPTION_PROVIDER_IDS.GEMINI, '', 'pl, pl'),
 		).toBeUndefined();
 	});
 
-	it('records Gemini as the one engine that reads a list', () => {
-		expect(
-			Object.values(TRANSCRIPTION_PROVIDER_IDS).filter((id) =>
-				providerReadsLanguageList(id),
-			),
-		).toEqual([TRANSCRIPTION_PROVIDER_IDS.GEMINI]);
+	it.each([
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
+			model: 'any',
+			support: 'per-segment',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3',
+			support: 'per-segment',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: ' Nova-3-General',
+			support: 'per-segment',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3-medical',
+			support: 'none',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-2',
+			support: 'none',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+			model: 'universal-2',
+			support: 'where-covered',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+			model: 'whisper-1',
+			support: 'none',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
+			model: 'any',
+			support: 'none',
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.LOCAL_WHISPER,
+			model: '',
+			support: 'none',
+		},
+	])('is read by $id on "$model" as $support', ({ id, model, support }) => {
+		expect(languageListSupport(id, model)).toBe(support);
 	});
 
 	it.each([
@@ -592,8 +634,17 @@ describe('a field naming several languages', () => {
 			hint: 'pl',
 		},
 		{
-			name: 'sends the first code to an engine that takes one',
+			name: 'sends every code to a Deepgram model that reads a list',
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3',
+			language: 'pl, uk',
+			languages: ['pl', 'uk'],
+			hint: 'pl',
+		},
+		{
+			name: 'sends the first code to a Deepgram model that takes one',
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-2',
 			language: 'pl, uk',
 			languages: undefined,
 			hint: 'pl',
@@ -612,18 +663,39 @@ describe('a field naming several languages', () => {
 			languages: undefined,
 			hint: undefined,
 		},
-	])('$name', ({ id, language, languages, hint }) => {
-		expect(effectiveLanguages(id, language)).toEqual(languages);
+	])('$name', ({ id, model = '', language, languages, hint }) => {
+		expect(effectiveLanguages(id, model, language)).toEqual(languages);
 		expect(effectiveLanguage(id, language)).toBe(hint);
 	});
 
-	it('tells each engine what a list does on it', () => {
-		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.GEMINI)).toMatch(
-			/each segment is written in its own language/,
-		);
-		expect(languageNote(TRANSCRIPTION_PROVIDER_IDS.WHISPER_API)).toMatch(
-			/only the first is sent/,
-		);
+	it.each([
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
+			model: '',
+			says: /each segment is written in its own language/,
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3',
+			says: /each segment is written in its own language/,
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+			model: '',
+			says: /otherwise settles on one language/,
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+			model: '',
+			says: /only the first is sent/,
+		},
+		{
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-2',
+			says: /only the first is sent/,
+		},
+	])('tells $id with "$model" what a list does', ({ id, model, says }) => {
+		expect(languageNote(id, model)).toMatch(says);
 	});
 });
 

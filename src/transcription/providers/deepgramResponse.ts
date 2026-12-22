@@ -38,6 +38,20 @@ function speakerLabel(value: unknown, diarize: boolean): string | undefined {
 	return `Speaker ${String(value + 1)}`;
 }
 
+/**
+ * The language most words of an utterance or of a whole answer are in, which
+ * Deepgram lists first when it was asked to expect several.
+ * @param entry - An utterance, or the alternative holding the whole text
+ */
+function prevailingLanguage(
+	entry: Record<string, unknown> | undefined,
+): string | undefined {
+	const first: unknown = Array.isArray(entry?.languages)
+		? entry.languages[0]
+		: undefined;
+	return typeof first === 'string' && first !== '' ? first : undefined;
+}
+
 /** Builds a segment from a Deepgram utterance object. */
 function utteranceSegment(
 	entry: unknown,
@@ -53,11 +67,13 @@ function utteranceSegment(
 	}
 	const speaker = speakerLabel(entry.speaker, diarize);
 	const words = mapWords(entry.words, WORD_TEXT_KEYS);
+	const language = prevailingLanguage(entry);
 	return {
 		start: num(entry.start),
 		end: num(entry.end, num(entry.start)),
 		text,
 		...(speaker ? { speaker } : {}),
+		...(language ? { language } : {}),
 		...(words ? { words } : {}),
 	};
 }
@@ -124,10 +140,15 @@ export function mapDeepgramResponse(
 		Array.isArray(channels) && isRecord(channels[0])
 			? channels[0]
 			: undefined;
+	const alternatives = channel0?.alternatives;
+	const alt =
+		Array.isArray(alternatives) && isRecord(alternatives[0])
+			? alternatives[0]
+			: undefined;
 	const language =
 		channel0 && typeof channel0.detected_language === 'string'
 			? channel0.detected_language
-			: undefined;
+			: prevailingLanguage(alt);
 
 	if (Array.isArray(results.utterances) && results.utterances.length > 0) {
 		const segments: TranscriptSegment[] = [];
@@ -142,11 +163,6 @@ export function mapDeepgramResponse(
 		}
 	}
 
-	const alternatives = channel0?.alternatives;
-	const alt =
-		Array.isArray(alternatives) && isRecord(alternatives[0])
-			? alternatives[0]
-			: undefined;
 	if (alt) {
 		// Without utterances, preserve speakers by grouping words when
 		// diarizing; otherwise the smart-formatted flat transcript is best.

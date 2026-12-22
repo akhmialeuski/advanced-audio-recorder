@@ -32,6 +32,7 @@ export {
 	CostEstimateUnpricedReason,
 	estimateStepCost,
 	formatUsd,
+	selectedEngineModel,
 } from './costs';
 export type { CostEstimate, CostEstimateLine } from './costs';
 export { SessionCostTracker } from './SessionCostTracker';

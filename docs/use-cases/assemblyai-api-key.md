@@ -27,7 +27,7 @@ AssemblyAI is the engine to reach for when a meeting has many speakers in it:
 | Max file size           | 2.2 GB per job (uploaded whole)                                    |
 | Max length              | Ten hours per job                                                  |
 | Diarization             | Supported (off by default), about $0.02 per hour extra             |
-| Language hint           | The first code in **Language**, or detection when it is empty      |
+| Language hint           | The codes in **Language**, or detection when it is empty           |
 | Word-level timestamps   | Returned on every run                                              |
 | Custom dictionary       | Sent as keyterms, about $0.05 per hour extra on the flagship       |
 | Cost                    | About $0.21 per audio hour, or $0.15 on `universal-2`              |

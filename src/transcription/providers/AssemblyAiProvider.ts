@@ -31,6 +31,7 @@ import {
 	trimTrailingSlash,
 	uploadTimeoutMs,
 } from '../httpClient';
+import { assemblyAiLanguageFields } from './assemblyAiLanguages';
 import { mapAssemblyAiResponse } from './assemblyAiResponse';
 import { ASSEMBLYAI_CAPABILITIES } from './capabilities';
 import { isRecord } from '../../utils/objects';
@@ -224,15 +225,11 @@ export class AssemblyAiProvider implements TranscriptionProvider {
 			// writes filler words and Universal-2 leaves them out. The
 			// transcript is for reading, and Deepgram leaves them out too.
 			disfluencies: false,
-			// AssemblyAI writes a regional code with an underscore (`en_us`),
-			// where the settings field takes the usual `en-US`.
-			...(options.language
-				? {
-						language_code: options.language
-							.toLowerCase()
-							.replace('-', '_'),
-					}
-				: { language_detection: true }),
+			...assemblyAiLanguageFields(
+				this.config.model,
+				options.language,
+				options.languages,
+			),
 			...(keyterms.length ? { keyterms_prompt: keyterms } : {}),
 		};
 	}

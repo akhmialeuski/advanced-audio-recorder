@@ -13,6 +13,7 @@ import {
 	keepsConfiguredLanguage,
 	keepsDetectedLanguage,
 	meetsLengthSafeguard,
+	planAdvancedBias,
 } from 'src/transcription/advanced/advancedBias';
 import {
 	DEFAULT_ADVANCED_SECOND_PASS_MIN_RATIO,
@@ -114,6 +115,10 @@ describe('keepsConfiguredLanguage', () => {
 
 	it('ignores a cosmetic difference in how a listed code is written', () => {
 		expect(keepsConfiguredLanguage(['PL', 'uk'], 'uk', ' pl ')).toBe(true);
+	});
+
+	it('reads a region as the language it belongs to', () => {
+		expect(keepsConfiguredLanguage(['en-GB', 'es'], 'es', 'en')).toBe(true);
 	});
 
 	it('leaves the judgement to the length guard when the pass reported none', () => {
@@ -222,5 +227,19 @@ describe('advancedBiasUnsupportedReason', () => {
 				'whisper-large',
 			),
 		).toBeNull();
+	});
+});
+
+describe('planAdvancedBias', () => {
+	it.each([
+		TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+	])('plans nothing for %s from a context that holds no bias', (engine) => {
+		const plan = planAdvancedBias(engine, {
+			keyterms: [],
+			promptSentence: '',
+		});
+
+		expect(plan).toEqual({});
 	});
 });

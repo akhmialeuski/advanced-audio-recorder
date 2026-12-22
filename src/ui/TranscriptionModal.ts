@@ -51,6 +51,7 @@ import {
 	type LlmTask,
 	type RecordingTranscriber,
 	runOutcomeNotice,
+	selectedEngineModel,
 	type SessionCostTracker,
 	TranscriptDestination,
 	type TranscriptFileFormat,
@@ -594,7 +595,10 @@ export class TranscriptionModal extends PluginModal {
 			// described two ways: on an engine that detects the language itself
 			// it says the request drops the code and that auto chapters still
 			// read it, which is also why the row is not disabled there.
-			desc: languageNote(s.transcriptionProvider),
+			desc: languageNote(
+				s.transcriptionProvider,
+				selectedEngineModel(s, s.transcriptionProvider),
+			),
 			get: () => s.transcriptionLanguage,
 			set: (v) => (s.transcriptionLanguage = v.trim() || AUTO_LANGUAGE),
 			// Refused as the settings refuse it, rather than sent to the

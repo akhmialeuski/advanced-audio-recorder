@@ -1,0 +1,82 @@
+/**
+ * How AssemblyAI is told the language of a recording, or its languages.
+ *
+ * The fields exclude one another: `language_code` names one language,
+ * `language_codes` several the model then switches between, and
+ * `language_detection` lets it choose one, optionally among those expected.
+ * See https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model
+ * @module transcription/providers/assemblyAiLanguages
+ */
+
+import { isAssemblyAiUniversal2 } from '../dictionaryBias';
+import { primaryLanguage } from './languageCodes';
+
+/** The regional codes the endpoint knows, by their usual spelling. */
+const REGIONAL_CODES: ReadonlyMap<string, string> = new Map([
+	['en-au', 'en_au'],
+	['en-gb', 'en_uk'],
+	['en-uk', 'en_uk'],
+	['en-us', 'en_us'],
+	['de-ch', 'de_ch'],
+]);
+
+/** The languages of the flagship. Any other one needs Universal-2. */
+const FLAGSHIP_LANGUAGES: ReadonlySet<string> = new Set(
+	(
+		'en es fr de it pt af ar yue ca da nl et fi gl he hi ja ko zh mr no nn ' +
+		'fa ro ru sv tr ur vi xh zu'
+	).split(' '),
+);
+
+/**
+ * A code as the endpoint spells it: a region it does not list is left out,
+ * because it refuses `pl_pl` where it knows `pl`.
+ * @param code - The code as typed
+ */
+function assemblyAiCode(code: string): string {
+	return (
+		REGIONAL_CODES.get(code.trim().toLowerCase().replace('_', '-')) ??
+		primaryLanguage(code)
+	);
+}
+
+/**
+ * Whether the model can switch between these languages. Universal-2 does so
+ * only between English and one other.
+ * @param model - The model the settings select
+ * @param languages - The languages, without their regions
+ */
+function switchesBetween(model: string, languages: readonly string[]): boolean {
+	return isAssemblyAiUniversal2(model)
+		? languages.length === 2 && languages.includes('en')
+		: languages.every((language) => FLAGSHIP_LANGUAGES.has(language));
+}
+
+/**
+ * The language fields of a job. A list the model cannot switch between is
+ * given as the languages to expect, so detection picks one of them, on
+ * Universal-2 when the flagship does not cover it.
+ * @param model - The model the settings select
+ * @param language - The one language of the recording, when it is known
+ * @param languages - Its languages, when several are configured
+ */
+export function assemblyAiLanguageFields(
+	model: string,
+	language: string | undefined,
+	languages: readonly string[] | undefined,
+): Record<string, unknown> {
+	const expected = [...new Set((languages ?? []).map(primaryLanguage))];
+	if (expected.length > 1) {
+		return switchesBetween(model, expected)
+			? { language_codes: expected }
+			: {
+					language_detection: true,
+					language_detection_options: {
+						expected_languages: expected,
+					},
+				};
+	}
+	return language
+		? { language_code: assemblyAiCode(language) }
+		: { language_detection: true };
+}

@@ -536,8 +536,29 @@ describe('what a run asks of the engine that its price can depend on', () => {
 				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 				deepgramModel: 'nova-3',
 			}),
-		).toEqual({ diarize: true, biased: true });
+		).toEqual({ diarize: true, biased: true, multilingual: false });
 	});
+
+	it.each([
+		{ model: 'nova-3', language: 'pl, uk', usdPerMinute: 0.0052 },
+		{ model: 'nova-3', language: 'pl', usdPerMinute: 0.0043 },
+		{ model: 'nova-2', language: 'pl, uk', usdPerMinute: 0.0043 },
+	])(
+		'prices Deepgram $model told "$language" at $usdPerMinute a minute',
+		({ model, language, usdPerMinute }) => {
+			const run = featuresOf({
+				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+				deepgramModel: model,
+				transcriptionLanguage: language,
+			});
+
+			expect(
+				transcriptionEngine(
+					TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+				).pricing(model, run),
+			).toEqual({ kind: 'perMinute', usdPerMinute });
+		},
+	);
 
 	it('drops the speakers an engine cannot label', () => {
 		expect(

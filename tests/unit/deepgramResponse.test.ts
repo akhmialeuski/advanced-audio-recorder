@@ -42,6 +42,27 @@ describe('mapDeepgramResponse', () => {
 		expect(at(result.segments, 1).speaker).toBe('Speaker 2');
 	});
 
+	it('names the language of each utterance and of the whole recording', () => {
+		const result = mapDeepgramResponse(
+			{
+				results: {
+					channels: [{ alternatives: [{ languages: ['pl', 'uk'] }] }],
+					utterances: [
+						{ transcript: 'Dobrze.', languages: ['pl'] },
+						{ transcript: 'Так, dobrze.', languages: ['uk', 'pl'] },
+					],
+				},
+			},
+			false,
+		);
+
+		expect(result.language).toBe('pl');
+		expect(result.segments.map(({ language }) => language)).toEqual([
+			'pl',
+			'uk',
+		]);
+	});
+
 	it('omits speaker labels when diarization is off', () => {
 		const result = mapDeepgramResponse(
 			{

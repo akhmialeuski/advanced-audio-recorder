@@ -27,6 +27,7 @@ import {
 	uploadTimeoutMs,
 } from '../httpClient';
 import { DEEPGRAM_CAPABILITIES } from './capabilities';
+import { deepgramLanguageParams } from './deepgramLanguages';
 import { mapDeepgramResponse } from './deepgramResponse';
 import type { WhisperResult } from './whisperResponse';
 import type {
@@ -70,10 +71,8 @@ export class DeepgramProvider implements TranscriptionProvider {
 		if (options.diarize) {
 			params.set('diarize_model', DEEPGRAM_DIARIZE_MODEL);
 		}
-		if (options.language) {
-			params.set('language', options.language);
-		} else {
-			params.set('detect_language', 'true');
+		for (const [name, value] of deepgramLanguageParams(options)) {
+			params.append(name, value);
 		}
 		// Generated keyterms (the advanced second pass) go ahead of the user's
 		// dictionary in one combined list, so when the per-model limits bite,

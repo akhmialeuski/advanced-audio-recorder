@@ -23,6 +23,7 @@ import {
 	type MockRequestUrlResponse,
 } from '../mocks/obsidian';
 import { withRequestUrl } from '../helpers/network';
+import { transcribeOptions } from '../helpers/providerFixtures';
 
 const BASE_URL = 'https://deepgram.example';
 
@@ -304,4 +305,45 @@ describe('DeepgramProvider per-run switches', () => {
 		expect(params.get('detect_language')).toBe('true');
 		expect(params.has('language')).toBe(false);
 	});
+});
+
+describe('the languages DeepgramProvider asks for', () => {
+	it.each([
+		{ options: {}, language: null, detects: 'true', hints: [] },
+		{
+			options: { language: 'pl' },
+			language: 'pl',
+			detects: null,
+			hints: [],
+		},
+		{
+			options: { language: 'pl', languages: ['pl', 'uk'] },
+			language: 'multi',
+			detects: null,
+			hints: ['pl', 'uk'],
+		},
+		{
+			// Latin is no hint Nova-3 takes, and one refuses the request
+			options: { language: 'la', languages: ['la', 'en-GB'] },
+			language: 'multi',
+			detects: null,
+			hints: ['en-GB'],
+		},
+	])(
+		'are $language with hints $hints for $options',
+		async ({ options, language, detects, hints }) => {
+			const calls = capture();
+
+			await new DeepgramProvider({
+				baseUrl: BASE_URL,
+				apiKey: 'k',
+				model: 'nova-3',
+			}).transcribe(payload(), transcribeOptions(options));
+
+			const params = queryOf(calls);
+			expect(params.get('language')).toBe(language);
+			expect(params.get('detect_language')).toBe(detects);
+			expect(params.getAll('language_hint')).toEqual(hints);
+		},
+	);
 });
