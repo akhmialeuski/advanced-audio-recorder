@@ -44,6 +44,22 @@ describe('TrackWriteQueue', () => {
 		queue.beginSession(createSession());
 	});
 
+	describe('runInChain', () => {
+		it('tells its caller of a failure and carries on with the chain', async () => {
+			const target = createTarget();
+			const next = jest.fn(() => Promise.resolve());
+
+			const failed = queue.runInChain(target, () =>
+				Promise.reject(new Error('disk full')),
+			);
+			void queue.enqueue(target, next);
+
+			await expect(failed).rejects.toThrow('disk full');
+			await queue.drain([target]);
+			expect(next).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('enqueue', () => {
 		it('runs tasks of one target in FIFO order', async () => {
 			const target = createTarget();
