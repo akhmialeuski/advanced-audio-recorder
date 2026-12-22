@@ -16,22 +16,23 @@ import { partial } from '../helpers/doubles';
 let workletPortMessages: Array<{ type: string }> = [];
 let mainPortOnMessage: ((event: MessageEvent) => void) | null = null;
 
+/**
+ * The worklet's side of the port: keeps what it is sent, and answers a flush
+ * with the sentinel that ends it.
+ */
+function answerFlush(msg: { type: string }): void {
+	workletPortMessages.push(msg);
+	if (msg.type === 'flush') {
+		queueMicrotask(() => {
+			mainPortOnMessage?.(
+				new MessageEvent('message', { data: { type: 'flushed' } }),
+			);
+		});
+	}
+}
+
 const mockWorkletPort = {
-	postMessage: jest.fn().mockImplementation((msg: { type: string }) => {
-		workletPortMessages.push(msg);
-		// Simulate worklet responding to flush with a 'flushed' sentinel
-		if (msg.type === 'flush' && mainPortOnMessage) {
-			queueMicrotask(() => {
-				if (mainPortOnMessage) {
-					mainPortOnMessage(
-						new MessageEvent('message', {
-							data: { type: 'flushed' },
-						}),
-					);
-				}
-			});
-		}
-	}),
+	postMessage: jest.fn(),
 	get onmessage(): ((event: MessageEvent) => void) | null {
 		return mainPortOnMessage;
 	},
@@ -122,6 +123,9 @@ describe('PcmStreamRecorder', () => {
 	beforeEach(() => {
 		mainPortOnMessage = null;
 		workletPortMessages = [];
+		// Here and not where the port is made: a test that gives the port
+		// another answer would leave it to whichever test runs next
+		mockWorkletPort.postMessage.mockImplementation(answerFlush);
 		mockGainNode.gain.value = 1;
 		mockSourceNode.channelCount = 1;
 		onChunkMock = jest.fn();
