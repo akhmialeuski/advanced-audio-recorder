@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 /**
  * The desktop-only whisper.cpp provider, and everything it does when the
  * binary does not behave.

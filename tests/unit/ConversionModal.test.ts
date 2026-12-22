@@ -208,11 +208,6 @@ describe('ConversionModal', () => {
 				'webm';
 			const progressEl = document.createElement('div');
 			addObsidianDomExtensions(progressEl);
-			(progressEl as unknown as Record<string, unknown>).setText = (
-				text: string,
-			): void => {
-				progressEl.textContent = text;
-			};
 			return { modal, progressEl };
 		};
 

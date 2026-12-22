@@ -81,7 +81,6 @@ function makeApp(): { app: App; files: Map<string, string> } {
 	return { app, files };
 }
 
-/** A whole-file provider returning the diarized segments untouched. */
 /**
  * A whole-file provider returning the diarized segments untouched.
  * @returns The provider double

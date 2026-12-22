@@ -1657,9 +1657,6 @@ export const MarkdownRenderer = {
 };
 
 /**
- * Mock Modal class.
- */
-/**
  * Every dialog opened since the last test, in the order they were opened.
  *
  * A test driving a command cannot construct the dialog the command opened, and

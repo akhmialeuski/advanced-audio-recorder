@@ -1852,7 +1852,6 @@ describe('AudioRecorderPlugin asking which target a command is for', () => {
 // and the offer to carry on after a restart - and each is a closure that has
 // to reach the one coordinator the plugin built.
 describe('AudioRecorderPlugin transcription queue', () => {
-	/** The coordinator the plugin built on load. */
 	/** The coordinator the plugin built, every method a spy. */
 	type CoordinatorDouble = Record<
 		| 'queueFolder'

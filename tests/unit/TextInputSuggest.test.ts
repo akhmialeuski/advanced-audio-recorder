@@ -10,6 +10,7 @@
 import { TextInputSuggest } from 'src/ui/TextInputSuggest';
 import { internalsOf } from '../helpers/doubles';
 import { createMockApp } from '../helpers/createApp';
+import { addObsidianDomExtensions } from '../mocks/domExtensions';
 
 /** Exposes the protected query hook the popover calls as the user types. */
 interface SuggestInternals {
@@ -104,12 +105,7 @@ describe('TextInputSuggest', () => {
 
 	it('renders a suggestion as its plain text', () => {
 		const { suggest } = makeSuggest(['Recordings']);
-		const el = document.createElement('div');
-		(el as unknown as { setText: (text: string) => void }).setText = (
-			text,
-		) => {
-			el.textContent = text;
-		};
+		const el = addObsidianDomExtensions(document.createElement('div'));
 
 		suggest.renderSuggestion('Recordings', el);
 

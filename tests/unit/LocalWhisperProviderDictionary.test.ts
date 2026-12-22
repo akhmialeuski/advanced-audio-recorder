@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 /**
  * Tests that LocalWhisperProvider injects the custom dictionary as the
  * whisper.cpp `--prompt` flag, joined with commas, places it before the user's

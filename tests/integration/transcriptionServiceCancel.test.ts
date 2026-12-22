@@ -47,12 +47,6 @@ const audioFile = partial<TFile>({
  * whole-file path and never needs the Web Audio decode). `onTranscribe` runs
  * inside the single transcribe call, letting a test flip its cancel flag mid
  * request.
- */
-/**
- * A provider that accepts the original container (so the service takes the
- * whole-file path and never needs the Web Audio decode). `onTranscribe` runs
- * inside the single transcribe call, letting a test flip its cancel flag mid
- * request.
  * @param onTranscribe - Runs inside the request, before it resolves
  * @returns The provider double
  */

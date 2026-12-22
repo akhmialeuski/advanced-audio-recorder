@@ -1,14 +1,11 @@
 /**
  * Tests that every row setting an option of a run says the same thing and is
- * disabled by the same rule in the settings and the Transcribe dialog, that
- * no surface under settings or ui words such a row or a None label by hand,
- * and that a write moving a sentence rebuilds the settings tree.
+ * disabled by the same rule in the settings and the Transcribe dialog, and
+ * that a write moving a sentence rebuilds the settings tree. That no surface
+ * words such a row by hand is a lint rule, local/no-hand-written-option-help.
  * @module tests/integration/runOptionHelp.test
  */
 
-import { readFileSync } from 'fs';
-import { typeScriptFiles } from '../helpers/sourceFiles';
-import { join, relative } from 'path';
 import {
 	HELPED_PARAMS,
 	optionHelp,
@@ -23,13 +20,6 @@ import {
 	diarizationUnavailableNote,
 	wordTimestampsNote,
 } from 'src/transcription/providers/capabilities';
-
-const ROOT = join(__dirname, '../..');
-
-/** The files that draw rows of a run's options. */
-const SURFACES = ['src/settings', 'src/ui'].flatMap((dir) =>
-	typeScriptFiles(join(ROOT, dir)),
-);
 
 describe('the sentences of the options of a run', () => {
 	it('are declared only for options a run has', () => {
@@ -68,43 +58,6 @@ describe('the sentences of the options of a run', () => {
 
 	it('leave an option with no condition settable', () => {
 		expect(optionUnsettable('heading', mergeSettings({}))).toBe(false);
-	});
-});
-
-describe('every surface reads them', () => {
-	// The settings, the dialog and the preset form once each wrote their own
-	// sentence under an option's name, and they drifted: the dialog kept
-	// saying the length safeguard "stays in settings" after a run could set
-	// it. A row named for an option of a run takes its sentence from
-	// optionHelp, or from a profile's text, never from a literal of its own.
-	it('never gives a row named for an option a sentence of its own', () => {
-		// As a desc property, or as the argument after the label of a row
-		// helper such as engineChoiceRow.
-		const literals = [
-			/name: (?:optionLabel|runOptionName)\([^)]*\),(?:\s*\/\/[^\n]*\n)*\s*(?:aliases:[^\n]*\n\s*)?desc:\s*['"`]/,
-			/(?:optionLabel|runOptionName)\([^)]*\),\s*['"`]/,
-		];
-		const offenders = SURFACES.filter((file) => {
-			const text = readFileSync(file, 'utf-8');
-			return literals.some((literal) => literal.test(text));
-		}).map((file) => relative(ROOT, file));
-
-		expect(offenders).toEqual([]);
-	});
-
-	// A picker of profiles offers None under its kind's own label: the
-	// chapter guidance picker of the dialog once said "None (base prompt)"
-	// while the settings said "None".
-	it('never labels None for a kind of profile by hand', () => {
-		// As a label property, or as the text of a dropdown's first option.
-		const handLabel = /(?:label:|addOption\(\s*''\s*,)\s*['"`]None\b/;
-		const offenders = SURFACES.filter(
-			(file) =>
-				!file.endsWith('profileKinds.ts') &&
-				handLabel.test(readFileSync(file, 'utf-8')),
-		);
-
-		expect(offenders).toEqual([]);
 	});
 });
 

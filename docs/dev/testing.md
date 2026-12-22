@@ -5,9 +5,17 @@ to follow. It is a developer document: `docs/` proper is the user manual linked
 from the README and from the plugin's settings tab, and nothing here is part of
 it.
 
-Everything below is enforced somewhere - by `eslint-plugin-jest`, by
-`scripts/layer-check.mjs`, or by `scripts/coverage-diff.mjs`. Where it is, the
-section says so.
+Everything below is enforced somewhere - by ESLint, by `scripts/layer-check.mjs`,
+by `scripts/test-conventions.mjs`, or by `scripts/coverage-diff.mjs`. Where it
+is, the section says so.
+
+**A rule about how code is written is an ESLint rule**, reported on the line that
+breaks it: one of `eslint-plugin-jest`, or one of this project's own in
+`scripts/eslint-local-rules.mjs`, not a test or a script that searches the
+sources with a regular expression, which misses a wrapped line and counts a
+comment. A new local rule gets the code it must refuse, and the module that is
+let off, in `tests/unit/localLintRules.test.ts`. A script is for what no single
+file shows: a ceiling over the suite, duplication, coverage.
 
 ## 1. Three layers, and what decides which one a test belongs to
 
@@ -95,7 +103,8 @@ End engages the timeline instead of seeking on a live stream
 ```
 
 `jest/valid-title` is configured with a `mustNotMatch` pattern, so a title
-starting with `should` fails `npm run lint`.
+starting with `should` fails `npm run lint`; `local/no-should-template-title`
+does the same for a title with a value put into it.
 
 Read as `<describe> <it>`, the pair should be a sentence. `describe` names the
 thing or the situation ("pointer seeking", "starting up with an interrupted
@@ -110,9 +119,10 @@ pure function tests the mock.
 
 The Obsidian package ships types and no runtime (`"main": ""`), so
 `tests/mocks/obsidian.ts` supplies one, wired in through `moduleNameMapper`.
-**Never shadow it** with a local `jest.mock('obsidian', () => ({ … }))`: a
-partial double silently no-ops whatever it left out, and the tests that did
-this were passing against a `Setting` that rendered nothing. Extend the shared
+**Never shadow it** with a local `jest.mock('obsidian', () => ({ … }))`, which
+`local/no-shadowed-obsidian-mock` refuses: a partial double silently no-ops
+whatever it left out, and the tests that did this were passing against a
+`Setting` that rendered nothing. Extend the shared
 mock instead (§9), or spread it and swap one export the way
 `tests/mocks/modules/obsidianWithCapturingSetting.ts` does.
 
@@ -227,7 +237,7 @@ Module state the config cannot reach is reset centrally in
 tests, it belongs there rather than in each suite's `afterEach`.
 
 Real timers come back there as well, so a test that calls `jest.useFakeTimers()`
-does not undo it, and `scripts/test-conventions.mjs` refuses one that does. A
+does not undo it, and `jest/no-restricted-jest-methods` refuses one that does. A
 suite that wants fake timers in every test installs them in `beforeEach`. Jest
 runs a describe's `afterEach` hooks before the file's, and hooks of one level in
 the order they were defined, which puts the setup file's first among the
@@ -341,15 +351,17 @@ npm test                 # everything
 npm run test:coverage    # with coverage, writes coverage/
 npm run test:guard       # coverage plus the per-file regression check
 npm run test:layers      # the unit/integration boundary
-npm run test:conventions # the ceilings the sections above describe
+npm run test:conventions # the ceilings on what the suite has too much of
 ```
 
-`test:conventions` is what keeps sections 4, 5, 7, 8, 9 and 10 from being
-suggestions: it counts CSS selectors and bare `as unknown as` casts in test
-bodies, `should` titles, inline mocks shadowing the Obsidian one, argument-less
-`toHaveBeenCalled()`, and timers restored by hand, and fails when a count creeps
-above the ceiling the suite currently sits at. The ceilings are lowered
-deliberately, in the commit that does the work to lower them.
+`test:conventions` holds what the suite still has some of to a ceiling:
+`querySelector` calls and bare `as unknown as` casts in test bodies, and
+argument-less `toHaveBeenCalled()`. It counts them with ESLint and fails when a
+count creeps above the one the suite currently sits at. The ceilings are lowered
+deliberately, in the commit that does the work to lower them. What the suite has
+none of is a lint rule instead: the plugin's CSS classes in a test body, `should`
+titles, inline mocks shadowing the Obsidian one, DOM extensions written by hand,
+timers restored by hand, and waits that count turns.
 
 Two mechanisms guard coverage, and they catch different things.
 

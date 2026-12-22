@@ -5,12 +5,7 @@ import prettier from 'eslint-plugin-prettier';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import globals from 'globals';
 import jest from 'eslint-plugin-jest';
-
-// Non-ASCII typography characters that must never appear in source: em/en
-// dashes, curly quotes, arrows, multiplication sign, approximation sign, and
-// the horizontal ellipsis. The codebase (comments and user-facing strings
-// alike) uses their plain ASCII equivalents instead.
-const NON_ASCII_TYPOGRAPHY = /[–—‘’“”…←→↔×≈]/;
+import { localRules } from './scripts/eslint-local-rules.mjs';
 
 // The restricted imports the obsidianmd recommended set ships, so the
 // mediabunny entry below extends them instead of replacing them.
@@ -23,169 +18,23 @@ if (!OBSIDIAN_RESTRICTED_IMPORTS) {
     );
 }
 
-/**
- * A rule that refuses one member of one Obsidian class, read as a property or
- * taken by destructuring, for members a single module of the plugin owns.
- */
-function forbidMember({ type, member, description, message }) {
-    return {
-        meta: {
-            type: 'problem',
-            docs: { description },
-            schema: [],
-            messages: { forbidden: message },
-        },
-        create(context) {
-            const services = context.sourceCode.parserServices;
-            if (!services?.program) {
-                return {};
-            }
-            const isOwner = (node) => {
-                const found = services.getTypeAtLocation(node);
-                return (found.isUnion() ? found.types : [found]).some(
-                    (part) => part.getSymbol()?.getName() === type,
-                );
-            };
-            const isMember = (node, computed) =>
-                !computed && node.type === 'Identifier' && node.name === member;
-            return {
-                MemberExpression(node) {
-                    if (
-                        isMember(node.property, node.computed) &&
-                        isOwner(node.object)
-                    ) {
-                        context.report({ node, messageId: 'forbidden' });
-                    }
-                },
-                ObjectPattern(node) {
-                    const taken = node.properties.some(
-                        (property) =>
-                            property.type === 'Property' &&
-                            isMember(property.key, property.computed),
-                    );
-                    if (taken && isOwner(node)) {
-                        context.report({ node, messageId: 'forbidden' });
-                    }
-                },
-            };
-        },
-    };
-}
-
-// Local plugin: ban banner/divider comments (a run of three or more dashes).
-// It inspects comment tokens only, so dashes inside string literals (e.g. a
-// multipart boundary or YAML front-matter in a test fixture) are never flagged.
-const localRules = {
-    rules: {
-        'no-markdown-view-editor': forbidMember({
-            type: 'MarkdownView',
-            member: 'editor',
-            description:
-                'Disallow reading MarkdownView.editor outside utils/noteViews: in Reading view that editor is hidden, and a write to it never reaches the note and raises no error.',
-            message:
-                'MarkdownView.editor also exists in Reading view, where a write to it is silently lost. Take the editor from findNoteEditor(), activeNote() or editorOf() in utils/noteViews, and write through the vault when they return none.',
-        }),
-        'no-direct-trash-file': forbidMember({
-            type: 'FileManager',
-            member: 'trashFile',
-            description:
-                'Disallow FileManager.trashFile outside obsidian/trash: it resolves to false for a file that stayed, which a caller that only awaits it takes for a delete.',
-            message:
-                'FileManager.trashFile resolves to false when the file could not be moved to the trash. Use moveToTrash() in obsidian/trash, which throws for a file that stayed.',
-        }),
-        'no-non-ascii-typography': {
-            meta: {
-                type: 'problem',
-                docs: {
-                    description:
-                        'Disallow non-ASCII typography (em/en dashes, curly quotes, arrows) anywhere in source; use plain ASCII equivalents.',
-                },
-                schema: [],
-                messages: {
-                    nonAscii:
-                        'Non-ASCII typography character "{{char}}"; use its plain ASCII equivalent (e.g. "-", "\'", "->", "x", "~").',
-                },
-            },
-            create(context) {
-                return {
-                    Program() {
-                        const text = context.sourceCode.text;
-                        const pattern = new RegExp(
-                            NON_ASCII_TYPOGRAPHY.source,
-                            'g',
-                        );
-                        for (const match of text.matchAll(pattern)) {
-                            context.report({
-                                loc: {
-                                    start: context.sourceCode.getLocFromIndex(
-                                        match.index,
-                                    ),
-                                    end: context.sourceCode.getLocFromIndex(
-                                        match.index + 1,
-                                    ),
-                                },
-                                messageId: 'nonAscii',
-                                data: { char: match[0] },
-                            });
-                        }
-                    },
-                };
-            },
-        },
-        'no-dashes-in-comments': {
-            meta: {
-                type: 'problem',
-                docs: {
-                    description:
-                        'Disallow a run of three or more dashes in comments (banner/divider comments).',
-                },
-                schema: [],
-                messages: {
-                    dashes: 'Avoid "---" or longer dash runs in comments; use a plain descriptive comment instead.',
-                },
-            },
-            create(context) {
-                return {
-                    Program() {
-                        for (const comment of context.sourceCode.getAllComments()) {
-                            if (/-{3,}/.test(comment.value)) {
-                                context.report({
-                                    loc: comment.loc,
-                                    messageId: 'dashes',
-                                });
-                            }
-                        }
-                    },
-                };
-            },
-        },
-    },
-};
-
-/** An `await tick()` or `await drainPromises()` standing as a statement. */
-const YIELD =
-    'ExpressionStatement[expression.type="AwaitExpression"][expression.argument.callee.name=/^(tick|drainPromises)$/]';
-
-/**
- * A wait that counts turns holds only for the number of awaits the code under
- * test has today: one more there and the assertion runs too early, or a test
- * that nothing happened stops noticing that it does.
- */
-const COUNTED_WAITS = [
-    {
-        selector:
-            'ExpressionStatement > AwaitExpression > CallExpression[callee.object.name="Promise"][callee.property.name="resolve"][arguments.length=0]',
-        message:
-            'This waits for one await of the code under test. Await its promise, waitFor() a condition, or drainPromises() from tests/helpers/async.',
-    },
-    {
-        selector: `${YIELD} + ${YIELD}, ForStatement > BlockStatement > ${YIELD}`,
-        message:
-            'Yielding a number of turns guesses how many the code under test takes. Await its promise or waitFor() a condition.',
-    },
-];
-
 const SOURCE_FILES = 'src/**/*.ts';
+const TEST_FILES = 'tests/**/*.test.ts';
+
+/**
+ * What one module of src/ alone may spell, by the rule that keeps it out of
+ * every other: a copy of it can drift from the module that owns the answer.
+ */
+const OWNED = {
+    'local/use-is-record': 'src/utils/objects.ts',
+    'local/use-map-words': 'src/transcription/providers/responseUtils.ts',
+    'local/use-writes-template-note': 'src/transcription/llmPostProcess.ts',
+    'local/use-runs-post-processing': 'src/transcription/llmPostProcess.ts',
+    'local/no-route-reason-text': 'src/templates/templateRouting.ts',
+    'local/use-profile-kind': 'src/settings/profileKinds.ts',
+    'local/use-is-note-backed': 'src/settings/profiles.ts',
+    'local/use-new-profile-entries': 'src/settings/profileResolution.ts',
+};
 
 /**
  * Narrow an entry of the obsidianmd recommended set to plugin source. A scope
@@ -395,11 +244,43 @@ export default tseslint.config(
     },
     {
         // Non-ASCII typography is banned everywhere (source and tests),
-        // in comments and user-facing strings alike.
+        // in comments and user-facing strings alike, and so is what makes
+        // git show a file as binary.
         files: ['src/**/*.ts', 'tests/**/*.ts'],
         plugins: { local: localRules },
         rules: {
             'local/no-non-ascii-typography': 'error',
+            'local/no-control-characters': 'error',
+            'local/no-stranded-doc-comment': 'error',
+        },
+    },
+    ...Object.entries(OWNED).map(([rule, owner]) => ({
+        files: [SOURCE_FILES],
+        ignores: [owner],
+        plugins: { local: localRules },
+        rules: { [rule]: 'error' },
+    })),
+    {
+        files: [SOURCE_FILES],
+        plugins: { local: localRules },
+        rules: {
+            'local/no-abstract-file-as-file': 'error',
+        },
+    },
+    {
+        // The surfaces that draw the options of a run.
+        files: ['src/settings/**/*.ts', 'src/ui/**/*.ts'],
+        plugins: { local: localRules },
+        rules: {
+            'local/no-hand-written-option-help': 'error',
+        },
+    },
+    {
+        files: ['src/settings/**/*.ts', 'src/ui/**/*.ts'],
+        ignores: ['src/settings/profileKinds.ts'],
+        plugins: { local: localRules },
+        rules: {
+            'local/no-hand-written-none-label': 'error',
         },
     },
     eslintConfigPrettier,
@@ -419,7 +300,7 @@ export default tseslint.config(
     },
     {
         files: ['tests/**/*.ts'],
-        plugins: { jest },
+        plugins: { jest, local: localRules },
         languageOptions: {
             globals: globals.jest,
         },
@@ -471,7 +352,7 @@ export default tseslint.config(
                 },
             ],
             'jest/no-done-callback': 'error',
-            'no-restricted-syntax': ['error', ...COUNTED_WAITS],
+            'local/no-counted-wait': 'error',
             // Awaiting is the difference between asserting and hoping.
             'jest/no-conditional-in-test': 'off',
             'jest/prefer-to-be': 'error',
@@ -498,6 +379,27 @@ export default tseslint.config(
                 {
                     argsIgnorePattern: '^_',
                     varsIgnorePattern: '^_',
+                },
+            ],
+        },
+    },
+    {
+        // What only a suite is held to: the helpers and mocks beside them are
+        // where these belong.
+        files: [TEST_FILES],
+        plugins: { jest, local: localRules },
+        rules: {
+            'local/no-should-template-title': 'error',
+            'local/no-test-css-selector': 'error',
+            'local/no-hand-rolled-dom-extension': 'error',
+            'local/no-shadowed-obsidian-mock': 'error',
+            // A restore written by hand is skipped by the assertion that
+            // fails before it, and the suite that forgets one leaks its clock.
+            'jest/no-restricted-jest-methods': [
+                'error',
+                {
+                    useRealTimers:
+                        'Delete it; tests/setupAfterEnv.ts restores real timers after every test.',
                 },
             ],
         },

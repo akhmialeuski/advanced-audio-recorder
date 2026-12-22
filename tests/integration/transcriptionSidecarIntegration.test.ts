@@ -56,7 +56,6 @@ const audioFile = partial<TFile>({
 	path: 'audio/rec.webm',
 });
 
-/** A whole-file provider returning the given diarized segments. */
 /**
  * A whole-file provider returning the given diarized segments.
  * @param segments - Segments every request resolves with

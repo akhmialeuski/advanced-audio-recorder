@@ -168,10 +168,6 @@ function kindStoreStub(): jest.Mocked<
 	};
 }
 
-/**
- * Builds a registrar wired to fakes and registers it. Returns the installed
- * embed creator plus the spies needed to assert behaviour.
- */
 /** The sidecar store as the registrar drives it: four spies, nothing else. */
 function markerStoreStub(): {
 	handleRename: jest.Mock;
@@ -193,6 +189,10 @@ function markerStoreStub(): {
 	};
 }
 
+/**
+ * Builds a registrar wired to fakes and registers it. Returns the installed
+ * embed creator plus the spies needed to assert behaviour.
+ */
 function setup(
 	enabled = true,
 	kindStore: ReturnType<typeof kindStoreStub> | null = null,
