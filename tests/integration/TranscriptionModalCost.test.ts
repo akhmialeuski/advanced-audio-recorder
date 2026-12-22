@@ -46,8 +46,7 @@ type ModalInternals = {
 	updateCostEstimate: () => void;
 	startRun: (picked: boolean) => Promise<void>;
 	costEstimateEl: HTMLElement | null;
-	durationSeconds: number | null;
-	probeFinished: boolean;
+	probe: { durationSeconds: number | null };
 };
 
 const probeMock = readAudioMetadata as jest.Mock;
@@ -224,7 +223,7 @@ describe('TranscriptionModal cost estimate', () => {
 		modal.onOpen();
 		await tick();
 
-		expect(internals.durationSeconds).toBeNull();
+		expect(internals.probe.durationSeconds).toBeNull();
 		expect(internals.costEstimateEl?.textContent).toContain(
 			'estimate unavailable (duration unreadable)',
 		);

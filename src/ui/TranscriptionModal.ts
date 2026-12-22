@@ -33,21 +33,20 @@ import {
 } from '../settings/settingControls';
 import { ProfileTextSource } from '../settings/ProfileTextSource';
 import { formatTimecode } from '../utils/TimeUtils';
-import { readAudioMetadata } from '../utils/AudioFileAnalyzer';
 import {
 	AUTO_LANGUAGE,
-	buildCostEstimate,
-	costEstimateNeedsDuration,
 	effectiveDiarize,
 	effectiveWordTimestamps,
-	effectiveTranscriptDestination,
-	formatUsd,
 	isProviderAvailableOnPlatform,
 	languageNote,
 	providerSupportsDictionary,
-	CostEstimateUnpricedReason,
-	type CostEstimate,
-	type CostEstimateLine,
+	type PricedRunView,
+	type PricingLink,
+	RecordingProbe,
+	runCostView,
+	RunDraft,
+	sessionSpendingText,
+	TranscriptionJob,
 	type LlmTask,
 	type RecordingTranscriber,
 	runOutcomeNotice,
@@ -56,32 +55,14 @@ import {
 	TranscriptDestination,
 	type TranscriptFileFormat,
 	type TranscriptionRunOutcome,
-	writesTemplateNote,
-	routedNoteOf,
 	labelsSpeakers,
 	optionHelp,
 	optionUnsettable,
 } from '../transcription/api';
-import {
-	routeTemplate,
-	type TemplateRoute,
-} from '../templates/templateRouting';
-import { CancellationSource } from '../utils/cancellation';
-import {
-	selectedProfile,
-	selectedProfileId,
-	setSelectedProfileId,
-	ProfileKindId,
-} from '../settings/profiles';
+import { selectedProfile, ProfileKindId } from '../settings/profiles';
 import type { SaveProgress } from '../types';
-import { presetBodyOf, settingsWithPreset } from '../transcription/runPreset';
-import { withCarriedTemplates } from '../settings/presetFile';
 import { transcriptionRetirementNotice } from '../transcription/retirementNotice';
 import { type PresetRow, renderPresetRow } from './presetRow';
-import {
-	changedRunOptions,
-	withPresetOptions,
-} from '../transcription/presetEdit';
 import { focusPlace, restoreFocus } from './focusAcrossRender';
 import { createProgressBar, type ProgressBar } from './progressBar';
 import {
@@ -95,8 +76,9 @@ import {
 	optionLabel,
 } from '../transcription/runOptionTables';
 
-/** Default status label shown before the engine reports a finer-grained stage. */
-const DEFAULT_TRANSCRIBE_LABEL = 'Transcribing...';
+/** Why a run cannot start on a stored engine this platform does not run. */
+const ENGINE_UNAVAILABLE =
+	'The selected engine is not available on this device. Pick a cloud engine to transcribe here.';
 
 /**
  * Callbacks used when the modal is minimized while transcription continues.
@@ -161,41 +143,17 @@ export type TranscriptionModalOptions = {
 };
 
 /**
- * Formats the cost value of one estimate line: the amount for a priced
- * line, "no API cost" for the free local engine, or a short reason when it
- * could not be priced (unknown model, or the duration could not be read).
- * @param line - One line of the combined cost estimate
- */
-function formatCostLine(line: CostEstimateLine): string {
-	if (line.free) {
-		return 'no API cost';
-	}
-	if (line.usd !== null) {
-		return `~${formatUsd(line.usd)}`;
-	}
-	return line.reason === CostEstimateUnpricedReason.NoDuration
-		? 'estimate unavailable (duration unreadable)'
-		: 'no built-in rate';
-}
-
-/**
  * Transcription dialog for a single audio file.
  */
 export class TranscriptionModal extends PluginModal {
-	/**
-	 * The run's cancellation, replaced whenever a run starts. One object
-	 * answers both halves of a cancel - the flag the run checks between parts
-	 * and the signal its requests abort on - so the two cannot disagree. Held
-	 * non-null and rebuilt in setRunning, which makes "a running job can be
-	 * cancelled" true by construction rather than by ordering.
-	 */
-	private cancellation = new CancellationSource();
+	/** The run in flight, which outlives the window while it is minimized. */
+	private readonly job: TranscriptionJob;
+	/** The run's options, edited by the rows below. */
+	private readonly draft: RunDraft;
+	/** Measures the recording, for the estimate and for the run. */
+	private readonly probe: RecordingProbe;
 	private statusEl: HTMLElement | null = null;
 	private elapsedEl: HTMLElement | null = null;
-	/** Interval handle for the live elapsed-time counter (null when stopped). */
-	private elapsedTimer: number | null = null;
-	/** Wall-clock start of the current run, in ms, for the elapsed counter. */
-	private runStartedAt = 0;
 	private progressBar: ProgressBar | null = null;
 	private configEl: HTMLElement | null = null;
 	/** Whether the More options block is expanded; kept across config re-renders. */
@@ -204,39 +162,13 @@ export class TranscriptionModal extends PluginModal {
 	private costEstimateEl: HTMLElement | null = null;
 	/** Live "cost so far" line while a multi-part run is in flight. */
 	private runningCostEl: HTMLElement | null = null;
-	/** Probed audio duration in seconds; null when unknown/unreadable. */
-	private durationSeconds: number | null = null;
-	/**
-	 * Bytes read to probe the duration, kept so the run itself can reuse them
-	 * instead of reading the whole file a second time. Released once the run
-	 * consumes them or the dialog closes.
-	 */
-	private probedBytes: ArrayBuffer | null = null;
-	/** True once the duration probe was kicked off (guards a single probe). */
-	private probeStarted = false;
-	/** True once the duration probe finished (successfully or not). */
-	private probeFinished = false;
 	private runButton: ButtonComponent | null = null;
 	private minimizeButton: ButtonComponent | null = null;
 	private secondaryButton: ButtonComponent | null = null;
 	private rendered = false;
 	private minimized = false;
-	private lastProgress: SaveProgress = {
-		percent: 0,
-		description: DEFAULT_TRANSCRIBE_LABEL,
-	};
 	/** Per-run settings copy: edited here, never persisted to plugin data. */
 	private readonly runSettings: AudioRecorderSettings;
-	/** Why the picked preset could not be applied, shown on its row. */
-	private presetProblem: string | null = null;
-	/**
-	 * The run as the picked preset left it, which a change in the dialog is
-	 * told from; and that preset's whole run as text, before the dialog
-	 * fitted it to the note at hand, which is what a preset saved from here
-	 * starts from.
-	 */
-	private pickedSettings: AudioRecorderSettings;
-	private pickedBody = '';
 	/** The Preset row, refreshed when an option below it changes. */
 	private presetRow: PresetRow | null = null;
 	/**
@@ -250,23 +182,14 @@ export class TranscriptionModal extends PluginModal {
 	private readonly note: TFile | null;
 	/** The note's path when the dialog opened; '' for none. */
 	private readonly openedNotePath: string;
-	/**
-	 * Which template the note calls for, and why. Routed again on every
-	 * preset pick, since a preset starts the run's options over, and once
-	 * when the run comes to write a template note.
-	 */
-	private route: TemplateRoute | undefined;
 
 	constructor(
 		app: App,
 		private readonly file: TFile,
-		private readonly getSettings: () => AudioRecorderSettings,
+		getSettings: () => AudioRecorderSettings,
 		private readonly options: TranscriptionModalOptions,
 	) {
 		super(app);
-		// Shallow copy is enough: every option edited here is a primitive.
-		this.runSettings = { ...getSettings() };
-		this.pickedSettings = this.runSettings;
 		// Prefer an explicit note (transcribe-on-save passes the note the
 		// recording embed was inserted into); otherwise the active Markdown
 		// note. When neither exists (e.g. the audio file itself is the active
@@ -278,11 +201,27 @@ export class TranscriptionModal extends PluginModal {
 			app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ??
 			'';
 		this.note = app.vault.getFileByPath(this.openedNotePath);
-		// The dialog opens on the preset picked last, as it opens on the
-		// profiles picked last.
-		this.pickPreset(
-			selectedProfileId(this.runSettings, ProfileKindId.RunPreset),
-		);
+		this.draft = new RunDraft(app, getSettings, () => this.notePath);
+		this.runSettings = this.draft.settings;
+		this.probe = new RecordingProbe(app.vault, file, () => {
+			this.updateCostEstimate();
+		});
+		this.job = new TranscriptionJob(options.transcriber, {
+			onRunningChange: (running) => {
+				this.showRunning(running);
+			},
+			onProgress: ({ percent, description }) => {
+				this.statusEl?.setText(description);
+				this.progressBar?.setValue(percent);
+				this.reportBackgroundProgress();
+			},
+			onElapsed: (seconds) => {
+				this.elapsedEl?.setText(`Elapsed ${formatTimecode(seconds)}`);
+			},
+			onCostSoFar: (text) => {
+				this.runningCostEl?.setText(text);
+			},
+		});
 	}
 
 	/**
@@ -293,118 +232,15 @@ export class TranscriptionModal extends PluginModal {
 		return this.note?.path ?? this.openedNotePath;
 	}
 
-	/**
-	 * Starts the run's options over from the plugin's settings with a preset
-	 * laid over them, so picking a second preset does not keep what the first
-	 * one set. The copy is refilled rather than replaced, because the rows
-	 * already rendered write into it.
-	 * @param presetId - Id of the preset, '' for none
-	 */
-	private pickPreset(presetId: string): void {
-		const { settings, problem } = settingsWithPreset(
-			this.getSettings(),
-			presetId,
-		);
-		this.presetProblem = problem;
-		this.pickedBody = presetBodyOf(settings);
-		Object.assign(this.runSettings, settings);
-		this.runSettings.transcriptDestination = effectiveTranscriptDestination(
-			this.runSettings.transcriptDestination,
-			this.notePath !== '',
-			writesTemplateNote(this.runSettings),
-		);
-		this.route = this.routeTemplate();
-		this.pickedSettings = { ...this.runSettings };
-	}
-
-	/**
-	 * The options changed in the dialog since the preset was picked, each
-	 * with the value it has now.
-	 */
-	private changedOptions(): [param: string, value: string][] {
-		return changedRunOptions(this.pickedSettings, this.runSettings);
-	}
-
-	/**
-	 * The picked preset's run with the dialog's changes over it, as text.
-	 * What the dialog itself fitted to the note at hand - a destination that
-	 * needs a note, the template the note calls for - is no change of the
-	 * user's and stays out of it.
-	 */
-	private presetBodyNow(): string {
-		return withPresetOptions(
-			this.getSettings(),
-			this.pickedBody,
-			this.changedOptions(),
-		);
-	}
-
-	/**
-	 * Keeps the dialog's changes in the picked preset, and counts changes
-	 * from there on. The changes are laid over the preset's own text, so its
-	 * remarks and the order of its lines stay as they were written.
-	 */
+	/** Keeps the dialog's changes in the picked preset. */
 	private async updatePreset(): Promise<void> {
-		const live = this.getSettings();
-		const preset = selectedProfile(
-			this.runSettings,
-			ProfileKindId.RunPreset,
-		);
-		if (!preset) {
+		const edited = this.draft.editedPreset();
+		if (!edited) {
 			return;
 		}
-		await this.options.onPresetUpdated?.(
-			preset.id,
-			withPresetOptions(live, preset.body, this.changedOptions()),
-		);
-		this.runSettings.profiles = withCarriedTemplates(
-			this.getSettings().profiles,
-			this.runSettings.profiles,
-		);
-		this.pickedBody = this.presetBodyNow();
-		this.pickedSettings = { ...this.runSettings };
+		await this.options.onPresetUpdated?.(edited.id, edited.body);
+		this.draft.settleChanges();
 		this.renderConfig();
-	}
-
-	/**
-	 * Selects for the run the template its note calls for, so the dialog
-	 * shows it before the run and a pick there overrides it.
-	 * @returns What chose it; undefined for a run without a template
-	 */
-	private routeTemplate(): TemplateRoute | undefined {
-		if (!writesTemplateNote(this.runSettings)) {
-			return undefined;
-		}
-		const route = routeTemplate(
-			this.runSettings,
-			routedNoteOf(this.app, this.notePath),
-		);
-		setSelectedProfileId(
-			this.runSettings,
-			ProfileKindId.LlmTemplate,
-			route.templateId,
-		);
-		return route;
-	}
-
-	/**
-	 * Routes the run once it comes to write a template note, after the dialog
-	 * opened on a task that wrote none, and never again after that, so a
-	 * template picked in the dialog is not overwritten by the note's rules.
-	 */
-	private routeOnTemplateTask(): void {
-		if (this.route === undefined) {
-			this.route = this.routeTemplate();
-			// The note's template is the dialog's fitting, not a change of
-			// the user's, so it is no difference from the preset picked.
-			this.pickedSettings.selectedProfileIds = {
-				...this.pickedSettings.selectedProfileIds,
-				[ProfileKindId.LlmTemplate]: selectedProfileId(
-					this.runSettings,
-					ProfileKindId.LlmTemplate,
-				),
-			};
-		}
 	}
 
 	/**
@@ -412,18 +248,12 @@ export class TranscriptionModal extends PluginModal {
 	 * @param name - The name the user gave it
 	 */
 	private async savePreset(name: string): Promise<void> {
-		const body = this.presetBodyNow();
+		const body = this.draft.presetBody();
 		const id = await this.options.onPresetSaved?.(name, body);
 		if (id === undefined) {
 			return;
 		}
-		this.runSettings.profiles = withCarriedTemplates(
-			this.getSettings().profiles,
-			this.runSettings.profiles,
-		);
-		setSelectedProfileId(this.runSettings, ProfileKindId.RunPreset, id);
-		this.pickedBody = body;
-		this.pickedSettings = { ...this.runSettings };
+		this.draft.adoptSavedPreset(id, body);
 		this.renderConfig();
 	}
 
@@ -493,8 +323,8 @@ export class TranscriptionModal extends PluginModal {
 					this.secondaryButton = button;
 				},
 				onClick: () => {
-					if (this.busy) {
-						this.cancelRun();
+					if (this.job.running) {
+						this.job.cancel();
 					} else {
 						this.close();
 					}
@@ -569,8 +399,8 @@ export class TranscriptionModal extends PluginModal {
 		this.presetRow = renderPresetRow(container, {
 			app: this.app,
 			settings: s,
-			problem: this.presetProblem,
-			changed: () => this.changedOptions().map(([param]) => param),
+			problem: this.draft.problem,
+			changed: () => this.draft.changes().map(([param]) => param),
 			onUpdate: () => {
 				void this.updatePreset();
 			},
@@ -578,7 +408,7 @@ export class TranscriptionModal extends PluginModal {
 				this.options.onEditPresets?.();
 			},
 			onPick: (id) => {
-				this.pickPreset(id);
+				this.draft.pick(id);
 				void this.options.onProfileSelected?.(
 					ProfileKindId.RunPreset,
 					id,
@@ -657,7 +487,7 @@ export class TranscriptionModal extends PluginModal {
 			// One that can run says only when its model is being shut down.
 			desc: this.isSelectedEngineAvailable()
 				? (transcriptionRetirementNotice(s) ?? undefined)
-				: 'The selected engine is not available on this device. Pick a cloud engine to transcribe here.',
+				: ENGINE_UNAVAILABLE,
 			// Engines the platform cannot run stay listed but blocked,
 			// matching the settings tab.
 			options: TRANSCRIPTION_PROVIDER_OPTIONS.map((option) => ({
@@ -779,7 +609,7 @@ export class TranscriptionModal extends PluginModal {
 			get: () => s.llmPostProcessEnabled,
 			set: (v) => {
 				s.llmPostProcessEnabled = v;
-				this.routeOnTemplateTask();
+				this.draft.routeOnTemplateTask();
 			},
 			rerender: true,
 		});
@@ -795,7 +625,7 @@ export class TranscriptionModal extends PluginModal {
 				get: () => s.llmPostProcessTask,
 				set: (v) => {
 					s.llmPostProcessTask = v as LlmTask;
-					this.routeOnTemplateTask();
+					this.draft.routeOnTemplateTask();
 				},
 				// Drawn again so the profile row below offers the new task's.
 				rerender: true,
@@ -804,7 +634,7 @@ export class TranscriptionModal extends PluginModal {
 				advancedCtx,
 				profileText,
 				onPicked,
-				this.route,
+				this.draft.route,
 			);
 		}
 		if (s.transcriptionAutoChaptersEnabled) {
@@ -841,56 +671,8 @@ export class TranscriptionModal extends PluginModal {
 	}
 
 	/**
-	 * Kicks off the duration probe at most once. Only called when a priced
-	 * estimate line actually needs the duration, so a disabled estimate or a
-	 * free local run never triggers a read.
-	 */
-	private maybeProbeDuration(): void {
-		if (this.probeStarted) {
-			return;
-		}
-		this.probeStarted = true;
-		void this.probeDuration();
-	}
-
-	/**
-	 * Reads the audio duration and refreshes the estimate once it resolves.
-	 *
-	 * Every priced line is sized by the duration, so a file whose duration
-	 * cannot be read shows no estimate at all. The container headers answer for
-	 * most files and cost nothing, but a recorder writing live leaves no
-	 * duration in the segment it has not finished, which is this plugin's own
-	 * output - so the read goes on to the browser rather than giving up on the
-	 * files the plugin produces itself. A length none of them could read stays
-	 * null and is shown as unavailable: priced as a number it would put a
-	 * confident zero on every line of the breakdown, which is the one answer
-	 * worse than no answer. Failure still leaves the duration unknown; the
-	 * estimate degrades instead of blocking the dialog.
-	 */
-	private async probeDuration(): Promise<void> {
-		try {
-			const bytes = await this.app.vault.readBinary(this.file);
-			// Keep the bytes so the imminent run reuses them rather than reading
-			// the whole file again.
-			this.probedBytes = bytes;
-			const metadata = await readAudioMetadata(bytes, this.file.path);
-			this.durationSeconds = metadata?.durationSeconds ?? null;
-		} catch {
-			this.durationSeconds = null;
-			this.probedBytes = null;
-		}
-		this.probeFinished = true;
-		this.updateCostEstimate();
-	}
-
-	/**
-	 * Renders the combined pre-run estimate (transcription plus any
-	 * post-processing pass) and the running session total. Hidden entirely
-	 * when cost estimates are off. The audio probe is deferred to here and
-	 * started only when a priced line needs the duration, so a disabled
-	 * estimate, a free local run, or an auto-run never reads the whole file
-	 * just to price it - and an auto-run, which immediately reads the file to
-	 * transcribe, never holds two copies at once.
+	 * Draws the pre-run estimate and the session total. Reached by every
+	 * control that changes a value, and again once the recording is measured.
 	 */
 	private updateCostEstimate(): void {
 		const el = this.costEstimateEl;
@@ -898,98 +680,68 @@ export class TranscriptionModal extends PluginModal {
 			return;
 		}
 		el.empty();
-		const s = this.runSettings;
-		if (!s.transcriptionShowCostEstimates) {
+		const view = runCostView(
+			this.runSettings,
+			this.probe,
+			this.options.autoStart === true,
+		);
+		if (view.status === 'off') {
 			return;
 		}
-		if (
-			costEstimateNeedsDuration(s) &&
-			!this.probeFinished &&
-			!this.options.autoStart
-		) {
-			this.maybeProbeDuration();
+		if (view.status === 'measuring') {
+			this.probe.start();
 			el.createDiv({
 				cls: 'aar-transcribe-cost-title',
 				text: 'Estimating cost...',
 			});
-		} else if (!this.options.autoStart || this.probeFinished) {
-			this.renderCostEstimate(
-				el,
-				buildCostEstimate(s, this.durationSeconds),
-			);
+		} else if (view.status === 'priced') {
+			this.renderCostEstimate(el, view);
 		}
 		this.renderSessionTotal(el);
 	}
 
-	/** Renders the estimate breakdown: a line per part, the total, and pricing links. */
-	private renderCostEstimate(el: HTMLElement, estimate: CostEstimate): void {
+	/** Renders the estimate: a line per part, the total, and pricing links. */
+	private renderCostEstimate(el: HTMLElement, view: PricedRunView): void {
 		el.createDiv({
 			cls: 'aar-transcribe-cost-title',
 			text: 'Estimated cost',
 		});
 		const list = el.createEl('ul', { cls: 'aar-transcribe-cost-list' });
-		for (const line of estimate.lines) {
-			const model = line.model ? ` (${line.model})` : '';
-			list.createEl('li', {
-				text: `${line.label} - ${line.providerName}${model}: ${formatCostLine(line)}`,
-			});
+		for (const text of view.lines) {
+			list.createEl('li', { text });
 		}
-		if (estimate.totalUsd !== null) {
-			const suffix = estimate.hasUnpriced
-				? ' (excludes unpriced parts)'
-				: '';
-			// Named as this run's forecast because it sits directly above the
-			// session total, which is a different quantity: an unlabelled
-			// "estimated total" beside an accumulated one reads as a broken
-			// calculation rather than as two answers to two questions.
+		if (view.total !== null) {
 			el.createDiv({
 				cls: 'aar-transcribe-cost-total',
-				text: `Estimated total for this run: ~${formatUsd(estimate.totalUsd)}${suffix}`,
+				text: view.total,
 			});
 		}
-		// Every line past the transcription one is an LLM step (context agents,
-		// post-processing, chapters), billed by the LLM provider, which reports
-		// no usage. They are priced from the same step model both here and when
-		// they run, and they do reach the session total - so the only caveat
-		// left is that their share of it is an estimate rather than a
-		// provider-reported figure.
-		if (estimate.lines.length > 1) {
+		if (view.hasLlmSteps) {
 			el.createDiv({
 				cls: 'aar-transcribe-cost-note',
 				text: 'The LLM steps above are billed by their own provider, which reports no usage, so their share of the session total is estimated.',
 			});
 		}
-		this.renderPricingLinks(el, estimate);
+		this.renderPricingLinks(el, view.pricing);
 	}
 
 	/**
-	 * Renders one "check current pricing" link per distinct provider the
-	 * estimate involves, replacing a static "verify against your provider"
-	 * caveat so the link points at whichever providers this run uses.
+	 * Renders one "check current pricing" link per provider of the estimate,
+	 * replacing a static "verify against your provider" caveat so the link
+	 * points at whichever providers this run uses.
 	 */
-	private renderPricingLinks(el: HTMLElement, estimate: CostEstimate): void {
-		// Collect distinct providers as a definite-URL shape so the anchor below
-		// needs no fallback for a possibly-missing href.
-		const seen = new Set<string>();
-		const linked: { providerName: string; pricingUrl: string }[] = [];
-		for (const line of estimate.lines) {
-			if (!line.pricingUrl || seen.has(line.pricingUrl)) {
-				continue;
-			}
-			seen.add(line.pricingUrl);
-			linked.push({
-				providerName: line.providerName,
-				pricingUrl: line.pricingUrl,
-			});
-		}
-		if (linked.length === 0) {
+	private renderPricingLinks(
+		el: HTMLElement,
+		links: readonly PricingLink[],
+	): void {
+		if (links.length === 0) {
 			return;
 		}
 		const note = el.createDiv({ cls: 'aar-transcribe-cost-note' });
 		note.createSpan({
 			text: 'Built-in approximate rates. Check current pricing: ',
 		});
-		linked.forEach((provider, index) => {
+		links.forEach((link, index) => {
 			if (index > 0) {
 				note.createSpan({ text: ', ' });
 			}
@@ -997,9 +749,9 @@ export class TranscriptionModal extends PluginModal {
 			// Obsidian window, matching the convention used for every other
 			// external anchor in the plugin.
 			note.createEl('a', {
-				text: provider.providerName,
+				text: link.providerName,
 				attr: {
-					href: provider.pricingUrl,
+					href: link.pricingUrl,
 					target: '_blank',
 					rel: 'noopener',
 				},
@@ -1014,35 +766,15 @@ export class TranscriptionModal extends PluginModal {
 	 * the two cover different spans and are never meant to be subtracted.
 	 */
 	private renderSessionTotal(el: HTMLElement): void {
-		const tracker = this.options.costTracker;
-		if (!tracker?.hasEntries()) {
+		const text = sessionSpendingText(this.options.costTracker);
+		if (text === null) {
 			return;
 		}
-		const notes: string[] = [];
-		const unpriced = tracker.unpricedRuns();
-		if (unpriced > 0) {
-			notes.push(
-				`${String(unpriced)} run${unpriced > 1 ? 's' : ''} not priced`,
-			);
-		}
-		// Most of the total is now what the vendors themselves reported, so
-		// the line says how much of it is not: an estimate presented as a
-		// measurement is the thing this counter exists to avoid.
-		const estimated = tracker.estimatedRuns();
-		if (estimated > 0) {
-			notes.push(
-				`${String(estimated)} step${estimated > 1 ? 's' : ''} estimated`,
-			);
-		}
-		const suffix = notes.length > 0 ? ` (${notes.join(', ')})` : '';
 		el.createDiv({
 			cls: 'aar-transcribe-cost-session-title',
 			text: 'Session spending',
 		});
-		el.createDiv({
-			cls: 'aar-transcribe-cost-session',
-			text: `Spent this session: ~${formatUsd(tracker.totalUsd())}${suffix}`,
-		});
+		el.createDiv({ cls: 'aar-transcribe-cost-session', text });
 		el.createDiv({
 			cls: 'aar-transcribe-cost-note',
 			text: 'Everything priced since Obsidian started; this run is not counted yet.',
@@ -1068,7 +800,7 @@ export class TranscriptionModal extends PluginModal {
 	 */
 	private refreshRunButtonState(): void {
 		this.runButton?.setDisabled(
-			this.busy || !this.isSelectedEngineAvailable(),
+			this.job.running || !this.isSelectedEngineAvailable(),
 		);
 	}
 
@@ -1078,7 +810,7 @@ export class TranscriptionModal extends PluginModal {
 	 *   showed the template and let it be changed; an automatic run is not
 	 */
 	private async startRun(picked: boolean): Promise<void> {
-		if (this.busy) {
+		if (this.job.running) {
 			return;
 		}
 		// Guard the run itself, not just the option's disabled state: a
@@ -1086,47 +818,24 @@ export class TranscriptionModal extends PluginModal {
 		// mobile) stays the selected value, so without this a click would
 		// launch a doomed run that only fails with a generic error.
 		if (!this.isSelectedEngineAvailable()) {
-			const message =
-				'The selected engine is not available on this device. Pick a cloud engine to transcribe here.';
-			new Notice(message);
-			this.options.onRunSettled?.({ status: 'failed', message });
+			new Notice(ENGINE_UNAVAILABLE);
+			this.options.onRunSettled?.({
+				status: 'failed',
+				message: ENGINE_UNAVAILABLE,
+			});
 			return;
 		}
-		this.setRunning(true);
-		this.updateProgress(0, DEFAULT_TRANSCRIBE_LABEL);
-		// Snapshot the options so a control toggled mid-run cannot change an
-		// in-flight job; edits only affect the next attempt after a failure.
-		const settings = { ...this.runSettings };
-		this.runningCostEl?.setText('');
 		try {
-			const outcome = await this.options.transcriber.transcribe({
+			const outcome = await this.job.run({
 				file: this.file,
-				settings,
+				settings: this.runSettings,
 				notePath: this.notePath,
 				templatePicked: picked,
-				durationSeconds: () => this.durationSeconds,
-				// Reuse the bytes read for the estimate probe so a manual run
-				// does not read the whole file twice (undefined on an auto-run,
-				// which never probes).
-				audioBytes: this.probedBytes ?? undefined,
-				// Releases the run from the request in flight at once.
-				token: this.cancellation.token,
-				onProgress: (fraction, label) => {
-					this.updateProgress(fraction, label);
-				},
-				onCost: (cost) => {
-					// Live spending line: only when the parts completed so
-					// far actually priced to something.
-					if (
-						settings.transcriptionShowCostEstimates &&
-						cost.usd !== null &&
-						cost.usd > 0
-					) {
-						this.runningCostEl?.setText(
-							`Cost so far: ~${formatUsd(cost.usd)}`,
-						);
-					}
-				},
+				durationSeconds: () => this.probe.durationSeconds,
+				// Reuse the bytes read for the estimate so a manual run does
+				// not read the whole file twice (undefined on an auto-run,
+				// which never measures).
+				audioBytes: this.probe.bytes ?? undefined,
 			});
 			// Whatever the run recorded, a failed one included, is in the
 			// session line before a follow-up run is priced.
@@ -1134,13 +843,9 @@ export class TranscriptionModal extends PluginModal {
 			this.options.onRunSettled?.(outcome);
 			this.showOutcome(outcome);
 		} finally {
-			if (this.busy) {
-				this.setRunning(false);
-			}
 			this.clearBackgroundProgress();
-			// The run consumed the probe bytes (or failed); drop the reference so
-			// a large recording is not held after the run. A retry re-reads.
-			this.probedBytes = null;
+			// A retry reads the file again.
+			this.probe.releaseBytes();
 		}
 	}
 
@@ -1157,8 +862,6 @@ export class TranscriptionModal extends PluginModal {
 			new Notice(notice);
 		}
 		if (outcome.status === 'done') {
-			this.setRunning(false);
-			this.clearBackgroundProgress();
 			if (this.minimized) {
 				this.minimized = false;
 				this.contentEl.empty();
@@ -1179,91 +882,24 @@ export class TranscriptionModal extends PluginModal {
 	}
 
 	/**
-	 * Cancels the in-flight run: flags the cooperative token and aborts the
-	 * current HTTP request where the transport supports it.
-	 */
-	private cancelRun(): void {
-		this.cancellation.cancel();
-	}
-
-	/**
-	 * Toggles the running state: disables the config and run button while a
-	 * job is in flight and switches the secondary button between cancel and
-	 * close.
+	 * Draws the running state: blocks the options and the run button while a
+	 * job is in flight and switches the last button between cancel and close.
 	 * @param running - Whether a transcription is in progress
 	 */
-	private setRunning(running: boolean): void {
-		this.busy = running;
-		if (running) {
-			// A fresh source per run, so a cancel from a previous attempt
-			// cannot leave this one starting out already cancelled.
-			this.cancellation = new CancellationSource();
-			this.startElapsedTimer();
-		} else {
-			this.stopElapsedTimer();
-		}
-		// Also stays disabled when the selected engine cannot run here, so
+	private showRunning(running: boolean): void {
+		// Stays disabled when the selected engine cannot run here, so
 		// finishing a run does not re-enable a doomed one.
-		this.runButton?.setDisabled(
-			running || !this.isSelectedEngineAvailable(),
-		);
+		this.refreshRunButtonState();
 		this.minimizeButton?.setDisabled(!running);
 		this.secondaryButton?.setButtonText(running ? 'Cancel' : 'Close');
 		this.configEl?.toggleClass('aar-transcribe-options-disabled', running);
 	}
 
 	/**
-	 * Starts the live elapsed-time counter, ticking once a second. The same
-	 * element is reused across minimize/restore, so the counter keeps running
-	 * visually while the job continues.
-	 */
-	private startElapsedTimer(): void {
-		this.runStartedAt = Date.now();
-		this.renderElapsed();
-		if (this.elapsedTimer !== null) {
-			window.clearInterval(this.elapsedTimer);
-		}
-		this.elapsedTimer = window.setInterval(() => {
-			this.renderElapsed();
-		}, 1000);
-	}
-
-	/** Stops the elapsed-time counter, leaving the final value on screen. */
-	private stopElapsedTimer(): void {
-		if (this.elapsedTimer !== null) {
-			window.clearInterval(this.elapsedTimer);
-			this.elapsedTimer = null;
-		}
-	}
-
-	/** Writes the elapsed time since the run started as mm:ss (or h:mm:ss). */
-	private renderElapsed(): void {
-		if (!this.elapsedEl) {
-			return;
-		}
-		const seconds = Math.floor((Date.now() - this.runStartedAt) / 1000);
-		this.elapsedEl.setText(`Elapsed ${formatTimecode(seconds)}`);
-	}
-
-	/**
-	 * Updates the progress bar and status label.
-	 */
-	private updateProgress(fraction: number, label: string): void {
-		this.statusEl?.setText(label);
-		if (this.progressBar) {
-			// Both bars that show it bring the number into 0..100 themselves
-			const percent = fraction * 100;
-			this.lastProgress = { percent, description: label };
-			this.progressBar.setValue(percent);
-			this.reportBackgroundProgress();
-		}
-	}
-
-	/**
 	 * Minimizes the modal while keeping the current transcription running.
 	 */
 	private minimize(): void {
-		if (!this.busy || this.minimized) {
+		if (!this.job.running || this.minimized) {
 			return;
 		}
 		this.minimized = true;
@@ -1290,7 +926,7 @@ export class TranscriptionModal extends PluginModal {
 		if (!this.minimized) {
 			return;
 		}
-		this.options.backgroundProgress?.show(this.lastProgress, () => {
+		this.options.backgroundProgress?.show(this.job.progress, () => {
 			this.restore();
 		});
 	}
@@ -1303,16 +939,12 @@ export class TranscriptionModal extends PluginModal {
 	}
 
 	override onClose(): void {
-		if (this.minimized && this.busy) {
+		if (this.minimized && this.job.running) {
 			return;
 		}
-		if (this.busy) {
-			this.cancelRun();
-		}
-		this.stopElapsedTimer();
+		this.job.abandon();
 		this.clearBackgroundProgress();
-		// Release any bytes cached for the estimate probe on close.
-		this.probedBytes = null;
+		this.probe.releaseBytes();
 		super.onClose();
 		this.rendered = false;
 	}

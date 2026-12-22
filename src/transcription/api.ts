@@ -35,6 +35,11 @@ export {
 	selectedEngineModel,
 } from './costs';
 export type { CostEstimate, CostEstimateLine } from './costs';
+export { RecordingProbe } from './RecordingProbe';
+export { runCostView, sessionSpendingText } from './runCostView';
+export type { PricedRunView, PricingLink } from './runCostView';
+export { RunDraft } from './RunDraft';
+export { TranscriptionJob } from './TranscriptionJob';
 export { SessionCostTracker } from './SessionCostTracker';
 export { TranscriptDestination } from './TranscriptTypes';
 export type { Transcript, TranscriptFileFormat } from './TranscriptTypes';
