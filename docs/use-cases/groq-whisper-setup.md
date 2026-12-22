@@ -22,6 +22,8 @@ Groq runs the same Whisper models OpenAI exposes, but on its own fast inference 
 - **Fast.** Groq's hardware returns Whisper transcripts quickly, which is noticeable on longer recordings.
 - **Drop-in compatible.** Because Groq implements the OpenAI transcription API, the plugin's existing **Whisper API** engine works against it unchanged - you only swap the **base URL**, the **API key**, and the **model**. No separate engine, no extra setup.
 
+OpenAI shuts down its own `whisper-1` on February 26, 2027. Groq hosts the open models itself, so this setup is not affected by that date.
+
 The trade-off is the same as OpenAI's Whisper API: there is **no speaker diarization**, and each request is capped at **25 MB** (the plugin handles larger files automatically - see [What Groq does and does not do](#what-groq-does-and-does-not-do)).
 
 ---

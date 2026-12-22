@@ -15,7 +15,7 @@ flowchart TD
     OK -->|Yes| MERGE[Merge with defaults<br/>+ write backup]
     OK -->|No| EXISTS{data.json exists<br/>on disk?}
 
-    EXISTS -->|No, no backup| DEFAULTS[First install:<br/>use defaults, saving enabled]
+    EXISTS -->|No, no backup| DEFAULTS[New install:<br/>use defaults, saving enabled]
     EXISTS -->|No, backup present| RESTORE[Restore from backup,<br/>recreate data.json]
     EXISTS -->|Yes| RETRY[Wait + retry once]
 
@@ -29,6 +29,7 @@ flowchart TD
     BLOCK --> DONE
 ```
 
+- **A stored file is not a new install.** `mergeSettings` takes `null` for "nothing stored" and an object for anything that was. Only `null` gets the engine `DEFAULT_SETTINGS` names. A stored object without an engine, an empty one included, was written while Whisper API was the default, so it reads as `LEGACY_TRANSCRIPTION_PROVIDER`. The same goes for an engine id no provider claims and for a file that could not be read. A save writes every field, so the engine is explicit from the first save on. Changing the default for new installs is therefore one line in the schema, and the legacy constant never moves.
 - **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
 - **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
@@ -71,6 +72,10 @@ A **transcription preset** is the one kind shown as a form:
 Services are declared once in `src/providers/providers.ts`. A provider is one account with one endpoint and key. Some answer several kinds of request (Gemini, OpenAI and Mistral transcribe and post-process, Deepgram only transcribes, Anthropic only writes, the local engine has neither endpoint nor key). Mistral has two catalogues on one account (`voxtral-*` transcribe, `mistral-*` write). Each provider has a page under **Engines** holding its connection and catalogues. The transcription and post-processing blocks only choose which provider does the work. (Before this, a dual-purpose provider had its key on two rows and switching vendors rewrote a shared base URL.)
 
 All engine configuration is written by `applyEngineSettings` (`src/providers/engineSettings.ts`), which never branches on the engine: the fields come from the engine's descriptor, so adding an engine to the registry gives it configuration, catalogue edits and save. Two rules hold for every change: a field the engine does not declare is not written, and catalogue and selection stay consistent (an id outside its own list would be a selection the user cannot see). Loading applies the empty change to every engine so a config from disk meets the same rule. `engineSettingsStore` binds the function to one engine and one way of persisting. The settings tab, the transcribe dialog and the chapters dialog each hold one, so a settings row and a dialog edit are the same write.
+
+### Retirements
+
+`providers/modelRetirements` is the one list of models and operations a vendor shuts down: engine, vendor, id, last day, and what to use instead. The next retirement is one row there. A row applies only while the account's base URL is the vendor's own host (`reachesVendorEndpoint`, the rule that also decides whether a key is required), so Whisper on Groq or a private server never matches. `sections/retirementRows` declares a row per retirement under the picker it concerns, shown by a live `visible` predicate, and the preset page, the Transcribe dialog, the **Engines** status and the run notice (`transcription/retirementNotice`) read the same list and the same sentence.
 
 ### Writing values
 

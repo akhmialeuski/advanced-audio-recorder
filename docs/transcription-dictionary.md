@@ -53,15 +53,15 @@ A [note template](note-templates.md) part with `format="terms"` collects names, 
 
 ## How each engine uses the list
 
-| Engine                          | How terms are sent                                                                                          | Limit                                                          |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Deepgram Nova-3                 | `keyterm` parameters (keyterm prompting)                                                                    | 100 keyterms and 500 keyterm tokens                            |
-| Deepgram Nova-2 and older       | `keywords` parameters (keyword boosting, favours single words)                                              | 100 keywords                                                   |
-| Deepgram hosted Whisper models  | Not supported: the dictionary is not applied and a notice says so                                           | -                                                              |
-| Whisper API / local whisper.cpp | Recognition prompt (`prompt` field / `--prompt`, placed before your extra args so your own `--prompt` wins) | about 224 tokens                                               |
-| Google Gemini                   | Folded into the instruction sent with the audio                                                             | -                                                              |
-| Mistral Voxtral                 | `context_bias`. Multi-word terms joined with underscores (`affordable_health_care`)                         | 100 terms                                                      |
-| AssemblyAI                      | `keyterms_prompt`                                                                                           | 6 words per phrase. 1000 words in total (200 on `universal-2`) |
+| Engine                          | How terms are sent                                                                                                         | Limit                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Deepgram Nova-3                 | `keyterm` parameters (keyterm prompting)                                                                                   | 100 keyterms and 500 keyterm tokens                            |
+| Deepgram Nova-2 and older       | `keywords` parameters (keyword boosting, favours single words)                                                             | 100 keywords                                                   |
+| Deepgram hosted Whisper models  | Not supported: the dictionary is not applied and a notice says so                                                          | -                                                              |
+| Whisper API / local whisper.cpp | Recognition prompt (`prompt` field / `--prompt`, placed before your extra args so your own `--prompt` wins)                | about 224 tokens                                               |
+| Google Gemini                   | Folded into the instruction sent with the audio                                                                            | -                                                              |
+| Mistral Voxtral                 | `context_bias`. Multi-word terms joined with underscores (`affordable_health_care`), or as written on Voxtral Transcribe 3 | 100 terms                                                      |
+| AssemblyAI                      | `keyterms_prompt`                                                                                                          | 6 words per phrase. 1000 words in total (200 on `universal-2`) |
 
 Terms that do not fit are trimmed from the end and a notice says so. Length is measured conservatively (by bytes), so short abbreviations, punctuation and non-Latin scripts such as Cyrillic may fit fewer terms than a character count suggests. Keyterm prompting on Nova-3 targets English and Deepgram's multilingual setup, so biasing a specific non-English **Language** may have no effect (see [Deepgram keyterm docs](https://developers.deepgram.com/docs/keyterm)).
 
