@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.39,
-			"branches": 97.02,
-			"functions": 99.51,
-			"lines": 99.39
+			"statements": 99.41,
+			"branches": 97.04,
+			"functions": 99.53,
+			"lines": 99.41
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -171,7 +171,7 @@
 			},
 			"src/audio/WavEncoder.ts": {
 				"statements": 100,
-				"branches": 96.96,
+				"branches": 97.29,
 				"functions": 100,
 				"lines": 100
 			},
@@ -476,10 +476,10 @@
 				"lines": 100
 			},
 			"src/player/EnhancedPlayerRegistrar.ts": {
-				"statements": 98.88,
-				"branches": 95.31,
+				"statements": 98.9,
+				"branches": 95.38,
 				"functions": 97.5,
-				"lines": 98.88
+				"lines": 98.9
 			},
 			"src/player/LiveVoiceBoost.ts": {
 				"statements": 93.16,
@@ -722,10 +722,10 @@
 				"lines": 100
 			},
 			"src/recording/RecordingFinalizer.ts": {
-				"statements": 96.58,
-				"branches": 90,
-				"functions": 96.87,
-				"lines": 96.58
+				"statements": 97.47,
+				"branches": 91.66,
+				"functions": 100,
+				"lines": 97.47
 			},
 			"src/recording/RecordingManager.ts": {
 				"statements": 99.13,
@@ -746,10 +746,10 @@
 				"lines": 100
 			},
 			"src/recording/RecoveryService.ts": {
-				"statements": 99.27,
-				"branches": 98.7,
+				"statements": 100,
+				"branches": 98.76,
 				"functions": 100,
-				"lines": 99.25
+				"lines": 100
 			},
 			"src/recording/SessionJournal.ts": {
 				"statements": 98.64,
@@ -770,10 +770,10 @@
 				"lines": 99.44
 			},
 			"src/recording/StreamingMixer.ts": {
-				"statements": 98.82,
+				"statements": 98.83,
 				"branches": 83.56,
 				"functions": 100,
-				"lines": 98.76
+				"lines": 98.77
 			},
 			"src/recording/TrackWriteQueue.ts": {
 				"statements": 100,
@@ -784,6 +784,12 @@
 			"src/recording/api.ts": {
 				"statements": 100,
 				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/recording/assembledFile.ts": {
+				"statements": 100,
+				"branches": 96.42,
 				"functions": 100,
 				"lines": 100
 			},
@@ -824,6 +830,12 @@
 				"lines": 94.28
 			},
 			"src/recording/segmentFiles.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/recording/segmentTranscoding.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1357,6 +1369,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/DictationRunner.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/QueueCoordinator.ts": {
 				"statements": 98.21,
 				"branches": 90,
@@ -1399,6 +1417,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/TranscriptTextPass.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/TranscriptTypes.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1418,10 +1442,10 @@
 				"lines": 99.13
 			},
 			"src/transcription/TranscriptionService.ts": {
-				"statements": 99.69,
-				"branches": 98.84,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 99.69
+				"lines": 100
 			},
 			"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
 				"statements": 100,
@@ -1544,6 +1568,12 @@
 				"lines": 100
 			},
 			"src/transcription/llm/llmResponse.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/llm/llmStage.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1807,9 +1837,21 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/runPasses.ts": {
+				"statements": 98.21,
+				"branches": 92.85,
+				"functions": 100,
+				"lines": 98.18
+			},
 			"src/transcription/runPreset.ts": {
 				"statements": 100,
 				"branches": 97,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runRequest.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1822,6 +1864,12 @@
 			"src/transcription/seamDrift.ts": {
 				"statements": 100,
 				"branches": 89.28,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/storedSpeakerNames.ts": {
+				"statements": 100,
+				"branches": 95.83,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2290,9 +2338,9 @@
 		}
 	},
 	"suite": {
-		"suites": 430,
-		"tests": 10274,
-		"passed": 10274,
+		"suites": 434,
+		"tests": 10310,
+		"passed": 10310,
 		"failed": 0,
 		"todo": 0
 	}
