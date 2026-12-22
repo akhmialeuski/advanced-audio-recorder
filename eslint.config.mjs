@@ -23,62 +23,76 @@ if (!OBSIDIAN_RESTRICTED_IMPORTS) {
     );
 }
 
+/**
+ * A rule that refuses one member of one Obsidian class, read as a property or
+ * taken by destructuring, for members a single module of the plugin owns.
+ */
+function forbidMember({ type, member, description, message }) {
+    return {
+        meta: {
+            type: 'problem',
+            docs: { description },
+            schema: [],
+            messages: { forbidden: message },
+        },
+        create(context) {
+            const services = context.sourceCode.parserServices;
+            if (!services?.program) {
+                return {};
+            }
+            const isOwner = (node) => {
+                const found = services.getTypeAtLocation(node);
+                return (found.isUnion() ? found.types : [found]).some(
+                    (part) => part.getSymbol()?.getName() === type,
+                );
+            };
+            const isMember = (node, computed) =>
+                !computed && node.type === 'Identifier' && node.name === member;
+            return {
+                MemberExpression(node) {
+                    if (
+                        isMember(node.property, node.computed) &&
+                        isOwner(node.object)
+                    ) {
+                        context.report({ node, messageId: 'forbidden' });
+                    }
+                },
+                ObjectPattern(node) {
+                    const taken = node.properties.some(
+                        (property) =>
+                            property.type === 'Property' &&
+                            isMember(property.key, property.computed),
+                    );
+                    if (taken && isOwner(node)) {
+                        context.report({ node, messageId: 'forbidden' });
+                    }
+                },
+            };
+        },
+    };
+}
+
 // Local plugin: ban banner/divider comments (a run of three or more dashes).
 // It inspects comment tokens only, so dashes inside string literals (e.g. a
 // multipart boundary or YAML front-matter in a test fixture) are never flagged.
 const localRules = {
     rules: {
-        'no-markdown-view-editor': {
-            meta: {
-                type: 'problem',
-                docs: {
-                    description:
-                        'Disallow reading MarkdownView.editor outside utils/noteViews: in Reading view that editor is hidden, and a write to it never reaches the note and raises no error.',
-                },
-                schema: [],
-                messages: {
-                    viewEditor:
-                        'MarkdownView.editor also exists in Reading view, where a write to it is silently lost. Take the editor from findNoteEditor(), activeNote() or editorOf() in utils/noteViews, and write through the vault when they return none.',
-                },
-            },
-            create(context) {
-                const services = context.sourceCode.parserServices;
-                if (!services?.program) {
-                    return {};
-                }
-                const isMarkdownView = (node) => {
-                    const type = services.getTypeAtLocation(node);
-                    return (type.isUnion() ? type.types : [type]).some(
-                        (part) =>
-                            part.getSymbol()?.getName() === 'MarkdownView',
-                    );
-                };
-                const isEditorKey = (node, computed) =>
-                    !computed &&
-                    node.type === 'Identifier' &&
-                    node.name === 'editor';
-                return {
-                    MemberExpression(node) {
-                        if (
-                            isEditorKey(node.property, node.computed) &&
-                            isMarkdownView(node.object)
-                        ) {
-                            context.report({ node, messageId: 'viewEditor' });
-                        }
-                    },
-                    ObjectPattern(node) {
-                        const taken = node.properties.some(
-                            (property) =>
-                                property.type === 'Property' &&
-                                isEditorKey(property.key, property.computed),
-                        );
-                        if (taken && isMarkdownView(node)) {
-                            context.report({ node, messageId: 'viewEditor' });
-                        }
-                    },
-                };
-            },
-        },
+        'no-markdown-view-editor': forbidMember({
+            type: 'MarkdownView',
+            member: 'editor',
+            description:
+                'Disallow reading MarkdownView.editor outside utils/noteViews: in Reading view that editor is hidden, and a write to it never reaches the note and raises no error.',
+            message:
+                'MarkdownView.editor also exists in Reading view, where a write to it is silently lost. Take the editor from findNoteEditor(), activeNote() or editorOf() in utils/noteViews, and write through the vault when they return none.',
+        }),
+        'no-direct-trash-file': forbidMember({
+            type: 'FileManager',
+            member: 'trashFile',
+            description:
+                'Disallow FileManager.trashFile outside obsidian/trash: it resolves to false for a file that stayed, which a caller that only awaits it takes for a delete.',
+            message:
+                'FileManager.trashFile resolves to false when the file could not be moved to the trash. Use moveToTrash() in obsidian/trash, which throws for a file that stayed.',
+        }),
         'no-non-ascii-typography': {
             meta: {
                 type: 'problem',
@@ -342,6 +356,18 @@ export default tseslint.config(
         plugins: { local: localRules },
         rules: {
             'local/no-markdown-view-editor': 'error',
+        },
+    },
+    {
+        // A delete the system trash refused is answered with false, not with
+        // an error, which is how links to a recording that was still there
+        // were once removed and the delete reported as done. obsidian/trash
+        // alone calls the method and turns that answer into a throw.
+        files: ['src/**/*.ts'],
+        ignores: ['src/obsidian/trash.ts'],
+        plugins: { local: localRules },
+        rules: {
+            'local/no-direct-trash-file': 'error',
         },
     },
     {

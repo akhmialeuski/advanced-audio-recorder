@@ -12,6 +12,7 @@
  */
 
 import type { App } from 'obsidian';
+import { noticeMessages } from '../mocks/obsidian';
 import { at, defined } from '../helpers/assertions';
 import { flushMicrotasks } from '../helpers/async';
 import type { PlayerMarker } from 'src/markers/markerModel';
@@ -21,6 +22,7 @@ import {
 	createFile,
 	createMockApp,
 	fakeVaultFiles,
+	refuseTrash,
 } from '../helpers/createApp';
 
 /**
@@ -576,6 +578,89 @@ describe('RecordingSidecarStore', () => {
 			).rejects.toThrow(/could not be read/);
 			expect(files.get('renamed.wav.markers.json')).toBe('{not json');
 			expect(warn).toHaveBeenCalled();
+		});
+	});
+
+	describe('a trash that refuses the sidecar', () => {
+		beforeEach(() => {
+			jest.spyOn(console, 'warn').mockImplementation();
+		});
+
+		it('tells the user the sidecar of a deleted recording stayed', async () => {
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+
+			await store.handleDelete('rec.wav');
+
+			expect(noticeMessages()).toEqual([
+				'rec.wav was deleted, but its markers and transcript data were not: rec.wav.markers.json could not be moved to the trash and is still in the vault.',
+			]);
+			expect(files.has('rec.wav.markers.json')).toBe(true);
+		});
+
+		it('tells the user where the data stayed when an orphan blocks a move', async () => {
+			const { app, files } = makeApp();
+			const orphan = storedSidecar([marker('orphan', 5)]);
+			files.set('renamed.wav.markers.json', orphan);
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+
+			await store.handleRename('rec.wav', 'renamed.wav');
+
+			expect(noticeMessages()).toEqual([
+				'The markers and transcript data of renamed.wav stayed in rec.wav.markers.json: renamed.wav.markers.json could not be moved to the trash and is still in the vault.',
+			]);
+			expect(files.get('renamed.wav.markers.json')).toBe(orphan);
+		});
+
+		// What the user cleared must not come back on the next start.
+		it('empties the file of a cleared document where it is', async () => {
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+
+			await store.setMarkers('rec.wav', []);
+
+			expect(files.has('rec.wav.markers.json')).toBe(true);
+			await expect(
+				new RecordingSidecarStore(app).getMarkers('rec.wav'),
+			).resolves.toEqual([]);
+		});
+
+		// The document taken for one with no file behind it would find the
+		// file that stayed, take it for one sync had delivered, and bring back
+		// what the user cleared along with the next change.
+		it('goes on saving into the file that stayed', async () => {
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+			await store.setMarkers('rec.wav', []);
+
+			await store.setSpeakers('rec.wav', [{ label: 'Speaker 1' }]);
+
+			expect(rawSidecar(files)).toMatchObject({
+				markers: [],
+				transcript: { speakers: [{ label: 'Speaker 1' }] },
+			});
+		});
+
+		it('says once that an emptied file stayed, however often it is emptied', async () => {
+			const { app } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+
+			await store.setMarkers('rec.wav', []);
+			await store.setMarkers('rec.wav', []);
+
+			expect(noticeMessages()).toEqual([
+				'The emptied sidecar file stayed: rec.wav.markers.json could not be moved to the trash and is still in the vault.',
+			]);
 		});
 	});
 

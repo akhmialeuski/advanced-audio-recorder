@@ -23,11 +23,14 @@
 
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { errorMessage } from '../errors';
 import type { PlayerMarker } from '../markers/markerModel';
 import type { PartFailure } from '../transcription/partFailure';
 import { serializeMarkers } from '../markers/markerModel';
+import { moveToTrash } from '../obsidian/trash';
 import { mergeParticipantNames } from '../speakers/participantRoster';
 import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
+import { showNotice, type Notify } from '../utils/notify';
 import {
 	cloneSpeakerEntry,
 	cloneTranscriptSection,
@@ -132,9 +135,20 @@ export class RecordingSidecarStore {
 	private readonly pendingMoves = new Map<string, Promise<void>>();
 
 	/**
-	 * @param app - Obsidian App instance
+	 * Emptied sidecars the user was told would not go to the trash. Emptying
+	 * one again asks for the trash again, and saying so each time would repeat
+	 * a sentence that is still true.
 	 */
-	constructor(private readonly app: App) {}
+	private readonly reportedStuck = new Set<string>();
+
+	/**
+	 * @param app - Obsidian App instance
+	 * @param notifyUser - Where the user is told of a sidecar left behind
+	 */
+	constructor(
+		private readonly app: App,
+		private readonly notifyUser: Notify = showNotice,
+	) {}
 
 	/**
 	 * Returns a snapshot of the markers stored for a recording path, or an
@@ -483,6 +497,9 @@ export class RecordingSidecarStore {
 					`${PLUGIN_LOG_PREFIX} Failed to move sidecar ${oldPath} -> ${newPath}:`,
 					error,
 				);
+				this.notifyUser(
+					`The markers and transcript data of ${newPath} stayed in ${this.sidecarPath(oldPath)}: ${errorMessage(error)}`,
+				);
 			}
 			// A mutation queued before this task re-read the old path and
 			// re-cached (and updated) the document there; its write also
@@ -512,7 +529,7 @@ export class RecordingSidecarStore {
 
 	/**
 	 * Sends a recording's sidecar to the trash when the recording is deleted,
-	 * so no orphan sidecar is left behind. `FileManager.trashFile` follows
+	 * so no orphan sidecar is left behind. {@link moveToTrash} follows
 	 * the user's "Deleted files" preference, exactly as the deletion of the
 	 * recording itself did, so a recording restored from the system or the
 	 * Obsidian trash can be restored together with its markers and
@@ -534,12 +551,15 @@ export class RecordingSidecarStore {
 			);
 			try {
 				if (sidecar) {
-					await this.app.fileManager.trashFile(sidecar);
+					await moveToTrash(this.app, sidecar);
 				}
 			} catch (error) {
 				console.warn(
 					`${PLUGIN_LOG_PREFIX} Failed to delete sidecar for ${path}:`,
 					error,
+				);
+				this.notifyUser(
+					`${path} was deleted, but its markers and transcript data were not: ${errorMessage(error)}`,
 				);
 			}
 			// Purge both again: a mutation queued before this delete may have
@@ -754,7 +774,7 @@ export class RecordingSidecarStore {
 		// The same file can answer for both paths on a case-insensitive
 		// file system, when the rename only changed the case.
 		if (occupant && occupant !== file) {
-			await this.app.fileManager.trashFile(occupant);
+			await moveToTrash(this.app, occupant);
 		}
 		await vault.rename(file, to);
 	}
@@ -1015,11 +1035,7 @@ export class RecordingSidecarStore {
 		if (isSidecarEmpty(sidecar)) {
 			return this.removeFile(filePath, sidecar);
 		}
-		return this.writeFile(
-			filePath,
-			sidecar,
-			JSON.stringify(serializeRecordingSidecar(sidecar)),
-		);
+		return this.writeFile(filePath, sidecar, sidecarText(sidecar));
 	}
 
 	/**
@@ -1077,7 +1093,7 @@ export class RecordingSidecarStore {
 	/**
 	 * Removes the file of a document that became empty because the user
 	 * cleared the last thing in it. Like every other removal of a sidecar it
-	 * goes through `FileManager.trashFile`, so it lands where the user's
+	 * goes through {@link moveToTrash}, so it lands where the user's
 	 * "Deleted files" preference sends deleted files and can be restored from
 	 * there. The vault still fires its delete event, which is what takes the
 	 * recording out of the marker search.
@@ -1096,12 +1112,48 @@ export class RecordingSidecarStore {
 			if (this.unbacked.has(sidecar)) {
 				return false;
 			}
-			await (located === UNINDEXED
-				? this.app.vault.adapter.remove(filePath)
-				: this.app.fileManager.trashFile(located));
+			if (located === UNINDEXED) {
+				await this.app.vault.adapter.remove(filePath);
+			} else if (!(await this.trashEmptied(located, sidecar))) {
+				return true;
+			}
 		}
 		this.unbacked.add(sidecar);
 		return true;
+	}
+
+	/**
+	 * Sends an emptied sidecar to the trash, or empties the file where it is
+	 * when it will not go. Left as it was, the file would bring back on the
+	 * next start what the user cleared; and the document stays backed by it,
+	 * so the next change is written into it instead of being refused as one
+	 * made without reading it.
+	 * @param file - The sidecar file
+	 * @param sidecar - The document, with nothing left in it
+	 * @returns Whether the file is gone
+	 */
+	private async trashEmptied(
+		file: TFile,
+		sidecar: RecordingSidecar,
+	): Promise<boolean> {
+		try {
+			await moveToTrash(this.app, file);
+			this.reportedStuck.delete(file.path);
+			return true;
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Failed to trash the emptied sidecar ${file.path}:`,
+				error,
+			);
+			await this.app.vault.modify(file, sidecarText(sidecar));
+			if (!this.reportedStuck.has(file.path)) {
+				this.reportedStuck.add(file.path);
+				this.notifyUser(
+					`The emptied sidecar file stayed: ${errorMessage(error)}`,
+				);
+			}
+			return false;
+		}
 	}
 
 	/**
@@ -1115,6 +1167,14 @@ export class RecordingSidecarStore {
 		});
 		return this.writeChain;
 	}
+}
+
+/**
+ * The text a document is stored as.
+ * @param sidecar - The document to write
+ */
+function sidecarText(sidecar: RecordingSidecar): string {
+	return JSON.stringify(serializeRecordingSidecar(sidecar));
 }
 
 /**

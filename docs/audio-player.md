@@ -101,7 +101,7 @@ The **link** button copies a [timecode link](#timecode-links) to the current pos
 
 A part-heard recording starts next time where you stopped. The position is saved when playback pauses and when the note closes. A position in the **first 15 seconds** is not saved. One in the **last 15 seconds**, or playing to the end, clears it so the next play starts from the beginning.
 
-The position lives in the recording's [sidecar](#markers-and-chapters), so it follows renames and goes to the trash with the recording. A sidecar created only for the position is deleted, without a trip to the trash, once the position is cleared. An embed with a [timecode link](#timecode-links) such as `![[recording#t=1:30]]` starts where the link says, not at the remembered position.
+The position lives in the recording's [sidecar](#markers-and-chapters), so it follows renames and goes to the trash with the recording. A sidecar created only for the position goes to the trash once the position is cleared. An embed with a [timecode link](#timecode-links) such as `![[recording#t=1:30]]` starts where the link says, not at the remembered position.
 
 ## Playback controls in the status bar
 
@@ -186,6 +186,7 @@ A player embedded at a timestamp, such as `![[standup.webm#t=90]]`, stands for o
 - Renaming or moving the recording **moves the sidecar**. A leftover sidecar already at the new name goes to the trash.
 - Deleting the recording sends the sidecar to the **same trash** (per **Settings > Files and links > Deleted files**). To restore markers, chapters and speaker names, restore **both** files.
 - When the last marker is deleted and nothing else remains, the sidecar is removed the same way.
+- When a sidecar **cannot be moved to the trash**, a notice names the file that stayed.
 - A sidecar that **sync delivers late** is not overwritten: the plugin reads the arriving file and applies the pending change to it.
 - A sidecar that **cannot be read** (damaged JSON, sync conflict) is never overwritten. Writes pause, the file is re-read on every access so a fix needs no restart, and a refused marker edit says why and rolls the view back.
 
