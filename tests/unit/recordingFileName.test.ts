@@ -154,7 +154,7 @@ describe('renderRecordingFileName', () => {
 });
 
 /** The most bytes a rendered base name may take, as the file name budget allows. */
-const MAX_BASE_NAME_BYTES = 220;
+const MAX_BASE_NAME_BYTES = 194;
 
 /**
  * The size of a name on a file system that counts bytes.

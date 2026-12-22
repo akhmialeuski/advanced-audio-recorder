@@ -347,7 +347,7 @@
 	},
 	"src/recording/RecoveryService.ts": {
 		"complexity": {
-			"count": 2
+			"count": 1
 		},
 		"max-lines-per-function": {
 			"count": 1

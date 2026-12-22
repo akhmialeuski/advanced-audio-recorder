@@ -144,6 +144,16 @@ describe('RecoveryModal', () => {
 		).toContain('1 temporary segment(s), which are recovered too');
 	});
 
+	it('warns that files found without a journal may be saved already', () => {
+		const session = createSession({ orphaned: true });
+
+		const modal = openModal([session]);
+
+		expect(modal.contentEl.textContent).toContain(
+			'with no record of their recording. If this recording is already saved in your vault, discard them.',
+		);
+	});
+
 	it('describes a rotation session that finished no part by its stream', () => {
 		const session = createSession({ captureMode: 'rotation' });
 		at(session.tracks, 0).partPaths = [];

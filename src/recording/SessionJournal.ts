@@ -14,6 +14,7 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { PcmSampleFormat } from '../audio/pcm';
 import { BACKUP_SUFFIX, JsonBackup } from '../utils/jsonBackup';
 import { isRecord } from '../utils/objects';
+import { deviceTag } from './segmentFiles';
 
 /** Journal file name inside the plugin folder. */
 export const JOURNAL_FILE_NAME = 'recording-journal.json';
@@ -87,6 +88,19 @@ export interface JournalSession {
 	sessionId: string;
 	/** Epoch milliseconds of the recording start. */
 	startedAt: number;
+	/**
+	 * Tag of the device that recorded it. The plugin folder can be synced, and
+	 * a session found here may be one another device is recording right now.
+	 * Absent in journals written before the field existed, which are read as
+	 * this device's own.
+	 */
+	device?: string;
+	/**
+	 * True for a session no journal entry named, put together from its
+	 * segment files. What it was to be saved as is not known, and a stop may
+	 * already have saved it and failed to remove the files.
+	 */
+	orphaned?: boolean;
 	/**
 	 * How the audio of this session reached disk. 'stream' is the
 	 * journaled pipeline whose flushes write raw mid-stream segments;
@@ -249,17 +263,22 @@ export class SessionJournal {
 	private writeScheduled = false;
 	/** The copy a damaged journal is read from instead. */
 	private readonly backup: JsonBackup;
+	/** Tag of this device, in its journal entries and segment names. */
+	readonly device: string;
 
 	/**
 	 * Creates a new SessionJournal.
 	 * @param journalPath - Vault-relative journal file path, or null
 	 * when the plugin folder is unknown (all operations no-op)
 	 * @param app - The Obsidian App instance
+	 * @param deviceId - The token naming this device
 	 */
 	constructor(
 		private readonly journalPath: string | null,
 		private readonly app: App,
+		deviceId = '',
 	) {
+		this.device = deviceTag(deviceId);
 		this.backup = new JsonBackup(app, 'recording journal', () =>
 			journalPath === null ? null : `${journalPath}${BACKUP_SUFFIX}`,
 		);
@@ -362,8 +381,16 @@ export class SessionJournal {
 	startSession(session: JournalSession): void {
 		this.openSessionIds.add(session.sessionId);
 		this.mutate((state) => {
-			state.sessions.push(session);
+			state.sessions.push({ ...session, device: this.device });
 		});
+	}
+
+	/**
+	 * Whether this plugin instance is still recording or saving a session.
+	 * @param sessionId - The session asked about
+	 */
+	isOpen(sessionId: string): boolean {
+		return this.openSessionIds.has(sessionId);
 	}
 
 	/**

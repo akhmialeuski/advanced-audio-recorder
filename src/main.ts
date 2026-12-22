@@ -32,7 +32,7 @@ import {
 import { SettingsFile } from './settings/SettingsFile';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
-import { resolveApiKeys } from './settings/apiKeySecrets';
+import { keychainDeviceId, resolveApiKeys } from './settings/apiKeySecrets';
 import { RecordingManager } from './recording/RecordingManager';
 import {
 	IDLE_SAVE_STATE,
@@ -320,6 +320,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
 			this.app,
+			keychainDeviceId(this.app),
 		);
 		// One sidecar store owns every `<recording>.markers.json`: markers and
 		// transcript data live in the same document, so a single cache and

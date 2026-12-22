@@ -19,6 +19,7 @@ import {
 	getBaseSaveDirectory,
 	resolveUniquePathInDirectory,
 } from '../audio/RecordingFileManager';
+import { segmentFileName } from './segmentFiles';
 import { SessionJournal } from './SessionJournal';
 
 /**
@@ -217,10 +218,8 @@ export class TrackWriteQueue {
 		const combined = new Blob(target.bufferedChunks, {
 			type: session.recorderMimeType,
 		});
-		await this.writeSegment(
-			target,
-			(index) => `-part${index}.${session.recorderFormat}.tmp`,
-			() => combined.arrayBuffer(),
+		await this.writeSegment(target, session.recorderFormat, () =>
+			combined.arrayBuffer(),
 		);
 		target.bufferedChunks = [];
 		target.bufferedBytes = 0;
@@ -235,10 +234,8 @@ export class TrackWriteQueue {
 		if (target.pcmBuffers.length === 0) {
 			return;
 		}
-		await this.writeSegment(
-			target,
-			(index) => `-pcm-part${index}.tmp`,
-			() => Promise.resolve(concatArrayBuffers(target.pcmBuffers).buffer),
+		await this.writeSegment(target, null, () =>
+			Promise.resolve(concatArrayBuffers(target.pcmBuffers).buffer),
 		);
 		target.pcmBuffers = [];
 		target.pcmBufferedBytes = 0;
@@ -253,24 +250,22 @@ export class TrackWriteQueue {
 	 * and a sync client uploads each piece once instead of the whole recording
 	 * at every flush.
 	 * @param target - Recording target the audio belongs to
-	 * @param ending - What the name adds to the track's base name
+	 * @param container - Container of the recorder stream, null for raw PCM
 	 * @param read - Reads the bytes to write
 	 */
 	private async writeSegment(
 		target: RecordingTarget,
-		ending: (index: string) => string,
+		container: string | null,
 		read: () => Promise<ArrayBuffer>,
 	): Promise<void> {
+		const session = this.requireSession();
 		// Counted from the attempt, so a disk that refuses is asked again
 		// after the interval and not at every chunk
 		this.flushedAt.set(target, performance.now());
-		// The index is committed only after a successful write so a
-		// failed flush retries under the same segment number
-		const segmentIndex = target.segmentIndex + 1;
 		await ensureFolderExists(this.segmentDirectory, this.app);
 		const segmentPath = await resolveUniquePathInDirectory(
 			this.segmentDirectory,
-			`${target.fileBaseName}${ending(String(segmentIndex))}`,
+			segmentFileName(target, session, this.journal.device, container),
 			this.app,
 		);
 		const bytes = await read();
@@ -284,10 +279,10 @@ export class TrackWriteQueue {
 			await this.dropPartialSegment(segmentPath);
 			throw error;
 		}
-		target.segmentIndex = segmentIndex;
+		target.segmentIndex += 1;
 		target.segmentPaths.push(segmentPath);
 		this.journal.addSegment(
-			this.requireSession().sessionId,
+			session.sessionId,
 			target.fileBaseName,
 			segmentPath,
 		);

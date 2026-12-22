@@ -48,6 +48,11 @@ function describeSession(session: JournalSession): string {
 		session.recordedMs === undefined
 			? ''
 			: `, ${formatTimecode(session.recordedMs / MS_PER_SECOND)} recorded`;
+	if (session.orphaned) {
+		// Found by file name alone, so whether a save already used the files
+		// is the one thing the user has to be told before discarding them
+		return `${startedAt} - ${String(segmentCount)} temporary segment(s) of ${String(session.tracks.length)} track(s) with no record of their recording. If this recording is already saved in your vault, discard them.`;
+	}
 	if (session.captureMode === 'rotation' && partCount > 0) {
 		const residue =
 			segmentCount > 0

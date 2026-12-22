@@ -59,9 +59,10 @@ export interface CrashRig {
 	segments(): string[];
 	/**
 	 * Loses the app as it is and starts the next one, on the same disk.
+	 * @param deviceId - The device it starts on, the same one by default
 	 * @returns What it offers to recover, and its journal
 	 */
-	relaunch(): Promise<{
+	relaunch(deviceId?: string): Promise<{
 		offered: JournalSession[];
 		journal: SessionJournal;
 	}>;
@@ -149,8 +150,8 @@ export async function startCrashRig(
 			[...files.binary.keys()]
 				.filter((path) => path.endsWith('.tmp'))
 				.sort(),
-		relaunch: async () => {
-			const next = new SessionJournal(JOURNAL_PATH, app);
+		relaunch: async (deviceId) => {
+			const next = new SessionJournal(JOURNAL_PATH, app, deviceId);
 			return {
 				offered: await collectRecoverableSessions(next, app),
 				journal: next,

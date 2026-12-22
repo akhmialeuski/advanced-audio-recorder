@@ -15,7 +15,7 @@ import {
 	startCrashRig,
 	type CrashRig,
 } from '../helpers/crashRig';
-import { deferred, flushMicrotasks, tick } from '../helpers/async';
+import { deferred, tickTimes, waitFor } from '../helpers/async';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import {
 	installRecordingMediaStubs,
@@ -253,13 +253,10 @@ describe('writing buffered audio out on time', () => {
 			data: new Blob([new Uint8Array([2])]),
 		} as BlobEvent);
 		// The rotation is writing out the part's buffer when the user pauses
-		await flushMicrotasks(50);
-		await tick();
-		expect(writeBinary).toHaveBeenCalledTimes(1);
+		await waitFor(() => jest.mocked(writeBinary).mock.calls.length === 1);
 
 		rig.manager.togglePauseResume();
-		await flushMicrotasks(50);
-		await tick();
+		await tickTimes(5);
 		writing.resolve();
 		await rig.settle();
 
