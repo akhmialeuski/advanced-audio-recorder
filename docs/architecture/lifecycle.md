@@ -27,6 +27,10 @@ flowchart TD
     C4 --> C5[Hide recording banner]
     C5 --> C6[Terminate encoding worker]
     C6 --> C7([onunload])
+
+    QUIT([workspace quit]) --> Q1[RecordingManager.secureForQuit:<br/>stop the recorders, flush, journal]
+    QUIT --> Q2[Save typed settings text,<br/>wait for running saves]
+    QUIT --> Q3[Write the transcription queue]
 ```
 
 - **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `data.json.bak` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
@@ -36,5 +40,6 @@ flowchart TD
 - **What an update changed is announced once**, from the layout-ready callback and before the recovery check, because both can open a dialog and a lost recording must be answered first. The version is recorded whether or not the dialog opens. A config that has announced nothing yet records the running version silently, so neither a first install nor the upgrade into the first build with this dialog shows the whole history. See [After an update](../getting-started.md#after-an-update).
 - **Recovery runs after layout is ready**, never during load, and its failures are caught and logged.
 - **The unload order is the load order reversed.** Obsidian unloads the child components, runs everything registered on the plugin from the last registration to the first, and calls `onunload()` after that. So the encoding worker, built first, outlives everything that converts through it, and the queue is stopped before it is written. A load that threw releases exactly what it had built. A release that throws is logged and the rest still run.
+- **Closing Obsidian is not an unload.** Obsidian only sends `quit`, with a list of tasks it waits for. `finishBeforeQuit` (`src/obsidian/quitTasks.ts`) asks every source with possibly unwritten state and adds a task only when something is pending, because Obsidian tells the user that a plugin holds it up. A task that fails is logged, and one that takes longer than `QUIT_TASK_TIMEOUT_MS` is given up. A recording in progress is written to its segments and stays in the journal, not saved, because mixing and encoding can take minutes. The event is best effort and mobile systems do not send it when they close the app, so nothing relies on it alone.
 - **Nothing starts after an unload.** The first release marks the plugin unloaded, and work in flight checks that mark before it touches the UI. `onload()` stops after its only `await`, the settings load, when the plugin was unloaded meanwhile. Work put off until the layout is ready goes through `onLayoutReadyWhileLoaded`, because Obsidian has no way to take such a callback back.
 - **Unload restores Obsidian's native embeds first**, then flushes recording buffers best-effort. The crash-recovery journal is deliberately _not_ ended on unload: an unload mid-recording is exactly what the next launch should offer to recover.
