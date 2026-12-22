@@ -1028,14 +1028,6 @@ export const DEFAULT_LLM_ANTHROPIC_MODEL = 'claude-opus-5-6';
 export const DEFAULT_LLM_MISTRAL_MODEL = 'mistral-large-latest';
 
 /**
- * Reasoning effort sent to Mistral Large 4. It cannot turn reasoning off and
- * reasons at `high` when no effort is named, out of the same `max_tokens` the
- * answer needs, so it is asked for its floor for the reason
- * {@link ANTHROPIC_LOW_EFFORT} gives.
- */
-export const MISTRAL_LOW_REASONING_EFFORT = 'low';
-
-/**
  * Default endpoint of the DeepSeek account. The vendor serves the OpenAI Chat
  * Completions wire format at the bare host, so `/chat/completions` is appended
  * to it directly, with no `/v1` segment. The plugin has no client for the speech

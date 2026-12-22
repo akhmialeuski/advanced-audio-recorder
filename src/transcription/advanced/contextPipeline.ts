@@ -25,7 +25,7 @@
  * @module transcription/advanced/contextPipeline
  */
 
-import { PLUGIN_LOG_PREFIX } from '../../constants';
+import { DEFAULT_LLM_MAX_TOKENS, PLUGIN_LOG_PREFIX } from '../../constants';
 import { dedupeTerms } from '../dictionary';
 import { WHISPER_PROMPT_TOKEN_LIMIT, tokenUpperBound } from '../dictionaryBias';
 import type { LlmProvider } from '../llm/LlmProvider';
@@ -59,14 +59,24 @@ export const JARGON_MATCH_THRESHOLD = 0.9;
  */
 export const CONTEXT_SAMPLE_MAX_CHARS = 12000;
 
+/**
+ * Output tokens left to every agent for reasoning, on top of its answer.
+ *
+ * The agents ask for no reasoning, but some models only go down to a low
+ * effort and count it against the same limit, so a limit sized for the answer
+ * alone could end before the answer began. As large as the default limit of a
+ * whole post-processing pass; what is not used is not billed.
+ */
+const CONTEXT_REASONING_TOKENS = DEFAULT_LLM_MAX_TOKENS;
+
 /** Output-token budget for the list-producing agents. */
-const CONTEXT_LIST_MAX_TOKENS = 512;
+const CONTEXT_LIST_MAX_TOKENS = CONTEXT_REASONING_TOKENS + 512;
 
 /** Output-token budget for the one-sentence topic agent. */
-const CONTEXT_TOPIC_MAX_TOKENS = 128;
+const CONTEXT_TOPIC_MAX_TOKENS = CONTEXT_REASONING_TOKENS + 128;
 
 /** Output-token budget for the sentence-builder agent. */
-const CONTEXT_SENTENCE_MAX_TOKENS = 300;
+const CONTEXT_SENTENCE_MAX_TOKENS = CONTEXT_REASONING_TOKENS + 300;
 
 /**
  * Cap on the terms kept per category after filtering. The prompt window and
@@ -84,6 +94,7 @@ const MAX_TERM_CHARS = 80;
 /**
  * Sampling temperature for every agent call: the same recording should
  * produce the same context (and therefore the same second pass) on every run.
+ * A model that takes no temperature is asked without one.
  */
 export const CONTEXT_AGENT_TEMPERATURE = 0;
 
@@ -607,7 +618,10 @@ export async function generateContext(
 				llm,
 				prompt: { system, user },
 				maxTokens,
-				options: { temperature: CONTEXT_AGENT_TEMPERATURE },
+				options: {
+					temperature: CONTEXT_AGENT_TEMPERATURE,
+					skipReasoning: true,
+				},
 				settings: options.settings,
 				durationSeconds: options.durationSeconds ?? null,
 				costSink: options.costSink,

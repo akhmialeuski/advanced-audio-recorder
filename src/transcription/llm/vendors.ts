@@ -18,10 +18,7 @@
  * @module transcription/llm/vendors
  */
 
-import {
-	LLM_PROVIDER_IDS,
-	MISTRAL_LOW_REASONING_EFFORT,
-} from '../../constants';
+import { LLM_PROVIDER_IDS } from '../../constants';
 import {
 	ENGINE_IDS,
 	EngineLabel,
@@ -34,6 +31,11 @@ import type {
 	LlmProviderId,
 	PrimitiveSettingKey,
 } from '../../settings/settingsSchema';
+import {
+	deepSeekChatControls,
+	mistralChatControls,
+	openAiChatControls,
+} from './chatControls';
 import {
 	AnthropicLlmProvider,
 	GeminiLlmProvider,
@@ -226,26 +228,6 @@ function vendorIdentity(
 }
 
 /**
- * The ids Mistral Large 4 answers to. The effort it takes is refused by every
- * other Mistral model in one way or another (Small 4 accepts only `none` and
- * `high`, Large 3 does not reason), so it goes to these ids alone.
- * `mistral-large-latest` is the vendor's to move, so this is a first guess: the
- * client drops the field once the endpoint refuses it.
- */
-const MISTRAL_LARGE_4_PATTERN = /^mistral-large(?:-latest|-4(?:-.*)?)?$/i;
-
-/**
- * The reasoning control a Mistral model is sent with every request.
- * @param model - Mistral model id
- * @returns The body fields to add, empty for a model that takes none
- */
-function mistralReasoningFields(model: string): Record<string, string> {
-	return MISTRAL_LARGE_4_PATTERN.test(model.trim())
-		? { reasoning_effort: MISTRAL_LOW_REASONING_EFFORT }
-		: {};
-}
-
-/**
  * The vendors that share the OpenAI-compatible client, resolved once so each
  * can hand that client the identity it answers as.
  */
@@ -265,6 +247,7 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(OPENAI_VENDOR),
+				openAiChatControls(config.model),
 			),
 	},
 	[LLM_PROVIDER_IDS.ANTHROPIC]: {
@@ -288,7 +271,7 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(MISTRAL_VENDOR),
-				mistralReasoningFields(config.model),
+				mistralChatControls(config.model),
 			),
 	},
 	[LLM_PROVIDER_IDS.DEEPSEEK]: {
@@ -301,6 +284,7 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(DEEPSEEK_VENDOR),
+				deepSeekChatControls(config.model),
 			),
 	},
 };

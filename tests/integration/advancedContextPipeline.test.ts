@@ -31,7 +31,7 @@ import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import { buildTranscript } from 'src/transcription/transcriptModel';
 import type { Transcript } from 'src/transcription/TranscriptTypes';
 import { similarity } from 'src/utils/similarity';
-import { LLM_PROVIDER_IDS } from 'src/constants';
+import { DEFAULT_LLM_MAX_TOKENS, LLM_PROVIDER_IDS } from 'src/constants';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { SessionCostTracker } from 'src/transcription/SessionCostTracker';
 import { estimateLlmCallCost, estimateStepCost } from 'src/transcription/costs';
@@ -340,6 +340,10 @@ describe('generateContext', () => {
 		expect(calls).toHaveLength(6);
 		for (const call of calls) {
 			expect(call.options?.temperature).toBe(CONTEXT_AGENT_TEMPERATURE);
+			// A model that cannot stop reasoning spends the same limit on it,
+			// so the limit is not sized for the short answer alone.
+			expect(call.options?.skipReasoning).toBe(true);
+			expect(call.maxTokens).toBeGreaterThan(DEFAULT_LLM_MAX_TOKENS);
 		}
 		// The sentence builder receives the terms in ascending value order,
 		// so the most valuable token is listed last.

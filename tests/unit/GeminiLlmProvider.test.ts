@@ -15,7 +15,7 @@ import {
 	type MockRequestUrlParam,
 	type MockRequestUrlResponse,
 } from '../mocks/obsidian';
-import { withRequestUrl } from '../helpers/network';
+import { queueResponses, withRequestUrl } from '../helpers/network';
 import { DEFAULT_GEMINI_MODEL } from 'src/constants';
 
 const BASE_URL = 'https://gemini.example';
@@ -93,6 +93,25 @@ describe('GeminiLlmProvider.complete', () => {
 		expect(body.generationConfig.thinkingConfig).toEqual({
 			thinkingLevel: 'low',
 		});
+	});
+
+	it('drops the reasoning control a model refuses and remembers it', async () => {
+		const sent = queueResponses([
+			{ status: 400, text: 'Thinking level is not supported.' },
+			{ text: geminiText('ok') },
+		]);
+		const gemini = provider(DEFAULT_GEMINI_MODEL);
+
+		await gemini.complete(PROMPT, MAX_TOKENS);
+		await gemini.complete(PROMPT, MAX_TOKENS);
+
+		expect(
+			sent.map(
+				(request) =>
+					jsonBody<LlmGenerateBody>(request).generationConfig
+						.thinkingConfig,
+			),
+		).toEqual([{ thinkingLevel: 'low' }, undefined, undefined]);
 	});
 
 	it('omits thinkingConfig for a model without a thinking budget (2.0)', async () => {
