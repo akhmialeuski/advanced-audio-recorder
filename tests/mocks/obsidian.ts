@@ -1243,6 +1243,8 @@ export class Workspace extends Events {
 	// cannot report one leaves every one of them permanently unavailable.
 	getActiveFile = jest.fn((): TFile | null => this.activeFile);
 
+	layoutReady = true;
+
 	onLayoutReady = jest.fn((callback: () => void): void => {
 		// The mock workspace is always "ready"
 		callback();

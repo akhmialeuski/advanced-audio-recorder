@@ -72,7 +72,7 @@ export interface MockApp {
 		| 'on'
 		| 'trigger'
 		| 'onLayoutReady'
-	>;
+	> & { layoutReady: boolean };
 	metadataCache: SpiedMethods<
 		MetadataCache,
 		'getFirstLinkpathDest' | 'getFileCache' | 'on'
@@ -149,6 +149,7 @@ export function createMockApp(overrides: MockAppOverrides = {}): {
 			iterateAllLeaves: jest.fn(),
 			on: jest.fn().mockReturnValue({}),
 			trigger: jest.fn(),
+			layoutReady: true,
 			onLayoutReady: jest.fn((callback: () => void) => callback()),
 			...(overrides.workspace as object | undefined),
 		},

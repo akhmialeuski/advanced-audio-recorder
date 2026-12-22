@@ -189,6 +189,11 @@ export class EnhancedPlayerRegistrar {
 			resolveVoiceBoostStages(this.getSettings()),
 		);
 		this.setupEmbedRegistry();
+		// A plugin enabled in a running app finds notes that already show
+		// Obsidian's own player. At startup there are no notes yet.
+		if (this.lastEnabled && this.app.workspace.layoutReady) {
+			this.requestRerenderAll();
+		}
 		// Independent of the master toggle: a timecode link plays a recording
 		// with no embed at all, and that playback is worth announcing too.
 		this.mediaSession = MediaSessionBridge.create(this.registry);
@@ -386,6 +391,12 @@ export class EnhancedPlayerRegistrar {
 		this.embedOverride?.restore();
 		this.embedOverride = null;
 		this.scheduleRerender.cancel();
+		// Nor a player in an open note, which nothing would draw or drive any
+		// more. Now rather than debounced, while the stores its players write
+		// to on the way out are still there.
+		if (this.lastEnabled) {
+			this.rerenderAll();
+		}
 		// Stop any timecode playback that has no embed to unload it
 		this.detachedPlayback?.dispose();
 		this.detachedPlayback = null;
@@ -656,8 +667,8 @@ export class EnhancedPlayerRegistrar {
 	}
 
 	/**
-	 * Requests a re-render of every open leaf (master toggle flip, which
-	 * changes what every embed should be).
+	 * Requests a re-render of every open leaf, because what every embed should
+	 * be has changed: the master toggle flipped, or the plugin was enabled.
 	 */
 	private requestRerenderAll(): void {
 		this.pendingRerenderAll = true;
@@ -665,17 +676,20 @@ export class EnhancedPlayerRegistrar {
 	}
 
 	/**
-	 * Flushes the coalesced re-render request by rebuilding every open
-	 * markdown leaf. Only the master toggle flip requests this: probe
-	 * upgrades happen inside the embed's own shell and never re-render a
-	 * note, which is what keeps a large note from lagging on the first
-	 * probe of a short recording.
+	 * Flushes the coalesced re-render request. Probe upgrades never make one:
+	 * they happen inside the embed's own shell, which is what keeps a large
+	 * note from lagging on the first probe of a short recording.
 	 */
 	private flushRerender(): void {
 		if (!this.pendingRerenderAll) {
 			return;
 		}
 		this.pendingRerenderAll = false;
+		this.rerenderAll();
+	}
+
+	/** Rebuilds every open markdown leaf. */
+	private rerenderAll(): void {
 		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
 			this.rerenderLeaf(leaf);
 		}

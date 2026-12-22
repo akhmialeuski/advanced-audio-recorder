@@ -151,6 +151,9 @@ function leafStub(parts: {
 	return partial<WorkspaceLeaf>(parts);
 }
 
+/** A leaf with the internal method that builds its view again. */
+type RebuildableLeaf = WorkspaceLeaf & { rebuildView: jest.Mock };
+
 /** A fully mocked persistent media-kind store. */
 function kindStoreStub(): jest.Mocked<
 	Pick<
@@ -196,13 +199,13 @@ function markerStoreStub(): {
 function setup(
 	enabled = true,
 	kindStore: ReturnType<typeof kindStoreStub> | null = null,
-	options: { embedRegistry?: unknown } = {},
+	options: { embedRegistry?: unknown; layoutReady?: boolean } = {},
 ): {
 	registrar: EnhancedPlayerRegistrar;
 	creator: (info: EmbedInfo, file: TFile, subpath: string) => unknown;
 	nativeCreator: jest.Mock;
 	settings: AudioRecorderSettings;
-	leaves: { preview: WorkspaceLeaf; source: WorkspaceLeaf };
+	leaves: { preview: RebuildableLeaf; source: RebuildableLeaf };
 	getLeaves: jest.Mock;
 	plugin: Plugin;
 	app: App;
@@ -223,11 +226,11 @@ function setup(
 		embedByExtension[ext] = nativeCreator;
 	}
 
-	const previewLeaf = partial<WorkspaceLeaf>({
+	const previewLeaf = partial<RebuildableLeaf>({
 		view: viewStub('preview', 'note.md'),
 		rebuildView: jest.fn(),
 	});
-	const sourceLeaf = partial<WorkspaceLeaf>({
+	const sourceLeaf = partial<RebuildableLeaf>({
 		view: viewStub('source', 'other.md'),
 		rebuildView: jest.fn(),
 	});
@@ -249,6 +252,7 @@ function setup(
 			getFirstLinkpathDest: (linkPath: string) => fileFromPath(linkPath),
 		},
 		workspace: {
+			layoutReady: options.layoutReady ?? false,
 			getActiveFile: () => ({ path: 'note.md' }),
 			getLeavesOfType: getLeaves,
 			getActiveViewOfType: jest.fn(() => null),
@@ -1192,6 +1196,37 @@ describe('EnhancedPlayerRegistrar without the internal embed registry', () => {
 });
 
 describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
+	it.each([
+		{ name: 'gives the embeds back', enabled: true, rebuilds: 1 },
+		{ name: 'never took them over', enabled: false, rebuilds: 0 },
+	])(
+		'rebuilds open notes $rebuilds times on unload when it $name',
+		({ enabled, rebuilds }) => {
+			// The players of an open note stay in it otherwise, with no
+			// stylesheet and nothing to drive them.
+			const { registrar, leaves } = setup(enabled);
+
+			registrar.dispose();
+
+			expect(leaves.source.rebuildView).toHaveBeenCalledTimes(rebuilds);
+			expect(leaves.preview.rebuildView).toHaveBeenCalledTimes(rebuilds);
+		},
+	);
+
+	it.each([
+		{ when: 'enabled in a running app', layoutReady: true, rebuilds: 1 },
+		{ when: 'loaded at startup', layoutReady: false, rebuilds: 0 },
+	])(
+		'rebuilds open notes $rebuilds times when $when',
+		async ({ layoutReady, rebuilds }) => {
+			const { leaves } = setup(true, null, { layoutReady });
+
+			await pastDebounce(RERENDER_DEBOUNCE_MS);
+
+			expect(leaves.source.rebuildView).toHaveBeenCalledTimes(rebuilds);
+		},
+	);
+
 	it('re-renders a reading view that cannot be rebuilt outright', async () => {
 		// rebuildView is an internal API. Where it is missing, reading view
 		// still has to pick up the toggle without reopening the note.
