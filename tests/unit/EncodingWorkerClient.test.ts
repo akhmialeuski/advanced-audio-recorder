@@ -307,10 +307,6 @@ describe('a worker that stops answering', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/**
 	 * Sends one conversion into a worker that never answers and waits out its
 	 * budget, asserting the rejection along the way.

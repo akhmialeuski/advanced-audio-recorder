@@ -158,10 +158,6 @@ describe('a part refused for now', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('waits as long as the provider asked, then sends the part again', async () => {
 		const { part, provider, onRetryWait } = createSut([
 			refused(7000),

@@ -73,7 +73,6 @@ beforeEach(() => {
 
 afterEach(() => {
 	decoder.restore();
-	jest.useRealTimers();
 });
 
 /**

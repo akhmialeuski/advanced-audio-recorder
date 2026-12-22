@@ -175,9 +175,24 @@ apology: "nothing was written" is a strong claim with no arguments to name.
 
 ## 8. No mutating shared state
 
-`clearMocks` and `restoreMocks` are on, which resets mocks and spies. They do
-not reset a property a test assigned directly, and a test that assigns one has
-made every later test depend on the order it ran in.
+`clearMocks` and `restoreMocks` are on, and Jest 30 applies both before every
+test. They cover less than their names suggest:
+
+| What a test did                                 | What the next test finds                      |
+| ----------------------------------------------- | --------------------------------------------- |
+| `jest.spyOn(object, 'method')`                  | The original method: `restoreMocks`           |
+| `jest.replaceProperty(object, 'key', value)`    | The original value: `restoreMocks`            |
+| Called a `jest.fn()`                            | An empty call record: `clearMocks`            |
+| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too    |
+| Assigned a property directly                    | The assigned value                            |
+| `jest.useFakeTimers()`                          | Real timers, but only through `setupAfterEnv` |
+
+`jest.restoreAllMocks()`, which `restoreMocks` stands for, reaches only what
+`jest.spyOn` and `jest.replaceProperty` made. Some Jest 29 releases (29.4.3 among them) also reset
+every `jest.fn()`, and advice written for those still says so. A module-level
+`jest.fn()` whose answer one test changes has to be given its answer in
+`beforeEach`, or built inside `createSut`. A test that leaves a property or an
+answer changed has made every later test depend on the order it ran in.
 
 Change shared state only through something that undoes itself:
 
@@ -190,6 +205,14 @@ Change shared state only through something that undoes itself:
 Module state the config cannot reach is reset centrally in
 `tests/setupAfterEnv.ts`. If a new piece of mock state needs clearing between
 tests, it belongs there rather than in each suite's `afterEach`.
+
+Real timers come back there as well, so a test that calls `jest.useFakeTimers()`
+does not undo it, and `scripts/test-conventions.mjs` refuses one that does. A
+suite that wants fake timers in every test installs them in `beforeEach`. Jest
+runs a describe's `afterEach` hooks before the file's, and hooks of one level in
+the order they were defined, which puts the setup file's first among the
+top-level ones. A teardown that has to run on the test's fake clock therefore
+goes inside the describe; at the top of the file it runs on the real one.
 
 Order independence is checked, not assumed: CI runs `--randomize`. A failure
 under a random order is a real defect in the tests; reproduce it with the seed
@@ -284,12 +307,12 @@ npm run test:layers      # the unit/integration boundary
 npm run test:conventions # the ceilings the sections above describe
 ```
 
-`test:conventions` is what keeps sections 4, 5, 7, 9 and 10 from being
+`test:conventions` is what keeps sections 4, 5, 7, 8, 9 and 10 from being
 suggestions: it counts CSS selectors and bare `as unknown as` casts in test
-bodies, `should` titles, inline mocks shadowing the Obsidian one, and
-argument-less `toHaveBeenCalled()`, and fails when a count creeps above the
-ceiling the suite currently sits at. The ceilings are lowered deliberately, in
-the commit that does the work to lower them.
+bodies, `should` titles, inline mocks shadowing the Obsidian one, argument-less
+`toHaveBeenCalled()`, and timers restored by hand, and fails when a count creeps
+above the ceiling the suite currently sits at. The ceilings are lowered
+deliberately, in the commit that does the work to lower them.
 
 Two mechanisms guard coverage, and they catch different things.
 

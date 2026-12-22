@@ -149,10 +149,6 @@ describe('the elapsed time the clock shows', () => {
 		jest.setSystemTime(0);
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('reads zero while nothing is being recorded', () => {
 		const { manager } = createRecordingSut();
 

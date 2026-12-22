@@ -87,10 +87,6 @@ describe('ProfileNoteStore', () => {
 		store = new ProfileNoteStore(app, () => settings, persist);
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	const vault = (): ReturnType<typeof asMockVault> => asMockVault(app.vault);
 
 	/** The glossary as the live settings hold it now. */

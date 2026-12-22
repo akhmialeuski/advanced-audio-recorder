@@ -196,10 +196,6 @@ describe('running the binary', () => {
 // did nothing either, because the run's token is read between parts and this
 // engine has one part.
 describe('a run that does not come back', () => {
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/** The temp files a run leaves behind, whichever way it ended. */
 	function removedFiles(): string[] {
 		return node?.removed ?? [];

@@ -473,10 +473,6 @@ describe('engineStatus', () => {
 });
 
 describe('the status of an engine whose model its vendor retires', () => {
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	const statuses = (
 		now: Date,
 		whisperApiBaseUrl: string,

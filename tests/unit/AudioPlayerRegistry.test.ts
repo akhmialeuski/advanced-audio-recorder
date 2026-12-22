@@ -272,25 +272,21 @@ describe('AudioPlayerRegistry', () => {
 
 	it('keeps the audio alive across a mode switch, then frees it after the grace period', () => {
 		jest.useFakeTimers();
-		try {
-			const registry = new AudioPlayerRegistry();
-			const key = playbackKey('rec.wav', null);
-			const a = registry.acquireAudio(key, 'app://rec');
-			registry.acquireAudio(key, 'app://rec'); // second view mode
+		const registry = new AudioPlayerRegistry();
+		const key = playbackKey('rec.wav', null);
+		const a = registry.acquireAudio(key, 'app://rec');
+		registry.acquireAudio(key, 'app://rec'); // second view mode
 
-			// One view unloads; the element must survive for the other
-			registry.releaseAudio(key);
-			jest.advanceTimersByTime(100);
-			expect(registry.acquireAudio(key, 'app://rec').audio).toBe(a.audio);
+		// One view unloads; the element must survive for the other
+		registry.releaseAudio(key);
+		jest.advanceTimersByTime(100);
+		expect(registry.acquireAudio(key, 'app://rec').audio).toBe(a.audio);
 
-			// Now both remaining holders release -> after grace it is freed
-			registry.releaseAudio(key);
-			registry.releaseAudio(key);
-			jest.advanceTimersByTime(1000);
-			expect(registry.acquireAudio(key, 'app://rec').isNew).toBe(true);
-		} finally {
-			jest.useRealTimers();
-		}
+		// Now both remaining holders release -> after grace it is freed
+		registry.releaseAudio(key);
+		registry.releaseAudio(key);
+		jest.advanceTimersByTime(1000);
+		expect(registry.acquireAudio(key, 'app://rec').isNew).toBe(true);
 	});
 
 	it('broadcasts applySettings to every connected player, pruning the rest', () => {
@@ -346,22 +342,18 @@ describe('AudioPlayerRegistry', () => {
 
 	it('resets the engaged state when the shared element is recreated', () => {
 		jest.useFakeTimers();
-		try {
-			const registry = new AudioPlayerRegistry();
-			const key = playbackKey('rec.wav', 3);
-			registry.acquireAudio(key, 'app://rec');
-			registry.markAudioEngaged(key);
+		const registry = new AudioPlayerRegistry();
+		const key = playbackKey('rec.wav', 3);
+		registry.acquireAudio(key, 'app://rec');
+		registry.markAudioEngaged(key);
 
-			// Release and let the grace period free the element
-			registry.releaseAudio(key);
-			jest.advanceTimersByTime(1000);
+		// Release and let the grace period free the element
+		registry.releaseAudio(key);
+		jest.advanceTimersByTime(1000);
 
-			// A re-mounted #t= embed starts from a fresh, not-engaged element
-			registry.acquireAudio(key, 'app://rec');
-			expect(registry.isAudioEngaged(key)).toBe(false);
-		} finally {
-			jest.useRealTimers();
-		}
+		// A re-mounted #t= embed starts from a fresh, not-engaged element
+		registry.acquireAudio(key, 'app://rec');
+		expect(registry.isAudioEngaged(key)).toBe(false);
 	});
 
 	it('publishes active playback and delegates every status-bar command', () => {
@@ -463,15 +455,11 @@ describe('AudioPlayerRegistry', () => {
 
 	it('keeps paused playback visible until the shared audio is released', () => {
 		jest.useFakeTimers();
-		try {
-			const { listener } = releasedPlayback();
+		const { listener } = releasedPlayback();
 
-			expect(listener.mock.lastCall?.[0]?.paused).toBe(true);
-			jest.advanceTimersByTime(1000);
-			expect(listener.mock.lastCall?.[0]).toBeNull();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(listener.mock.lastCall?.[0]?.paused).toBe(true);
+		jest.advanceTimersByTime(1000);
+		expect(listener.mock.lastCall?.[0]).toBeNull();
 	});
 
 	// The element outlives the registry's interest in it: a freed element is
@@ -481,17 +469,13 @@ describe('AudioPlayerRegistry', () => {
 	// All eight leave on the same signal.
 	it('stops hearing an element the grace period has freed', () => {
 		jest.useFakeTimers();
-		try {
-			const { harness, listener } = releasedPlayback();
-			jest.advanceTimersByTime(1000);
-			const callsAfterRelease = listener.mock.calls.length;
+		const { harness, listener } = releasedPlayback();
+		jest.advanceTimersByTime(1000);
+		const callsAfterRelease = listener.mock.calls.length;
 
-			harness.audio.dispatchEvent(new Event('play'));
+		harness.audio.dispatchEvent(new Event('play'));
 
-			expect(listener).toHaveBeenCalledTimes(callsAfterRelease);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(listener).toHaveBeenCalledTimes(callsAfterRelease);
 	});
 
 	it('hides marker actions without an eligible live player', () => {
@@ -589,20 +573,16 @@ describe('AudioPlayerRegistry', () => {
 
 	it('clears active playback, pending release, and media listeners', () => {
 		jest.useFakeTimers();
-		try {
-			const { harness, registry, listener } = releasedPlayback();
+		const { harness, registry, listener } = releasedPlayback();
 
-			registry.clear();
-			const callsAfterClear = listener.mock.calls.length;
-			harness.audio.dispatchEvent(new Event('timeupdate'));
-			jest.advanceTimersByTime(1000);
+		registry.clear();
+		const callsAfterClear = listener.mock.calls.length;
+		harness.audio.dispatchEvent(new Event('timeupdate'));
+		jest.advanceTimersByTime(1000);
 
-			expect(listener.mock.lastCall?.[0]).toBeNull();
-			expect(listener).toHaveBeenCalledTimes(callsAfterClear);
-			expect(harness.pause).toHaveBeenCalled();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(listener.mock.lastCall?.[0]).toBeNull();
+		expect(listener).toHaveBeenCalledTimes(callsAfterClear);
+		expect(harness.pause).toHaveBeenCalled();
 	});
 
 	it('returns idle state when an active key no longer has an audio entry', () => {
@@ -621,28 +601,24 @@ describe('AudioPlayerRegistry', () => {
 	it('resumes playback when the same key is re-acquired within the grace period', () => {
 		jest.useFakeTimers();
 		const harness = installControlledAudio();
-		try {
-			const registry = new AudioPlayerRegistry();
-			const key = playbackKey('rec.wav', null);
-			registry.acquireAudio(key, 'app://rec');
-			void harness.audio.play();
-			expect(harness.play).toHaveBeenCalledTimes(1);
+		const registry = new AudioPlayerRegistry();
+		const key = playbackKey('rec.wav', null);
+		registry.acquireAudio(key, 'app://rec');
+		void harness.audio.play();
+		expect(harness.play).toHaveBeenCalledTimes(1);
 
-			// The last holder releases while playback was running: the element
-			// is paused but kept alive for the grace window
-			registry.releaseAudio(key);
-			expect(harness.pause).toHaveBeenCalledTimes(1);
+		// The last holder releases while playback was running: the element
+		// is paused but kept alive for the grace window
+		registry.releaseAudio(key);
+		expect(harness.pause).toHaveBeenCalledTimes(1);
 
-			// Re-acquiring within grace (a view-mode switch) resumes the same
-			// element instead of starting a fresh one from the beginning
-			jest.advanceTimersByTime(100);
-			const reacquired = registry.acquireAudio(key, 'app://rec');
-			expect(reacquired.isNew).toBe(false);
-			expect(reacquired.audio).toBe(harness.audio);
-			expect(harness.play).toHaveBeenCalledTimes(2);
-		} finally {
-			jest.useRealTimers();
-		}
+		// Re-acquiring within grace (a view-mode switch) resumes the same
+		// element instead of starting a fresh one from the beginning
+		jest.advanceTimersByTime(100);
+		const reacquired = registry.acquireAudio(key, 'app://rec');
+		expect(reacquired.isNew).toBe(false);
+		expect(reacquired.audio).toBe(harness.audio);
+		expect(harness.play).toHaveBeenCalledTimes(2);
 	});
 
 	it('ignores releasing an audio key that was never acquired', () => {
@@ -702,25 +678,21 @@ describe('AudioPlayerRegistry', () => {
 			configurable: true,
 			get: () => 1,
 		});
-		try {
-			const registry = new AudioPlayerRegistry();
-			const key = playbackKey('rec.wav', null);
-			registry.acquireAudio(key, 'app://rec');
-			// Last holder releases: the element lingers for the grace window
-			registry.releaseAudio(key);
+		const registry = new AudioPlayerRegistry();
+		const key = playbackKey('rec.wav', null);
+		registry.acquireAudio(key, 'app://rec');
+		// Last holder releases: the element lingers for the grace window
+		registry.releaseAudio(key);
 
-			// A timecode seek during grace finds no live holder, so it declines
-			// rather than reviving ownerless playback: the reuse must go through
-			// a fresh acquire (the DetachedPlayback path) that takes a reference.
-			expect(registry.seekSharedAudio(key, 12)).toBe(false);
-			expect(harness.play).not.toHaveBeenCalled();
+		// A timecode seek during grace finds no live holder, so it declines
+		// rather than reviving ownerless playback: the reuse must go through
+		// a fresh acquire (the DetachedPlayback path) that takes a reference.
+		expect(registry.seekSharedAudio(key, 12)).toBe(false);
+		expect(harness.play).not.toHaveBeenCalled();
 
-			// Since nothing re-acquired it, the grace release still tears it down
-			jest.advanceTimersByTime(1000);
-			expect(registry.hasSharedAudio(key)).toBe(false);
-		} finally {
-			jest.useRealTimers();
-		}
+		// Since nothing re-acquired it, the grace release still tears it down
+		jest.advanceTimersByTime(1000);
+		expect(registry.hasSharedAudio(key)).toBe(false);
 	});
 
 	it('reuses a grace-window element when an owner re-acquires it', () => {
@@ -730,25 +702,21 @@ describe('AudioPlayerRegistry', () => {
 			configurable: true,
 			get: () => 1,
 		});
-		try {
-			const registry = new AudioPlayerRegistry();
-			const key = playbackKey('rec.wav', null);
-			registry.acquireAudio(key, 'app://rec');
-			registry.releaseAudio(key);
+		const registry = new AudioPlayerRegistry();
+		const key = playbackKey('rec.wav', null);
+		registry.acquireAudio(key, 'app://rec');
+		registry.releaseAudio(key);
 
-			// An owning re-acquire (what DetachedPlayback.start does) revives the
-			// element with a reference and cancels the pending release, so it is
-			// now seekable in place and survives past the grace window
-			const { isNew } = registry.acquireAudio(key, 'app://rec');
-			expect(isNew).toBe(false);
-			expect(registry.seekSharedAudio(key, 12)).toBe(true);
+		// An owning re-acquire (what DetachedPlayback.start does) revives the
+		// element with a reference and cancels the pending release, so it is
+		// now seekable in place and survives past the grace window
+		const { isNew } = registry.acquireAudio(key, 'app://rec');
+		expect(isNew).toBe(false);
+		expect(registry.seekSharedAudio(key, 12)).toBe(true);
 
-			jest.advanceTimersByTime(1000);
-			expect(registry.hasSharedAudio(key)).toBe(true);
-			expect(harness.audio.currentTime).toBe(12);
-		} finally {
-			jest.useRealTimers();
-		}
+		jest.advanceTimersByTime(1000);
+		expect(registry.hasSharedAudio(key)).toBe(true);
+		expect(harness.audio.currentTime).toBe(12);
 	});
 
 	// A media element can be routed into an audio graph only if its media was

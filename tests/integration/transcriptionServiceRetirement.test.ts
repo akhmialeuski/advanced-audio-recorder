@@ -52,10 +52,6 @@ describe('a run on something being shut down', () => {
 		});
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('names the model and the day', async () => {
 		expect(await noticesOfRun({})).toEqual([
 			expect.stringContaining(

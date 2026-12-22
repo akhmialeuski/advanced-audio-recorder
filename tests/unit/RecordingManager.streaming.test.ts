@@ -491,10 +491,6 @@ describe('RecordingManager', () => {
 			);
 		});
 
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		it('saves PCM parts at byte boundaries and a residual part at stop', async () => {
 			createManagerWithSettings({
 				recordingFormat: 'wav',

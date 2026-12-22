@@ -352,10 +352,6 @@ describe('the decode pipeline', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/** Loads through the no-IntersectionObserver path, which decodes at once. */
 	async function load(
 		sut: ReturnType<typeof createSut>,
@@ -508,10 +504,6 @@ describe('the decode pipeline', () => {
 describe('drawing once the seek area has a width', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	/** Loads through the immediate path and drains every queued timer. */

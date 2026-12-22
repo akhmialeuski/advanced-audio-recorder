@@ -307,31 +307,23 @@ describe('surviving a restart', () => {
 	// itself a moment after it changed, off a timer of its own.
 	it('writes itself once the debounce elapses, with no flush at all', async () => {
 		jest.useFakeTimers();
-		try {
-			const { files } = await queued();
+		const { files } = await queued();
 
-			await jest.runAllTimersAsync();
+		await jest.runAllTimersAsync();
 
-			expect(onDisk(files).entries).toEqual(ONE_WAITING);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(onDisk(files).entries).toEqual(ONE_WAITING);
 	});
 
 	it('coalesces a burst of changes into one write', async () => {
 		jest.useFakeTimers();
-		try {
-			const { queue, files, adapter } = await queued();
-			queue.add(['b.webm']);
-			queue.setPaused(true);
+		const { queue, files, adapter } = await queued();
+		queue.add(['b.webm']);
+		queue.setPaused(true);
 
-			await jest.runAllTimersAsync();
+		await jest.runAllTimersAsync();
 
-			expect(adapter.write).toHaveBeenCalledTimes(1);
-			expect(onDisk(files).entries).toHaveLength(2);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(adapter.write).toHaveBeenCalledTimes(1);
+		expect(onDisk(files).entries).toHaveLength(2);
 	});
 
 	// A drain moves an entry more often than twice a second, and a wait that
@@ -340,47 +332,35 @@ describe('surviving a restart', () => {
 	// anchored on the first change of a burst instead.
 	it('writes half a second after the first change while changes keep coming', async () => {
 		jest.useFakeTimers();
-		try {
-			const { queue, adapter } = await queued();
-			await jest.advanceTimersByTimeAsync(300);
-			queue.add(['b.webm']);
+		const { queue, adapter } = await queued();
+		await jest.advanceTimersByTimeAsync(300);
+		queue.add(['b.webm']);
 
-			await jest.advanceTimersByTimeAsync(200);
+		await jest.advanceTimersByTimeAsync(200);
 
-			expect(adapter.write).toHaveBeenCalledTimes(1);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(adapter.write).toHaveBeenCalledTimes(1);
 	});
 
 	it('writes a change that comes after the last write on its own', async () => {
 		jest.useFakeTimers();
-		try {
-			const { queue, adapter, files } = await queued();
-			await jest.advanceTimersByTimeAsync(500);
-			queue.add(['b.webm']);
+		const { queue, adapter, files } = await queued();
+		await jest.advanceTimersByTimeAsync(500);
+		queue.add(['b.webm']);
 
-			await jest.advanceTimersByTimeAsync(500);
+		await jest.advanceTimersByTimeAsync(500);
 
-			expect(adapter.write).toHaveBeenCalledTimes(2);
-			expect(onDisk(files).entries).toHaveLength(2);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(adapter.write).toHaveBeenCalledTimes(2);
+		expect(onDisk(files).entries).toHaveLength(2);
 	});
 
 	it('does not write a second time once a flush has taken the pending change', async () => {
 		jest.useFakeTimers();
-		try {
-			const { queue, adapter } = await queued();
+		const { queue, adapter } = await queued();
 
-			await queue.flush();
-			await jest.advanceTimersByTimeAsync(500);
+		await queue.flush();
+		await jest.advanceTimersByTimeAsync(500);
 
-			expect(adapter.write).toHaveBeenCalledTimes(1);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(adapter.write).toHaveBeenCalledTimes(1);
 	});
 
 	// A queue is losable by design, so a vault that refuses the write says so
@@ -401,17 +381,13 @@ describe('surviving a restart', () => {
 
 	it('writes on unload without waiting the debounce out', async () => {
 		jest.useFakeTimers();
-		try {
-			const { queue, files } = await queued();
+		const { queue, files } = await queued();
 
-			// No timer is advanced, so anything that reaches disk here got
-			// there without the debounce elapsing.
-			await queue.flush();
+		// No timer is advanced, so anything that reaches disk here got
+		// there without the debounce elapsing.
+		await queue.flush();
 
-			expect(onDisk(files).entries).toEqual(ONE_WAITING);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(onDisk(files).entries).toEqual(ONE_WAITING);
 	});
 
 	it('reads back the queue a previous session left', async () => {

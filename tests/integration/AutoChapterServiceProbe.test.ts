@@ -151,7 +151,6 @@ describe('AutoChapterService duration probe', () => {
 	});
 
 	afterEach(() => {
-		jest.useRealTimers();
 		audioMock.restore();
 	});
 

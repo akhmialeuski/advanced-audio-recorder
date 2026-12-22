@@ -37,21 +37,25 @@ function fileStub(path = 'rec.mp4'): TFile {
  * publishes. The arrangement most of these cases open with, named once so the
  * case itself is only what it varies and what it asserts.
  * @param options - Audio options, for a stream whose length is not usable yet
- * @returns The audio harness, the registry, and the latest published snapshot
+ * @returns The audio harness, the registry, the dispose callback, and the latest
+ *   published snapshot
  */
 function startedPlayback(options: ControlledAudioOptions = {}): {
 	harness: ControlledAudio;
 	registry: AudioPlayerRegistry;
+	onDispose: jest.Mock;
 	state: () => PlaybackControlsState | null;
 } {
 	const harness = installControlledAudio(options);
 	const registry = new AudioPlayerRegistry();
 	const listener = jest.fn<void, [PlaybackControlsState | null]>();
 	registry.subscribePlayback(listener);
-	DetachedPlayback.start(registry, appStub(), fileStub(), 30, jest.fn());
+	const onDispose = jest.fn();
+	DetachedPlayback.start(registry, appStub(), fileStub(), 30, onDispose);
 	return {
 		harness,
 		registry,
+		onDispose,
 		state: () => listener.mock.lastCall?.[0] ?? null,
 	};
 }
@@ -146,50 +150,30 @@ describe('DetachedPlayback', () => {
 
 	it('stops by resetting the position, disposing, and dismissing the controls', () => {
 		jest.useFakeTimers();
-		const harness = installControlledAudio();
-		try {
-			const registry = new AudioPlayerRegistry();
-			const listener = jest.fn<void, [PlaybackControlsState | null]>();
-			registry.subscribePlayback(listener);
-			const onDispose = jest.fn();
-			DetachedPlayback.start(
-				registry,
-				appStub(),
-				fileStub(),
-				30,
-				onDispose,
-			);
+		const { harness, registry, onDispose, state } = startedPlayback();
 
-			listener.mock.lastCall?.[0]?.onStop();
+		state()?.onStop();
 
-			expect(harness.audio.currentTime).toBe(0);
-			expect(harness.pause).toHaveBeenCalled();
-			expect(onDispose).toHaveBeenCalledTimes(1);
-			expect(listener.mock.lastCall?.[0]).toBeNull();
+		expect(harness.audio.currentTime).toBe(0);
+		expect(harness.pause).toHaveBeenCalled();
+		expect(onDispose).toHaveBeenCalledTimes(1);
+		expect(state()).toBeNull();
 
-			// The shared element is torn down after the release grace period
-			jest.advanceTimersByTime(1000);
-			expect(
-				registry.acquireAudio(playbackKey('rec.mp4', null), 'app://rec')
-					.isNew,
-			).toBe(true);
-		} finally {
-			jest.useRealTimers();
-		}
+		// The shared element is torn down after the release grace period
+		jest.advanceTimersByTime(1000);
+		expect(
+			registry.acquireAudio(playbackKey('rec.mp4', null), 'app://rec')
+				.isNew,
+		).toBe(true);
 	});
 
 	it('disposes and dismisses the controls when the media ends', () => {
-		const harness = installControlledAudio();
-		const registry = new AudioPlayerRegistry();
-		const listener = jest.fn<void, [PlaybackControlsState | null]>();
-		registry.subscribePlayback(listener);
-		const onDispose = jest.fn();
-		DetachedPlayback.start(registry, appStub(), fileStub(), 30, onDispose);
+		const { harness, onDispose, state } = startedPlayback();
 
 		harness.audio.dispatchEvent(new Event('ended'));
 
 		expect(onDispose).toHaveBeenCalledTimes(1);
-		expect(listener.mock.lastCall?.[0]).toBeNull();
+		expect(state()).toBeNull();
 	});
 
 	it('reuses the same playback when sought again', () => {

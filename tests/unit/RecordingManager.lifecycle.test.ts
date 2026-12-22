@@ -385,10 +385,6 @@ describe('RecordingManager', () => {
 	});
 
 	describe('stopMediaRecorder watchdog', () => {
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		it('finishes stopping when the stop event never fires', async () => {
 			useDesktopPlatform();
 

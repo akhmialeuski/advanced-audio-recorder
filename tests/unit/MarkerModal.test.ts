@@ -222,20 +222,16 @@ describe('RecordingMarkerModal', () => {
 		// select() does nothing on a detached input, so the focus is deferred
 		// to after Obsidian has mounted the dialog.
 		jest.useFakeTimers();
-		try {
-			const { handle } = makeHandle();
-			const modal = openModal(handle);
-			document.body.appendChild(modal.contentEl);
-			const input = inputOf(modal);
-			const select = jest.spyOn(input, 'select');
+		const { handle } = makeHandle();
+		const modal = openModal(handle);
+		document.body.appendChild(modal.contentEl);
+		const input = inputOf(modal);
+		const select = jest.spyOn(input, 'select');
 
-			jest.advanceTimersByTime(0);
+		jest.advanceTimersByTime(0);
 
-			expect(document.activeElement).toBe(input);
-			expect(select).toHaveBeenCalled();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(document.activeElement).toBe(input);
+		expect(select).toHaveBeenCalled();
 	});
 
 	it('leaves other keys to the field', () => {

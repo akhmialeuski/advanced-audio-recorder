@@ -962,10 +962,6 @@ describe('a part the provider refused for now', () => {
 		silenceConsole('warn');
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/** A refusal of the kind that a later attempt could get past. */
 	function rateLimited(retryAfterMs?: number): HttpError {
 		return new HttpError(

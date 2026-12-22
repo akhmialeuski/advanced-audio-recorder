@@ -256,10 +256,6 @@ describe('waitUntilActive', () => {
 			jest.useFakeTimers();
 		});
 
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		it('polls until the file turns ACTIVE', async () => {
 			const sent = queueResponses([
 				statusResponse('PROCESSING'),

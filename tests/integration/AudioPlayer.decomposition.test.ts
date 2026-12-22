@@ -375,21 +375,17 @@ describe('infinite-duration resolution (DurationProbe wiring)', () => {
 
 	it('gives up after the watchdog timeout so playback is not stranded', () => {
 		jest.useFakeTimers();
-		try {
-			const audio = makeFakeAudio();
-			audio.duration = Infinity;
-			const container = makeContainer();
-			makePlayer(container, makeRegistry(audio)).onload();
+		const audio = makeFakeAudio();
+		audio.duration = Infinity;
+		const container = makeContainer();
+		makePlayer(container, makeRegistry(audio)).onload();
 
-			audio.emit('loadedmetadata');
-			expect(audio.currentTime).toBeGreaterThan(1e100);
+		audio.emit('loadedmetadata');
+		expect(audio.currentTime).toBeGreaterThan(1e100);
 
-			jest.advanceTimersByTime(6000);
+		jest.advanceTimersByTime(6000);
 
-			expect(audio.currentTime).toBe(0);
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(audio.currentTime).toBe(0);
 	});
 });
 

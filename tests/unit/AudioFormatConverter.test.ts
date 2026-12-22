@@ -612,7 +612,6 @@ describe('AudioFormatConverter', () => {
 
 			expect(conversionInit).toHaveBeenCalledTimes(1);
 			expect(result.data).toBeInstanceOf(ArrayBuffer);
-			jest.useRealTimers();
 		});
 
 		it('falls back to decode and re-encode when streaming fails too', async () => {

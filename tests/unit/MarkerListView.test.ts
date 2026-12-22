@@ -435,10 +435,6 @@ describe('MarkerListView renaming while typing', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/**
 	 * Types into one of a row's fields without committing it.
 	 * @param listContainer - The rendered marker list
@@ -635,10 +631,6 @@ describe('MarkerListView before it is mounted', () => {
 describe('MarkerListView teardown', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	it('drops a rename that had not been saved yet', () => {
@@ -1027,10 +1019,6 @@ describe('a marker note and colour in the list', () => {
 describe('a note typed into the list', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	it('saves the note shortly after typing stops, as a rename does', () => {

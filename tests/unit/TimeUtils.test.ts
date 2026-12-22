@@ -183,10 +183,6 @@ describe('delay', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('resolves once the delay has elapsed', async () => {
 		const settled = jest.fn();
 		const waiting = delay(500).then(settled);

@@ -91,10 +91,6 @@ describe('SettingsFile', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	describe('loading', () => {
 		it('completes what data.json holds with the defaults', async () => {
 			const sut = createSut({ reads: [{ filePrefix: 'meeting' }] });

@@ -710,7 +710,6 @@ describe('AudioRecorderSettingTab', () => {
 				// area being typed in keeps the focus and the caret.
 				expect(updateSpy).not.toHaveBeenCalled();
 			} finally {
-				jest.useRealTimers();
 				page.remove();
 			}
 		});
@@ -721,19 +720,13 @@ describe('AudioRecorderSettingTab', () => {
 			const desc = el(templateVariablesRow(), SETTING.description);
 			tab.hide();
 			jest.useFakeTimers();
-			try {
-				void tab.setControlValue(
-					'profile.chapterPrompt.body#a',
-					'Summarize {{titel}}',
-				);
-				await jest.advanceTimersByTimeAsync(
-					TEXT_SETTING_SAVE_DEBOUNCE_MS,
-				);
+			void tab.setControlValue(
+				'profile.chapterPrompt.body#a',
+				'Summarize {{titel}}',
+			);
+			await jest.advanceTimersByTimeAsync(TEXT_SETTING_SAVE_DEBOUNCE_MS);
 
-				expect(desc.textContent).toBe('No problems found.');
-			} finally {
-				jest.useRealTimers();
-			}
+			expect(desc.textContent).toBe('No problems found.');
 		});
 
 		it('checks a note template against the prompt profiles its parts name', () => {
@@ -980,21 +973,15 @@ describe('AudioRecorderSettingTab', () => {
 			// Every keystroke is a write, so the save waits for a pause. Without
 			// letting that pause pass, no test sees the save happen at all.
 			jest.useFakeTimers();
-			try {
-				saveSettingsMock.mockClear();
-				void tab.setControlValue('transcriptionLanguage', 'e');
-				void tab.setControlValue('transcriptionLanguage', 'en');
+			saveSettingsMock.mockClear();
+			void tab.setControlValue('transcriptionLanguage', 'e');
+			void tab.setControlValue('transcriptionLanguage', 'en');
 
-				expect(saveSettingsMock).toHaveBeenCalledTimes(0);
+			expect(saveSettingsMock).toHaveBeenCalledTimes(0);
 
-				await jest.advanceTimersByTimeAsync(
-					TEXT_SETTING_SAVE_DEBOUNCE_MS,
-				);
+			await jest.advanceTimersByTimeAsync(TEXT_SETTING_SAVE_DEBOUNCE_MS);
 
-				expect(saveSettingsMock).toHaveBeenCalledTimes(1);
-			} finally {
-				jest.useRealTimers();
-			}
+			expect(saveSettingsMock).toHaveBeenCalledTimes(1);
 		});
 
 		it('leaves an ordinary value untouched and asks for no re-render', async () => {
@@ -1536,7 +1523,6 @@ describe('AudioRecorderSettingTab', () => {
 			recorder.ondataavailable?.({ data: new Blob(['audio-data']) });
 			await jest.advanceTimersByTimeAsync(5000);
 			await testPromise;
-			jest.useRealTimers();
 		};
 
 		let trackStop: jest.Mock;
@@ -1550,10 +1536,6 @@ describe('AudioRecorderSettingTab', () => {
 				.fn()
 				.mockReturnValue('blob:test-url');
 			global.URL.revokeObjectURL = jest.fn();
-		});
-
-		afterEach(() => {
-			jest.useRealTimers();
 		});
 
 		it('stops the stream when MediaRecorder creation fails', async () => {
@@ -1665,7 +1647,6 @@ describe('AudioRecorderSettingTab', () => {
 			// which is a silent device rather than a failure to start.
 			await jest.advanceTimersByTimeAsync(5000);
 			await testPromise;
-			jest.useRealTimers();
 
 			const status = el(tab.containerEl, SETTING.testStatus);
 			expect(status.textContent).toContain('no data');

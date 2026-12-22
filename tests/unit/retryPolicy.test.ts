@@ -46,10 +46,6 @@ beforeEach(() => {
 	silenceConsole('warn');
 });
 
-afterEach(() => {
-	jest.useRealTimers();
-});
-
 describe('sending a refused request again', () => {
 	it('answers with what a later attempt brought', async () => {
 		const send = refusedTimes(2);

@@ -404,10 +404,6 @@ describe('inferenceTimeoutMs', () => {
 });
 
 describe("the run's cancel", () => {
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/** A requestUrl that never answers, as a long upload looks from inside. */
 	function endpointStillWorking(): void {
 		withRequestUrl(() => new Promise(() => undefined));
@@ -576,10 +572,6 @@ describe('a request body goes out once', () => {
 });
 
 describe('requests that never come back', () => {
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	// requestUrl cannot be aborted, so the request itself keeps running; the
 	// timeout is what lets the dialog stop waiting on it.
 	it('gives up on a requestUrl transport that hangs past the deadline', async () => {

@@ -145,10 +145,6 @@ describe('SystemInfoModal copy button', () => {
 		});
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('calls clipboard.writeText with formatted JSON on click', async () => {
 		const data = makeData();
 		const modal = makeModal(data);

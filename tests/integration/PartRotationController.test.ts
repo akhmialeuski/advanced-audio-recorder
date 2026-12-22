@@ -103,10 +103,6 @@ describe('PartRotationController', () => {
 		);
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	/** Advances fake time without running timer callbacks. */
 	const advanceMinutes = (minutes: number): void => {
 		jest.setSystemTime(Date.now() + minutes * MS_PER_MINUTE);

@@ -162,10 +162,6 @@ describe('crash recovery of an interrupted mobile session', () => {
 		jest.spyOn(console, 'warn').mockImplementation();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('offers the finished parts and the length they hold', async () => {
 		const { session, sessions } = await offerAfterCrash();
 
