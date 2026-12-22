@@ -39,9 +39,7 @@ jest.mock('src/chapters/transcriptSources', () => ({
 	loadTranscriptLines: jest.fn(),
 }));
 
-const mockLoadTranscriptLines = loadTranscriptLines as jest.MockedFunction<
-	typeof loadTranscriptLines
->;
+const mockLoadTranscriptLines = jest.mocked(loadTranscriptLines);
 
 const file = { path: 'Recordings/talk.webm', name: 'talk.webm' } as TFile;
 
@@ -343,10 +341,9 @@ describe('AutoChapterService transcript discovery', () => {
 		).toBe(true);
 		// The sidecar's language rides along, so the titles are requested in the
 		// transcript's language rather than left to the model to guess.
-		const call = at((llm.complete as jest.Mock).mock.calls, 0) as [
-			{ system: string },
-		];
-		expect(at(call, 0).system).toContain('de');
+		expect(at(jest.mocked(llm.complete).mock.calls, 0)[0].system).toContain(
+			'de',
+		);
 	});
 
 	it('stops with guidance when no transcript output exists', async () => {

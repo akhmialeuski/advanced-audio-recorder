@@ -4,7 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
-import { at } from '../helpers/assertions';
+import { at, defined } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { RecordingStatus } from 'src/types';
@@ -270,6 +270,13 @@ function createPlugin(
 		adapterWrite,
 		adapterExists,
 	};
+}
+
+/** The hook the plugin gave the recording manager for a finished save. */
+function recordingSavedHook(): NonNullable<
+	ConstructorParameters<typeof RecordingManager>[5]
+> {
+	return defined(at(jest.mocked(RecordingManager).mock.calls, 0)[5]);
 }
 
 /**
@@ -640,7 +647,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 		await onloadWithTimers(plugin);
 
-		const manager = at((RecordingManager as jest.Mock).mock.results, 0)
+		const manager = at(jest.mocked(RecordingManager).mock.results, 0)
 			.value as { updateSettings: jest.Mock };
 
 		// The settings tab mutates the in-memory settings before
@@ -659,13 +666,9 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 		await onloadWithTimers(plugin);
 
-		const onRecordingSaved = (RecordingManager as jest.Mock).mock
-			.calls[0][5] as (result: {
-			audioPaths: string[];
-			notePath: string | null;
-		}) => void;
+		const onRecordingSaved = recordingSavedHook();
 		const registrar = at(
-			(EnhancedPlayerRegistrar as jest.Mock).mock.results,
+			jest.mocked(EnhancedPlayerRegistrar).mock.results,
 			0,
 		).value as {
 			primeSavedRecordingsForEnhancement: jest.Mock;
@@ -694,19 +697,10 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		plugin.app.vault.getFileByPath = jest
 			.fn()
 			.mockReturnValue(createFile('rec.wav'));
-		(detectSilentChannel as jest.Mock).mockRejectedValue(
+		jest.mocked(detectSilentChannel).mockRejectedValue(
 			new Error('decode failed'),
 		);
-		const onRecordingSaved = at(
-			(
-				jest.requireMock('src/recording/RecordingManager')
-					.RecordingManager as jest.Mock
-			).mock.calls,
-			0,
-		)[5] as (result: {
-			audioPaths: string[];
-			notePath: string | null;
-		}) => void;
+		const onRecordingSaved = recordingSavedHook();
 
 		onRecordingSaved({ audioPaths: ['rec.wav'], notePath: null });
 		await jest.advanceTimersByTimeAsync(0);
@@ -788,11 +782,10 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 	describe('new settings in effect', () => {
 		/** The double a mocked manager was built as. */
-		const built = (constructor: unknown): Record<string, jest.Mock> =>
-			at((constructor as jest.Mock).mock.results, 0).value as Record<
-				string,
-				jest.Mock
-			>;
+		const built = <T extends object>(
+			double: Pick<jest.Mock<T>, 'mock'>,
+		): jest.MockedObject<T> =>
+			jest.mocked(at(double.mock.results, 0).value);
 
 		/** The settings tab, with a spy on its redraw. */
 		const tabOf = (
@@ -821,17 +814,19 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				]);
 				await onloadWithTimers(plugin);
 				await jest.advanceTimersByTimeAsync(0);
-				const refresh = built(EnhancedPlayerRegistrar)['refresh'];
-				const recorder = built(RecordingManager);
-				refresh?.mockClear();
+				const refresh = built(
+					jest.mocked(EnhancedPlayerRegistrar),
+				).refresh;
+				const recorder = built(jest.mocked(RecordingManager));
+				refresh.mockClear();
 
 				await change(plugin);
 
 				expect(refresh).toHaveBeenCalledTimes(1);
-				expect(recorder['updateSettings']).toHaveBeenLastCalledWith(
+				expect(recorder.updateSettings).toHaveBeenLastCalledWith(
 					plugin.settings,
 				);
-				expect(recorder['stopRecording']).not.toHaveBeenCalled();
+				expect(recorder.stopRecording).not.toHaveBeenCalled();
 			},
 		);
 
@@ -985,7 +980,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		it('still puts the change into effect for this session', async () => {
 			const { plugin, tab } = await createRefusedSut();
 			const registrar = at(
-				(EnhancedPlayerRegistrar as jest.Mock).mock.results,
+				jest.mocked(EnhancedPlayerRegistrar).mock.results,
 				0,
 			).value as { refresh: jest.Mock };
 			registrar.refresh.mockClear();
@@ -1153,10 +1148,8 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 
 		await onloadWithTimers(plugin);
 
-		const journalArg = (RecordingManager as jest.Mock).mock.calls[0][4] as {
-			readJournal?: unknown;
-		};
-		expect(typeof journalArg.readJournal).toBe('function');
+		const journalArg = at(jest.mocked(RecordingManager).mock.calls, 0)[4];
+		expect(typeof journalArg?.readJournal).toBe('function');
 	});
 
 	it('passes one shared sidecar store to every consumer', async () => {
@@ -1167,10 +1160,11 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 
 		await onloadWithTimers(plugin);
 
-		const managerStore = (RecordingManager as jest.Mock).mock
-			.calls[0][3] as unknown;
-		const registrarStore = (EnhancedPlayerRegistrar as jest.Mock).mock
-			.calls[0][3] as unknown;
+		const managerStore = at(jest.mocked(RecordingManager).mock.calls, 0)[3];
+		const registrarStore = at(
+			jest.mocked(EnhancedPlayerRegistrar).mock.calls,
+			0,
+		)[3];
 		expect(managerStore).toBeDefined();
 		expect(managerStore).toBe(registrarStore);
 	});
@@ -1202,7 +1196,7 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 				onDiscard: expect.any(Function),
 			}),
 		);
-		const modalInstance = at((RecoveryModal as jest.Mock).mock.results, 0)
+		const modalInstance = at(jest.mocked(RecoveryModal).mock.results, 0)
 			.value as { open: jest.Mock };
 		expect(modalInstance.open).toHaveBeenCalled();
 	});
@@ -1215,9 +1209,7 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 		await onloadWithTimers(plugin);
 		await jest.advanceTimersByTimeAsync(0);
 
-		const callbacks = (RecoveryModal as jest.Mock).mock.calls[0][2] as {
-			onRecover: () => Promise<void>;
-		};
+		const callbacks = at(jest.mocked(RecoveryModal).mock.calls, 0)[2];
 		await callbacks.onRecover();
 
 		expect(jest.mocked(recoverSession)).toHaveBeenCalledTimes(2);
@@ -1244,7 +1236,7 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 
 /** The services the plugin handed its menus, every action's. */
 function menuServices(): ActionServices {
-	return at((ContextMenu as jest.Mock).mock.calls, 0)[1] as ActionServices;
+	return at(jest.mocked(ContextMenu).mock.calls, 0)[1];
 }
 
 /** Loads a plugin with no saved data and hands back its action services. */
@@ -1276,7 +1268,7 @@ async function pluginWithPlayback(): Promise<{
 }> {
 	const { plugin } = createPlugin([null]);
 	await onloadWithTimers(plugin);
-	const registrar = at((EnhancedPlayerRegistrar as jest.Mock).mock.results, 0)
+	const registrar = at(jest.mocked(EnhancedPlayerRegistrar).mock.results, 0)
 		.value as PlayerRegistrarDouble;
 	return {
 		plugin,
@@ -1322,7 +1314,7 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 
 		const { renderTranscriptionStatusBar, updateStatusBar } =
 			jest.requireMock('src/ui/StatusBar');
-		(renderTranscriptionStatusBar as jest.Mock).mockClear();
+		jest.mocked(renderTranscriptionStatusBar).mockClear();
 
 		const first = buildBackgroundProgress(plugin);
 		const second = buildBackgroundProgress(plugin);
@@ -1349,7 +1341,7 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 		);
 
 		// Clearing the last job releases the slot to the idle renderer.
-		(updateStatusBar as jest.Mock).mockClear();
+		jest.mocked(updateStatusBar).mockClear();
 		first.clear();
 		expect(jest.mocked(updateStatusBar)).toHaveBeenCalled();
 	});
@@ -1368,7 +1360,7 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 		first.show(progress(10, 'First job'), jest.fn());
 		second.show(progress(60, 'Second job'), restoreSecond);
 
-		(renderTranscriptionStatusBar as jest.Mock).mockClear();
+		jest.mocked(renderTranscriptionStatusBar).mockClear();
 		// The earlier job finishes while the later one still owns the slot.
 		first.clear();
 		expect(renderTranscriptionStatusBar).toHaveBeenLastCalledWith(
@@ -1428,8 +1420,8 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 
 		const { surfaces } = internalsOf<PluginSurfaces>(plugin);
 		surfaces.showRecording(RecordingStatus.Recording);
-		(updateStatusBar as jest.Mock).mockClear();
-		(renderPlaybackStatusBar as jest.Mock).mockClear();
+		jest.mocked(updateStatusBar).mockClear();
+		jest.mocked(renderPlaybackStatusBar).mockClear();
 
 		// A timeupdate-driven playback snapshot arrives while recording owns the
 		// status bar. It must be stored without repainting, so the recording
@@ -1496,14 +1488,14 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 	}
 
 	beforeEach(() => {
-		(detectSilentChannel as jest.Mock).mockReset();
+		jest.mocked(detectSilentChannel).mockReset();
 		mockConversionModalOpen.mockClear();
-		(ConversionModal as jest.Mock).mockClear();
+		jest.mocked(ConversionModal).mockClear();
 	});
 
 	it('prompts a mono conversion for a lopsided stereo recording', async () => {
 		const { hooks, file } = primedPlugin();
-		(detectSilentChannel as jest.Mock).mockResolvedValue({
+		jest.mocked(detectSilentChannel).mockResolvedValue({
 			silentChannel: 1,
 			audioChannel: 0,
 			keepMode: 'mono-left',
@@ -1531,7 +1523,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 
 	it('labels a silent left channel and keeps the right', async () => {
 		const { hooks, file } = primedPlugin();
-		(detectSilentChannel as jest.Mock).mockResolvedValue({
+		jest.mocked(detectSilentChannel).mockResolvedValue({
 			silentChannel: 0,
 			audioChannel: 1,
 			keepMode: 'mono-right',
@@ -1557,7 +1549,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		plugin.app.vault.getFileByPath = jest.fn((path: string) =>
 			path === first.path ? first : second,
 		) as unknown as (path: string) => TFile | null;
-		(detectSilentChannel as jest.Mock)
+		jest.mocked(detectSilentChannel)
 			.mockResolvedValueOnce(null)
 			.mockResolvedValueOnce({
 				silentChannel: 1,
@@ -1608,7 +1600,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 
 	it('does nothing when no lopsided channel is detected', async () => {
 		const { hooks } = primedPlugin();
-		(detectSilentChannel as jest.Mock).mockResolvedValue(null);
+		jest.mocked(detectSilentChannel).mockResolvedValue(null);
 		const noticeSpy = jest.spyOn(hooks, 'showSilentChannelNotice');
 
 		await hooks.maybeSuggestMonoConversion({
@@ -1636,7 +1628,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		// before spending another decode on it.
 		const { plugin, hooks } = primedPlugin();
 		let superseded = false;
-		(detectSilentChannel as jest.Mock).mockImplementation(async () => {
+		jest.mocked(detectSilentChannel).mockImplementation(async () => {
 			if (!superseded) {
 				// A second save lands while the first scan is mid-file.
 				superseded = true;
@@ -1683,7 +1675,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		hooks.openMonoConversion(file, 'mono-left');
 
 		expect(jest.mocked(ConversionModal)).toHaveBeenCalledTimes(1);
-		expect(at((ConversionModal as jest.Mock).mock.calls, 0)[3]).toEqual(
+		expect(at(jest.mocked(ConversionModal).mock.calls, 0)[3]).toEqual(
 			expect.objectContaining({ initialChannelMode: 'mono-left' }),
 		);
 		expect(mockConversionModalOpen).toHaveBeenCalled();
@@ -1693,7 +1685,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		const { hooks, file } = primedPlugin();
 		hooks.openMonoConversion(file, 'mono-left');
 		const settings = at(
-			(ConversionModal as jest.Mock).mock.calls,
+			jest.mocked(ConversionModal).mock.calls,
 			0,
 		)[2] as () => unknown;
 
@@ -1708,7 +1700,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		const { hooks, file } = primedPlugin();
 
 		hooks.openMonoConversion(file, 'mono-left');
-		const options = at((ConversionModal as jest.Mock).mock.calls, 0)[3] as {
+		const options = at(jest.mocked(ConversionModal).mock.calls, 0)[3] as {
 			getWorkerClient: () => unknown;
 		};
 
@@ -1718,7 +1710,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 	it('enhances the converted file, so its player appears without a reload', () => {
 		const { hooks, file } = primedPlugin();
 		hooks.openMonoConversion(file, 'mono-left');
-		const options = at((ConversionModal as jest.Mock).mock.calls, 0)[3] as {
+		const options = at(jest.mocked(ConversionModal).mock.calls, 0)[3] as {
 			onConverted: (path: string) => void;
 		};
 
@@ -1739,9 +1731,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			{ file, keepMode: 'mono-left', silentSide: 'right' },
 		]);
 
-		const notice = (Notice as jest.Mock).mock.instances.at(
-			-1,
-		) as unknown as {
+		const notice = jest.mocked(Notice).mock.instances.at(-1) as unknown as {
 			message: DocumentFragment;
 			hide: jest.Mock;
 		};
@@ -1763,9 +1753,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		hooks.showSilentChannelNotice([
 			{ file, keepMode: 'mono-left', silentSide: 'right' },
 		]);
-		const first = (Notice as jest.Mock).mock.instances.at(
-			-1,
-		) as unknown as {
+		const first = jest.mocked(Notice).mock.instances.at(-1) as unknown as {
 			hide: jest.Mock;
 		};
 
@@ -1788,9 +1776,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			{ file: second, keepMode: 'mono-right', silentSide: 'left' },
 		]);
 
-		const notice = (Notice as jest.Mock).mock.instances.at(
-			-1,
-		) as unknown as {
+		const notice = jest.mocked(Notice).mock.instances.at(-1) as unknown as {
 			message: DocumentFragment;
 			hide: jest.Mock;
 		};
@@ -1881,7 +1867,7 @@ describe('AudioRecorderPlugin transcription queue', () => {
 	>;
 
 	function coordinator(): CoordinatorDouble {
-		return at((QueueCoordinator as jest.Mock).mock.results, 0)
+		return at(jest.mocked(QueueCoordinator).mock.results, 0)
 			.value as CoordinatorDouble;
 	}
 
@@ -1918,10 +1904,7 @@ describe('AudioRecorderPlugin transcription queue', () => {
 
 	/** What the plugin handed the queue runner it built. */
 	function runnerDeps(): QueueRunnerDeps {
-		return at(
-			(QueueRunner as jest.Mock).mock.calls,
-			0,
-		)[0] as QueueRunnerDeps;
+		return at(jest.mocked(QueueRunner).mock.calls, 0)[0];
 	}
 
 	/** One queued run of a.webm, as the runner asks for it. */
@@ -1988,7 +1971,7 @@ describe('AudioRecorderPlugin transcription queue', () => {
 	it('gives the coordinator the live settings too', async () => {
 		const { plugin } = createPlugin([null]);
 		await onloadWithTimers(plugin);
-		const deps = at((QueueCoordinator as jest.Mock).mock.calls, 0)[0] as {
+		const deps = at(jest.mocked(QueueCoordinator).mock.calls, 0)[0] as {
 			getSettings: () => AudioRecorderSettings;
 		};
 

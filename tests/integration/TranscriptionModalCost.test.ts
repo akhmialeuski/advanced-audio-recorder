@@ -34,7 +34,10 @@ import {
 	type TranscriptOutputSidecar,
 } from 'src/transcription/runTranscription';
 import { RecordingTranscriber } from 'src/transcription/api';
-import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
+import {
+	TranscriptionCancelledError,
+	type TranscribeRunResult,
+} from 'src/transcription/TranscriptionService';
 import { createFile } from '../helpers/createApp';
 import { tick } from '../helpers/async';
 import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
@@ -47,10 +50,35 @@ type ModalInternals = {
 	probe: { durationSeconds: number | null };
 };
 
-const probeMock = readAudioMetadata as jest.Mock;
-const transcribeMock = transcribeFile as jest.Mock;
+const probeMock = jest.mocked(readAudioMetadata);
+const transcribeMock = jest.mocked(transcribeFile);
 
 /** Lets a fire-and-forget probe (readBinary + probe) settle before asserting. */
+
+/**
+ * What a run on Deepgram that found no speech and reported no price answers.
+ * @param overrides - What the case says of the run instead
+ * @returns The whole result, as the service declares it
+ */
+function runResult(
+	overrides: Partial<
+		Pick<TranscribeRunResult, 'notePath' | 'missingParts' | 'cost'>
+	> = {},
+): TranscribeRunResult {
+	return {
+		transcript: { segments: [], speakers: [] },
+		markdown: '',
+		missingParts: [],
+		cost: {
+			engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			usd: null,
+			usage: {},
+		},
+		sentSeconds: null,
+		notePath: '',
+		...overrides,
+	};
+}
 
 function createAudioFile(): TFile {
 	const file = createFile('Audio/meeting.webm');
@@ -118,16 +146,7 @@ beforeEach(() => {
 		channels: 1,
 	});
 	transcribeMock.mockReset();
-	transcribeMock.mockResolvedValue({
-		transcript: { segments: [], speakers: [] },
-		markdown: '',
-		missingParts: [],
-		cost: {
-			engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-			usd: null,
-			usage: {},
-		},
-	});
+	transcribeMock.mockResolvedValue(runResult());
 	jest.mocked(Notice).mockClear();
 });
 
@@ -435,16 +454,15 @@ describe('TranscriptionModal run accounting', () => {
 	it('shows the cost notice after a successful run', async () => {
 		const tracker = new SessionCostTracker();
 		const { modal, internals } = createDeepgramModal(tracker);
-		transcribeMock.mockResolvedValue({
-			transcript: { segments: [], speakers: [] },
-			markdown: '',
-			missingParts: [],
-			cost: {
-				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-				usd: 0.05,
-				usage: { audioSeconds: 700 },
-			},
-		});
+		transcribeMock.mockResolvedValue(
+			runResult({
+				cost: {
+					engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+					usd: 0.05,
+					usage: { audioSeconds: 700 },
+				},
+			}),
+		);
 		modal.onOpen();
 		await internals.startRun(true);
 
@@ -503,17 +521,18 @@ describe('TranscriptionModal telling the one that started a run how it ended', (
 	}
 
 	it('says where the transcript went and how many parts it is missing', async () => {
-		transcribeMock.mockResolvedValue({
-			transcript: { segments: [], speakers: [] },
-			markdown: '',
-			notePath: 'Meetings/standup.md',
-			missingParts: [{ index: 2 }],
-			cost: {
-				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-				usd: null,
-				usage: {},
-			},
-		});
+		transcribeMock.mockResolvedValue(
+			runResult({
+				notePath: 'Meetings/standup.md',
+				missingParts: [
+					{
+						label: '10:00-20:00',
+						message: 'busy',
+						startSeconds: 600,
+					},
+				],
+			}),
+		);
 		const { internals, onRunSettled } = createReportingModal();
 
 		await internals.startRun(true);

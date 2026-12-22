@@ -42,9 +42,9 @@ function createSut(options: { duration?: number; width?: number } = {}): {
 	return {
 		controller,
 		seekEl,
-		onSeekToTime: callbacks.onSeekToTime as jest.Mock,
-		onSkip: callbacks.onSkip as jest.Mock,
-		onEngageTimeline: callbacks.onEngageTimeline as jest.Mock,
+		onSeekToTime: jest.mocked(callbacks.onSeekToTime),
+		onSkip: jest.mocked(callbacks.onSkip),
+		onEngageTimeline: jest.mocked(callbacks.onEngageTimeline),
 	};
 }
 

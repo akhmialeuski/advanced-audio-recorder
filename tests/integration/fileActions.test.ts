@@ -1066,7 +1066,7 @@ describe('exporting chapters and markers', () => {
 			origin,
 		});
 		const options = at(
-			(ChapterExportModal as jest.Mock).mock.calls,
+			jest.mocked(ChapterExportModal).mock.calls,
 			0,
 		)[1] as {
 			linkBuilder: (seconds: number, label: string) => string;

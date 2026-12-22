@@ -4,7 +4,6 @@
  * @module tests/integration/structureTranscriptCli.test
  */
 
-import type { CachedMetadata } from 'obsidian';
 import type { FileContext } from 'src/actions/file/FileContext';
 import { RecordingOrigin } from 'src/actions/file/RecordingOrigin';
 import {
@@ -300,7 +299,7 @@ describe('structuring a transcript from the command line', () => {
 		// Obsidian parses the note again once it is saved.
 		const written = await sut.app.vault.read(sut.file(MEETING));
 		jest.mocked(sut.app.metadataCache.getFileCache).mockReturnValue(
-			noteReferences(written) as CachedMetadata,
+			noteReferences(written),
 		);
 
 		const found = await loadTranscriptLines(

@@ -50,7 +50,10 @@ function build(
 		...overrides,
 	});
 	const saveSettings = jest.fn<Promise<void>, []>().mockResolvedValue();
-	const generate = jest.fn<Promise<boolean>, unknown[]>();
+	const generate = jest.fn<
+		Promise<boolean>,
+		Parameters<AutoChapterService['generate']>
+	>();
 	const hasExistingChapters = jest.fn<Promise<boolean>, [TFile]>();
 	hasExistingChapters.mockResolvedValue(false);
 	const autoChapters = {
@@ -418,20 +421,18 @@ describe('closing the chapter dialog', () => {
 // with nothing able to stop it. That is a paid call on a transcript of any
 // length, so it stays open while it runs and offers a way out.
 describe('a generation the user can stop', () => {
+	type GenerateMock = jest.MockedFunction<AutoChapterService['generate']>;
+
 	/** A generate that only settles when its signal aborts. */
-	function abortableGenerate(): jest.Mock<Promise<boolean>, unknown[]> {
+	function abortableGenerate(): GenerateMock {
 		return jest.fn(
-			(
-				_file: unknown,
-				_transcript: unknown,
-				{ signal }: ChapterGenerationOptions,
-			) =>
+			(_file, _transcript, options) =>
 				new Promise<boolean>((resolve) => {
-					signal?.addEventListener('abort', () => {
+					options?.signal?.addEventListener('abort', () => {
 						resolve(false);
 					});
 				}),
-		) as jest.Mock<Promise<boolean>, unknown[]>;
+		);
 	}
 
 	/**
@@ -441,7 +442,7 @@ describe('a generation the user can stop', () => {
 	 */
 	async function generationInFlight(): Promise<{
 		modal: ChapterGenerationModal;
-		running: jest.Mock<Promise<boolean>, unknown[]>;
+		running: GenerateMock;
 	}> {
 		const { modal, generate } = build();
 		const running = abortableGenerate();
@@ -457,13 +458,8 @@ describe('a generation the user can stop', () => {
 	 * @param running - The generate double it was handed to
 	 * @returns That signal
 	 */
-	function handedSignal(
-		running: jest.Mock<Promise<boolean>, unknown[]>,
-	): AbortSignal {
-		return defined(
-			(at(at(running.mock.calls, 0), 2) as ChapterGenerationOptions)
-				.signal,
-		);
+	function handedSignal(running: GenerateMock): AbortSignal {
+		return defined(at(running.mock.calls, 0)[2]?.signal);
 	}
 
 	it('stays open while the chapters are being generated', async () => {

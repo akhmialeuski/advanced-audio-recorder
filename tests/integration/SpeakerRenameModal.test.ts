@@ -49,8 +49,8 @@ jest.mock('src/speakers/applySpeakerRenames', () => ({
 	hasUnscopableRecordedNote: jest.fn(),
 }));
 
-const applyMock = applySpeakerRenamesWithSidecar as jest.Mock;
-const unscopableMock = hasUnscopableRecordedNote as jest.Mock;
+const applyMock = jest.mocked(applySpeakerRenamesWithSidecar);
+const unscopableMock = jest.mocked(hasUnscopableRecordedNote);
 
 /** Internal surface the tests drive directly. */
 interface ModalInternals {

@@ -32,7 +32,7 @@ import {
 	writeTranscriptFile,
 } from 'src/transcription/transcriptOutput';
 import { partial } from '../helpers/doubles';
-import { createMockApp } from '../helpers/createApp';
+import { createFile, createMockApp } from '../helpers/createApp';
 import { fakeProvider } from '../helpers/providerFixtures';
 import { completed } from '../helpers/llmDoubles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
@@ -46,9 +46,9 @@ jest.mock('src/transcription/transcriptOutput', () => ({
 	notifyTranscriptWritten: jest.fn(),
 }));
 
-const writeFileMock = writeTranscriptFile as jest.Mock;
-const insertMock = insertTranscriptIntoNote as jest.Mock;
-const notifyMock = notifyTranscriptWritten as jest.Mock;
+const writeFileMock = jest.mocked(writeTranscriptFile);
+const insertMock = jest.mocked(insertTranscriptIntoNote);
+const notifyMock = jest.mocked(notifyTranscriptWritten);
 
 const audioFile = partial<TFile>({
 	name: 'rec.webm',
@@ -495,10 +495,10 @@ describe('transcribeFile output registration', () => {
 
 	it('records the written file and note outputs with the run template snapshot', async () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
-		writeFileMock.mockResolvedValue({
-			path: 'audio/rec_1.transcript.json',
-		});
-		insertMock.mockReturnValue(true);
+		writeFileMock.mockResolvedValue(
+			createFile('audio/rec_1.transcript.json'),
+		);
+		insertMock.mockResolvedValue(true);
 		// A per-run override that must land in the recorded templates even
 		// though it differs from the shipped default.
 		const settings = diarizedSettings({
@@ -552,7 +552,7 @@ describe('transcribeFile output registration', () => {
 		// prediction over the file in front of it, which is how a cleanup pass
 		// came to silently veto its own renames.
 		const sidecar = makeSidecar(emptyTranscriptSection());
-		insertMock.mockReturnValue(true);
+		insertMock.mockResolvedValue(true);
 		const settings = diarizedSettings({
 			transcriptDestination: 'note',
 			llmPostProcessEnabled: true,
@@ -599,7 +599,7 @@ describe('transcribeFile output registration', () => {
 			// the note's lines back by this record, so it says what the
 			// template wrote, not what the setting was, for every override.
 			const sidecar = makeSidecar(emptyTranscriptSection());
-			insertMock.mockReturnValue(true);
+			insertMock.mockResolvedValue(true);
 			const settingKey = `transcript${option.charAt(0).toUpperCase()}${option.slice(1)}`;
 			const settings = diarizedSettings({
 				transcriptDestination: 'note',
@@ -652,7 +652,7 @@ describe('transcribeFile output registration', () => {
 		// The sidecar is the general transcript ledger: an absent record must
 		// mean "no transcript", never "a transcript this feature ignored".
 		const sidecar = makeSidecar(emptyTranscriptSection());
-		insertMock.mockReturnValue(true);
+		insertMock.mockResolvedValue(true);
 		const settings = diarizedSettings({
 			transcriptDestination: 'note',
 			transcriptionDiarize: false,
@@ -674,9 +674,8 @@ describe('transcribeFile output registration', () => {
 
 	it('registers nothing when no output was written', async () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
-		insertMock.mockReturnValue(false);
+		insertMock.mockResolvedValue(false);
 		const settings = diarizedSettings({ transcriptDestination: 'note' });
-		writeFileMock.mockResolvedValue(null);
 		await transcribeFile(
 			makeApp(),
 			() => settings,
@@ -692,7 +691,7 @@ describe('transcribeFile output registration', () => {
 	it('does not fail the run when output registration throws', async () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
 		sidecar.recordNoteOutput.mockRejectedValue(new Error('disk full'));
-		insertMock.mockReturnValue(true);
+		insertMock.mockResolvedValue(true);
 		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const settings = diarizedSettings({ transcriptDestination: 'note' });
 		await expect(
@@ -760,10 +759,10 @@ describe('a run that translates the transcript', () => {
 	}
 
 	it('writes the original and the translation as two files', async () => {
-		writeFileMock.mockImplementation((_a, _f, _t, _fmt, language: string) =>
-			Promise.resolve({
-				path: language ? `rec.${language}.srt` : 'rec.srt',
-			}),
+		writeFileMock.mockImplementation((_a, _f, _t, _fmt, language) =>
+			Promise.resolve(
+				createFile(language ? `rec.${language}.srt` : 'rec.srt'),
+			),
 		);
 
 		await runTranslating();
@@ -775,7 +774,7 @@ describe('a run that translates the transcript', () => {
 	});
 
 	it('keeps the timings of the original on the translated segments', async () => {
-		writeFileMock.mockResolvedValue({ path: 'rec.srt' });
+		writeFileMock.mockResolvedValue(createFile('rec.srt'));
 
 		await runTranslating();
 
@@ -797,10 +796,10 @@ describe('a run that translates the transcript', () => {
 	});
 
 	it('records the translation under the language it was written in', async () => {
-		writeFileMock.mockImplementation((_a, _f, _t, _fmt, language: string) =>
-			Promise.resolve({
-				path: language ? `rec.${language}.srt` : 'rec.srt',
-			}),
+		writeFileMock.mockImplementation((_a, _f, _t, _fmt, language) =>
+			Promise.resolve(
+				createFile(language ? `rec.${language}.srt` : 'rec.srt'),
+			),
 		);
 
 		const sidecar = await runTranslating();
@@ -819,8 +818,8 @@ describe('a run that translates the transcript', () => {
 	});
 
 	it('inserts both documents under one heading in the note', async () => {
-		insertMock.mockReturnValue(true);
-		writeFileMock.mockResolvedValue({ path: 'rec.srt' });
+		insertMock.mockResolvedValue(true);
+		writeFileMock.mockResolvedValue(createFile('rec.srt'));
 
 		await runTranslating({ transcriptDestination: 'note' });
 
@@ -834,7 +833,7 @@ describe('a run that translates the transcript', () => {
 		{ task: 'translate' as const, label: 'Translating with LLM...' },
 		{ task: 'cleanup' as const, label: 'Post-processing with LLM...' },
 	])('says it is running the $task pass', async ({ task, label }) => {
-		writeFileMock.mockResolvedValue({ path: 'rec.srt' });
+		writeFileMock.mockResolvedValue(createFile('rec.srt'));
 		const onProgress = jest.fn();
 		const settings = diarizedSettings({
 			transcriptDestination: 'file',
@@ -861,7 +860,7 @@ describe('a run that translates the transcript', () => {
 	});
 
 	it('writes one file for a run that was not asked to translate', async () => {
-		writeFileMock.mockResolvedValue({ path: 'rec.srt' });
+		writeFileMock.mockResolvedValue(createFile('rec.srt'));
 
 		await runTranslating({ llmPostProcessEnabled: false });
 
@@ -874,7 +873,7 @@ describe('a run that translates the transcript', () => {
 describe('recording what a run could not transcribe', () => {
 	it('records the parts that failed, with the bounds to ask for again', async () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
-		writeFileMock.mockResolvedValue({ path: 'rec.json' });
+		writeFileMock.mockResolvedValue(createFile('rec.json'));
 		const failing = fakeProvider({
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 			transcribe: { segments: [{ start: 0, end: 1, text: 'hi' }] },
@@ -901,7 +900,7 @@ describe('recording what a run could not transcribe', () => {
 		});
 		const sidecar = makeSidecar(emptyTranscriptSection());
 		sidecar.setFailedParts.mockRejectedValue(new Error('sidecar locked'));
-		writeFileMock.mockResolvedValue({ path: 'rec.json' });
+		writeFileMock.mockResolvedValue(createFile('rec.json'));
 
 		const result = await transcribeFile(
 			makeApp(),

@@ -26,6 +26,7 @@ import {
 	stubAudioStreams,
 	type MockMediaRecorder,
 	type MutableTarget,
+	installReadBackRecorder,
 } from '../helpers/recordingManagerTestKit';
 import {
 	setPlatform,
@@ -34,6 +35,8 @@ import {
 } from '../helpers/platform';
 import { flushMicrotasks } from '../helpers/async';
 import { Notice } from 'obsidian';
+import { createFile } from '../helpers/createApp';
+import { noticeMessages } from '../mocks/obsidian';
 import { internalsOf } from '../helpers/doubles';
 import { PcmStreamRecorder } from 'src/recording/PcmStreamRecorder';
 import { WAV_PCM_WARNING_BYTES } from 'src/audio/WavEncoder';
@@ -87,13 +90,7 @@ describe('RecordingManager', () => {
 		it('writes chunks as segment files on desktop', async () => {
 			useDesktopPlatform();
 
-			const mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			const mockMediaRecorder = installReadBackRecorder(mockApp);
 
 			await manager.startRecording();
 
@@ -113,12 +110,7 @@ describe('RecordingManager', () => {
 		it('rotates the recorder at the mobile size boundary and writes a converted part', async () => {
 			useMobilePlatform();
 
-			const mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			const mockMediaRecorder = installReadBackRecorder(mockApp);
 
 			await manager.startRecording();
 
@@ -165,13 +157,7 @@ describe('RecordingManager', () => {
 		it('buffers multiple chunks into a single segment file and clean up after finalization', async () => {
 			useDesktopPlatform();
 
-			const mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			const mockMediaRecorder = installReadBackRecorder(mockApp);
 
 			await manager.startRecording();
 
@@ -240,25 +226,24 @@ describe('RecordingManager', () => {
 			useDesktopPlatform();
 		});
 
-		const getWriteFailureNotices = (): unknown[][] => {
-			return (Notice as jest.Mock).mock.calls.filter((call) =>
-				String(call[0]).includes('Failed to write recording data'),
+		const getWriteFailureNotices = (): string[] =>
+			noticeMessages().filter((message) =>
+				message.includes('Failed to write recording data'),
 			);
-		};
 
 		const getTarget = (index: number): MutableTarget =>
 			getChunkTarget(manager, index);
 
 		it('keeps the chain alive and retry after a failed flush', async () => {
 			const recorder = createDesktopRecorder();
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 
 			await manager.startRecording();
 			const target = getTarget(0);
 
-			const writeBinary = mockApp.vault.adapter.writeBinary as jest.Mock;
+			const writeBinary = jest.mocked(mockApp.vault.adapter.writeBinary);
 			writeBinary
 				.mockRejectedValueOnce(new Error('disk full'))
 				.mockRejectedValueOnce(new Error('disk full'));
@@ -307,7 +292,7 @@ describe('RecordingManager', () => {
 			await manager.startRecording();
 			const target = getTarget(0);
 
-			const writeBinary = mockApp.vault.adapter.writeBinary as jest.Mock;
+			const writeBinary = jest.mocked(mockApp.vault.adapter.writeBinary);
 			const sendChunk = (): void => {
 				target.bufferedBytes = 50 * 1024 * 1024 - 1;
 				recorder.ondataavailable?.({
@@ -358,14 +343,14 @@ describe('RecordingManager', () => {
 				statusChangeCallback,
 			);
 
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3, 4]).buffer,
 			);
 
 			await manager.startRecording();
 			const target = getTarget(0);
 
-			const writeBinary = mockApp.vault.adapter.writeBinary as jest.Mock;
+			const writeBinary = jest.mocked(mockApp.vault.adapter.writeBinary);
 			writeBinary.mockRejectedValueOnce(new Error('disk full'));
 
 			const sendPcm = (): void => {
@@ -487,7 +472,7 @@ describe('RecordingManager', () => {
 
 			stubAudioStreams();
 
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 		});
@@ -525,9 +510,9 @@ describe('RecordingManager', () => {
 		});
 
 		/** Notices about the recording running out of WAV container. */
-		const getCeilingNotices = (): unknown[][] =>
-			(Notice as jest.Mock).mock.calls.filter((call) =>
-				String(call[0]).includes('approaching the 4 GB limit'),
+		const getCeilingNotices = (): string[] =>
+			noticeMessages().filter((message) =>
+				message.includes('approaching the 4 GB limit'),
 			);
 
 		/**
@@ -656,11 +641,11 @@ describe('RecordingManager', () => {
 			pcmChunkCallback()(new ArrayBuffer(6_000_000));
 			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
 
-			const partCalls = (
-				mockApp.vault.adapter.rename as jest.Mock
-			).mock.calls.filter((call: unknown[]) =>
-				/-part\d+\.wav$/.test(String(call[1])),
-			);
+			const partCalls = jest
+				.mocked(mockApp.vault.adapter.rename)
+				.mock.calls.filter((call: unknown[]) =>
+					/-part\d+\.wav$/.test(String(call[1])),
+				);
 			expect(partCalls).toHaveLength(0);
 		});
 
@@ -715,7 +700,7 @@ describe('RecordingManager', () => {
 				splitChunkMinutes: 1,
 			});
 			// Segment removal fails after the part file was assembled
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 
@@ -756,11 +741,11 @@ describe('RecordingManager', () => {
 			});
 			await manager.stopRecording({ untilSaved: true });
 
-			const residualCall = (
-				mockApp.vault.adapter.rename as jest.Mock
-			).mock.calls.find((call: unknown[]) =>
-				/-part2\.wav$/.test(String(call[1])),
-			);
+			const residualCall = jest
+				.mocked(mockApp.vault.adapter.rename)
+				.mock.calls.find((call: unknown[]) =>
+					/-part2\.wav$/.test(String(call[1])),
+				);
 			expect(residualCall).toBeDefined();
 			expect(String(residualCall?.[1])).toContain('recording-');
 			expect(String(residualCall?.[1])).not.toContain('changed-');
@@ -858,7 +843,7 @@ describe('RecordingManager', () => {
 		it('keeps recording when part finalization fails', async () => {
 			startOneMinuteSplitClock();
 			// Fail only the final part write; segment (.tmp) writes succeed
-			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockImplementation(
 				(path: string) =>
 					TEMPORARY_NAME.test(path)
 						? Promise.reject(new Error('disk full'))
@@ -894,7 +879,7 @@ describe('RecordingManager', () => {
 				splitChunkMinutes: 1,
 			});
 			// Fail only the PCM segment write that backs the part assembly
-			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockImplementation(
 				(path: string) =>
 					path.includes('-pcm-part')
 						? Promise.reject(new Error('disk full'))
@@ -925,7 +910,7 @@ describe('RecordingManager', () => {
 			expect(target.partPcmBytes).toBe(0);
 
 			// Disk recovers: the preserved audio must reach the final file
-			(mockApp.vault.adapter.writeBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockResolvedValue(
 				undefined,
 			);
 			await manager.stopRecording({ untilSaved: true });
@@ -934,11 +919,11 @@ describe('RecordingManager', () => {
 				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/\.wav$/),
 			);
-			const partWavCalls = (
-				mockApp.vault.adapter.rename as jest.Mock
-			).mock.calls.filter((call: unknown[]) =>
-				/-part\d+\.wav$/.test(String(call[1])),
-			);
+			const partWavCalls = jest
+				.mocked(mockApp.vault.adapter.rename)
+				.mock.calls.filter((call: unknown[]) =>
+					/-part\d+\.wav$/.test(String(call[1])),
+				);
 			expect(partWavCalls).toHaveLength(0);
 		});
 
@@ -951,7 +936,7 @@ describe('RecordingManager', () => {
 				callLog.push('recorder-created');
 				return mockMediaRecorder;
 			});
-			(mockApp.vault.adapter.rename as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.rename).mockImplementation(
 				(_from: string, path: string) => {
 					if (/-part1\.webm$/.test(path)) {
 						callLog.push('part-file-written');
@@ -1102,11 +1087,11 @@ describe('RecordingManager', () => {
 				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
 			);
-			const oggCalls = (
-				mockApp.vault.adapter.rename as jest.Mock
-			).mock.calls.filter((call: unknown[]) =>
-				String(call[1]).endsWith('.ogg'),
-			);
+			const oggCalls = jest
+				.mocked(mockApp.vault.adapter.rename)
+				.mock.calls.filter((call: unknown[]) =>
+					String(call[1]).endsWith('.ogg'),
+				);
 			expect(oggCalls).toHaveLength(0);
 		});
 
@@ -1129,16 +1114,18 @@ describe('RecordingManager', () => {
 			const secondStop = manager.stopRecording({ untilSaved: true });
 			await Promise.all([firstStop, secondStop]);
 
-			const stopNotices = (Notice as jest.Mock).mock.calls.filter(
-				(call: unknown[]) => call[0] === 'Recording stopped',
-			);
+			const stopNotices = jest
+				.mocked(Notice)
+				.mock.calls.filter(
+					(call: unknown[]) => call[0] === 'Recording stopped',
+				);
 			expect(stopNotices).toHaveLength(1);
 			// Exactly one final track file write (segments end in .tmp)
-			const finalWrites = (
-				mockApp.vault.adapter.rename as jest.Mock
-			).mock.calls.filter((call: unknown[]) =>
-				/\.webm$/.test(String(call[1])),
-			);
+			const finalWrites = jest
+				.mocked(mockApp.vault.adapter.rename)
+				.mock.calls.filter((call: unknown[]) =>
+					/\.webm$/.test(String(call[1])),
+				);
 			expect(finalWrites).toHaveLength(1);
 		});
 
@@ -1151,7 +1138,7 @@ describe('RecordingManager', () => {
 			const flushGate = new Promise<void>((resolve) => {
 				releaseFlush = resolve;
 			});
-			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockImplementation(
 				(path: string) =>
 					path.endsWith('.tmp') ? flushGate : Promise.resolve(),
 			);

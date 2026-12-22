@@ -791,9 +791,9 @@ describe('EnhancedPlayerRegistrar vault rename/delete wiring', () => {
 describe('EnhancedPlayerRegistrar timecode links', () => {
 	/** Returns the document click handler the registrar installed on register. */
 	function clickHandler(_plugin: Plugin): (event: MouseEvent) => void {
-		const call = (
-			registerDomEventOnAllWindows as jest.Mock
-		).mock.calls.find((args: unknown[]) => args[2] === 'click');
+		const call = jest
+			.mocked(registerDomEventOnAllWindows)
+			.mock.calls.find((args: unknown[]) => args[2] === 'click');
 		if (!call) {
 			throw new Error('Expected a click handler registration');
 		}
@@ -1420,9 +1420,9 @@ describe('EnhancedPlayerRegistrar probing a file it already knows', () => {
 describe('EnhancedPlayerRegistrar timecode links that go nowhere', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
-		const call = (
-			registerDomEventOnAllWindows as jest.Mock
-		).mock.calls.find((args: unknown[]) => args[2] === 'click');
+		const call = jest
+			.mocked(registerDomEventOnAllWindows)
+			.mock.calls.find((args: unknown[]) => args[2] === 'click');
 		if (!call) {
 			throw new Error('Expected a click handler registration');
 		}
@@ -1488,9 +1488,9 @@ describe('EnhancedPlayerRegistrar handing playback between surfaces', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
 		return at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
 	}
@@ -1579,9 +1579,9 @@ describe('EnhancedPlayerRegistrar resolving a Live Preview link', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
 		return at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
 	}
@@ -1691,9 +1691,9 @@ describe('EnhancedPlayerRegistrar forgetting a finished playback', () => {
 			.mockReturnValueOnce(partial<DetachedPlayback>(second));
 		setup(true);
 		const click = at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
 		const anchor = document.createElement('a');

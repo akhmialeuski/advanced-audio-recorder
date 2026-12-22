@@ -15,7 +15,7 @@ import {
 } from 'src/settings/settingsSchema';
 import type { App } from 'obsidian';
 import { at, defined } from '../helpers/assertions';
-import { Notice } from 'obsidian';
+import { noticeMessages } from '../mocks/obsidian';
 import { WAV_HEADER_BYTES } from '../mocks/modules/wavEncoder';
 import {
 	countingAdapter,
@@ -79,10 +79,6 @@ describe('RecordingFinalizer', () => {
 	let mockSettings: AudioRecorderSettings;
 	let onProgress: jest.Mock;
 	let consoleErrorSpy: jest.SpyInstance;
-
-	const getNotices = (): string[] => {
-		return (Notice as jest.Mock).mock.calls.map((call) => String(call[0]));
-	};
 
 	const buildFinalizer = (
 		session: RecordingSessionConfig,
@@ -245,9 +241,11 @@ describe('RecordingFinalizer', () => {
 				{ allowRemux: true, workerClient: null },
 			);
 			// The encoder progress callback maps into the 40-60% band
-			const progressCallback = (convertBlobToFormatBuffer as jest.Mock)
-				.mock.calls[0][3] as (percent: number) => void;
-			progressCallback(50);
+			const progressCallback = at(
+				jest.mocked(convertBlobToFormatBuffer).mock.calls,
+				0,
+			)[3];
+			defined(progressCallback)(50);
 			expect(onProgress).toHaveBeenCalledWith({
 				percent: 50,
 				description: 'Encoding audio...',
@@ -255,7 +253,7 @@ describe('RecordingFinalizer', () => {
 		});
 
 		it('keeps the final file and notify when segment cleanup fails', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 			jest.spyOn(console, 'warn').mockImplementation();
@@ -266,11 +264,9 @@ describe('RecordingFinalizer', () => {
 			);
 
 			expect(result).toBe('final.webm');
-			expect(
-				getNotices().some((message) =>
-					message.includes('temporary files could not be removed'),
-				),
-			).toBe(true);
+			expect(noticeMessages()).toContainEqual(
+				expect.stringContaining('temporary files could not be removed'),
+			);
 		});
 	});
 
@@ -337,7 +333,7 @@ describe('RecordingFinalizer', () => {
 		});
 
 		it('keeps the file and notify when segment removal fails', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 			jest.spyOn(console, 'warn').mockImplementation();
@@ -351,11 +347,9 @@ describe('RecordingFinalizer', () => {
 				expect.stringMatching(TEMPORARY_NAME),
 				'/final.wav',
 			);
-			expect(
-				getNotices().some((message) =>
-					message.includes('temporary files could not be removed'),
-				),
-			).toBe(true);
+			expect(noticeMessages()).toContainEqual(
+				expect.stringContaining('temporary files could not be removed'),
+			);
 		});
 	});
 
@@ -377,11 +371,9 @@ describe('RecordingFinalizer', () => {
 				null,
 				mockApp,
 			);
-			expect(
-				getNotices().some((message) =>
-					message.includes('Saved 2 audio file(s)'),
-				),
-			).toBe(true);
+			expect(noticeMessages()).toContainEqual(
+				expect.stringContaining('Saved 2 audio file(s)'),
+			);
 		});
 
 		it('reports when no audio data was recorded', async () => {
@@ -389,14 +381,14 @@ describe('RecordingFinalizer', () => {
 
 			await finalizer.saveRecording([createTarget()], null);
 
-			expect(getNotices()).toContain('No audio data recorded');
+			expect(noticeMessages()).toContain('No audio data recorded');
 		});
 
 		it('returns the audio paths and the note the links landed in', async () => {
 			// The post-save hook (transcribe-on-save) targets this note, so the
 			// path inserted into must be threaded back out of saveRecording.
 			buildFinalizer(createSession({ outputMode: 'multiple' }));
-			(insertFileLinks as jest.Mock).mockReturnValue('notes/daily.md');
+			jest.mocked(insertFileLinks).mockResolvedValue('notes/daily.md');
 			const targets = [
 				createTarget({ segmentPaths: ['a-part1.webm.tmp'] }),
 			];
@@ -545,11 +537,9 @@ describe('RecordingFinalizer', () => {
 
 			await finalizer.saveRecording(targets, null);
 
-			expect(
-				getNotices().some((message) =>
-					message.includes('saved as .wav'),
-				),
-			).toBe(true);
+			expect(noticeMessages()).toContainEqual(
+				expect.stringContaining('saved as .wav'),
+			);
 			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
 				expect.stringMatching(
 					/recording-multitrack-2026-01-01T00-00-00-000Z\.wav$/,
@@ -632,7 +622,7 @@ describe('RecordingFinalizer', () => {
 		});
 
 		it('falls back to the Web Audio mix when streaming is not possible', async () => {
-			(canStreamMix as jest.Mock).mockReturnValueOnce(false);
+			jest.mocked(canStreamMix).mockReturnValueOnce(false);
 			buildFinalizer(
 				createSession({
 					isWavPcm: true,
@@ -818,7 +808,7 @@ describe('RecordingFinalizer', () => {
 		});
 
 		it('keeps the merged file when cleanup fails', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 			jest.spyOn(console, 'warn').mockImplementation();
@@ -837,13 +827,13 @@ describe('RecordingFinalizer', () => {
 				expect.stringMatching(/multitrack/),
 			);
 			expect(
-				getNotices().some((notice) =>
+				noticeMessages().some((notice) =>
 					notice.startsWith(
 						'Recording saved, but temporary files could not be removed:',
 					),
 				),
 			).toBe(true);
-			expect(getNotices()).toContain('Saved 1 audio file(s)');
+			expect(noticeMessages()).toContain('Saved 1 audio file(s)');
 			expect(consoleErrorSpy).toHaveBeenCalledWith(
 				expect.stringContaining(
 					'Temporary segment files could not be removed',
@@ -908,7 +898,7 @@ describe('RecordingFinalizer', () => {
 			await finalizer.saveRecording(targets, null);
 
 			expect(
-				getNotices().some(
+				noticeMessages().some(
 					(notice) =>
 						notice.includes('recording-Stereo-stamp') &&
 						notice.includes('cannot exceed 4 GB'),

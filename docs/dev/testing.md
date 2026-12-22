@@ -116,6 +116,17 @@ this were passing against a `Setting` that rendered nothing. Extend the shared
 mock instead (§9), or spread it and swap one export the way
 `tests/mocks/modules/obsidianWithCapturingSetting.ts` does.
 
+**A stub answers what the real thing can.** Reach a mocked function through
+`jest.mocked(fn)`, never `fn as jest.Mock`: the cast erases the signature, and a
+stub answering what the function never would compiles. Vault doubles whose
+`createBinary` resolved to nothing had the split's cleanup tested on a branch
+the app hardly ever takes. `jest/prefer-jest-mocked` refuses the cast. When the
+type check then refuses a stub, the stub is what is wrong: build the answer with
+`createFile`, `createMarkdownView` or `noteReferences`
+(`tests/helpers/createApp.ts`), and take a menu handler from `menuHandler`
+(`tests/helpers/obsidianMock.ts`), because `Workspace.on` is overloaded and a
+spy's calls carry one overload only.
+
 Timers, randomness, and platform are switched through helpers, never by
 assignment: `tests/helpers/async.ts` (`tick`, `waitFor`),
 `tests/helpers/platform.ts` (`useMobilePlatform`), `jest.spyOn(Math, 'random')`.

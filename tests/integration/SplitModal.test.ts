@@ -73,8 +73,8 @@ import {
 import { noticeInitialText, noticeInstances } from '../mocks/obsidian';
 import { el } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
-import { internalsOf } from '../helpers/doubles';
-import { createMockApp } from '../helpers/createApp';
+import { internalsOf, partial } from '../helpers/doubles';
+import { createFile, createMockApp } from '../helpers/createApp';
 import { addObsidianDomExtensions } from '../mocks/domExtensions';
 import type { PlayerMarker } from 'src/markers/markerModel';
 import { defined } from '../helpers/assertions';
@@ -182,9 +182,9 @@ describe('SplitModal', () => {
 		// clearMocks wipes recorded calls but keeps return values, so a test
 		// that makes a format unencodable would otherwise leave every later
 		// test taking the WAV fallback. Re-seed the module default per test.
-		(
+		jest.mocked(
 			jest.requireMock('src/audio/AudioEncoder')
-				.isOfflineEncodingSupported as jest.Mock
+				.isOfflineEncodingSupported,
 		).mockReturnValue(true);
 		capturedSettings.length = 0;
 
@@ -215,6 +215,21 @@ describe('SplitModal', () => {
 
 		progressEl = addObsidianDomExtensions(document.createElement('div'));
 	});
+
+	const FIRST_PART = 'Recordings/recording-part1.wav';
+
+	/** What a write answers that left no TFile in the vault's index. */
+	const unindexedPart = (): TFile => partial<TFile>({ path: FIRST_PART });
+
+	/**
+	 * Lets the first part be written and refuses the second.
+	 * @param first - What writing the first part answers
+	 */
+	function fillDiskAfter(first: TFile): void {
+		jest.mocked(mockApp.vault.createBinary)
+			.mockResolvedValueOnce(first)
+			.mockRejectedValueOnce(new Error('disk full'));
+	}
 
 	it('instantiates with defaults from settings', () => {
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -261,7 +276,7 @@ describe('SplitModal', () => {
 	});
 
 	it('shows the WAV extension in the example when encoding falls back', () => {
-		(isOfflineEncodingSupported as jest.Mock).mockReturnValue(false);
+		jest.mocked(isOfflineEncodingSupported).mockReturnValue(false);
 		configureFile('recording.webm', 'webm');
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 		modal.onOpen();
@@ -269,14 +284,14 @@ describe('SplitModal', () => {
 		expect(renderedDescriptions()).toContainEqual(
 			expect.stringContaining('"recording-part1.wav"'),
 		);
-		(isOfflineEncodingSupported as jest.Mock).mockReturnValue(true);
+		jest.mocked(isOfflineEncodingSupported).mockReturnValue(true);
 	});
 
 	it('clears the progress text when aborting on a collision', async () => {
-		(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+		jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 			buildTestWav(1, 1000, 250000),
 		);
-		(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(true);
+		jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(true);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 
 		await internals(modal).runSplit(progressEl);
@@ -289,7 +304,7 @@ describe('SplitModal', () => {
 
 	it('keeps reporting progress in a notice when the modal closes mid-split', async () => {
 		let resolveRead!: (bytes: ArrayBuffer) => void;
-		(mockApp.vault.readBinary as jest.Mock).mockReturnValue(
+		jest.mocked(mockApp.vault.readBinary).mockReturnValue(
 			new Promise<ArrayBuffer>((resolve) => {
 				resolveRead = resolve;
 			}),
@@ -320,13 +335,13 @@ describe('SplitModal', () => {
 	});
 
 	it('trashes the parts written so far when the notice of a closed dialog cancels the split', async () => {
-		(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+		jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 			buildTestWav(1, 1000, 250000),
 		);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 		// Pulled once the first part is on disk, from the notice the closed
 		// dialog left behind.
-		(mockApp.vault.createBinary as jest.Mock).mockImplementation(
+		jest.mocked(mockApp.vault.createBinary).mockImplementation(
 			(path: string) => {
 				const notice = at(noticeInstances, 0);
 				el(
@@ -449,7 +464,7 @@ describe('SplitModal', () => {
 	// press can still arrive, from the keyboard or a click queued before the
 	// repaint, so the dialog frame's exclusive run is what guarantees one.
 	it('runs the split when the split button is clicked, once however often it is pressed', async () => {
-		(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+		jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 			buildTestWav(1, 1000, 250000),
 		);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -476,7 +491,7 @@ describe('SplitModal', () => {
 	});
 
 	it('stops the split from its own Cancel button and offers it only while it runs', async () => {
-		(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+		jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 			buildTestWav(1, 1000, 250000),
 		);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -490,7 +505,7 @@ describe('SplitModal', () => {
 		const cancelEl = defined(cancel.buttonEl);
 		expect(cancelEl.style.display).toBe('none');
 		// Pressed once the first part is on disk
-		(mockApp.vault.createBinary as jest.Mock).mockImplementation(
+		jest.mocked(mockApp.vault.createBinary).mockImplementation(
 			(path: string) => {
 				expect(cancelEl.style.display).not.toBe('none');
 				void cancel.click();
@@ -517,7 +532,7 @@ describe('SplitModal', () => {
 	describe('WAV fast path', () => {
 		beforeEach(() => {
 			// 1000 Hz mono 16-bit: byteRate 2000 B/s; 1-minute part = 120000 B
-			(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 				buildTestWav(1, 1000, 250000),
 			);
 		});
@@ -529,9 +544,9 @@ describe('SplitModal', () => {
 
 			expect(decodeAudioBlob).not.toHaveBeenCalled();
 			expect(mockApp.vault.createBinary).toHaveBeenCalledTimes(3);
-			const paths = (
-				mockApp.vault.createBinary as jest.Mock
-			).mock.calls.map((call: unknown[]) => call[0]);
+			const paths = jest
+				.mocked(mockApp.vault.createBinary)
+				.mock.calls.map((call: unknown[]) => call[0]);
 			expect(paths).toEqual([
 				'Recordings/recording-part1.wav',
 				'Recordings/recording-part2.wav',
@@ -544,7 +559,7 @@ describe('SplitModal', () => {
 
 			await internals(modal).runSplit(progressEl);
 
-			const calls = (mockApp.vault.createBinary as jest.Mock).mock
+			const calls = jest.mocked(mockApp.vault.createBinary).mock
 				.calls as [string, ArrayBuffer][];
 			const firstPart = at(calls, 0)[1];
 			const lastPart = at(calls, 2)[1];
@@ -574,16 +589,18 @@ describe('SplitModal', () => {
 				]),
 				'replace',
 			);
-			const partFiles = (updateLinksInVault as jest.Mock).mock
-				.calls[0][2] as unknown[];
+			const partFiles = at(
+				jest.mocked(updateLinksInVault).mock.calls,
+				0,
+			)[2];
 			expect(partFiles).toHaveLength(3);
 			expect(partFiles.every((file) => file instanceof TFile)).toBe(true);
 		});
 
 		it('passes only TFile results from createBinary to the link updater', async () => {
 			// Simulate an adapter that does not resolve to a TFile
-			(mockApp.vault.createBinary as jest.Mock).mockResolvedValue(
-				undefined,
+			jest.mocked(mockApp.vault.createBinary).mockResolvedValue(
+				unindexedPart(),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 
@@ -624,10 +641,10 @@ describe('SplitModal', () => {
 				mockFile,
 			);
 			const lastWriteOrder = Math.max(
-				...(mockApp.vault.createBinary as jest.Mock).mock
+				...jest.mocked(mockApp.vault.createBinary).mock
 					.invocationCallOrder,
 			);
-			const trashOrder = (mockApp.fileManager.trashFile as jest.Mock).mock
+			const trashOrder = jest.mocked(mockApp.fileManager.trashFile).mock
 				.invocationCallOrder[0];
 			expect(trashOrder).toBeGreaterThan(lastWriteOrder);
 		});
@@ -651,9 +668,9 @@ describe('SplitModal', () => {
 
 			await internals(modal).runSplit(progressEl);
 
-			const paths = (
-				mockApp.vault.createBinary as jest.Mock
-			).mock.calls.map((call: unknown[]) => call[0]);
+			const paths = jest
+				.mocked(mockApp.vault.createBinary)
+				.mock.calls.map((call: unknown[]) => call[0]);
 			expect(paths).toEqual([
 				'Recordings/recording-part1.wav',
 				'Recordings/recording-part2.wav',
@@ -674,7 +691,7 @@ describe('SplitModal', () => {
 
 		it('clamps an oversized part duration down to 180 minutes', async () => {
 			// 10 Hz mono 16-bit: byteRate 20 B/s; a 180-minute part = 216000 B
-			(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 				buildTestWav(1, 10, 250000),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -684,14 +701,14 @@ describe('SplitModal', () => {
 
 			// Unclamped 10000-minute parts would exceed the file and abort
 			expect(mockApp.vault.createBinary).toHaveBeenCalledTimes(2);
-			const calls = (mockApp.vault.createBinary as jest.Mock).mock
+			const calls = jest.mocked(mockApp.vault.createBinary).mock
 				.calls as [string, ArrayBuffer][];
 			expect(at(calls, 0)[1].byteLength).toBe(WAV_HEADER_SIZE + 216000);
 			expect(at(calls, 1)[1].byteLength).toBe(WAV_HEADER_SIZE + 34000);
 		});
 
 		it('aborts when a target part file already exists', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.exists).mockImplementation(
 				(path: string) =>
 					Promise.resolve(path === 'Recordings/recording-part2.wav'),
 			);
@@ -706,7 +723,7 @@ describe('SplitModal', () => {
 		});
 
 		it('aborts when the file is shorter than one part', async () => {
-			(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 				buildTestWav(1, 1000, 60000),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -719,10 +736,22 @@ describe('SplitModal', () => {
 			);
 		});
 
-		it('removes written parts and keep the source when a write fails', async () => {
-			(mockApp.vault.createBinary as jest.Mock)
-				.mockResolvedValueOnce(undefined)
-				.mockRejectedValueOnce(new Error('disk full'));
+		it('sends the written parts to the trash and keeps the source when a write fails', async () => {
+			const written = createFile(FIRST_PART);
+			fillDiskAfter(written);
+			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
+			internals(modal).deleteSource = true;
+
+			await internals(modal).runSplit(progressEl);
+
+			expect(
+				jest.mocked(mockApp.fileManager.trashFile).mock.calls,
+			).toEqual([[written]]);
+			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
+		});
+
+		it('removes a written part the vault has no file for, and keeps the source, when a write fails', async () => {
+			fillDiskAfter(unindexedPart());
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 			internals(modal).deleteSource = true;
 
@@ -753,7 +782,7 @@ describe('SplitModal', () => {
 		});
 
 		it('stringifies non-Error failures', async () => {
-			(mockApp.vault.readBinary as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.readBinary).mockRejectedValue(
 				'raw failure',
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -764,7 +793,7 @@ describe('SplitModal', () => {
 		});
 
 		it('rolls back written parts by trashing them when a write fails', async () => {
-			(mockApp.vault.createBinary as jest.Mock)
+			jest.mocked(mockApp.vault.createBinary)
 				.mockImplementationOnce((path: string) =>
 					Promise.resolve(makePartFile(path)),
 				)
@@ -784,7 +813,7 @@ describe('SplitModal', () => {
 		});
 
 		it('reports partial success when updating links fails after parts are written', async () => {
-			(updateLinksInVault as jest.Mock).mockRejectedValueOnce(
+			jest.mocked(updateLinksInVault).mockRejectedValueOnce(
 				new Error('cache busy'),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -801,14 +830,16 @@ describe('SplitModal', () => {
 					'Parts were created, but updating links failed',
 				),
 			);
-			const totalFailures = (Notice as jest.Mock).mock.calls.filter(
-				(call: unknown[]) => String(call[0]).startsWith('Split failed'),
-			);
+			const totalFailures = jest
+				.mocked(Notice)
+				.mock.calls.filter((call: unknown[]) =>
+					String(call[0]).startsWith('Split failed'),
+				);
 			expect(totalFailures).toHaveLength(0);
 		});
 
 		it('reports partial success when deleting the source fails', async () => {
-			(mockApp.fileManager.trashFile as jest.Mock).mockRejectedValueOnce(
+			jest.mocked(mockApp.fileManager.trashFile).mockRejectedValueOnce(
 				new Error('locked'),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -822,7 +853,7 @@ describe('SplitModal', () => {
 		});
 
 		it('stringifies non-Error post-write failures', async () => {
-			(updateLinksInVault as jest.Mock).mockRejectedValueOnce(
+			jest.mocked(updateLinksInVault).mockRejectedValueOnce(
 				'raw link failure',
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -831,7 +862,7 @@ describe('SplitModal', () => {
 				expect.stringContaining('raw link failure'),
 			);
 
-			(mockApp.fileManager.trashFile as jest.Mock).mockRejectedValueOnce(
+			jest.mocked(mockApp.fileManager.trashFile).mockRejectedValueOnce(
 				'raw delete failure',
 			);
 			const second = new SplitModal(
@@ -847,7 +878,7 @@ describe('SplitModal', () => {
 		});
 
 		it('keeps the source when some links could not be updated', async () => {
-			(updateLinksInVault as jest.Mock).mockResolvedValueOnce({
+			jest.mocked(updateLinksInVault).mockResolvedValueOnce({
 				updatedNotes: 1,
 				skippedReferences: 2,
 				frontmatterReferences: 0,
@@ -864,7 +895,7 @@ describe('SplitModal', () => {
 		});
 
 		it('warns about frontmatter links that stay on the source', async () => {
-			(updateLinksInVault as jest.Mock).mockResolvedValueOnce({
+			jest.mocked(updateLinksInVault).mockResolvedValueOnce({
 				updatedNotes: 1,
 				skippedReferences: 0,
 				frontmatterReferences: 1,
@@ -881,10 +912,8 @@ describe('SplitModal', () => {
 		});
 
 		it('logs and continue when rollback of a written part fails', async () => {
-			(mockApp.vault.createBinary as jest.Mock)
-				.mockResolvedValueOnce(undefined)
-				.mockRejectedValueOnce(new Error('disk full'));
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			fillDiskAfter(unindexedPart());
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 			const consoleSpy = jest
@@ -904,11 +933,11 @@ describe('SplitModal', () => {
 	describe('compressed path', () => {
 		beforeEach(() => {
 			configureFile('recording.webm', 'webm');
-			(mockApp.vault.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
 				new ArrayBuffer(100),
 			);
 			// 150 s at 44100 Hz with 1-minute parts -> 3 parts
-			(decodeAudioBlob as jest.Mock).mockResolvedValue(
+			jest.mocked(decodeAudioBlob).mockResolvedValue(
 				createMockAudioBuffer(1, 150 * 44100, 44100),
 			);
 			(global as Record<string, unknown>).AudioBuffer = class {
@@ -943,9 +972,9 @@ describe('SplitModal', () => {
 				// The dialog's cancellation, which stops a part mid-encode.
 				expect.objectContaining({ signal: expect.any(AbortSignal) }),
 			);
-			const paths = (
-				mockApp.vault.createBinary as jest.Mock
-			).mock.calls.map((call: unknown[]) => call[0]);
+			const paths = jest
+				.mocked(mockApp.vault.createBinary)
+				.mock.calls.map((call: unknown[]) => call[0]);
 			expect(paths).toEqual([
 				'Recordings/recording-part1.webm',
 				'Recordings/recording-part2.webm',
@@ -954,7 +983,7 @@ describe('SplitModal', () => {
 		});
 
 		it('aborts when the audio is shorter than one part', async () => {
-			(decodeAudioBlob as jest.Mock).mockResolvedValue(
+			jest.mocked(decodeAudioBlob).mockResolvedValue(
 				createMockAudioBuffer(1, 30 * 44100, 44100),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
@@ -983,7 +1012,7 @@ describe('SplitModal', () => {
 		});
 
 		it('falls back to WAV when the source format cannot be encoded', async () => {
-			(isOfflineEncodingSupported as jest.Mock).mockReturnValue(false);
+			jest.mocked(isOfflineEncodingSupported).mockReturnValue(false);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 
 			await internals(modal).runSplit(progressEl);
@@ -994,9 +1023,9 @@ describe('SplitModal', () => {
 				undefined,
 				expect.objectContaining({ signal: expect.any(AbortSignal) }),
 			);
-			const paths = (
-				mockApp.vault.createBinary as jest.Mock
-			).mock.calls.map((call: unknown[]) => call[0]);
+			const paths = jest
+				.mocked(mockApp.vault.createBinary)
+				.mock.calls.map((call: unknown[]) => call[0]);
 			expect(paths[0]).toBe('Recordings/recording-part1.wav');
 			expect(Notice).toHaveBeenCalledWith(
 				expect.stringContaining('parts are saved as WAV'),
@@ -1004,7 +1033,7 @@ describe('SplitModal', () => {
 		});
 
 		it('reports errors from decoding', async () => {
-			(decodeAudioBlob as jest.Mock).mockRejectedValue(
+			jest.mocked(decodeAudioBlob).mockRejectedValue(
 				new Error('decode failed'),
 			);
 			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);

@@ -17,11 +17,10 @@ import {
 	createRecordingSut,
 	installRecordingMediaStubs,
 	makeFakeMarkerStore,
-	makeMediaRecorderDouble,
 	makeStatefulMarkerStore,
 	recordingManagerOver,
-	stubAudioStreams,
 	type MockMediaRecorder,
+	installReadBackRecorder,
 } from '../helpers/recordingManagerTestKit';
 import { flushMicrotasks } from '../helpers/async';
 import { Notice } from 'obsidian';
@@ -67,13 +66,7 @@ describe('RecordingManager', () => {
 		let mockMediaRecorder: MockMediaRecorder;
 
 		beforeEach(() => {
-			mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			mockMediaRecorder = installReadBackRecorder(mockApp);
 		});
 
 		const feedChunkAndStop = async (): Promise<void> => {

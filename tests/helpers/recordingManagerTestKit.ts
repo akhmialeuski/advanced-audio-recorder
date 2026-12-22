@@ -16,7 +16,7 @@ import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import type { PlayerMarker } from 'src/markers/markerModel';
 import type { TrackAudioSource } from 'src/recording/AudioStreamHandler';
 import { countingAdapter, storingAdapter } from './assembledFiles';
-import { createFile } from './createApp';
+import { createFile, createMockApp, type MockApp } from './createApp';
 import { partial } from './doubles';
 import type { PcmRecorderDouble } from '../mocks/modules/pcmStreamRecorder';
 
@@ -127,6 +127,10 @@ export const installRecordingMediaStubs = (): void => {
 		}));
 };
 
+/** A workspace with no note open, for the App doubles below. */
+const emptyWorkspace = (): MockApp['workspace'] =>
+	createMockApp().mock.workspace;
+
 /**
  * Builds the App double shared by the RecordingManager suites.
  * @returns A fresh mock App
@@ -140,7 +144,9 @@ export const createRecordingMockApp = (): App =>
 				...countingAdapter(),
 				remove: jest.fn().mockResolvedValue(undefined),
 			},
-			createBinary: jest.fn().mockResolvedValue(undefined),
+			createBinary: jest.fn((path: string) =>
+				Promise.resolve(createFile(path)),
+			),
 			createFolder: jest.fn().mockResolvedValue(undefined),
 			// createBinary indexes a file the moment it is written, so the
 			// saved recording is there when its link is generated.
@@ -150,10 +156,7 @@ export const createRecordingMockApp = (): App =>
 			// Obsidian's default link settings: a shortest-path wikilink.
 			generateMarkdownLink: jest.fn((file: TFile) => `[[${file.name}]]`),
 		},
-		workspace: {
-			getActiveViewOfType: jest.fn().mockReturnValue(null),
-			getActiveFile: jest.fn().mockReturnValue(null),
-		},
+		workspace: emptyWorkspace(),
 	}) as unknown as App;
 
 /** The vault contents a suite writes through and reads back. */
@@ -204,7 +207,7 @@ export function createVaultApp(files: VaultFiles): App {
 			},
 			createBinary: jest.fn((path: string, data: ArrayBuffer) => {
 				files.binary.set(path, data);
-				return Promise.resolve();
+				return Promise.resolve(createFile(path));
 			}),
 			createFolder: jest.fn().mockResolvedValue(undefined),
 			// Obsidian indexes every file of the vault, whatever its
@@ -219,10 +222,7 @@ export function createVaultApp(files: VaultFiles): App {
 					),
 			),
 		},
-		workspace: {
-			getActiveViewOfType: jest.fn().mockReturnValue(null),
-			getActiveFile: jest.fn().mockReturnValue(null),
-		},
+		workspace: emptyWorkspace(),
 	} as unknown as App;
 }
 
@@ -688,3 +688,18 @@ export const failNextPcmRecorderStop = (error: unknown): void => {
 	}>('src/recording/PcmStreamRecorder');
 	__failNextStop(error);
 };
+
+/**
+ * Puts a recorder on every stream, over an app that reads back three bytes for
+ * whatever segment was written.
+ * @param app - The app the recording is saved through
+ * @returns The recorder the next recording is made with
+ */
+export function installReadBackRecorder(app: App): MockMediaRecorder {
+	const recorder = makeMediaRecorderDouble();
+	stubAudioStreams();
+	jest.mocked(app.vault.adapter.readBinary).mockResolvedValue(
+		new Uint8Array([1, 2, 3]).buffer,
+	);
+	return recorder;
+}

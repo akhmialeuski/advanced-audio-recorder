@@ -16,7 +16,11 @@ import * as AudioFileAnalyzer from 'src/utils/AudioFileAnalyzer';
 import { at, defined } from '../helpers/assertions';
 import { noticeMessages } from '../mocks/obsidian';
 import { tick } from '../helpers/async';
-import { asMockMenu, partialPlugin } from '../helpers/obsidianMock';
+import {
+	asMockMenu,
+	menuHandler,
+	partialPlugin,
+} from '../helpers/obsidianMock';
 import { setPlayerEmbedActions } from 'src/player/playerEmbedActions';
 import type { PlayerEmbedActions } from 'src/player/playerEmbedActions';
 import {
@@ -30,17 +34,21 @@ import {
 	MetadataCache,
 	Vault,
 	FileManager,
-	MarkdownView,
 	TFolder,
+	WorkspaceLeaf,
 } from 'obsidian';
 import {
 	partial,
 	commonActionServices,
 	queueServicesDouble,
-	internalsOf,
 } from '../helpers/doubles';
 import { registeredMenus } from '../helpers/menuFamilies';
-import { createFile, createMockApp } from '../helpers/createApp';
+import {
+	createFile,
+	createMarkdownView,
+	createMockApp,
+	noteReferences,
+} from '../helpers/createApp';
 import {
 	mountLiveEditor,
 	rangeOf,
@@ -115,6 +123,17 @@ async function clickItem(menu: Menu, title: string): Promise<void> {
 	await tick();
 }
 
+/** The handler the player menu bound to right-clicks in every window. */
+function playerMenuHandler(): (event: MouseEvent) => void {
+	const bound: readonly unknown[][] = jest.mocked(
+		registerDomEventOnAllWindows,
+	).mock.calls;
+	const call = bound.find(([, , type]) => type === 'contextmenu');
+	return defined(call, 'contextmenu registration')[3] as (
+		event: MouseEvent,
+	) => void;
+}
+
 describe('ContextMenu', () => {
 	let contextMenu: ContextMenu;
 	let mockApp: App;
@@ -184,6 +203,30 @@ describe('ContextMenu', () => {
 		return new ContextMenu(mockPlugin, all, registry, families);
 	}
 
+	/**
+	 * Makes a note the active one, in editing mode.
+	 * @param path - Vault path of the note
+	 */
+	function showActiveNote(path: string): void {
+		jest.mocked(mockWorkspace.getActiveViewOfType).mockReturnValue(
+			createMarkdownView({ file: createFile(path) }),
+		);
+	}
+
+	/**
+	 * Opens one Markdown view on the given container, the only leaf there is.
+	 * @param containerEl - What the view renders into
+	 * @param file - The note it shows, or null for a view with none
+	 */
+	function showNoteIn(containerEl: HTMLElement, file: TFile | null): void {
+		const view = Object.assign(createMarkdownView({ file }), {
+			containerEl,
+		});
+		jest.mocked(mockWorkspace.iterateAllLeaves).mockImplementation((cb) => {
+			cb(partial<WorkspaceLeaf>({ view }));
+		});
+	}
+
 	function makeAudioFile(extension = 'mp3'): TFile {
 		const file = new TFile();
 		Object.defineProperty(file, 'extension', { value: extension });
@@ -216,14 +259,11 @@ describe('ContextMenu', () => {
 	});
 
 	describe('registerFileMenu', () => {
-		let fileMenuCallback: (menu: Menu, file: TFile) => void;
+		let fileMenuCallback: ReturnType<typeof menuHandler<'file-menu'>>;
 
 		beforeEach(() => {
 			contextMenu.register();
-			const call = (mockWorkspace.on as jest.Mock).mock.calls.find(
-				(c) => c[0] === 'file-menu',
-			);
-			fileMenuCallback = call[1];
+			fileMenuCallback = menuHandler(mockWorkspace, 'file-menu');
 		});
 
 		test.each(AUDIO_EXTENSIONS)(
@@ -231,7 +271,11 @@ describe('ContextMenu', () => {
 			(extension) => {
 				const menu = new Menu();
 
-				fileMenuCallback(menu, makeAudioFile(extension));
+				fileMenuCallback(
+					menu,
+					makeAudioFile(extension),
+					'file-explorer-context-menu',
+				);
 
 				expect(titlesOf(menu)).toContain('Delete recording');
 			},
@@ -240,25 +284,15 @@ describe('ContextMenu', () => {
 		it('removes the links of the note a link was right-clicked in', async () => {
 			const menu = new Menu();
 			const recording = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(recording);
-			(mockMetadataCache.getFileCache as jest.Mock).mockReturnValue({
-				embeds: [
-					{ link: 'audio.mp3', position: { start: { offset: 0 } } },
-				],
-			});
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue({
-				file: { path: 'Meetings/standup.md' },
-			});
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				recording,
+			);
+			jest.mocked(mockMetadataCache.getFileCache).mockReturnValue(
+				noteReferences('![[audio.mp3]]'),
+			);
+			showActiveNote('Meetings/standup.md');
 
-			(
-				fileMenuCallback as (
-					menu: Menu,
-					file: TFile,
-					source: string,
-				) => void
-			)(menu, recording, 'link-context-menu');
+			fileMenuCallback(menu, recording, 'link-context-menu');
 			await clickItem(menu, 'Delete recording & link to file');
 
 			expect(noticeMessages().join(' ')).toContain(
@@ -272,24 +306,11 @@ describe('ContextMenu', () => {
 				path: 'Meetings/standup.md',
 				extension: 'md',
 			}) as TFile;
-			const leaf = {
-				view: Object.assign(
-					Object.create(
-						internalsOf<{ prototype: object }>(MarkdownView)
-							.prototype,
-					),
-					{ file: note },
-				),
-			};
+			const leaf = partial<WorkspaceLeaf>({
+				view: createMarkdownView({ file: note }),
+			});
 
-			(
-				fileMenuCallback as (
-					menu: Menu,
-					file: TFile,
-					source: string,
-					leaf: unknown,
-				) => void
-			)(menu, makeAudioFile(), 'link-context-menu', leaf);
+			fileMenuCallback(menu, makeAudioFile(), 'link-context-menu', leaf);
 
 			expect(titlesOf(menu)).toContain('Delete recording & link to file');
 			expect(titlesOf(menu)).not.toContain('Delete recording');
@@ -298,7 +319,9 @@ describe('ContextMenu', () => {
 		it.each([
 			{
 				name: 'the active note when Obsidian names no leaf',
-				active: { file: { path: 'Meetings/standup.md' } },
+				active: createMarkdownView({
+					file: createFile('Meetings/standup.md'),
+				}),
 				offered: 'Delete recording & link to file',
 			},
 			{
@@ -308,17 +331,11 @@ describe('ContextMenu', () => {
 			},
 		])('takes a link right-clicked from $name', ({ active, offered }) => {
 			const menu = new Menu();
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue(
+			jest.mocked(mockWorkspace.getActiveViewOfType).mockReturnValue(
 				active,
 			);
 
-			(
-				fileMenuCallback as (
-					menu: Menu,
-					file: TFile,
-					source: string,
-				) => void
-			)(menu, makeAudioFile(), 'link-context-menu');
+			fileMenuCallback(menu, makeAudioFile(), 'link-context-menu');
 
 			// A link is reached through, note or not: never the plain delete.
 			expect(titlesOf(menu)).toContain(offered);
@@ -328,7 +345,11 @@ describe('ContextMenu', () => {
 		it('offers the full action set for an audio file (transcription off)', () => {
 			const menu = new Menu();
 
-			fileMenuCallback(menu, makeAudioFile());
+			fileMenuCallback(
+				menu,
+				makeAudioFile(),
+				'file-explorer-context-menu',
+			);
 
 			expect(titlesOf(menu)).toEqual([
 				'Audio file info',
@@ -370,11 +391,12 @@ describe('ContextMenu', () => {
 					},
 				},
 			).register();
-			const call = (mockWorkspace.on as jest.Mock).mock.calls
-				.filter((c) => c[0] === 'file-menu')
-				.at(-1);
 			const menu = new Menu();
-			(call?.[1] as (m: Menu, f: TFolder) => void)(menu, folder());
+			menuHandler(mockWorkspace, 'file-menu')(
+				menu,
+				folder(),
+				'file-explorer-context-menu',
+			);
 			return { menu, queueFolder };
 		}
 
@@ -422,7 +444,7 @@ describe('ContextMenu', () => {
 				info,
 			);
 
-			fileMenuCallback(menu, file);
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
 			await clickItem(menu, 'Audio file info');
 
 			expect(AudioFileAnalyzer.getAudioFileInfo).toHaveBeenCalledWith(
@@ -438,7 +460,11 @@ describe('ContextMenu', () => {
 				null,
 			);
 
-			fileMenuCallback(menu, makeAudioFile());
+			fileMenuCallback(
+				menu,
+				makeAudioFile(),
+				'file-explorer-context-menu',
+			);
 			await clickItem(menu, 'Audio file info');
 
 			expect(jest.mocked(AudioFileInfoModal)).not.toHaveBeenCalled();
@@ -449,8 +475,8 @@ describe('ContextMenu', () => {
 			const file = makeAudioFile();
 
 			// Simulate both editor-menu and file-menu firing for the same Menu
-			fileMenuCallback(menu, file);
-			fileMenuCallback(menu, file);
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
 
 			const titles = titlesOf(menu);
 			expect(titles.filter((t) => t === 'Audio file info')).toHaveLength(
@@ -465,7 +491,7 @@ describe('ContextMenu', () => {
 			const menu = new Menu();
 			const file = makeAudioFile();
 
-			fileMenuCallback(menu, file);
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
 			await clickItem(menu, 'Split audio into parts');
 
 			expect(jest.mocked(SplitModal)).toHaveBeenCalledWith(
@@ -478,10 +504,7 @@ describe('ContextMenu', () => {
 			);
 			// Every dialog takes an accessor rather than a snapshot, so it reads
 			// the settings that are current when it opens.
-			const getSettings = at(
-				(SplitModal as jest.Mock).mock.calls,
-				0,
-			)[2] as () => AudioRecorderSettings;
+			const getSettings = at(jest.mocked(SplitModal).mock.calls, 0)[2];
 			expect(getSettings()).toEqual(
 				expect.objectContaining({ deleteSourceAfterConversion: true }),
 			);
@@ -491,7 +514,7 @@ describe('ContextMenu', () => {
 			const menu = new Menu();
 			const file = makeAudioFile();
 
-			fileMenuCallback(menu, file);
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
 			await clickItem(menu, 'Clean up audio');
 
 			expect(jest.mocked(AudioProcessingModal)).toHaveBeenCalledWith(
@@ -505,7 +528,11 @@ describe('ContextMenu', () => {
 		it('offers no actions for non-audio files', () => {
 			const menu = new Menu();
 
-			fileMenuCallback(menu, makeAudioFile('md'));
+			fileMenuCallback(
+				menu,
+				makeAudioFile('md'),
+				'file-explorer-context-menu',
+			);
 
 			expect(titlesOf(menu)).toEqual([]);
 		});
@@ -514,7 +541,7 @@ describe('ContextMenu', () => {
 			const menu = new Menu();
 			const file = makeAudioFile();
 
-			fileMenuCallback(menu, file);
+			fileMenuCallback(menu, file, 'file-explorer-context-menu');
 			await clickItem(menu, 'Delete recording');
 
 			expect(mockFileManager.trashFile).toHaveBeenCalledWith(file);
@@ -523,14 +550,18 @@ describe('ContextMenu', () => {
 
 		it('reports a deletion failure without throwing', async () => {
 			const menu = new Menu();
-			(mockFileManager.trashFile as jest.Mock).mockRejectedValue(
+			jest.mocked(mockFileManager.trashFile).mockRejectedValue(
 				new Error('Delete failed'),
 			);
 			const consoleSpy = jest
 				.spyOn(console, 'error')
 				.mockImplementation(() => {});
 
-			fileMenuCallback(menu, makeAudioFile());
+			fileMenuCallback(
+				menu,
+				makeAudioFile(),
+				'file-explorer-context-menu',
+			);
 			await clickItem(menu, 'Delete recording');
 
 			expect(Notice).toHaveBeenCalledWith(
@@ -541,19 +572,12 @@ describe('ContextMenu', () => {
 	});
 
 	describe('registerEditorMenu', () => {
-		let editorMenuCallback: (
-			menu: Menu,
-			editor: Editor,
-			view: unknown,
-		) => void;
+		let editorMenuCallback: ReturnType<typeof menuHandler<'editor-menu'>>;
 		let mockEditor: Editor;
 
 		beforeEach(() => {
 			contextMenu.register();
-			const call = (mockWorkspace.on as jest.Mock).mock.calls.find(
-				(c) => c[0] === 'editor-menu',
-			);
-			editorMenuCallback = call[1];
+			editorMenuCallback = menuHandler(mockWorkspace, 'editor-menu');
 
 			mockEditor = partial<Editor>({
 				getCursor: jest.fn().mockReturnValue({ line: 0, ch: 0 }),
@@ -568,18 +592,18 @@ describe('ContextMenu', () => {
 			'offers "Delete recording & link to file" for %s links',
 			(extension) => {
 				const menu = new Menu();
-				(mockEditor.getLine as jest.Mock).mockReturnValue(
+				jest.mocked(mockEditor.getLine).mockReturnValue(
 					`[[audio.${extension}]]`,
 				);
-				(mockEditor.getCursor as jest.Mock).mockReturnValue({
+				jest.mocked(mockEditor.getCursor).mockReturnValue({
 					line: 0,
 					ch: 2,
 				});
-				(
-					mockMetadataCache.getFirstLinkpathDest as jest.Mock
+				jest.mocked(
+					mockMetadataCache.getFirstLinkpathDest,
 				).mockReturnValue(makeAudioFile(extension));
 
-				editorMenuCallback(menu, mockEditor, {});
+				editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 				expect(titlesOf(menu)).toContain(
 					'Delete recording & link to file',
@@ -608,16 +632,16 @@ describe('ContextMenu', () => {
 			},
 		])('resolves $name', ({ line, ch, path }) => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue(line);
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue(line);
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			expect(mockMetadataCache.getFirstLinkpathDest).toHaveBeenCalledWith(
 				path,
@@ -632,16 +656,16 @@ describe('ContextMenu', () => {
 		 */
 		function editorMenuOn(line: string): string[] {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue(line);
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue(line);
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 3,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			return titlesOf(menu);
 		}
@@ -673,44 +697,44 @@ describe('ContextMenu', () => {
 
 		it('offers nothing when no link is at the cursor', () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue('Just text');
+			jest.mocked(mockEditor.getLine).mockReturnValue('Just text');
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			expect(titlesOf(menu)).toEqual([]);
 		});
 
 		it('offers nothing when the link resolves to a non-audio file', () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue('[[note]]');
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue('[[note]]');
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 2,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile('md'));
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile('md'),
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			expect(titlesOf(menu)).toEqual([]);
 		});
 
 		it('deletes the file and removes the link text on click', async () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue(
+			jest.mocked(mockEditor.getLine).mockReturnValue(
 				'Text [[audio.mp3]] Text',
 			);
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 7,
 			});
 			const file = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(file);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				file,
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 			await clickItem(menu, 'Delete recording & link to file');
 
 			expect(mockFileManager.trashFile).toHaveBeenCalledWith(file);
@@ -725,22 +749,22 @@ describe('ContextMenu', () => {
 
 		it('reports a deletion failure from the editor menu', async () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue('[[audio.mp3]]');
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue('[[audio.mp3]]');
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 2,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
-			(mockFileManager.trashFile as jest.Mock).mockRejectedValue(
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
+			jest.mocked(mockFileManager.trashFile).mockRejectedValue(
 				new Error('Delete failed'),
 			);
 			const consoleSpy = jest
 				.spyOn(console, 'error')
 				.mockImplementation();
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 			await clickItem(menu, 'Delete recording & link to file');
 
 			expect(Notice).toHaveBeenCalledWith(
@@ -751,34 +775,34 @@ describe('ContextMenu', () => {
 
 		it('recognizes markdown-style links', () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue(
+			jest.mocked(mockEditor.getLine).mockReturnValue(
 				'[link](audio.mp3)',
 			);
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 10,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			expect(titlesOf(menu)).toContain('Delete recording & link to file');
 		});
 
 		it('resolves the link without a source path when the view has no file', () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue('[[audio.mp3]]');
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue('[[audio.mp3]]');
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 2,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
-			editorMenuCallback(menu, mockEditor, {});
+			editorMenuCallback(menu, mockEditor, createMarkdownView());
 
 			expect(mockMetadataCache.getFirstLinkpathDest).toHaveBeenCalledWith(
 				'audio.mp3',
@@ -789,18 +813,20 @@ describe('ContextMenu', () => {
 
 		it("resolves the link against the view's file path", () => {
 			const menu = new Menu();
-			(mockEditor.getLine as jest.Mock).mockReturnValue('[[audio.mp3]]');
-			(mockEditor.getCursor as jest.Mock).mockReturnValue({
+			jest.mocked(mockEditor.getLine).mockReturnValue('[[audio.mp3]]');
+			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
 				ch: 2,
 			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
-			editorMenuCallback(menu, mockEditor, {
-				file: { path: 'view.md' },
-			});
+			editorMenuCallback(
+				menu,
+				mockEditor,
+				createMarkdownView({ file: createFile('view.md') }),
+			);
 
 			expect(mockMetadataCache.getFirstLinkpathDest).toHaveBeenCalledWith(
 				'audio.mp3',
@@ -821,13 +847,10 @@ describe('ContextMenu', () => {
 			const audio = makeAudioFile('m4a');
 			const menu = new Menu();
 			const transcriptMenu = menuWith({ transcriptionEnabled: true });
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(audio);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				audio,
+			);
 			transcriptMenu.register();
-			const call = (mockWorkspace.on as jest.Mock).mock.calls
-				.filter((c) => c[0] === 'editor-menu')
-				.at(-1);
 			const editor = partial<Editor>({
 				somethingSelected: () => toLine > 0 || from !== to,
 				getCursor: (which?: string) =>
@@ -836,9 +859,11 @@ describe('ContextMenu', () => {
 						: { line: 0, ch: from },
 				getLine: () => line,
 			});
-			call[1](menu, editor, {
-				file: partial<TFile>({ path: 'Notes/meeting.md' }),
-			});
+			menuHandler(mockWorkspace, 'editor-menu')(
+				menu,
+				editor,
+				createMarkdownView({ file: createFile('Notes/meeting.md') }),
+			);
 			return menu;
 		}
 
@@ -885,10 +910,7 @@ describe('ContextMenu', () => {
 
 		beforeEach(() => {
 			contextMenu.register();
-			const call = (
-				registerDomEventOnAllWindows as jest.Mock
-			).mock.calls.find((c) => c[2] === 'contextmenu');
-			playerMenuCallback = call[3];
+			playerMenuCallback = playerMenuHandler();
 		});
 
 		function makeEmbedEvent(src = 'audio.mp3'): MouseEvent {
@@ -908,9 +930,9 @@ describe('ContextMenu', () => {
 
 		/** The menu the player handler passed to workspace.trigger. */
 		function triggeredMenu(): Menu {
-			const call = (mockWorkspace.trigger as jest.Mock).mock.calls.find(
-				(c) => c[0] === 'file-menu',
-			);
+			const call = jest
+				.mocked(mockWorkspace.trigger)
+				.mock.calls.find((c) => c[0] === 'file-menu');
 			if (!call) {
 				throw new Error('file-menu was not triggered');
 			}
@@ -922,12 +944,10 @@ describe('ContextMenu', () => {
 			(extension) => {
 				const event = makeEmbedEvent(`audio.${extension}`);
 				const file = makeAudioFile(extension);
-				(
-					mockMetadataCache.getFirstLinkpathDest as jest.Mock
+				jest.mocked(
+					mockMetadataCache.getFirstLinkpathDest,
 				).mockReturnValue(file);
-				(mockWorkspace.getActiveFile as jest.Mock).mockReturnValue(
-					null,
-				);
+				jest.mocked(mockWorkspace.getActiveFile).mockReturnValue(null);
 
 				playerMenuCallback(event);
 
@@ -969,12 +989,12 @@ describe('ContextMenu', () => {
 		it('resolves the embed against the active file and shows the menu', () => {
 			const event = makeEmbedEvent();
 			const file = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(file);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				file,
+			);
 			const activeFile = new TFile();
 			activeFile.path = 'active.md';
-			(mockWorkspace.getActiveFile as jest.Mock).mockReturnValue(
+			jest.mocked(mockWorkspace.getActiveFile).mockReturnValue(
 				activeFile,
 			);
 
@@ -992,9 +1012,9 @@ describe('ContextMenu', () => {
 
 		it('does nothing when the file cannot be resolved', () => {
 			const event = makeEmbedEvent();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(null);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				null,
+			);
 
 			playerMenuCallback(event);
 
@@ -1003,10 +1023,10 @@ describe('ContextMenu', () => {
 
 		it('resolves without a source path when there is no active file', () => {
 			const event = makeEmbedEvent();
-			(mockWorkspace.getActiveFile as jest.Mock).mockReturnValue(null);
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockWorkspace.getActiveFile).mockReturnValue(null);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
 			playerMenuCallback(event);
 
@@ -1028,23 +1048,14 @@ describe('ContextMenu', () => {
 			embed.appendChild(target);
 			containerEl.appendChild(embed);
 
-			const owningView = Object.assign(
-				Object.create(
-					internalsOf<{ prototype: object }>(MarkdownView).prototype,
-				),
-				{ containerEl, file: { path: 'owner.md' }, editor: {} },
-			);
-			(mockWorkspace.iterateAllLeaves as jest.Mock).mockImplementation(
-				(cb: (leaf: { view: unknown }) => void) =>
-					cb({ view: owningView }),
-			);
+			showNoteIn(containerEl, createFile('owner.md'));
 			// A DIFFERENT note is active; it must not be used for resolution.
-			(mockWorkspace.getActiveFile as jest.Mock).mockReturnValue({
-				path: 'active.md',
-			});
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockWorkspace.getActiveFile).mockReturnValue(
+				createFile('active.md'),
+			);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
 			playerMenuCallback(
 				partial<MouseEvent>({
@@ -1100,9 +1111,9 @@ describe('ContextMenu', () => {
 				'Intro\n![[audio.mp3]]',
 				'![[audio.mp3]]',
 			);
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
 			playerMenuCallback(event);
 
@@ -1116,9 +1127,9 @@ describe('ContextMenu', () => {
 				'Intro\nBefore ![[audio.mp3|My take]] after',
 				'![[audio.mp3|My take]]',
 			);
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 			playerMenuCallback(event);
 
 			await clickItem(triggeredMenu(), 'Delete recording & link to file');
@@ -1134,7 +1145,7 @@ describe('ContextMenu', () => {
 				null,
 			);
 			const file = makeAudioFile();
-			const resolve = mockMetadataCache.getFirstLinkpathDest as jest.Mock;
+			const resolve = jest.mocked(mockMetadataCache.getFirstLinkpathDest);
 			resolve.mockReturnValue(file);
 
 			playerMenuCallback(event);
@@ -1153,8 +1164,8 @@ describe('ContextMenu', () => {
 			// Resolves the recording by its path alone, as Obsidian does: a
 			// name still carrying the subpath names no file.
 			const file = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((link: string) =>
 				link === 'audio.mp3' ? file : null,
 			);
@@ -1175,8 +1186,8 @@ describe('ContextMenu', () => {
 				'![[audio.mp3#Intro]]',
 			);
 			const file = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((link: string) =>
 				link === 'audio.mp3' ? file : null,
 			);
@@ -1190,8 +1201,8 @@ describe('ContextMenu', () => {
 
 		it('offers no delete over a Reading view player that starts at a timestamp', () => {
 			const file = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((link: string) =>
 				link === 'audio.mp3' ? file : null,
 			);
@@ -1216,8 +1227,8 @@ describe('ContextMenu', () => {
 				'audio.mp3': createFile('Recordings/audio.mp3'),
 				'other.mp3': createFile('Recordings/other.mp3'),
 			};
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string) => files[path] ?? null);
 
 			playerMenuCallback(event);
@@ -1234,9 +1245,9 @@ describe('ContextMenu', () => {
 			// no source link under it; the player is still reached through
 			// its note, so the link-aware delete stands in for the plain one.
 			const event = makeEmbedEvent();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
 
 			playerMenuCallback(event);
 
@@ -1249,24 +1260,21 @@ describe('ContextMenu', () => {
 
 	describe('a link Obsidian raises its own menu for', () => {
 		let rightClick: (event: MouseEvent) => void;
-		let linkMenu: (menu: Menu, file: TFile, source: string) => void;
-		let editorMenu: (menu: Menu, editor: Editor, view: unknown) => void;
+		let linkMenu: ReturnType<typeof menuHandler<'file-menu'>>;
+		let editorMenu: ReturnType<typeof menuHandler<'editor-menu'>>;
 		let recording: TFile;
 		const note = partial<TFile>({ path: 'note.md', extension: 'md' });
 
 		beforeEach(() => {
 			contextMenu.register();
-			const on = (mockWorkspace.on as jest.Mock).mock.calls;
-			linkMenu = on.find((c) => c[0] === 'file-menu')?.[1];
-			editorMenu = on.find((c) => c[0] === 'editor-menu')?.[1];
-			rightClick = (
-				registerDomEventOnAllWindows as jest.Mock
-			).mock.calls.find((c) => c[2] === 'contextmenu')?.[3];
+			linkMenu = menuHandler(mockWorkspace, 'file-menu');
+			editorMenu = menuHandler(mockWorkspace, 'editor-menu');
+			rightClick = playerMenuHandler();
 			recording = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(recording);
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue(
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				recording,
+			);
+			jest.mocked(mockWorkspace.getActiveViewOfType).mockReturnValue(
 				null,
 			);
 		});
@@ -1311,7 +1319,11 @@ describe('ContextMenu', () => {
 			);
 			const menu = new Menu();
 			const raiseEditorMenu = (): void => {
-				editorMenu(menu, live.editor, { file: note });
+				editorMenu(
+					menu,
+					live.editor,
+					createMarkdownView({ file: note }),
+				);
 			};
 			if (order === 'editor first') {
 				raiseEditorMenu();
@@ -1358,8 +1370,8 @@ describe('ContextMenu', () => {
 			// it links this recording; a stale element must not hide the delete
 			// of a whole-file link to it.
 			const other = makeAudioFile('wav');
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string) =>
 				path === 'other.wav' ? other : recording,
 			);
@@ -1400,13 +1412,7 @@ describe('ContextMenu', () => {
 	describe('ContextMenu over an enhanced player', () => {
 		/** The contextmenu handler the menu installed on every window. */
 		function playerMenu(): (event: MouseEvent) => void {
-			const call = (
-				registerDomEventOnAllWindows as jest.Mock
-			).mock.calls.find((args: unknown[]) => args[2] === 'contextmenu');
-			if (!call) {
-				throw new Error('Expected a contextmenu handler registration');
-			}
-			return call[3] as (event: MouseEvent) => void;
+			return playerMenuHandler();
 		}
 
 		/**
@@ -1442,9 +1448,9 @@ describe('ContextMenu', () => {
 
 		/** The titles of the menu the handler built. */
 		function menuTitles(): string[] {
-			const call = (mockWorkspace.trigger as jest.Mock).mock.calls.find(
-				(args: unknown[]) => args[0] === 'file-menu',
-			);
+			const call = jest
+				.mocked(mockWorkspace.trigger)
+				.mock.calls.find((args: unknown[]) => args[0] === 'file-menu');
 			if (!call) {
 				throw new Error('file-menu was not triggered');
 			}
@@ -1473,10 +1479,10 @@ describe('ContextMenu', () => {
 					onMarkersChanged,
 				},
 			).register();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
-			).mockReturnValue(makeAudioFile());
-			(mockWorkspace.getActiveFile as jest.Mock).mockReturnValue(null);
+			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
+				makeAudioFile(),
+			);
+			jest.mocked(mockWorkspace.getActiveFile).mockReturnValue(null);
 		});
 
 		/**
@@ -1484,9 +1490,9 @@ describe('ContextMenu', () => {
 		 * @param title - The entry
 		 */
 		async function clickPlayerItem(title: string): Promise<void> {
-			const call = (mockWorkspace.trigger as jest.Mock).mock.calls.find(
-				(args: unknown[]) => args[0] === 'file-menu',
-			);
+			const call = jest
+				.mocked(mockWorkspace.trigger)
+				.mock.calls.find((args: unknown[]) => args[0] === 'file-menu');
 			await clickItem(at(call as unknown[], 1) as Menu, title);
 		}
 
@@ -1529,15 +1535,18 @@ describe('ContextMenu', () => {
 		/**
 		 * Right-clicks the player and picks the copy entry, the clipboard a
 		 * spy.
+		 * @param event - The right-click, on a player in no note by default
 		 * @returns What was written to the clipboard
 		 */
-		async function copyLinkHere(): Promise<jest.Mock> {
+		async function copyLinkHere(
+			event: MouseEvent = rightClickOnPlayer({}),
+		): Promise<jest.Mock> {
 			const writeText = jest.fn().mockResolvedValue(undefined);
 			Object.defineProperty(navigator, 'clipboard', {
 				value: { writeText },
 				configurable: true,
 			});
-			playerMenu()(rightClickOnPlayer({}));
+			playerMenu()(event);
 			await clickPlayerItem('Copy timestamp link here');
 			return writeText;
 		}
@@ -1563,20 +1572,12 @@ describe('ContextMenu', () => {
 		it('links from the note the player is in', async () => {
 			// The note embeds the recording, so it is the one the player
 			// reaches it through.
-			(mockMetadataCache.getFileCache as jest.Mock).mockReturnValue({
-				embeds: [
-					{
-						link: 'audio.mp3',
-						position: { start: { offset: 0 } },
-					},
-				],
-			});
+			jest.mocked(mockMetadataCache.getFileCache).mockReturnValue(
+				noteReferences('![[audio.mp3]]'),
+			);
 			// No editor renders the player, so only the note, not the embed's
 			// link, is known.
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue({
-				file: { path: 'Meetings/standup.md' },
-				editor: partial<Editor>({}),
-			});
+			showActiveNote('Meetings/standup.md');
 
 			await copyLinkHere();
 
@@ -1591,21 +1592,16 @@ describe('ContextMenu', () => {
 		});
 
 		it('keeps the plain delete out of a player menu in a note, past file-menu', () => {
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue({
-				file: { path: 'Meetings/standup.md' },
-				editor: partial<Editor>({}),
-			});
+			showActiveNote('Meetings/standup.md');
 			playerMenu()(rightClickOnPlayer({}));
 			const [, menu, file, source] = defined(
-				(mockWorkspace.trigger as jest.Mock).mock.calls.find(
-					(args: unknown[]) => args[0] === 'file-menu',
-				),
+				jest
+					.mocked(mockWorkspace.trigger)
+					.mock.calls.find(
+						(args: unknown[]) => args[0] === 'file-menu',
+					),
 			) as [string, Menu, TFile, string];
-			const fileMenu = defined(
-				(mockWorkspace.on as jest.Mock).mock.calls.find(
-					(args: unknown[]) => args[0] === 'file-menu',
-				),
-			)[1] as (menu: Menu, file: TFile, source: string) => void;
+			const fileMenu = menuHandler(mockWorkspace, 'file-menu');
 
 			// What Obsidian does with the event the player menu triggers: every
 			// file-menu handler runs, this plugin's own among them.
@@ -1628,31 +1624,17 @@ describe('ContextMenu', () => {
 				path: 'Meetings/Meeting.md',
 				extension: 'md',
 			}) as TFile;
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string) =>
 				path === 'Meeting' ? meeting : recording,
 			);
-			(mockMetadataCache.getFileCache as jest.Mock).mockImplementation(
+			jest.mocked(mockMetadataCache.getFileCache).mockImplementation(
 				(note: TFile) =>
-					note === meeting
-						? {
-								embeds: [
-									{
-										link: 'audio.mp3',
-										position: { start: { offset: 0 } },
-									},
-								],
-							}
-						: null,
+					note === meeting ? noteReferences('![[audio.mp3]]') : null,
 			);
-			Object.defineProperty(navigator, 'clipboard', {
-				value: { writeText: jest.fn().mockResolvedValue(undefined) },
-				configurable: true,
-			});
 
-			playerMenu()(event);
-			await clickPlayerItem('Copy timestamp link here');
+			await copyLinkHere(event);
 
 			expect(
 				mockApp.fileManager.generateMarkdownLink,
@@ -1673,22 +1655,14 @@ describe('ContextMenu', () => {
 				(event.target as HTMLElement).parentElement as HTMLElement,
 			);
 			const recording = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string) =>
 				path === 'Gone' ? null : recording,
 			);
-			(mockWorkspace.getActiveViewOfType as jest.Mock).mockReturnValue({
-				file: { path: 'Meetings/standup.md' },
-				editor: partial<Editor>({}),
-			});
-			Object.defineProperty(navigator, 'clipboard', {
-				value: { writeText: jest.fn().mockResolvedValue(undefined) },
-				configurable: true,
-			});
+			showActiveNote('Meetings/standup.md');
 
-			playerMenu()(event);
-			await clickPlayerItem('Copy timestamp link here');
+			await copyLinkHere(event);
 
 			expect(
 				mockApp.fileManager.generateMarkdownLink,
@@ -1718,8 +1692,8 @@ describe('ContextMenu', () => {
 					extension: 'md',
 				}) as TFile;
 			const recording = makeAudioFile();
-			(
-				mockMetadataCache.getFirstLinkpathDest as jest.Mock
+			jest.mocked(
+				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string, from: string) => {
 				if (path === 'B') {
 					return note('Y/B.md');
@@ -1730,13 +1704,8 @@ describe('ContextMenu', () => {
 				}
 				return recording;
 			});
-			Object.defineProperty(navigator, 'clipboard', {
-				value: { writeText: jest.fn().mockResolvedValue(undefined) },
-				configurable: true,
-			});
 
-			playerMenu()(event);
-			await clickPlayerItem('Copy timestamp link here');
+			await copyLinkHere(event);
 
 			expect(
 				mockApp.fileManager.generateMarkdownLink,
@@ -1749,15 +1718,7 @@ describe('ContextMenu', () => {
 			containerEl.appendChild(
 				(event.target as HTMLElement).parentElement as HTMLElement,
 			);
-			const view = Object.assign(
-				Object.create(
-					internalsOf<{ prototype: object }>(MarkdownView).prototype,
-				),
-				{ containerEl, file: null, editor: {} },
-			);
-			(mockWorkspace.iterateAllLeaves as jest.Mock).mockImplementation(
-				(cb: (leaf: { view: unknown }) => void) => cb({ view }),
-			);
+			showNoteIn(containerEl, null);
 
 			playerMenu()(event);
 

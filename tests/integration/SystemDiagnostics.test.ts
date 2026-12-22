@@ -509,7 +509,7 @@ describe('SystemDiagnostics.collectAudioCapabilities', () => {
 		const { probeOfflineEncodingSupport } = jest.requireMock(
 			'src/audio/AudioEncoder',
 		);
-		(probeOfflineEncodingSupport as jest.Mock).mockImplementation(
+		jest.mocked(probeOfflineEncodingSupport).mockImplementation(
 			(_format: string, quality?: { bitrate?: number }) =>
 				Promise.resolve(quality?.bitrate === 320000),
 		);
@@ -765,7 +765,7 @@ describe('SystemDiagnostics.collect', () => {
 		const { probeOfflineEncodingSupport } = jest.requireMock(
 			'src/audio/AudioEncoder',
 		);
-		const asked = probeOfflineEncodingSupport as jest.Mock;
+		const asked = jest.mocked(probeOfflineEncodingSupport);
 		asked.mockClear();
 		try {
 			await SystemDiagnostics.collect(

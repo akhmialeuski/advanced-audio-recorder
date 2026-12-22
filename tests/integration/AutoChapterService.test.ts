@@ -24,6 +24,7 @@ import type {
 	LlmCompletion,
 } from 'src/transcription/llm/LlmProvider';
 import { LLM_PROVIDER_IDS } from 'src/constants';
+import { at } from '../helpers/assertions';
 import { partial } from '../helpers/doubles';
 import { createMockApp } from '../helpers/createApp';
 import { waitFor } from '../helpers/async';
@@ -133,10 +134,7 @@ function makeService(options: {
 
 /** The system prompt handed to the LLM on the first (only) request. */
 function requestedSystemPrompt(llm: LlmProvider): string {
-	const call = (llm.complete as jest.Mock).mock.calls[0] as [
-		{ system: string; user: string },
-	];
-	return call[0].system;
+	return at(jest.mocked(llm.complete).mock.calls, 0)[0].system;
 }
 
 /**

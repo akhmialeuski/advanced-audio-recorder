@@ -453,6 +453,10 @@ export default tseslint.config(
             'jest/prefer-to-be': 'error',
             'jest/prefer-to-contain': 'error',
             'jest/prefer-to-have-length': 'error',
+            // `as jest.Mock` erases the type of the function it is written on, so
+            // a stub answering what the real one never would compiles.
+            // jest.mocked() keeps the type and refuses such an answer.
+            'jest/prefer-jest-mocked': 'error',
             // Guards the parametrisation pass: a run of tests that differ
             // only by their inputs belongs in a table.
             'jest/prefer-each': 'warn',

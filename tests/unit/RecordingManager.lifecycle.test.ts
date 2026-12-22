@@ -93,7 +93,7 @@ function recorderThatWillNotStop(): MediaStream[] {
  * @param app - The app double the manager was built over
  */
 function failTheWorkspace(app: App): void {
-	(app.workspace.getActiveViewOfType as jest.Mock).mockImplementation(() => {
+	jest.mocked(app.workspace.getActiveViewOfType).mockImplementation(() => {
 		throw new Error('the workspace is gone');
 	});
 }
