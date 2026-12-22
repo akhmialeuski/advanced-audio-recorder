@@ -172,14 +172,14 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 	readonly label: EngineLabel;
 
 	/**
-	 * The name this endpoint took, once it has answered.
+	 * The name this endpoint took, or the one to ask first until it answers.
 	 *
 	 * Which name it takes is a fact about the endpoint rather than about the
 	 * call, so it is asked once and remembered: the advanced two-pass mode
 	 * drives six sequential agent calls through one provider, and renegotiating
 	 * on each of them pays the refused request six times over.
 	 */
-	private acceptedParam: OutputTokenParam | null = null;
+	private acceptedParam: OutputTokenParam = OutputTokenParam.MaxTokens;
 
 	/** Drops the optional fields this endpoint refuses. */
 	private readonly optional = new OptionalFieldNegotiator();
@@ -200,57 +200,39 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 		options?: LlmCompleteOptions,
 	): Promise<LlmCompletion> {
 		const fields = this.controls(options ?? {});
-		const candidates = this.candidateParams();
-		let lastError: unknown;
-		for (const [index, param] of candidates.entries()) {
-			let json: unknown;
-			try {
-				json = await this.optional.send(fields, (optional) =>
-					this.request(
-						prompt,
-						{ ...optional, [param]: maxTokens },
-						options?.signal,
-					),
-				);
-			} catch (error) {
-				lastError = error;
-				const isLast = index === candidates.length - 1;
-				if (isLast || !refusesParam(error, param)) {
-					throw error;
-				}
-				continue;
-			}
-			// The request went through, so this is the name this endpoint takes.
-			// Recorded after the call rather than after the parse: an answer this
-			// client cannot read is still an answer the parameter was accepted for.
+		const attempt = async (param: OutputTokenParam): Promise<unknown> => {
+			const answer = await this.optional.send(fields, (optional) =>
+				this.request(
+					prompt,
+					{ ...optional, [param]: maxTokens },
+					options?.signal,
+				),
+			);
+			// The request went through, so this is the name this endpoint
+			// takes, whether or not the answer turns out to be usable.
 			this.acceptedParam = param;
-			assertAnswerComplete(readOpenAiEnding(json), {
-				label: this.label,
-				maxTokens,
-			});
-			return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
-		}
-		// Unreachable: the loop either returns or throws on its last attempt.
-		throw lastError;
-	}
-
-	/**
-	 * The names to try, best guess first. A remembered name leads and the other
-	 * still follows it, so an endpoint that changes under a live provider - a
-	 * base URL repointed at another server between runs - renegotiates instead
-	 * of failing on a memory that has gone stale.
-	 */
-	private candidateParams(): readonly OutputTokenParam[] {
-		const accepted = this.acceptedParam;
-		if (accepted === null) {
-			return Object.values(OutputTokenParam);
-		}
-		return [
-			accepted,
-			...Object.values(OutputTokenParam).filter(
-				(param) => param !== accepted,
-			),
-		];
+			return answer;
+		};
+		// The remembered name leads and the other still follows a refusal, so
+		// an endpoint that changes under a live provider - a base URL repointed
+		// at another server between runs - renegotiates instead of failing on a
+		// memory that has gone stale.
+		const param = this.acceptedParam;
+		const json = await attempt(param).catch((error: unknown) => {
+			if (!refusesParam(error, param)) {
+				throw error;
+			}
+			return attempt(
+				param === OutputTokenParam.MaxTokens
+					? OutputTokenParam.MaxCompletionTokens
+					: OutputTokenParam.MaxTokens,
+			);
+		});
+		assertAnswerComplete(readOpenAiEnding(json), {
+			label: this.label,
+			maxTokens,
+		});
+		return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
 	}
 
 	/**
