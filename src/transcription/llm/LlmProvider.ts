@@ -202,10 +202,19 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 	 */
 	private acceptedParam: OutputTokenParam | null = null;
 
+	/**
+	 * The vendor fields this endpoint has refused, once it has answered.
+	 *
+	 * Which model an alias names is the vendor's to move, so a field chosen by
+	 * the model id is a guess the endpoint may turn down. The refusal is
+	 * remembered for the same reason the accepted name is.
+	 */
+	private readonly refusedVendorFields = new Set<string>();
+
 	constructor(
 		private readonly config: LlmConfig,
 		vendor: LlmVendorIdentity,
-		/** Body fields the vendor needs on every request for this model. */
+		/** Body fields to send for this model until the endpoint refuses one. */
 		private readonly vendorFields: Readonly<Record<string, string>> = {},
 	) {
 		this.id = vendor.id;
@@ -277,36 +286,57 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 	}
 
 	/**
-	 * Sends one chat completion.
+	 * Sends one chat completion, again without a vendor field the endpoint
+	 * refuses.
 	 * @param prompt - System + user prompt
 	 * @param headers - Authorization headers, when a key is configured
 	 * @param generation - The generation fields this attempt carries
 	 * @param signal - Releases the request when the run is cancelled
 	 * @returns The parsed response body
 	 */
-	private request(
+	private async request(
 		prompt: LlmPrompt,
 		headers: Record<string, string>,
 		generation: Record<string, number>,
 		signal?: AbortSignal,
 	): Promise<unknown> {
-		return requestJson({
-			url: `${trimTrailingSlash(this.config.baseUrl)}/chat/completions`,
-			method: 'POST',
-			headers,
-			contentType: 'application/json',
-			body: JSON.stringify({
-				model: this.config.model,
-				...this.vendorFields,
-				...generation,
-				messages: [
-					{ role: 'system', content: prompt.system },
-					{ role: 'user', content: prompt.user },
-				],
-			}),
-			timeoutMs: LLM_REQUEST_TIMEOUT_MS,
-			signal,
-		});
+		// Each vendor field can be refused at most once, so the last attempt is
+		// the one that carries none of the fields still in question.
+		for (;;) {
+			const fields = Object.entries(this.vendorFields).filter(
+				([name]) => !this.refusedVendorFields.has(name),
+			);
+
+			try {
+				return await requestJson({
+					url: `${trimTrailingSlash(this.config.baseUrl)}/chat/completions`,
+					method: 'POST',
+					headers,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						model: this.config.model,
+						...Object.fromEntries(fields),
+						...generation,
+						messages: [
+							{ role: 'system', content: prompt.system },
+							{ role: 'user', content: prompt.user },
+						],
+					}),
+					timeoutMs: LLM_REQUEST_TIMEOUT_MS,
+					signal,
+				});
+			} catch (error) {
+				const refused = fields.find(([name]) =>
+					rejectedParam(error, name),
+				);
+
+				if (!refused) {
+					throw error;
+				}
+
+				this.refusedVendorFields.add(refused[0]);
+			}
+		}
 	}
 }
 

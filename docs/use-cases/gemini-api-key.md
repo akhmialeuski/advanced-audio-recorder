@@ -62,7 +62,7 @@ In Obsidian, open **Settings > Advanced Audio Recorder** and scroll to the **Tra
 8. (Optional) Turn on **Speaker diarization** to label speakers. This toggle is enabled for Gemini, Deepgram, Mistral Voxtral, and AssemblyAI, and for a Whisper API endpoint declared as diarizing.
 9. (Optional) Turn on **Transcribe after recording** to transcribe every new recording automatically.
 
-![The Model catalogue page of the Google Gemini engine: the Filter models box with the add button beside it, above the six seeded model ids, each with a delete button, and In use under gemini-4-hydrogen](../images/settings-gemini-model-picker.png)
+![The Model catalogue page of the Google Gemini engine: the Filter models box with the add button beside it, above the four seeded model ids, each with a delete button, and In use under gemini-helium](../images/settings-gemini-model-picker.png)
 
 The table below summarizes the fields you set:
 

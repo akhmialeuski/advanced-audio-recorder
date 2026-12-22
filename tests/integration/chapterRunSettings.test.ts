@@ -187,6 +187,7 @@ describe('making a run the default', () => {
 		expect(chapterModel(live)).toBe(chapterModel(run));
 		expect(selectedProfileId(live, ProfileKindId.ChapterPrompt)).toBe('');
 	});
+
 	// A run starts from the default preset, so its copy holds the preset's
 	// choices too. Those are the preset's, and the general settings keep
 	// their own: only what was changed for the run becomes the default.
@@ -206,6 +207,7 @@ describe('making a run the default', () => {
 			selectedProfileId(run, ProfileKindId.ChapterPrompt),
 		);
 	});
+
 	// Under a default preset the run starts on the preset's engine with the
 	// preset's models. Each choice the run changed is committed on its own,
 	// and nothing the run kept from the preset reaches the general settings.
@@ -238,6 +240,7 @@ describe('making a run the default', () => {
 				...live.llmMistralModels,
 				'mistral-of-the-user',
 			];
+
 			const start = presetStart(live);
 			const run = { ...start };
 			const engine = choices.llm ?? start.chaptersLlmProvider;
@@ -247,6 +250,7 @@ describe('making a run the default', () => {
 					? {}
 					: { model: modelOf(run, engine, choices.model) }),
 			});
+
 			const expected: Record<string, string> = Object.fromEntries(
 				Object.entries(written).map(([field, value]) => [
 					field,
@@ -255,6 +259,7 @@ describe('making a run the default', () => {
 						: value,
 				]),
 			);
+
 			const general = { ...live };
 
 			commitChapterRunSettings(live, start, run);

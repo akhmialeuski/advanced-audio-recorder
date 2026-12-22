@@ -159,6 +159,7 @@ describe('model list settings defaults', () => {
 			'claude-fable-5',
 			...LLM_ANTHROPIC_MODEL_SUGGESTIONS,
 		]);
+
 		expect(merged.geminiModels).toEqual(
 			expect.arrayContaining([
 				'gemini-3.5-flash',
@@ -166,6 +167,7 @@ describe('model list settings defaults', () => {
 				'gemini-4-carbon',
 			]),
 		);
+
 		// The top-up offers ids; the model a user runs on is theirs to move.
 		expect(merged.llmAnthropicModel).toBe('claude-opus-4-8');
 		expect(merged.geminiModel).toBe('gemini-3.5-flash');
@@ -214,6 +216,7 @@ describe('model list settings defaults', () => {
 			expect.arrayContaining(['gemini-4-hydrogen', 'gemini-helium']),
 		);
 		expect(merged.llmMistralModels).toContain('mistral-large-latest');
+
 		expect(merged.llmAnthropicModel).toBe(november.llmAnthropicModel);
 		expect(merged.geminiModel).toBe(november.geminiModel);
 		expect(merged.llmMistralModel).toBe(november.llmMistralModel);

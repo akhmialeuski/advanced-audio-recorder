@@ -11,7 +11,7 @@ import { mergeSettings } from 'src/settings/settingsSerialization';
 import { createLlmProvider } from 'src/transcription/factories';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import { jsonBody } from '../helpers/assertions';
-import { captureRequests } from '../helpers/network';
+import { captureRequests, queueResponses } from '../helpers/network';
 
 const PROMPT: LlmPrompt = { system: 'Clean up.', user: 'uh so we agreed' };
 
@@ -34,6 +34,7 @@ async function ask(
 		text: JSON.stringify({ choices: [{ message: { content } }] }),
 	});
 	const { text } = await createLlmProvider(settings).complete(PROMPT, 1024);
+
 	expect(sent).toHaveLength(1);
 	return { text, body: jsonBody<Record<string, unknown>>(sent[0]) };
 }
@@ -68,5 +69,56 @@ describe('Mistral LLM vendor', () => {
 
 		expect(body).not.toHaveProperty('reasoning_effort');
 		expect(text).toBe('So we agreed.');
+	});
+
+	// `mistral-large-latest` is an alias Mistral can move to a model that takes
+	// no such effort, and every prompt on the default model would then fail.
+	it('drops the effort once the endpoint refuses it, and does not ask again', async () => {
+		const sent = queueResponses([
+			{
+				status: 400,
+				text: "reasoning_effort 'low' is not supported by this model",
+			},
+			{
+				text: JSON.stringify({
+					choices: [{ message: { content: 'So we agreed.' } }],
+				}),
+			},
+		]);
+		const provider = createLlmProvider(
+			mergeSettings({
+				llmProvider: LLM_PROVIDER_IDS.MISTRAL,
+				mistralApiKey: 'mistral-key',
+			}),
+		);
+
+		const first = await provider.complete(PROMPT, 1024);
+		const second = await provider.complete(PROMPT, 1024);
+
+		expect([first.text, second.text]).toEqual([
+			'So we agreed.',
+			'So we agreed.',
+		]);
+		expect(
+			sent.map(
+				(request) =>
+					jsonBody<Record<string, unknown>>(request).reasoning_effort,
+			),
+		).toEqual(['low', undefined, undefined]);
+	});
+
+	it('raises a refusal that names no field it sent', async () => {
+		const sent = queueResponses([{ status: 400, text: 'model not found' }]);
+		const provider = createLlmProvider(
+			mergeSettings({
+				llmProvider: LLM_PROVIDER_IDS.MISTRAL,
+				mistralApiKey: 'mistral-key',
+			}),
+		);
+
+		await expect(provider.complete(PROMPT, 1024)).rejects.toThrow(
+			'model not found',
+		);
+		expect(sent).toHaveLength(1);
 	});
 });

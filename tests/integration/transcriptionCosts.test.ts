@@ -94,14 +94,14 @@ describe('resolveEnginePricing', () => {
 			expected: { kind: 'perMinute', usdPerMinute: 0.0165 },
 		},
 		{
-			name: 'a Gemini 2.x model, audio and text priced apart',
+			name: 'gemini-2.5-flash-lite, audio and text priced apart',
 			engine: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
-			model: 'gemini-2.5-flash',
+			model: 'gemini-2.5-flash-lite',
 			expected: {
 				kind: 'perToken',
-				usdPerMillionAudioInput: 1.0,
-				usdPerMillionTextInput: 0.3,
-				usdPerMillionOutput: 2.5,
+				usdPerMillionAudioInput: 0.3,
+				usdPerMillionTextInput: 0.1,
+				usdPerMillionOutput: 0.4,
 			},
 		},
 		{
@@ -185,6 +185,22 @@ describe('resolveEnginePricing', () => {
 	});
 });
 
+describe('a Gemini id Google routes to another model', () => {
+	it.each([
+		{ saved: 'gemini-2.5-flash', servedBy: 'gemini-3.5-flash-lite' },
+		{ saved: 'gemini-2.5-pro', servedBy: 'gemini-3.8-flash' },
+		{ saved: 'gemini-3.5-flash', servedBy: 'gemini-3.6-flash' },
+		{ saved: 'gemini-3.7-flash', servedBy: 'gemini-3.8-flash' },
+		{ saved: 'gemini-4-argon', servedBy: 'gemini-4-carbon' },
+	])('prices $saved as $servedBy', ({ saved, servedBy }) => {
+		const engine = TRANSCRIPTION_PROVIDER_IDS.GEMINI;
+		const billed = resolveEnginePricing(engine, servedBy);
+
+		expect(billed).not.toBeNull();
+		expect(resolveEnginePricing(engine, saved)).toEqual(billed);
+	});
+});
+
 describe('resolveLlmPricing', () => {
 	it('prices OpenAI post-processing models per token', () => {
 		expect(
@@ -202,12 +218,12 @@ describe('resolveLlmPricing', () => {
 
 	it('prices Gemini post-processing at the text-input rate, not the audio rate', () => {
 		expect(
-			resolveLlmPricing(LLM_PROVIDER_IDS.GEMINI, 'gemini-2.5-flash'),
+			resolveLlmPricing(LLM_PROVIDER_IDS.GEMINI, 'gemini-2.5-flash-lite'),
 		).toEqual({
 			kind: 'perToken',
-			usdPerMillionAudioInput: 0.3,
-			usdPerMillionTextInput: 0.3,
-			usdPerMillionOutput: 2.5,
+			usdPerMillionAudioInput: 0.1,
+			usdPerMillionTextInput: 0.1,
+			usdPerMillionOutput: 0.4,
 		});
 	});
 
@@ -219,7 +235,7 @@ describe('resolveLlmPricing', () => {
 		{ model: 'gpt-6-astra', input: 10, output: 50 },
 		{ model: 'gpt-6-luna', input: 0.1, output: 0.5 },
 		// The previous generation, still served for saved lists.
-		{ model: 'gpt-5.6-sol', input: 4, output: 20 },
+		{ model: 'gpt-5.6-sol', input: 5, output: 30 },
 		{ model: 'gpt-5.6-luna', input: 0.2, output: 1.2 },
 	])('prices the OpenAI model $model', ({ model, input, output }) => {
 		expect(
@@ -406,9 +422,9 @@ describe('estimateStepCost: transcription', () => {
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
 			geminiModel: 'gemini-2.5-flash',
 		});
-		// 60s -> 1920 audio tokens at $1/1M plus 480 output tokens at $2.5/1M.
+		// 60s -> 1920 audio tokens at $0.3/1M plus 480 output tokens at $2.5/1M.
 		expect(estimateStepCost('transcription', settings, 60).usd).toBeCloseTo(
-			(60 * GEMINI_AUDIO_TOKENS_PER_SECOND) / 1_000_000 +
+			(60 * GEMINI_AUDIO_TOKENS_PER_SECOND * 0.3) / 1_000_000 +
 				(60 * 8 * 2.5) / 1_000_000,
 			10,
 		);

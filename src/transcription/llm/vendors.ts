@@ -108,8 +108,7 @@ export interface LlmVendorDescriptor {
  * Approximate OpenAI chat rates, USD per million tokens. The GPT-6 family is
  * the current seeded generation; the GPT-5.6, 4.x and o-series entries below
  * it were dropped from the seed list but stay priced because the API still
- * serves them for user-saved model lists. GPT-5.6 Sol is priced at the
- * promotional rate OpenAI holds at least through November 21, 2026.
+ * serves them for user-saved model lists.
  */
 const OPENAI_RATES: readonly [string, LlmRate][] = [
 	['gpt-6.3-astra', { input: 8, output: 40 }],
@@ -119,7 +118,7 @@ const OPENAI_RATES: readonly [string, LlmRate][] = [
 	['gpt-6.1-terra', { input: 1, output: 5 }],
 	['gpt-6-sol', { input: 2, output: 10 }],
 	['gpt-6-luna', { input: 0.1, output: 0.5 }],
-	['gpt-5.6-sol', { input: 4, output: 20 }],
+	['gpt-5.6-sol', { input: 5, output: 30 }],
 	['gpt-5.6-terra', { input: 2, output: 12 }],
 	['gpt-5.6-luna', { input: 0.2, output: 1.2 }],
 	['gpt-4o-mini', { input: 0.15, output: 0.6 }],
@@ -230,6 +229,8 @@ function vendorIdentity(
  * The ids Mistral Large 4 answers to. The effort it takes is refused by every
  * other Mistral model in one way or another (Small 4 accepts only `none` and
  * `high`, Large 3 does not reason), so it goes to these ids alone.
+ * `mistral-large-latest` is the vendor's to move, so this is a first guess: the
+ * client drops the field once the endpoint refuses it.
  */
 const MISTRAL_LARGE_4_PATTERN = /^mistral-large(?:-latest|-4(?:-.*)?)?$/i;
 

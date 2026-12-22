@@ -30,15 +30,18 @@ export interface TextTokenRate {
 }
 
 /**
- * Approximate Gemini rates by model-id fragment. On the 2.5 Flash tier audio
- * input is billed higher than text input, so the two are kept apart; the 2.5
- * Pro tier and the whole 3.x and 4 generations bill every input modality at
- * one rate.
+ * Approximate Gemini rates by model-id fragment. On 2.5 Flash-Lite audio
+ * input is billed higher than text input, so the two are kept apart; every
+ * other model here bills all input modalities at one rate.
  *
  * 3.6 and 3.8 Flash are stored at the $1.50 / $7.50 Google charges from January
  * 1, 2027, twice their promotional rate until then, so an estimate made before
- * that date is an upper bound rather than half the bill. A `gemini-3.5-flash` id
- * is served by 3.6 Flash since its deprecation and is priced as that model.
+ * that date is an upper bound rather than half the bill.
+ *
+ * An id Google routes to another model is priced as the model that serves it,
+ * because that is the rate it is billed at: `gemini-3.5-flash` as 3.6 Flash,
+ * `gemini-3.7-flash` as 3.8 Flash and, since December 1, 2026,
+ * `gemini-2.5-flash` as 3.5 Flash-Lite and `gemini-2.5-pro` as 3.8 Flash.
  */
 export const GEMINI_TOKEN_RATES: readonly [string, TokenRate][] = [
 	['gemini-4-carbon', { audioInput: 4, textInput: 4, output: 20 }],
@@ -47,12 +50,13 @@ export const GEMINI_TOKEN_RATES: readonly [string, TokenRate][] = [
 	['gemini-helium', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-4-hydrogen', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-3.8-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
+	['gemini-3.7-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-3.6-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-3.5-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-3.5-flash-lite', { audioInput: 0.3, textInput: 0.3, output: 2.5 }],
 	['gemini-2.5-flash-lite', { audioInput: 0.3, textInput: 0.1, output: 0.4 }],
-	['gemini-2.5-flash', { audioInput: 1.0, textInput: 0.3, output: 2.5 }],
-	['gemini-2.5-pro', { audioInput: 1.25, textInput: 1.25, output: 10 }],
+	['gemini-2.5-flash', { audioInput: 0.3, textInput: 0.3, output: 2.5 }],
+	['gemini-2.5-pro', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 ];
 
 /**

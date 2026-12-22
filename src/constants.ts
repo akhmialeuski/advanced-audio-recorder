@@ -761,12 +761,13 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
  * December 15, 2026), `gemini-3.5-flash` and `gemini-3.7-flash` (deprecated,
  * redirected to a newer Flash), `gemini-2.0-flash` (shut down June 1, 2026),
  * the 2.5 generation (closed to new projects since September 18, 2026, so a
- * fresh key is refused), `gemini-3.1-pro-preview` (preview), the Live and TTS
- * models (live dialog and speech synthesis, not file transcription), and
- * `gemini-transcribe-1` with its predecessor `gemini-3.5-transcribe`, the
- * dedicated speech-to-text models, which this engine's prompt-driven request
- * was not written for. Ids a user saved stay theirs. See
- * {@link GEMINI_MODELS_DOC_URL} for the authoritative, current list.
+ * fresh key is refused, with 2.5 Pro and 2.5 Flash redirected to 3.8 Flash and
+ * 3.5 Flash-Lite since December 1, 2026), `gemini-3.1-pro-preview` (preview),
+ * the Live and TTS models (live dialog and speech synthesis, not file
+ * transcription), and `gemini-transcribe-1` with its predecessor
+ * `gemini-3.5-transcribe`, the dedicated speech-to-text models, which this
+ * engine's prompt-driven request was not written for. Ids a user saved stay
+ * theirs. See {@link GEMINI_MODELS_DOC_URL} for the authoritative, current list.
  */
 export const GEMINI_MODEL_SUGGESTIONS = [
 	'gemini-helium',

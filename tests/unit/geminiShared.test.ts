@@ -327,15 +327,19 @@ describe('which reasoning control each Gemini generation takes', () => {
 			// A Gemini 4 model whose id carries no version.
 			return { thinkingLevel: 'low' };
 		}
+
 		const version = /^gemini-(\d+)(?:\.(\d+))?/.exec(model);
 		const major = Number(version?.[1] ?? '0');
 		const minor = Number(version?.[2] ?? '0');
+
 		if (major >= 3) {
 			return { thinkingLevel: 'low' };
 		}
+
 		if (major === 2 && minor >= 5) {
 			return { thinkingBudget: model.includes('pro') ? 128 : 0 };
 		}
+
 		// 2.0 and earlier reject a thinkingConfig outright.
 		return undefined;
 	}
@@ -344,6 +348,12 @@ describe('which reasoning control each Gemini generation takes', () => {
 	// answer rather than with whichever branch its id happens to match.
 	it.each(GEMINI_MODEL_SUGGESTIONS)('decides for %s', (model) => {
 		expect(thinkingFor(model)).toEqual(controlFor(model));
+	});
+
+	// Two unknowns agree with each other, so the check above passes for a tier
+	// name neither side has heard of. A seed always has a known generation.
+	it.each(GEMINI_MODEL_SUGGESTIONS)('knows the generation of %s', (model) => {
+		expect(thinkingFor(model)).toBeDefined();
 	});
 
 	it('sends the level rather than a budget on the default model', () => {

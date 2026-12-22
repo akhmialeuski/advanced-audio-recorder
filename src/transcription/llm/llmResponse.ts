@@ -178,20 +178,24 @@ export function extractOpenAiText(body: unknown): string {
 	if (!isRecord(body)) {
 		return '';
 	}
+
 	const choices = body.choices;
 	if (!Array.isArray(choices) || choices.length === 0) {
 		return '';
 	}
+
 	// Array.isArray narrows the element to `any`; pin it back to `unknown`
 	// so the record guards below stay type-safe.
 	const first: unknown = choices[0];
 	if (!isRecord(first) || !isRecord(first.message)) {
 		return '';
 	}
+
 	const content: unknown = first.message.content;
 	if (Array.isArray(content)) {
 		return joinTextChunks(content);
 	}
+
 	return typeof content === 'string' ? content.trim() : '';
 }
 
