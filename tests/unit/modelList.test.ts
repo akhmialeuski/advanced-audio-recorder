@@ -136,7 +136,7 @@ describe('model list settings defaults', () => {
 		expect(merged.modelSeedGeneration).toBe(MODEL_SEED_GENERATION);
 	});
 
-	it('offers the October 2026 models to a list saved on the July seeds, keeping its choice', () => {
+	it('offers the current models to a list saved on the July seeds, keeping its choice', () => {
 		// A config written by the previous release: the July seeds as they were
 		// shipped, and the defaults of that release still selected.
 		const merged = mergeSettings({
@@ -162,8 +162,8 @@ describe('model list settings defaults', () => {
 		expect(merged.geminiModels).toEqual(
 			expect.arrayContaining([
 				'gemini-3.5-flash',
-				'gemini-3.8-flash',
-				'gemini-4-argon',
+				'gemini-helium',
+				'gemini-4-carbon',
 			]),
 		);
 		// The top-up offers ids; the model a user runs on is theirs to move.
@@ -171,7 +171,7 @@ describe('model list settings defaults', () => {
 		expect(merged.geminiModel).toBe('gemini-3.5-flash');
 	});
 
-	it('offers the November 2026 models to a list saved on the October seeds, keeping its choice', () => {
+	it('offers the current models to a list saved on the October seeds, keeping its choice', () => {
 		const october = {
 			modelSeedGeneration: 3,
 			llmOpenAiModels: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna'],
@@ -184,10 +184,38 @@ describe('model list settings defaults', () => {
 
 		expect(merged.llmOpenAiModels).toContain('gpt-6.1-terra');
 		expect(merged.geminiModels).toEqual(
-			expect.arrayContaining(['gemini-4-hydrogen', 'gemini-4-carbon']),
+			expect.arrayContaining(['gemini-helium', 'gemini-4-carbon']),
 		);
 		expect(merged.llmAnthropicModels).toContain('claude-fable-5-2');
 		expect(merged.llmOpenAiModel).toBe(october.llmOpenAiModel);
 		expect(merged.geminiModel).toBe(october.geminiModel);
+	});
+
+	it('offers the current models to a list saved on the November seeds, keeping its choice', () => {
+		const november = {
+			modelSeedGeneration: 4,
+			llmAnthropicModels: ['claude-opus-5-5', 'claude-fable-5-2'],
+			llmAnthropicModel: 'claude-opus-5-5',
+			geminiModels: ['gemini-4-hydrogen', 'gemini-4-carbon'],
+			geminiModel: 'gemini-4-hydrogen',
+			llmMistralModels: ['mistral-medium-latest'],
+			llmMistralModel: 'mistral-medium-latest',
+		};
+
+		const merged = mergeSettings(november);
+
+		expect(merged.llmAnthropicModels).toEqual(
+			expect.arrayContaining(['claude-opus-5-6', 'claude-sonnet-5-6']),
+		);
+		expect(merged.llmOpenAiModels).toEqual(
+			expect.arrayContaining(['gpt-6.2-sol', 'gpt-6.3-astra']),
+		);
+		expect(merged.geminiModels).toEqual(
+			expect.arrayContaining(['gemini-4-hydrogen', 'gemini-helium']),
+		);
+		expect(merged.llmMistralModels).toContain('mistral-large-latest');
+		expect(merged.llmAnthropicModel).toBe(november.llmAnthropicModel);
+		expect(merged.geminiModel).toBe(november.geminiModel);
+		expect(merged.llmMistralModel).toBe(november.llmMistralModel);
 	});
 });

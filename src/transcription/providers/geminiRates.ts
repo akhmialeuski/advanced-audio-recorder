@@ -35,21 +35,20 @@ export interface TextTokenRate {
  * Pro tier and the whole 3.x and 4 generations bill every input modality at
  * one rate.
  *
- * 4 Argon and 4 Carbon are stored at the $4 / $20 Google charges from December
- * 1, 2026, above their $2 / $10 introductory price until then, so an estimate
- * made before that date is an upper bound rather than half the bill. 3.6 and
- * 3.8 Flash are still at their promotional rate and double to $1.50 / $7.50 on
- * January 1, 2027; the cost model has no clock, so those rows are to be raised
- * when that date passes. A `gemini-3.5-flash` id is served by 3.6 Flash since
- * its deprecation and is priced as that model.
+ * 3.6 and 3.8 Flash are stored at the $1.50 / $7.50 Google charges from January
+ * 1, 2027, twice their promotional rate until then, so an estimate made before
+ * that date is an upper bound rather than half the bill. A `gemini-3.5-flash` id
+ * is served by 3.6 Flash since its deprecation and is priced as that model.
  */
 export const GEMINI_TOKEN_RATES: readonly [string, TokenRate][] = [
 	['gemini-4-carbon', { audioInput: 4, textInput: 4, output: 20 }],
 	['gemini-4-argon', { audioInput: 4, textInput: 4, output: 20 }],
+	['gemini-4-neon', { audioInput: 3, textInput: 3, output: 15 }],
+	['gemini-helium', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-4-hydrogen', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
-	['gemini-3.8-flash', { audioInput: 0.75, textInput: 0.75, output: 3.75 }],
-	['gemini-3.6-flash', { audioInput: 0.75, textInput: 0.75, output: 3.75 }],
-	['gemini-3.5-flash', { audioInput: 0.75, textInput: 0.75, output: 3.75 }],
+	['gemini-3.8-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
+	['gemini-3.6-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
+	['gemini-3.5-flash', { audioInput: 1.5, textInput: 1.5, output: 7.5 }],
 	['gemini-3.5-flash-lite', { audioInput: 0.3, textInput: 0.3, output: 2.5 }],
 	['gemini-2.5-flash-lite', { audioInput: 0.3, textInput: 0.1, output: 0.4 }],
 	['gemini-2.5-flash', { audioInput: 1.0, textInput: 0.3, output: 2.5 }],

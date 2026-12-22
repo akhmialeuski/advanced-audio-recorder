@@ -106,7 +106,7 @@ Key: [Deepgram API key](use-cases/deepgram-api-key.md).
 
 ### Google Gemini
 
-Google's multimodal `generateContent` API. Base URL `https://generativelanguage.googleapis.com` (no version segment), default model `gemini-4-hydrogen`.
+Google's multimodal `generateContent` API. Base URL `https://generativelanguage.googleapis.com` (no version segment), default model `gemini-helium`.
 
 - **Short audio inline.** Up to 14 MB (a quick note, about seven minutes of WAV) goes in one request with no upload. When Gemini is also the quick note rewrite engine, that request returns the rewritten text too ([Quick notes](quick-notes.md#choosing-the-engines)).
 - **Longer audio is uploaded once** (up to 2 GB) through the File API and deleted when the run ends.
@@ -324,7 +324,7 @@ With **Show cost estimates** on (default):
 
 ## LLM post-processing and auto chapters
 
-**LLM post-processing** can clean up, summarize, translate, apply a custom instruction, or build the note from a template, on OpenAI (default, `gpt-6.1-terra`), Anthropic (`claude-opus-5-5`), Google Gemini (`gemini-4-hydrogen`), Mistral (`mistral-medium-latest`) or DeepSeek (`deepseek-flash`). OpenAI, Gemini and Mistral share keys with their transcription engines. It is best-effort: a failure keeps the raw transcript. Full guide: **[LLM post-processing](llm-post-processing.md)**.
+**LLM post-processing** can clean up, summarize, translate, apply a custom instruction, or build the note from a template, on OpenAI (default, `gpt-6.1-terra`), Anthropic (`claude-opus-5-6`), Google Gemini (`gemini-helium`), Mistral (`mistral-large-latest`) or DeepSeek (`deepseek-flash`). OpenAI, Gemini and Mistral share keys with their transcription engines. It is best-effort: a failure keeps the raw transcript. Full guide: **[LLM post-processing](llm-post-processing.md)**.
 
 ### Auto chapters
 

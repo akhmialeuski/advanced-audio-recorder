@@ -97,7 +97,7 @@ To enable it:
 2. Turn on **LLM post-processing**.
 3. Pick a **Post-processing task**: Clean up (default), Summarize, Translate, or Custom.
 4. Set **Post-processing engine** to **Mistral**.
-5. Open **Engines** and then **Mistral** to pick a **Model** (default `mistral-medium-latest`, with `mistral-small-latest` and `mistral-large-latest` seeded) and adjust **Max output tokens** if needed (default 4096, range 512-200000, with the model's own maximum as the real limit).
+5. Open **Engines** and then **Mistral** to pick a **Model** (default `mistral-large-latest`, with `mistral-small-latest` seeded) and adjust **Max output tokens** if needed (default 4096, range 512-200000, with the model's own maximum as the real limit).
 
 The key row on that page is the one you already linked, because it belongs to the account rather than to either engine.
 

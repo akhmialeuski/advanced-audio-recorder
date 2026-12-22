@@ -160,17 +160,18 @@ Return only the cleaned transcript, with no preamble and no code fence.
 
 **Post-processing engine** only chooses the service. Its endpoint, key and models are set once on its page under **Engines**, shared with every job that calls it. Other LLM jobs have their own engine rows: **Chapters engine** (auto chapters), **Context agents engine** (two-pass), and **Quick note rewrite engine** beside **Quick note transcription engine** ([Quick notes](quick-notes.md)). So a run can summarize with one service and title chapters with another.
 
-| Provider               | Default model           | Seeded catalogue                                                                                                          | Default base URL                            |
-| ---------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| **OpenAI**             | `gpt-6.1-terra`         | `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`                                                               | `https://api.openai.com/v1`                 |
-| **Anthropic (Claude)** | `claude-opus-5-5`       | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`                                            | `https://api.anthropic.com/v1`              |
-| **Google Gemini**      | `gemini-4-hydrogen`     | `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-4-argon`, `gemini-4-carbon` | `https://generativelanguage.googleapis.com` |
-| **Mistral**            | `mistral-medium-latest` | `mistral-medium-latest`, `mistral-small-latest`, `mistral-large-latest`                                                   | `https://api.mistral.ai/v1`                 |
-| **DeepSeek**           | `deepseek-flash`        | `deepseek-flash`, `deepseek-v4-pro`                                                                                       | `https://api.deepseek.com`                  |
+| Provider               | Default model          | Seeded catalogue                                                               | Default base URL                            |
+| ---------------------- | ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
+| **OpenAI**             | `gpt-6.1-terra`        | `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6-luna`                  | `https://api.openai.com/v1`                 |
+| **Anthropic (Claude)** | `claude-opus-5-6`      | `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`, `claude-fable-5-2` | `https://api.anthropic.com/v1`              |
+| **Google Gemini**      | `gemini-helium`        | `gemini-helium`, `gemini-3.5-flash-lite`, `gemini-4-neon`, `gemini-4-carbon`   | `https://generativelanguage.googleapis.com` |
+| **Mistral**            | `mistral-large-latest` | `mistral-large-latest`, `mistral-small-latest`                                 | `https://api.mistral.ai/v1`                 |
+| **DeepSeek**           | `deepseek-flash`       | `deepseek-flash`, `deepseek-v4-pro`                                            | `https://api.deepseek.com`                  |
 
 - The **Model** row works as for transcription models ([Model picker](transcription.md#model-picker-and-language)). Its description links the provider's model list ([OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Mistral](https://docs.mistral.ai/getting-started/models/models_overview), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing)). Each provider keeps its own catalogue and selection.
 - **Base URL**: each provider keeps its own, so a gateway URL survives switching engines. Change it only for an OpenAI-compatible gateway or proxy.
-- **DeepSeek** speaks the OpenAI chat format: `deepseek-flash` for everyday work, `deepseek-v4-pro` for harder prompts at about four times the price. Retired ids (`deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`) are not seeded because requests naming them fail. The estimate uses the weekday peak rate (01:00-04:00 and 06:00-10:00 UTC). Off-peak costs about half, less with prompt-cache hits.
+- **Mistral** Large 4, which `mistral-large-latest` names, always reasons before it answers. The plugin asks it for the lowest effort and leaves the reasoning out of the result, but the reasoning still counts against **Max output tokens**.
+- **DeepSeek** speaks the OpenAI chat format: `deepseek-flash` for everyday work, `deepseek-v4-pro` for harder prompts at about four times the price. Retired ids (`deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`) are not seeded. The estimate uses the weekday peak rate (01:00-04:00 and 06:00-10:00 UTC). Off-peak costs about half, less with prompt-cache hits.
 
 ![OpenAI engine settings with the base URL, API key keychain picker, model picker and max output tokens rows](images/settings-llm-provider-model.png)
 

@@ -429,7 +429,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.llmOpenAiModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick an OpenAI model (e.g. gpt-6.1-terra, gpt-6-luna).',
+				'Pick an OpenAI model (e.g. gpt-6.1-terra, gpt-6.2-sol).',
 			docLabel: 'OpenAI models',
 			docUrl: OPENAI_MODELS_DOC_URL,
 		},
@@ -485,7 +485,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.geminiModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick a Gemini model (e.g. gemini-4-hydrogen, gemini-3.8-flash). Used for transcription and for the post-processing prompts alike; a recording is uploaded via the File API for consistent speaker labels.',
+				'Pick a Gemini model (e.g. gemini-helium, gemini-4-carbon). Used for transcription and for the post-processing prompts alike; a recording is uploaded via the File API for consistent speaker labels.',
 			docLabel: 'Gemini model list',
 			docUrl: GEMINI_MODELS_DOC_URL,
 		},
@@ -514,7 +514,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.llmAnthropicModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick an Anthropic model (e.g. claude-opus-5-5, claude-sonnet-5-5).',
+				'Pick an Anthropic model (e.g. claude-opus-5-6, claude-sonnet-5-6).',
 			docLabel: 'Anthropic models',
 			docUrl: ANTHROPIC_MODELS_DOC_URL,
 		},
@@ -571,7 +571,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.llmMistralModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick a Mistral model (e.g. mistral-medium-latest, mistral-small-latest).',
+				'Pick a Mistral model (e.g. mistral-large-latest, mistral-small-latest).',
 			docLabel: 'Mistral models',
 			docUrl: MISTRAL_MODELS_DOC_URL,
 		},
@@ -587,7 +587,8 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 		label: EngineLabel.DeepSeek,
 		pricingUrl: 'https://api-docs.deepseek.com/quick_start/pricing',
 		account: ACCOUNT_IDS.DEEPSEEK,
-		// The vendor has no audio endpoint, so its one catalogue only writes.
+		// The plugin has no client for the vendor's speech endpoint, so its one
+		// catalogue only writes.
 		transcriptionId: null,
 		llmId: LLM_PROVIDER_IDS.DEEPSEEK,
 		uploadLimitMb: 0,

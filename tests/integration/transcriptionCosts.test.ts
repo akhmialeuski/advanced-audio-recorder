@@ -34,9 +34,9 @@ import { EngineLabel } from 'src/providers/providers';
  */
 const CURRENT_FLASH_PRICING = {
 	kind: 'perToken',
-	usdPerMillionAudioInput: 0.75,
-	usdPerMillionTextInput: 0.75,
-	usdPerMillionOutput: 3.75,
+	usdPerMillionAudioInput: 1.5,
+	usdPerMillionTextInput: 1.5,
+	usdPerMillionOutput: 7.5,
 };
 
 /** The rate Gemini 4 Argon and Carbon share once their introductory price ends. */
@@ -212,6 +212,8 @@ describe('resolveLlmPricing', () => {
 	});
 
 	it.each([
+		{ model: 'gpt-6.3-astra', input: 8, output: 40 },
+		{ model: 'gpt-6.2-sol', input: 2, output: 10 },
 		{ model: 'gpt-6.1-sol', input: 2, output: 10 },
 		{ model: 'gpt-6.1-terra', input: 1, output: 5 },
 		{ model: 'gpt-6-astra', input: 10, output: 50 },
@@ -231,9 +233,11 @@ describe('resolveLlmPricing', () => {
 	});
 
 	it.each([
+		{ model: 'claude-opus-5-6', input: 4, output: 20 },
 		{ model: 'claude-opus-5-5', input: 4, output: 20 },
 		// The shorter claude-opus-5 fragment must not swallow its successor.
 		{ model: 'claude-opus-5', input: 5, output: 25 },
+		{ model: 'claude-sonnet-5-6', input: 2, output: 10 },
 		{ model: 'claude-sonnet-5-5', input: 2, output: 10 },
 		{ model: 'claude-haiku-5-5', input: 0.1, output: 0.5 },
 		// The shorter claude-fable-5 fragment must not swallow the cheaper 5.2.
@@ -241,6 +245,19 @@ describe('resolveLlmPricing', () => {
 		{ model: 'claude-fable-5-1', input: 10, output: 50 },
 	])('prices the Claude model $model', ({ model, input, output }) => {
 		expect(resolveLlmPricing(LLM_PROVIDER_IDS.ANTHROPIC, model)).toEqual({
+			kind: 'perToken',
+			usdPerMillionAudioInput: input,
+			usdPerMillionTextInput: input,
+			usdPerMillionOutput: output,
+		});
+	});
+
+	it.each([
+		// The alias names Large 4, and the dated id is still Large 3.
+		{ model: 'mistral-large-latest', input: 0.7, output: 2.1 },
+		{ model: 'mistral-large-2512', input: 0.5, output: 1.5 },
+	])('prices the Mistral model $model', ({ model, input, output }) => {
+		expect(resolveLlmPricing(LLM_PROVIDER_IDS.MISTRAL, model)).toEqual({
 			kind: 'perToken',
 			usdPerMillionAudioInput: input,
 			usdPerMillionTextInput: input,

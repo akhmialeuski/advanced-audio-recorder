@@ -456,7 +456,7 @@ export const DEFAULT_WHISPER_API_MODEL = 'whisper-1';
  * gains ids worth offering, which tops up the saved lists once: a list stays
  * the user's to edit, so an id deleted after that stays deleted.
  */
-export const MODEL_SEED_GENERATION = 4;
+export const MODEL_SEED_GENERATION = 5;
 
 /**
  * Seed model ids for the OpenAI-compatible Whisper API. They populate the
@@ -506,7 +506,7 @@ export const DEFAULT_DEEPGRAM_MODEL = 'nova-3';
  * Nova, Enhanced (`enhanced`, `enhanced-meeting`, `enhanced-phonecall`,
  * `enhanced-finance`), Base, and the hosted Whisper sizes. The real-time
  * Flux family (`flux-general-en`, `flux-general-multi`) is omitted - as of
- * October 2026 it is still served only on the streaming `/v2/listen`
+ * December 2026 (v1.5) it is still served only on the streaming `/v2/listen`
  * endpoint, not by the pre-recorded API this plugin uses. See
  * {@link DEEPGRAM_MODELS_DOC_URL} for the authoritative, current list.
  */
@@ -643,13 +643,12 @@ export const DEFAULT_VOXTRAL_MODEL = 'voxtral-mini-latest';
  * realtime model takes a streaming connection and refuses `diarize`, so it
  * belongs to live transcription rather than to this engine.
  *
- * The Voxtral 3 family (`voxtral-mini-transcribe-3-0`,
- * `voxtral-small-transcribe-3-0`, October 20, 2026) is left out as of November
- * 2026: it is in Public Preview, and Mistral's own pages disagree on the id
- * (`voxtral-mini-transcribe-3` in the sample code), so a seed could name an id
- * the endpoint refuses. Voxtral Mini Transcribe 2 is deprecated since October
- * 31, 2026 and retires April 30, 2027, and the changelog has not moved
- * `voxtral-mini-latest` off it, so the alias stays the seed until it does. See
+ * The Voxtral 3 and 3.1 families (`voxtral-mini-transcribe-3-0`,
+ * `voxtral-mini-transcribe-3-1` and their `small` counterparts, October 20 and
+ * December 21, 2026) are left out as of December 2026: Mistral's model cards
+ * still mark both Public Preview. Voxtral Mini Transcribe 2 is deprecated since
+ * October 31, 2026 and retires April 30, 2027, and `voxtral-mini-latest` still
+ * names it, so the default has to move to a GA successor before that date. See
  * {@link VOXTRAL_MODELS_DOC_URL} for the authoritative, current list.
  */
 export const VOXTRAL_MODEL_SUGGESTIONS = ['voxtral-mini-latest'];
@@ -741,40 +740,38 @@ export const DEFAULT_GEMINI_BASE_URL =
 	'https://generativelanguage.googleapis.com';
 
 /**
- * Default Gemini transcription model id. Moved from `gemini-3.8-flash`, which
- * Google's catalogue now calls the previous-generation Flash, to
- * `gemini-4-hydrogen` (GA November 12, 2026): the everyday model of the
- * current generation, accepts audio, and takes the `low` thinking level every
- * Gemini request sends. At $1.50 / $7.50 it costs what 3.8 Flash costs once
- * that model's promotional price ends on January 1, 2027.
+ * Default Gemini transcription model id. Moved from `gemini-4-hydrogen` to
+ * `gemini-helium` (GA December 18, 2026), which Google names as its successor
+ * at the same $1.50 / $7.50: the everyday model of the current generation,
+ * accepts audio, and takes the `low` thinking level every Gemini request sends.
  */
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_MODEL = 'gemini-helium';
 
 /**
  * Seed Gemini model ids for the model picker on first run; the list is
- * user-editable. Every seed is GA and accepts audio. `gemini-4-hydrogen` leads
- * as the everyday pick, the Flash models follow as the cheaper ones, and
- * `gemini-4-argon` and `gemini-4-carbon` (November 10, 2026, the strongest
- * reasoning model) close the list for those who want a flagship.
+ * user-editable. Every seed is GA and accepts audio. `gemini-helium` leads as
+ * the everyday pick, `gemini-3.5-flash-lite` follows as the cheap one, and
+ * `gemini-4-neon` (November 18, 2026) and `gemini-4-carbon` (November 10, 2026,
+ * the strongest reasoning model) close the list for those who want more.
  *
- * Left out as of November 2026, each for a reason a request would meet:
- * `gemini-3.5-flash` and `gemini-3.7-flash` (deprecated, redirected to a newer
- * Flash), `gemini-2.0-flash` (shut down June 1, 2026), the 2.5 generation
- * (closed to new projects since September 18, 2026, so a fresh key is refused,
- * and redirected to 3.8 Flash and 3.5 Flash-Lite from December 1, 2026; ids a
- * user saved stay theirs), `gemini-3.5-pro` (still no API id),
- * `gemini-3.1-pro-preview` (preview), the Live and TTS models (live dialog and
- * speech synthesis, not file transcription), and `gemini-3.5-transcribe`,
- * which takes its own `audioTranscriptionConfig` request and answers in a
- * shape this engine does not read. See {@link GEMINI_MODELS_DOC_URL} for the
- * authoritative, current list.
+ * Left out as of December 2026, each for a reason a request would meet:
+ * `gemini-4-hydrogen`, `gemini-3.8-flash` and `gemini-3.6-flash` (Google
+ * directs all three to Helium, and the Flash pair costs the same from January
+ * 1, 2027), `gemini-4-argon` (closed to new projects and routed to Carbon since
+ * December 15, 2026), `gemini-3.5-flash` and `gemini-3.7-flash` (deprecated,
+ * redirected to a newer Flash), `gemini-2.0-flash` (shut down June 1, 2026),
+ * the 2.5 generation (closed to new projects since September 18, 2026, so a
+ * fresh key is refused), `gemini-3.1-pro-preview` (preview), the Live and TTS
+ * models (live dialog and speech synthesis, not file transcription), and
+ * `gemini-transcribe-1` with its predecessor `gemini-3.5-transcribe`, the
+ * dedicated speech-to-text models, which this engine's prompt-driven request
+ * was not written for. Ids a user saved stay theirs. See
+ * {@link GEMINI_MODELS_DOC_URL} for the authoritative, current list.
  */
 export const GEMINI_MODEL_SUGGESTIONS = [
-	'gemini-4-hydrogen',
-	'gemini-3.8-flash',
-	'gemini-3.6-flash',
+	'gemini-helium',
 	'gemini-3.5-flash-lite',
-	'gemini-4-argon',
+	'gemini-4-neon',
 	'gemini-4-carbon',
 ];
 
@@ -867,7 +864,7 @@ export const GEMINI_THINKING_BUDGET_OFF = 0;
 export const GEMINI_PRO_MIN_THINKING_BUDGET = 128;
 
 /**
- * Reasoning level sent to the Gemini 3.x generation, which replaced the token
+ * Reasoning level sent to Gemini 3 and later, which replaced the token
  * budget with a named level (`minimal`, `low`, `medium`, `high`).
  *
  * `low` rather than `minimal`, although transcription and post-processing need
@@ -985,11 +982,11 @@ export const LLM_PROVIDER_IDS = {
 } as const;
 
 /**
- * Default OpenAI-compatible chat model for LLM post-processing. Moved from
- * `gpt-6.1-sol` to `gpt-6.1-terra` (October 26, 2026), which OpenAI prices at
- * $1 / $5, half of Sol, and describes as on par with the `gpt-6-astra`
- * flagship; cleanup and summaries gain nothing from paying more, and Sol and
- * Astra stay in the seed list.
+ * Default OpenAI-compatible chat model for LLM post-processing. As of December
+ * 2026 OpenAI's model selection guide starts a general API workflow on
+ * `gpt-6.2-sol`, but names `gpt-6.1-terra` for concise summaries and focused
+ * fixes, which is what this job is, at $1 / $5, half of Sol. Sol and Astra stay
+ * in the seed list for harder prompts.
  */
 export const DEFAULT_LLM_OPENAI_MODEL = 'gpt-6.1-terra';
 
@@ -1004,7 +1001,7 @@ export const ANTHROPIC_API_VERSION = '2023-06-01';
  *
  * The same reason Gemini gets {@link GEMINI_LOW_THINKING_LEVEL}: cleanup,
  * summaries, chapter titles and the context agents are deterministic tasks that
- * gain nothing from reasoning, while Claude Opus 5.5 and Fable cannot turn
+ * gain nothing from reasoning, while Claude Opus 5.6 and Fable cannot turn
  * thinking off at all and spend it out of the same `max_tokens` the answer
  * needs. `low` is the floor every model with the control accepts; a model
  * without it refuses the field, and the provider then drops it.
@@ -1013,26 +1010,35 @@ export const ANTHROPIC_LOW_EFFORT = 'low';
 
 /**
  * Default Anthropic model for transcript post-processing. Moved from
- * `claude-opus-4-8`, now a legacy model, to `claude-opus-5-5` (September
- * 2026): the provider's recommended starting point and cheaper than the Opus
- * it replaces. It cannot turn thinking off, which is why every request asks
- * for {@link ANTHROPIC_LOW_EFFORT}; `claude-fable-5-2` above it is priced for
- * the most demanding work rather than everyday cleanup.
+ * `claude-opus-5-5` to `claude-opus-5-6` (December 2026), the provider's
+ * recommended model for most workloads at the same $4 / $20. It cannot turn
+ * thinking off, which is why every request asks for {@link ANTHROPIC_LOW_EFFORT};
+ * `claude-fable-5-2` above it is priced for the most demanding work rather than
+ * everyday cleanup.
  */
-export const DEFAULT_LLM_ANTHROPIC_MODEL = 'claude-opus-5-5';
+export const DEFAULT_LLM_ANTHROPIC_MODEL = 'claude-opus-5-6';
 
 /**
- * Default Mistral chat model for transcript post-processing. Mistral Medium is
- * the vendor's balanced tier and the one its own documentation reaches for
- * first, so it leads rather than the cheaper Small or the Large above it.
+ * Default Mistral chat model for transcript post-processing. Moved from
+ * `mistral-medium-latest`, whose Medium 3.5 is deprecated and retires April 30,
+ * 2027, to the alias of Mistral Large 4 (GA November 5, 2026), the replacement
+ * Mistral names for it. At $0.70 / $2.10 it is also less than half the price.
  */
-export const DEFAULT_LLM_MISTRAL_MODEL = 'mistral-medium-latest';
+export const DEFAULT_LLM_MISTRAL_MODEL = 'mistral-large-latest';
+
+/**
+ * Reasoning effort sent to Mistral Large 4. It cannot turn reasoning off and
+ * reasons at `high` when no effort is named, out of the same `max_tokens` the
+ * answer needs, so it is asked for its floor for the reason
+ * {@link ANTHROPIC_LOW_EFFORT} gives.
+ */
+export const MISTRAL_LOW_REASONING_EFFORT = 'low';
 
 /**
  * Default endpoint of the DeepSeek account. The vendor serves the OpenAI Chat
  * Completions wire format at the bare host, so `/chat/completions` is appended
- * to it directly, with no `/v1` segment. DeepSeek does not transcribe, so this
- * account backs a chat catalogue only.
+ * to it directly, with no `/v1` segment. The plugin has no client for the speech
+ * endpoint the vendor also sells, so this account backs a chat catalogue only.
  */
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 
@@ -1099,27 +1105,28 @@ export const LLM_MAX_TOKENS_STEP = 1;
 
 /**
  * Seed OpenAI chat model ids for the LLM model picker on first run; the list
- * is user-editable. The GPT-6 generation (September 2026) is the current
- * catalog: `gpt-6.1-terra` (October 2026) is the everyday pick, `gpt-6.1-sol`
- * the step above it, `gpt-6-astra` the flagship for the hardest prompts, and
- * `gpt-6-luna` the cheapest for high volume. The Cyber models are left out as
- * security-specialised, and `gpt-6-sol` because `gpt-6.1-sol` supersedes it.
+ * is user-editable. The four models OpenAI's catalog shows as of December 2026:
+ * `gpt-6.1-terra` (October 2026) is the everyday pick, `gpt-6.2-sol` (November
+ * 2026) the step above it, `gpt-6.3-astra` (December 2026) the flagship for the
+ * hardest prompts, and `gpt-6-luna` the cheapest for high volume. The Cyber
+ * models are left out as security-specialised, and the earlier Sol and Astra
+ * versions because these supersede them.
  * The GPT-5.6 family no longer leads the catalog, though it is not deprecated
  * and ids a user saved keep working. See {@link OPENAI_MODELS_DOC_URL} for the
  * current list.
  */
 export const LLM_OPENAI_MODEL_SUGGESTIONS = [
 	'gpt-6.1-terra',
-	'gpt-6.1-sol',
-	'gpt-6-astra',
+	'gpt-6.2-sol',
+	'gpt-6.3-astra',
 	'gpt-6-luna',
 ];
 
 /**
  * Seed Anthropic model ids for the LLM model picker on first run; the list is
- * user-editable. The 5.5 generation (September and October 2026) replaces
- * Opus 4.8, Sonnet 5 and Haiku 4.5, which the catalog moved to the legacy
- * tier; `claude-fable-5-2` is the most capable current model but is priced
+ * user-editable. `claude-opus-5-6` and `claude-sonnet-5-6` (December 2026)
+ * replace their 5.5 versions at the same price, and Haiku 5.5 is still the
+ * current Haiku; `claude-fable-5-2` is the most capable current model but is priced
  * above the Opus tier, so it is listed after the everyday picks. It replaces
  * `claude-fable-5-1`, which costs more ($10 / $50 against $8 / $40) and stays
  * served for lists that saved it. The Mythos models are left out because only
@@ -1127,27 +1134,25 @@ export const LLM_OPENAI_MODEL_SUGGESTIONS = [
  * {@link ANTHROPIC_MODELS_DOC_URL} for the current list.
  */
 export const LLM_ANTHROPIC_MODEL_SUGGESTIONS = [
-	'claude-opus-5-5',
-	'claude-sonnet-5-5',
+	'claude-opus-5-6',
+	'claude-sonnet-5-6',
 	'claude-haiku-5-5',
 	'claude-fable-5-2',
 ];
 
 /**
  * Seed Mistral chat model ids for the LLM model picker on first run; the list
- * is user-editable. The three `-latest` aliases track the current generation
- * of each tier, so a catalog refresh at the vendor reaches the user without a
- * plugin release. `mistral-large-4` (October 2026) is not seeded on its own
- * because it is still in Public Preview. Mistral Medium 3.5 is deprecated
- * since October 31, 2026 and retires April 30, 2027, and the changelog has not
- * yet moved `mistral-medium-latest` to a successor, so the default is to be
- * revisited before that date. See {@link MISTRAL_MODELS_DOC_URL} for the
+ * is user-editable. The `-latest` aliases track the current generation of each
+ * tier, so a catalog refresh at the vendor reaches the user without a plugin
+ * release: Large 4 and Small 4 as of December 2026. `mistral-medium-latest` is
+ * left out because Medium 3.5 is deprecated with no Medium after it, and
+ * `mistral-5-flash` and `mistral-5-nano` (December 17, 2026) because they are in
+ * Public Preview. See {@link MISTRAL_MODELS_DOC_URL} for the
  * current list.
  */
 export const LLM_MISTRAL_MODEL_SUGGESTIONS = [
-	'mistral-medium-latest',
-	'mistral-small-latest',
 	'mistral-large-latest',
+	'mistral-small-latest',
 ];
 
 /**
@@ -1155,8 +1160,8 @@ export const LLM_MISTRAL_MODEL_SUGGESTIONS = [
  * is user-editable. `deepseek-flash` (DeepSeek-V4.1-Flash) is the everyday
  * pick and `deepseek-v4-pro` the dearer one for harder prompts. The retired
  * `deepseek-chat` and `deepseek-reasoner` (July 24, 2026) and
- * `deepseek-v4-flash` (September 10, 2026) are left out, because an id the
- * vendor no longer serves answers with an error instead of a completion. See
+ * `deepseek-v4-flash` (September 10, 2026, now routed to `deepseek-flash`) are
+ * left out. See
  * {@link DEEPSEEK_MODELS_DOC_URL} for the current list.
  */
 export const LLM_DEEPSEEK_MODEL_SUGGESTIONS = [

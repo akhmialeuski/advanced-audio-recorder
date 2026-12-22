@@ -149,8 +149,28 @@ export function assertGeminiAnswerNotTruncated(
 }
 
 /**
+ * Joins the `text` chunks of a content list, leaving out the reasoning and any
+ * other chunk that is not part of the answer.
+ * @param chunks - The content list of a message
+ * @returns The combined text, trimmed
+ */
+function joinTextChunks(chunks: readonly unknown[]): string {
+	return chunks
+		.map((chunk) =>
+			isRecord(chunk) &&
+			chunk.type === 'text' &&
+			typeof chunk.text === 'string'
+				? chunk.text
+				: '',
+		)
+		.join('')
+		.trim();
+}
+
+/**
  * Extracts the assistant message text from an OpenAI Chat Completions
- * (`chat/completions`) response.
+ * (`chat/completions`) response. The content is a string, or a list of chunks
+ * where the model reasoned before it answered, as Mistral Large 4 always does.
  * @param body - Parsed JSON response
  * @returns The message content, or empty string when absent
  */
@@ -168,7 +188,10 @@ export function extractOpenAiText(body: unknown): string {
 	if (!isRecord(first) || !isRecord(first.message)) {
 		return '';
 	}
-	const content = first.message.content;
+	const content: unknown = first.message.content;
+	if (Array.isArray(content)) {
+		return joinTextChunks(content);
+	}
 	return typeof content === 'string' ? content.trim() : '';
 }
 
@@ -186,16 +209,7 @@ export function extractAnthropicText(body: unknown): string {
 	if (!Array.isArray(content)) {
 		return '';
 	}
-	const parts: string[] = [];
-	for (const block of content) {
-		if (!isRecord(block)) {
-			continue;
-		}
-		if (block.type === 'text' && typeof block.text === 'string') {
-			parts.push(block.text);
-		}
-	}
-	return parts.join('').trim();
+	return joinTextChunks(content);
 }
 
 /**

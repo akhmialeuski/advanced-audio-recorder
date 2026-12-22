@@ -233,6 +233,11 @@ describe('making a run the default', () => {
 		'commits $name and keeps the rest of the preset out',
 		({ choices, written }) => {
 			const live = createSut();
+			// A third model, apart from the default and the preset's own.
+			live.llmMistralModels = [
+				...live.llmMistralModels,
+				'mistral-of-the-user',
+			];
 			const start = presetStart(live);
 			const run = { ...start };
 			const engine = choices.llm ?? start.chaptersLlmProvider;

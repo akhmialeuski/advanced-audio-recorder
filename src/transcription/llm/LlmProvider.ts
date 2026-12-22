@@ -205,6 +205,8 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 	constructor(
 		private readonly config: LlmConfig,
 		vendor: LlmVendorIdentity,
+		/** Body fields the vendor needs on every request for this model. */
+		private readonly vendorFields: Readonly<Record<string, string>> = {},
 	) {
 		this.id = vendor.id;
 		this.label = vendor.label;
@@ -295,6 +297,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 			contentType: 'application/json',
 			body: JSON.stringify({
 				model: this.config.model,
+				...this.vendorFields,
 				...generation,
 				messages: [
 					{ role: 'system', content: prompt.system },
