@@ -5,16 +5,21 @@
  * @module tests/integration/quitWhileRecording.test
  */
 
+import { App } from 'obsidian';
+import { finishBeforeQuit } from 'src/obsidian/quitTasks';
 import { recoverSession } from 'src/recording/RecoveryService';
 import { RecordingStatus } from 'src/types';
 import { at } from '../helpers/assertions';
-import { deferred, tickTimes, waitFor } from '../helpers/async';
+import { deferred, tickTimes } from '../helpers/async';
 import {
 	startCrashRig,
+	startCrashRigWhilePartEncodes,
 	type CrashRig,
 	type CrashRigOptions,
 } from '../helpers/crashRig';
+import { mockPluginHost } from '../helpers/obsidianMock';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
+import { quitApp, type Quit } from '../helpers/quit';
 import {
 	installRecordingMediaStubs,
 	pcmRecorderDoubles,
@@ -36,6 +41,15 @@ installRecordingMediaStubs();
 function startDesktopRig(options: CrashRigOptions = {}): Promise<CrashRig> {
 	useDesktopPlatform();
 	return startCrashRig(options);
+}
+
+/** Closes the app the recording runs in, as the plugin wired it. */
+function closeApp(rig: CrashRig): Quit {
+	const app = new App();
+	finishBeforeQuit(mockPluginHost(app), app, [
+		{ name: 'recording', finish: () => rig.manager.secureForQuit() },
+	]);
+	return quitApp(app);
 }
 
 /** Hands a recorder's chunk over without waiting for the disk. */
@@ -72,7 +86,7 @@ describe('closing the app while it records', () => {
 		await rig.capture([2]);
 		leaveTail(rig, 3);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		expect(await recoverNextLaunch(rig)).toEqual([[1, 2, 3]]);
 	});
@@ -86,7 +100,7 @@ describe('closing the app while it records', () => {
 		await rig.capture([2], 1);
 		leaveTail(rig, 3);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		expect(await recoverNextLaunch(rig)).toEqual([
 			[1, 3],
@@ -100,7 +114,7 @@ describe('closing the app while it records', () => {
 		});
 		await rig.capture([1, 0]);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		const [wav] = await recoverNextLaunch(rig);
 		expect(wav?.slice(44)).toEqual([1, 0]);
@@ -114,7 +128,7 @@ describe('closing the app while it records', () => {
 		at(pcmRecorderDoubles(), 0).stop.mockRejectedValue(new Error('stuck'));
 		jest.spyOn(console, 'error').mockImplementation();
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		expect(rig.segments()).toHaveLength(1);
 	});
@@ -126,7 +140,7 @@ describe('closing the app while it records', () => {
 		leaveTail(rig, 2);
 		expect(rig.segments()).toEqual([]);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
 	});
@@ -135,7 +149,7 @@ describe('closing the app while it records', () => {
 		const rig = await startDesktopRig();
 		await rig.capture([1]);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 		await tickTimes(3);
 
 		expect([...rig.files.binary.keys()]).toEqual(rig.segments());
@@ -158,12 +172,12 @@ describe('closing the app while a recording stops', () => {
 		const stop = rig.manager.stopRecording();
 		await tickTimes(1);
 
-		const secured = rig.manager.secureForQuit();
+		const { closed } = closeApp(rig);
 		await tickTimes(1);
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		deliver(rig, 2);
 		stopped.resolve(undefined);
-		await secured;
+		await closed;
 
 		expect(
 			write.mock.calls.map(([, bytes]) => [...new Uint8Array(bytes)]),
@@ -172,23 +186,13 @@ describe('closing the app while a recording stops', () => {
 	});
 
 	it('does not wait for the part that stop is waiting for', async () => {
-		const start = Date.now();
-		const rig = await startDesktopRig({
-			settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
-		});
-		// The first part never finishes, as a long one would not in time
-		const { createBinary } = rig.app.vault;
-		jest.mocked(createBinary).mockReturnValueOnce(
-			deferred<Awaited<ReturnType<typeof createBinary>>>().promise,
-		);
-		jest.spyOn(Date, 'now').mockReturnValue(start + 61_000);
-		deliver(rig, 1);
-		await waitFor(() => jest.mocked(createBinary).mock.calls.length === 1);
+		useDesktopPlatform();
+		const rig = await startCrashRigWhilePartEncodes(1);
 		void rig.manager.stopRecording();
 		await tickTimes(1);
 		deliver(rig, 2);
 
-		await rig.manager.secureForQuit();
+		await closeApp(rig).closed;
 
 		expect(await recoverNextLaunch(rig)).toEqual([[1], [2]]);
 	});
@@ -200,7 +204,7 @@ describe('closing the app while nothing is recorded', () => {
 		await rig.capture([1]);
 		await rig.manager.stopRecording({ untilSaved: true });
 
-		expect(rig.manager.secureForQuit()).toBeNull();
+		expect(closeApp(rig).tasks).toBe(0);
 	});
 
 	it('waits for a journal still being written', async () => {
@@ -209,7 +213,7 @@ describe('closing the app while nothing is recorded', () => {
 		await rig.manager.stopRecording({ untilSaved: true });
 		const removed = rig.journal.replaceSessions([]);
 
-		expect(rig.manager.secureForQuit()).not.toBeNull();
+		expect(closeApp(rig).tasks).toBe(1);
 		await removed;
 	});
 });

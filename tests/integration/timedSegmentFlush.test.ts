@@ -179,6 +179,40 @@ describe('writing buffered audio out on time', () => {
 		expect([...(await recoveredBytes(rig))]).toEqual([1, 2, 3]);
 	});
 
+	it('keeps recording when what a failed write left cannot be removed', async () => {
+		jest.spyOn(console, 'error').mockImplementation();
+		const warn = jest.spyOn(console, 'warn').mockImplementation();
+		const rig = await startCrashRig();
+		const { adapter } = rig.app.vault;
+		const full = new Error('disk full');
+		jest.mocked(adapter.writeBinary).mockImplementationOnce((path) => {
+			rig.files.binary.set(path, new ArrayBuffer(0));
+			return Promise.reject(full);
+		});
+		jest.mocked(adapter.remove).mockRejectedValueOnce(full);
+		rig.at(30);
+		await rig.capture([1]);
+
+		rig.at(60);
+		await rig.capture([2]);
+
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining(
+				'Failed to remove a partly written segment',
+			),
+			expect.any(String),
+			full,
+		);
+		const written = rig
+			.segments()
+			.map((path) => [
+				...new Uint8Array(
+					rig.files.binary.get(path) ?? new ArrayBuffer(0),
+				),
+			]);
+		expect(written).toContainEqual([1, 2]);
+	});
+
 	it('removes what a failed write left, so its audio is not there twice', async () => {
 		jest.spyOn(console, 'error').mockImplementation();
 		const rig = await startCrashRig();

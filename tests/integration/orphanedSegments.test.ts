@@ -12,11 +12,13 @@ import {
 	recoverSession,
 } from 'src/recording/RecoveryService';
 import { ABANDONED_AFTER_MS } from 'src/recording/orphanedSegments';
+import { parseSegmentFileName } from 'src/recording/segmentFiles';
+import { fileNameOf } from 'src/utils/paths';
 import { at } from '../helpers/assertions';
-import { deferred, waitFor } from '../helpers/async';
 import {
 	JOURNAL_PATH,
 	startCrashRig,
+	startCrashRigWhilePartEncodes,
 	type CrashRig,
 	type CrashRigOptions,
 } from '../helpers/crashRig';
@@ -79,6 +81,27 @@ async function recoverAll(rig: CrashRig): Promise<number[][]> {
 }
 
 describe('segments of a recording whose journal is lost', () => {
+	it('say in their names which session and track they are from', async () => {
+		const rig = await recordSegments([[1], [2]]);
+
+		const names = rig
+			.segments()
+			.map((path) => parseSegmentFileName(fileNameOf(path)));
+
+		const [session] =
+			(await rig.journal.readJournal()).data?.sessions ?? [];
+		expect(names).toEqual(
+			[1, 2].map((index) =>
+				expect.objectContaining({
+					index,
+					sessionId: session?.sessionId,
+					device: session?.device,
+					fileBaseName: session?.tracks[0]?.fileBaseName,
+				}),
+			),
+		);
+	});
+
 	it('come back as the recording they are', async () => {
 		const rig = await recordSegments([[1], [2], [3]]);
 		loseJournal(rig);
@@ -209,17 +232,8 @@ describe('a crash while a finished part is still encoded', () => {
 	it('gives back the part and what followed as files of their own', async () => {
 		// Two recorder streams, each with its own header: joined into one
 		// file they would stop playing where the second one begins
-		const start = Date.now();
-		const rig = await recordSegments([], {
-			settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
-		});
-		const { createBinary } = rig.app.vault;
-		jest.mocked(createBinary).mockReturnValueOnce(
-			deferred<Awaited<ReturnType<typeof createBinary>>>().promise,
-		);
-		jest.spyOn(Date, 'now').mockReturnValue(start + 61_000);
-		await rig.capture([1]);
-		await waitFor(() => jest.mocked(createBinary).mock.calls.length === 1);
+		useDesktopPlatform();
+		const rig = await startCrashRigWhilePartEncodes(1);
 		for (const [index, byte] of [2, 3].entries()) {
 			rig.at((index + 1) * 30);
 			await rig.capture([byte]);

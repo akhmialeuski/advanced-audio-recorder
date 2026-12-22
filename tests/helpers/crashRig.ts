@@ -9,7 +9,7 @@
  * @module tests/helpers/crashRig
  */
 
-import type { App } from 'obsidian';
+import type { App, TFile } from 'obsidian';
 import type { RecordingManager } from 'src/recording/RecordingManager';
 import { collectRecoverableSessions } from 'src/recording/RecoveryService';
 import {
@@ -21,7 +21,7 @@ import {
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
 import { at } from './assertions';
-import { flushMicrotasks } from './async';
+import { deferred, flushMicrotasks, waitFor } from './async';
 import { internalsOf } from './doubles';
 import {
 	createVaultApp,
@@ -158,4 +158,26 @@ export async function startCrashRig(
 			};
 		},
 	};
+}
+
+/**
+ * Starts a recording that auto-split has just cut, and whose first part is
+ * still being encoded: it stays so for the rest of the test, while the next
+ * part records.
+ * @param byte - What the first part captured
+ * @returns The rig
+ */
+export async function startCrashRigWhilePartEncodes(
+	byte: number,
+): Promise<CrashRig> {
+	const startedAt = Date.now();
+	const rig = await startCrashRig({
+		settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
+	});
+	const createBinary = jest.mocked(rig.app.vault.createBinary);
+	createBinary.mockReturnValueOnce(deferred<TFile>().promise);
+	jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
+	await rig.capture([byte]);
+	await waitFor(() => createBinary.mock.calls.length === 1);
+	return rig;
 }
