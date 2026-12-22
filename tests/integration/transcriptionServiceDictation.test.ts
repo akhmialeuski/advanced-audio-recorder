@@ -102,6 +102,8 @@ function dictation(
 	);
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
+		// Not whisper-1, whose shutdown a run announces in a notice.
+		whisperApiModel: 'whisper-large-v3',
 		...overrides,
 	});
 	const createProvider = jest.fn(() => provider);

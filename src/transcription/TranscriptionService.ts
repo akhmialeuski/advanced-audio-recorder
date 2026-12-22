@@ -158,6 +158,7 @@ import {
 import { joinSeams } from './partSeams';
 import { runBounded } from '../utils/workerPool';
 import { describePart, runPart } from './partRunner';
+import { announceRetirement } from './retirementNotice';
 import { llmRetryProgress, retryWaitLabel } from './retryPolicy';
 import {
 	rethrowIfRunCancelled,
@@ -1241,6 +1242,7 @@ export class TranscriptionService {
 			// implying every configured term was applied.
 			new Notice(dictionaryNotice);
 		}
+		announceRetirement(settings, wanted.translateToEnglish);
 		return {
 			dictionaryTerms,
 			transcribeOptions: {

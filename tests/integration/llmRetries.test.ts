@@ -97,6 +97,8 @@ function transcribe(
 	const merged = mergeSettings({
 		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 		whisperApiKey: 'test-key',
+		// Not whisper-1, whose shutdown a run announces in a notice.
+		whisperApiModel: 'whisper-large-v3',
 		llmPostProcessEnabled: true,
 		llmProvider: LLM_PROVIDER_IDS.GEMINI,
 		geminiApiKey: 'gm-test',

@@ -27,6 +27,10 @@ import {
 	missingModelMessage,
 	type EngineDescriptor,
 } from '../providers/providers';
+import {
+	isRetired,
+	selectedModelRetirement,
+} from '../providers/modelRetirements';
 import { LOCAL_WHISPER_SETUP_MESSAGE } from '../constants';
 import { unavailableEngineRefusal } from '../transcription/providers/capabilities';
 import {
@@ -104,6 +108,24 @@ export function engineNeedsSetup(
 }
 
 /**
+ * Whether a run calling this engine now would fail: refused for what is not set
+ * up, or sent to a model its vendor has shut down. A shutdown still ahead is
+ * not one of them; the engine's page and the run announce it.
+ * @param settings - Live settings, read for this engine's fields
+ * @param engine - The engine being asked about
+ */
+function engineCannotRun(
+	settings: AudioRecorderSettings,
+	engine: EngineDescriptor,
+): boolean {
+	const retirement = selectedModelRetirement(settings, engine.id);
+	return (
+		engineNeedsSetup(settings, engine) ||
+		(retirement !== undefined && isRetired(retirement))
+	);
+}
+
+/**
  * The engines this vault actually calls, as its jobs stand.
  *
  * A job that is switched off calls nothing, and an engine nobody calls is not
@@ -173,7 +195,7 @@ export function engineStatus(
 	engine: EngineDescriptor,
 ): PageStatus {
 	return enginesInUse(settings).includes(engine) &&
-		engineNeedsSetup(settings, engine)
+		engineCannotRun(settings, engine)
 		? PageStatus.Warning
 		: null;
 }
@@ -187,7 +209,7 @@ export function engineStatus(
  */
 export function enginesStatus(settings: AudioRecorderSettings): PageStatus {
 	return enginesInUse(settings).some((engine) =>
-		engineNeedsSetup(settings, engine),
+		engineCannotRun(settings, engine),
 	)
 		? PageStatus.Warning
 		: null;

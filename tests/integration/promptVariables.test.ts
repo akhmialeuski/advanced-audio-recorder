@@ -16,9 +16,9 @@ import { mergeSettings } from 'src/settings/settingsSerialization';
 import { setSelectedProfileId, type Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
-import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { AutoChapterService } from 'src/chapters/AutoChapterService';
 import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
+import { KEYED_WHISPER } from '../helpers/settingsFixtures';
 import { partial } from '../helpers/doubles';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
 import { echoingLlm } from '../helpers/llmDoubles';
@@ -58,9 +58,7 @@ function withPrompt(
 		body: 'Anna\nBen',
 	};
 	const settings = mergeSettings({
-		transcriptionEnabled: true,
-		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
-		whisperApiKey: 'sk-test',
+		...KEYED_WHISPER,
 		llmPostProcessEnabled: true,
 		llmPostProcessTask: task,
 		profiles: [prompt, team],

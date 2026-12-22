@@ -75,6 +75,7 @@ import {
 import type { SaveProgress } from '../types';
 import { presetBodyOf, settingsWithPreset } from '../transcription/runPreset';
 import { withCarriedTemplates } from '../settings/presetFile';
+import { transcriptionRetirementNotice } from '../transcription/retirementNotice';
 import { type PresetRow, renderPresetRow } from './presetRow';
 import {
 	changedRunOptions,
@@ -649,8 +650,9 @@ export class TranscriptionModal extends PluginModal {
 			// Explain the blocked run when the stored engine cannot execute
 			// here (a local whisper.cpp selection synced to mobile), so the
 			// disabled Transcribe button below is self-evident.
+			// One that can run says only when its model is being shut down.
 			desc: this.isSelectedEngineAvailable()
-				? undefined
+				? (transcriptionRetirementNotice(s) ?? undefined)
 				: 'The selected engine is not available on this device. Pick a cloud engine to transcribe here.',
 			// Engines the platform cannot run stay listed but blocked,
 			// matching the settings tab.
