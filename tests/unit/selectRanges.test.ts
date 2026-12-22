@@ -5,10 +5,8 @@
  * leaves the gap it was called to close.
  */
 
-import {
-	selectRanges,
-	sentSeconds,
-} from 'src/transcription/TranscriptionService';
+import { sentSeconds } from 'src/transcription/runPasses';
+import { selectRanges } from 'src/transcription/runRequest';
 import type { PreparedPayload } from 'src/transcription/audioPrep';
 
 /** A prepared part covering the given stretch. */

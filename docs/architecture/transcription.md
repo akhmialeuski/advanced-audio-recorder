@@ -2,7 +2,7 @@
 
 [Architecture](../architecture.md) › Transcription pipeline
 
-`TranscriptionService` (`src/transcription/`) reads the audio, prepares provider-ready payloads, transcribes them through the configured engine, stitches the results onto one timeline, optionally post-processes with an LLM and renders the output. `runTranscription.ts` runs it and writes the configured destinations.
+`TranscriptionService` (`src/transcription/`) reads the audio, prepares provider-ready payloads, transcribes them through the configured engine, stitches the results onto one timeline, optionally post-processes with an LLM and renders the output. Its `run` is a sequence of steps: plan the request (`runRequest`), send the parts and keep the ledger they are priced in (`runPasses`), settle the speakers (`storedSpeakerNames`), and make the text (`TranscriptTextPass`: Templater commands, Markdown, the LLM task and the callout about missing parts). `runTranscription.ts` runs it and writes the configured destinations.
 
 ## One way to start a run
 
@@ -85,7 +85,7 @@ See [Transcription](../transcription.md#engines) and the setup guides under [Use
 ## Joining parts
 
 - **Seams.** An engine with `partLeadInSeconds` gets every later part with that much of the previous part. `seamDrift` compares the lines both parts transcribed there (matching openings with `similarity`). When two agree on a drift of 3 seconds or more, `withoutDrift` moves the earlier part's lines back along a ramp to the seam. `joinSeams` then renames each later part's speakers to whoever speaks at the same seconds in the earlier one, pairs one leftover label on each side by elimination, and keeps the shared stretch once, taking the sentence the cut fell in from the part that heard it whole.
-- **One part, one runner.** `partRunner.ts` takes a part from its bytes to a result or a recorded failure: retries, the timecode check, subdivision and the usage of every discarded answer. `TranscriptionService` decides which parts run and reports progress. A cancel is one error with one rule for telling it from a failure, in `runCancellation.ts`.
+- **One part, one runner.** `partRunner.ts` takes a part from its bytes to a result or a recorded failure: retries, the timecode check, subdivision and the usage of every discarded answer. `runPasses.ts` sends the parts of a pass and reports progress, the same for a recording, its second pass and a dictation. A cancel is one error with one rule for telling it from a failure, in `runCancellation.ts`.
 - **Stitching.** Successful parts are merged onto the original timeline. A part that overruns the output-token budget is subdivided and retried. A part that fails outright is recorded as missing. The run keeps the good parts and warns.
 - **Model-written timecodes are checked.** An engine whose timecodes are JSON fields its model writes declares `estimatesTimecodes` (only Gemini). `partRunner` judges each answer with `partTimeline`: a line starting more than 5 s past the part, or a silent tail over 60 s on any part but the last, sends the part once more (the rejected answer stays in the cost). Lines that only _end_ past the part are trimmed to it by `trimToPart`. If the second answer fails too, lines that start inside the part are kept and the part goes into `failedParts` with the reason, so it is both in the transcript and in the failure record read by the incomplete-transcription callout and the top-up. The recording's end comes from the whole plan, so a top-up of some parts still judges them correctly.
 
