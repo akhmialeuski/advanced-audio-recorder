@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.33,
-			"branches": 96.9,
-			"functions": 99.45,
-			"lines": 99.33
+			"statements": 99.39,
+			"branches": 97.02,
+			"functions": 99.51,
+			"lines": 99.39
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -314,9 +314,9 @@
 				"lines": 100
 			},
 			"src/main.ts": {
-				"statements": 99.8,
+				"statements": 100,
 				"branches": 98.18,
-				"functions": 99.35,
+				"functions": 100,
 				"lines": 100
 			},
 			"src/markers/MarkerSearchIndex.ts": {
@@ -673,6 +673,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/recording/InputDeviceWatch.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/recording/InputLevelMonitor.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -866,10 +872,16 @@
 				"lines": 100
 			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 97.45,
-				"branches": 95.72,
-				"functions": 96.69,
-				"lines": 97.44
+				"statements": 98.58,
+				"branches": 97.42,
+				"functions": 97.45,
+				"lines": 98.57
+			},
+			"src/settings/TestRecording.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/settings/apiKeySecrets.ts": {
 				"statements": 100,
@@ -1357,7 +1369,19 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/RecordingProbe.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/RecordingTranscriber.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/RunDraft.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1376,6 +1400,12 @@
 				"lines": 100
 			},
 			"src/transcription/TranscriptTypes.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/TranscriptionJob.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1647,7 +1677,7 @@
 			},
 			"src/transcription/providers/capabilities.ts": {
 				"statements": 100,
-				"branches": 97.77,
+				"branches": 97.87,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1742,6 +1772,12 @@
 				"lines": 100
 			},
 			"src/transcription/runCost.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runCostView.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1957,6 +1993,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/RecordingSurfaces.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/RecoveryModal.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2017,6 +2059,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/TranscriptLineModal.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/TranscriptMergeModal.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2030,10 +2078,10 @@
 				"lines": 100
 			},
 			"src/ui/TranscriptionModal.ts": {
-				"statements": 97.32,
-				"branches": 92.25,
-				"functions": 98.8,
-				"lines": 97.31
+				"statements": 98.51,
+				"branches": 94.84,
+				"functions": 100,
+				"lines": 98.5
 			},
 			"src/ui/TranscriptionQueueModal.ts": {
 				"statements": 100,
@@ -2072,12 +2120,6 @@
 				"lines": 100
 			},
 			"src/ui/taskProfilePicker.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/ui/transcriptLineDialog.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -2248,9 +2290,9 @@
 		}
 	},
 	"suite": {
-		"suites": 423,
-		"tests": 10184,
-		"passed": 10184,
+		"suites": 430,
+		"tests": 10274,
+		"passed": 10274,
 		"failed": 0,
 		"todo": 0
 	}
