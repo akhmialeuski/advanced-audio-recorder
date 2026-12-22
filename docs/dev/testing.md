@@ -327,7 +327,20 @@ nothing else - `global` covers only what no other group matched.
 against `tests/coverage-baseline.json`. Thresholds are averages: one file losing
 fifteen points while another gains them leaves the group flat, and the guard is
 what notices. It also fails if the suite shrinks - fewer tests or fewer suites
-than the baseline.
+than the baseline - and if the baseline no longer matches `src/`: a module with
+no entry has nothing to be compared with, and an entry whose file is gone guards
+nothing. Modules that hold only types are not in Jest's report and need no entry.
+
+So a change that adds, renames or deletes a module under `src/` updates the
+baseline in the same commit, and so does one that raises coverage worth keeping:
+
+```bash
+npm run test:baseline
+```
+
+It runs the whole suite with coverage, adds the new files, drops the deleted
+ones, and raises what improved. It never lowers a number: one the run did not
+reach is kept, named, and fails the command.
 
 When it fails it names the file and the metric:
 
@@ -343,9 +356,9 @@ Work out which of these it is:
   here: a `catch` was only covered because the mock lacked `vault.readBinary`.
   The fix is a test that exercises the path deliberately, never restoring the
   gap in the mock.
-- **The code genuinely lost a branch.** Then the baseline moves: run
-  `npm run test:baseline` and commit the change with the reason in the commit
-  message.
+- **The code genuinely lost a branch.** Then the baseline moves: edit that one
+  number in `tests/coverage-baseline.json` by hand, with the reason in the commit
+  message. Only a person lowers it, which is why `npm run test:baseline` will not.
 
 Never lower a threshold to make a run pass. Lowering one is a deliberate act
 with an explanation attached.
