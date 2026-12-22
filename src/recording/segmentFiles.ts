@@ -26,6 +26,18 @@ const SEGMENT_NAME = new RegExp(
 		'-part(?<index>\\d+)(?:\\.(?<container>[0-9a-z]+))?(?:_\\d+)*\\.tmp$',
 );
 
+/** What {@link SEGMENT_NAME} takes out of a name it matches. */
+interface NameParts {
+	readonly base: string;
+	readonly device: string;
+	readonly start: string;
+	readonly index: string;
+	readonly container?: string;
+	readonly rate?: string;
+	readonly channels?: string;
+	readonly format?: PcmSampleFormat;
+}
+
 /** How the samples of a raw PCM segment are stored. */
 export interface SegmentPcmLayout {
 	readonly sampleRate: number;
@@ -95,14 +107,12 @@ export function segmentFileName(
  * @param groups - The parts of the name
  * @returns The layout, or null for a recorder stream
  */
-function pcmLayout(
-	groups: Partial<Record<string, string>>,
-): SegmentPcmLayout | null {
+function pcmLayout(groups: NameParts): SegmentPcmLayout | null {
 	return groups.format
 		? {
 				sampleRate: Number(groups.rate),
 				channels: Number(groups.channels),
-				format: groups.format as PcmSampleFormat,
+				format: groups.format,
 			}
 		: null;
 }
@@ -113,8 +123,7 @@ function pcmLayout(
  * @returns What the name says, or null when this plugin did not write it
  */
 export function parseSegmentFileName(fileName: string): SegmentName | null {
-	const groups: Partial<Record<string, string>> | undefined =
-		SEGMENT_NAME.exec(fileName)?.groups;
+	const groups = SEGMENT_NAME.exec(fileName)?.groups as NameParts | undefined;
 	if (!groups) {
 		return null;
 	}
@@ -124,15 +133,13 @@ export function parseSegmentFileName(fileName: string): SegmentName | null {
 	if ((container === null) === (pcm === null)) {
 		return null;
 	}
-	// The pattern matched, so the parts it always has are there
-	const { base = '', device = '', start = '', index } = groups;
-	const startedAt = parseInt(start, 36);
+	const startedAt = parseInt(groups.start, 36);
 	return {
-		fileBaseName: base,
-		device,
+		fileBaseName: groups.base,
+		device: groups.device,
 		startedAt,
 		sessionId: sessionTimestamp(new Date(startedAt)),
-		index: Number(index),
+		index: Number(groups.index),
 		container,
 		pcm,
 	};
