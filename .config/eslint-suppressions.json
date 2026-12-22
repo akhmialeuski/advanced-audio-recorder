@@ -591,17 +591,6 @@
 			"count": 1
 		}
 	},
-	"src/transcription/TranscriptionService.ts": {
-		"complexity": {
-			"count": 1
-		},
-		"max-lines": {
-			"count": 1
-		},
-		"max-lines-per-function": {
-			"count": 1
-		}
-	},
 	"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
 		"complexity": {
 			"count": 1

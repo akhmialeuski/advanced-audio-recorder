@@ -11,8 +11,8 @@
 import {
 	TranscriptionCancelledError,
 	TranscriptionService,
-	type DictationResult,
 } from 'src/transcription/TranscriptionService';
+import type { DictationResult } from 'src/transcription/DictationRunner';
 import { prepareAudio } from 'src/transcription/audioPrep';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
