@@ -39,16 +39,22 @@ export interface QueueCoordinatorDeps {
  * Owns the queue for the plugin.
  */
 export class QueueCoordinator {
+	/** Whether the plugin is gone, after which nothing may start a drain. */
+	private stopped = false;
+
 	/**
 	 * @param deps - The queue, its runner, and the settings that price it
 	 */
 	constructor(private readonly deps: QueueCoordinatorDeps) {}
 
 	/**
-	 * Stops a drain in flight, for plugin unload. The coordinator is what the
-	 * plugin holds, so the lifecycle reaches the runner through here.
+	 * Stops a drain in flight, for plugin unload, and refuses every later one:
+	 * a dialog left open, or an offer still reading the queue, would otherwise
+	 * call a paid engine for a plugin that is gone. The coordinator is what
+	 * the plugin holds, so the lifecycle reaches the runner through here.
 	 */
 	stop(): void {
+		this.stopped = true;
 		this.deps.runner.stop();
 	}
 
@@ -111,6 +117,9 @@ export class QueueCoordinator {
 	 * Resume. The drain un-pauses the queue itself.
 	 */
 	start(): void {
+		if (this.stopped) {
+			return;
+		}
 		void this.deps.runner.drain();
 	}
 
@@ -154,7 +163,7 @@ export class QueueCoordinator {
 			usdPerRecording: one.totalUsd,
 			hasUnpriced: one.hasUnpriced,
 			onStart: () => {
-				void this.deps.runner.drain();
+				this.start();
 			},
 			isRunning: () => this.deps.runner.isRunning(),
 		}).open();
@@ -167,6 +176,9 @@ export class QueueCoordinator {
 	 */
 	async resumeIfPending(): Promise<void> {
 		await this.deps.queue.load();
+		if (this.stopped) {
+			return;
+		}
 		this.deps.queue.requeueInterrupted();
 		if (!this.deps.queue.hasWork()) {
 			return;
@@ -182,7 +194,7 @@ export class QueueCoordinator {
 				'paid API. Continue?',
 			confirmText: 'Continue',
 			onConfirm: () => {
-				void this.deps.runner.drain();
+				this.start();
 			},
 		}).open();
 		// Declining leaves the queue where it is rather than discarding it:
