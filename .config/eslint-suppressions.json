@@ -769,19 +769,6 @@
 			"count": 2
 		}
 	},
-	"src/ui/TranscriptMergeModal.ts": {
-		"max-lines-per-function": {
-			"count": 1
-		}
-	},
-	"src/ui/TranscriptSplitModal.ts": {
-		"complexity": {
-			"count": 1
-		},
-		"max-lines-per-function": {
-			"count": 1
-		}
-	},
 	"src/ui/TranscriptionModal.ts": {
 		"complexity": {
 			"count": 1

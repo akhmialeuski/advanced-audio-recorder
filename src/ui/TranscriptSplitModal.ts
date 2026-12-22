@@ -18,19 +18,13 @@
  */
 
 import { Notice, Setting } from 'obsidian';
-import type {
-	App,
-	DropdownComponent,
-	ExtraButtonComponent,
-	TextComponent,
-} from 'obsidian';
-import { SpeakerPreviewPlayer } from '../player/SpeakerPreviewPlayer';
+import type { App, DropdownComponent, TextComponent } from 'obsidian';
 import type { SpeakerPreviewRange } from '../speakers/speakerPreview';
 import {
 	formatLineTime,
 	NO_SPEAKER_OPTION,
 	pickedChoice,
-	type LineSpeakerOption,
+	type RowTiming,
 } from '../speakers/transcriptRows';
 import type { TranscriptLineSelection } from '../speakers/transcriptLineSelection';
 import type { TranscriptEditServices } from '../speakers/transcriptLineSource';
@@ -41,17 +35,21 @@ import {
 	type PreparedSplit,
 } from '../speakers/transcriptLineEdits';
 import { parseTimecode } from '../utils/TimeUtils';
-import { isRefusal } from '../utils/refusal';
-import { PluginModal } from './PluginModal';
+import type { Refusable } from '../utils/refusal';
 import { TimeSpanSlider } from './TimeSpanSlider';
 import {
-	fillSpeakerDropdown,
-	keptFilesReason,
 	quote,
-} from './transcriptLineDialog';
+	TranscriptLineModal,
+	type TranscriptLineModalText,
+} from './TranscriptLineModal';
 
-/** Preview id of the selection (the player plays one excerpt at a time). */
-const SELECTION_PREVIEW_ID = 'selection';
+/** The split's words in the shared dialog. */
+const SPLIT_TEXT: TranscriptLineModalText = {
+	title: 'Split selection into another speaker',
+	action: 'Split',
+	edit: 'a split',
+	missingSegments: 'no segment matching this line',
+};
 
 /**
  * Class of the two time fields, which the stylesheet keeps as wide as a
@@ -62,12 +60,9 @@ const TIME_INPUT_CLASS = 'aar-split-time-input';
 /**
  * Split dialog for one selection in one transcript line.
  */
-export class TranscriptSplitModal extends PluginModal {
-	/** Plays the entered span; created on the first press. */
-	private preview: SpeakerPreviewPlayer | null = null;
-	// The controls below are built together by renderForm, the only place
-	// that offers the actions reading them.
-	private previewButton!: ExtraButtonComponent;
+export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
+	// The controls below are built together by renderFields, before the
+	// actions reading them are offered.
 	private startInput!: TextComponent;
 	private endInput!: TextComponent;
 	private selectedSpeaker!: DropdownComponent;
@@ -78,180 +73,131 @@ export class TranscriptSplitModal extends PluginModal {
 
 	constructor(
 		app: App,
-		private readonly context: TranscriptLineSelection,
-		private readonly options: TranscriptEditServices,
+		context: TranscriptLineSelection,
+		options: TranscriptEditServices,
 	) {
-		super(app);
+		super(app, context, options, SPLIT_TEXT);
 	}
 
-	override onOpen(): void {
-		this.setDialogTitle('Split selection into another speaker');
-		void this.render();
-	}
-
-	override onClose(): void {
-		this.preview?.dispose();
-		this.preview = null;
-		super.onClose();
+	protected override prepare(): Promise<Refusable<PreparedSplit>> {
+		return prepareSplit(this.app, this.options, this.context);
 	}
 
 	/**
-	 * Reads what the split needs and builds the dialog, or explains why this
-	 * selection cannot be split.
-	 */
-	private async render(): Promise<void> {
-		const prepared = await prepareSplit(
-			this.app,
-			this.options,
-			this.context,
-		);
-		const { contentEl } = this;
-		contentEl.empty();
-		this.renderSource(this.context.audio);
-		if (isRefusal(prepared)) {
-			this.renderEmptyState(prepared.refusal);
-			return;
-		}
-		this.renderForm(prepared.value);
-	}
-
-	/**
-	 * Builds the form: the selection with its speaker and time span, the
-	 * speaker of the rest of the line when the selection leaves some, what
-	 * happens to the transcript files, and the actions.
+	 * The selection with its speaker and time span, and the speaker of the
+	 * rest of the line when the selection leaves some.
 	 * @param prepared - What the split works from
 	 */
-	private renderForm(prepared: PreparedSplit): void {
-		const { contentEl } = this;
+	protected override renderFields(prepared: PreparedSplit): void {
 		const { texts, rowSpeaker } = prepared;
 		const defaults = splitDefaults(prepared);
-		const { options, times } = defaults;
 
-		new Setting(contentEl)
+		new Setting(this.contentEl)
 			.setName('Selection')
 			.setDesc(quote(texts.selected));
-		new Setting(contentEl)
-			.setName('Spoken by')
-			.setDesc(
-				rowSpeaker === undefined
-					? 'Who the selected words belong to.'
-					: `Who the selected words belong to instead of ${rowSpeaker}.`,
-			)
-			.addDropdown((dropdown) => {
-				fillSpeakerDropdown(dropdown, options);
-				dropdown.setValue(defaults.selected);
+		this.addSpeakerRow(
+			{
+				name: 'Spoken by',
+				desc:
+					rowSpeaker === undefined
+						? 'Who the selected words belong to.'
+						: `Who the selected words belong to instead of ${rowSpeaker}.`,
+			},
+			defaults.options,
+			defaults.selected,
+			(dropdown) => {
 				this.selectedSpeaker = dropdown;
-			});
+			},
+		);
+		this.renderSpan(prepared.timing, defaults.times);
+		if (texts.after && defaults.afterOptions) {
+			// It stays with the line's own speaker unless the user says
+			// otherwise.
+			this.addSpeakerRow(
+				{
+					name: 'Rest of the line spoken by',
+					desc: `${quote(texts.after)} It continues from the end of the selection.`,
+				},
+				defaults.afterOptions,
+				defaults.after,
+				(dropdown) => {
+					this.afterSpeaker = dropdown;
+				},
+			);
+		}
+	}
+
+	/**
+	 * The two time fields with the play button, and the bar with handles over
+	 * the line under them.
+	 * @param timing - Where the line sits
+	 * @param times - Where the selection starts out
+	 */
+	private renderSpan(timing: RowTiming, times: SpeakerPreviewRange): void {
 		// The bar needs both ends of the line; a last line whose recording
 		// could not be measured has only its start, and keeps the fields alone.
-		const { timing } = prepared;
 		const bounds =
 			timing.end !== null && timing.end > timing.start
 				? { start: timing.start, end: timing.end }
 				: null;
-		new Setting(contentEl)
+		const row = new Setting(this.contentEl)
 			.setName('Time span')
 			.setDesc(
 				bounds
 					? 'Where the selection starts and ends: drag the handles on the line below, or type 1:23 or 1:23.5. Play it to check.'
 					: 'Where the selection starts and ends, as 1:23 or 1:23.5. Play it to check.',
-			)
-			.addText((text) => {
-				text.setPlaceholder('Start')
-					.setValue(formatLineTime(times.start))
-					.onChange(() => {
-						this.showTypedSpan();
-					});
-				text.inputEl.addClass(TIME_INPUT_CLASS);
-				this.startInput = text;
-			})
-			.addText((text) => {
-				text.setPlaceholder('End')
-					.setValue(formatLineTime(times.end))
-					.onChange(() => {
-						this.showTypedSpan();
-					});
-				text.inputEl.addClass(TIME_INPUT_CLASS);
-				this.endInput = text;
-			})
-			.addExtraButton((button) => {
-				button
-					.setIcon('play')
-					.setTooltip('Play the selection')
-					.onClick(() => {
-						this.togglePreview();
-					});
-				this.previewButton = button;
-			});
-		if (bounds) {
-			this.spanSlider = new TimeSpanSlider(contentEl, {
-				bounds,
-				value: times,
-				onInput: (span) => {
-					this.startInput.setValue(formatLineTime(span.start));
-					this.endInput.setValue(formatLineTime(span.end));
-				},
-				onChange: (span) => {
-					this.replayMovedSpan(span);
-				},
-			});
-		}
-		if (texts.after && defaults.afterOptions) {
-			this.renderAfterSpeaker(
-				defaults.afterOptions,
-				texts.after,
-				defaults.after,
 			);
+		this.addTimeField(row, 'Start', times.start, (text) => {
+			this.startInput = text;
+		});
+		this.addTimeField(row, 'End', times.end, (text) => {
+			this.endInput = text;
+		});
+		this.addPreviewButton(row, 'Play the selection', () => {
+			this.playTypedSpan();
+		});
+		if (!bounds) {
+			return;
 		}
-		const kept = keptFilesReason(
-			prepared.source,
-			prepared.span,
-			'no segment matching this line',
-			'a split',
-		);
-		if (kept) {
-			contentEl.createEl('p', {
-				cls: 'setting-item-description',
-				text: kept,
-			});
-		}
-		this.renderActions(
-			{
-				text: 'Split',
-				cta: true,
-				onClick: () => this.split(),
+		this.spanSlider = new TimeSpanSlider(this.contentEl, {
+			bounds,
+			value: times,
+			onInput: (span) => {
+				this.startInput.setValue(formatLineTime(span.start));
+				this.endInput.setValue(formatLineTime(span.end));
 			},
-			{
-				text: 'Cancel',
-				onClick: () => {
-					this.close();
-				},
+			onChange: (span) => {
+				// Played again from its new start when it was playing, so a
+				// boundary is placed by ear without pressing play again.
+				if (span.end > span.start) {
+					this.replayPreview(span);
+				}
 			},
-		);
+		});
 	}
 
 	/**
-	 * The speaker of the text after the selection, which stays with the line's
-	 * own speaker unless the user says otherwise.
-	 * @param options - Speaker options for the rest of the line
-	 * @param after - The text after the selection
-	 * @param initial - The option it starts on
+	 * Adds one time field to the span's row.
+	 * @param row - The row
+	 * @param placeholder - Which end it is
+	 * @param seconds - The time it starts on
+	 * @param ref - Receives the field, which the edit reads later
 	 */
-	private renderAfterSpeaker(
-		options: readonly LineSpeakerOption[],
-		after: string,
-		initial: string,
+	private addTimeField(
+		row: Setting,
+		placeholder: string,
+		seconds: number,
+		ref: (text: TextComponent) => void,
 	): void {
-		new Setting(this.contentEl)
-			.setName('Rest of the line spoken by')
-			.setDesc(
-				`${quote(after)} It continues from the end of the selection.`,
-			)
-			.addDropdown((dropdown) => {
-				fillSpeakerDropdown(dropdown, options);
-				dropdown.setValue(initial);
-				this.afterSpeaker = dropdown;
-			});
+		row.addText((text) => {
+			text.setPlaceholder(placeholder)
+				.setValue(formatLineTime(seconds))
+				.onChange(() => {
+					this.showTypedSpan();
+				});
+			text.inputEl.addClass(TIME_INPUT_CLASS);
+			ref(text);
+		});
 	}
 
 	/** Moves the handles to the span typed into the fields, once it reads. */
@@ -263,83 +209,36 @@ export class TranscriptSplitModal extends PluginModal {
 		}
 	}
 
-	/**
-	 * Plays the span again from its new start when a handle is let go while
-	 * it plays, so a boundary is placed by ear without pressing play again.
-	 * @param span - The span the handles were left at
-	 */
-	private replayMovedSpan(span: SpeakerPreviewRange): void {
-		const preview = this.preview;
-		if (
-			preview?.playingId !== SELECTION_PREVIEW_ID ||
-			span.end <= span.start
-		) {
-			return;
-		}
-		preview.stop();
-		preview.toggle(SELECTION_PREVIEW_ID, span);
-	}
-
 	/** Plays the entered span, or stops it when it is playing. */
-	private togglePreview(): void {
+	private playTypedSpan(): void {
 		const start = parseTimecode(this.startInput.getValue());
 		const end = parseTimecode(this.endInput.getValue());
 		if (start === null || end === null || end <= start) {
 			new Notice('Enter a start and a later end to play the selection.');
 			return;
 		}
-		this.previewPlayer().toggle(SELECTION_PREVIEW_ID, { start, end });
+		this.togglePreview({ start, end });
 	}
 
-	/**
-	 * The preview player, created on the first press so a dialog nobody
-	 * previews never resolves a media URL.
-	 */
-	private previewPlayer(): SpeakerPreviewPlayer {
-		const existing = this.preview;
-		if (existing) {
-			return existing;
-		}
-		const player = new SpeakerPreviewPlayer(
-			() => this.app.vault.getResourcePath(this.context.audio),
-			(playingId) => {
-				this.previewButton.setIcon(playingId ? 'square' : 'play');
-				if (playingId === null) {
-					this.spanSlider?.setPlayhead(null);
-				}
-			},
-			(seconds) => {
-				this.spanSlider?.setPlayhead(seconds);
-			},
-		);
-		this.preview = player;
-		return player;
+	protected override onPreviewPosition(seconds: number | null): void {
+		this.spanSlider?.setPlayhead(seconds);
 	}
 
-	/**
-	 * Splits the line with the choices the form holds, through the editor so
-	 * the split is undone like any other edit.
-	 */
-	private async split(): Promise<void> {
-		await this.runExclusive(async () => {
-			new Notice(
-				await performSplit(
-					this.app,
-					this.options,
-					this.context,
-					{
-						selected: pickedChoice(this.selectedSpeaker.getValue()),
-						after: pickedChoice(
-							this.afterSpeaker?.getValue() ??
-								NO_SPEAKER_OPTION.value,
-						),
-						start: this.startInput.getValue(),
-						end: this.endInput.getValue(),
-					},
-					'The line changed while this dialog was open. Select the text again.',
+	/** Splits the line with the choices the form holds. */
+	protected override applyEdit(): Promise<string> {
+		return performSplit(
+			this.app,
+			this.options,
+			this.context,
+			{
+				selected: pickedChoice(this.selectedSpeaker.getValue()),
+				after: pickedChoice(
+					this.afterSpeaker?.getValue() ?? NO_SPEAKER_OPTION.value,
 				),
-			);
-			this.close();
-		});
+				start: this.startInput.getValue(),
+				end: this.endInput.getValue(),
+			},
+			'The line changed while this dialog was open. Select the text again.',
+		);
 	}
 }

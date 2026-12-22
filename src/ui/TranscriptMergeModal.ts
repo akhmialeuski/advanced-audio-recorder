@@ -17,9 +17,8 @@
  * @module ui/TranscriptMergeModal
  */
 
-import { Notice, Setting } from 'obsidian';
-import type { App, DropdownComponent, ExtraButtonComponent } from 'obsidian';
-import { SpeakerPreviewPlayer } from '../player/SpeakerPreviewPlayer';
+import { Setting } from 'obsidian';
+import type { App, DropdownComponent } from 'obsidian';
 import {
 	mergedLineText,
 	mergeConfirmationMessage,
@@ -39,77 +38,49 @@ import {
 	prepareMerge,
 	type PreparedMerge,
 } from '../speakers/transcriptLineEdits';
+import type { Refusable } from '../utils/refusal';
 import { confirmAction } from './ConfirmModal';
-import { PluginModal } from './PluginModal';
 import {
-	fillSpeakerDropdown,
-	keptFilesReason,
 	quote,
-} from './transcriptLineDialog';
-import { isRefusal } from '../utils/refusal';
+	TranscriptLineModal,
+	type TranscriptLineModalText,
+} from './TranscriptLineModal';
 
-/** Preview id of the merged passage (the player plays one excerpt at a time). */
-const MERGED_PREVIEW_ID = 'merged';
+/** The merge's words in the shared dialog. */
+const MERGE_TEXT: TranscriptLineModalText = {
+	title: 'Merge selected lines into one',
+	action: 'Merge',
+	edit: 'a merge',
+	missingSegments: 'no unbroken run of segments matching these lines',
+};
 
 /**
  * Merge dialog for one selection over consecutive transcript lines.
  */
-export class TranscriptMergeModal extends PluginModal {
-	/** Plays the merged passage; created on the first press. */
-	private preview: SpeakerPreviewPlayer | null = null;
-	/** The play button; null when the passage's end is unknown. */
-	private previewButton: ExtraButtonComponent | null = null;
-	// Built by renderForm, the only place that offers the action reading it.
+export class TranscriptMergeModal extends TranscriptLineModal<PreparedMerge> {
+	// Built by renderFields, before the action reading it is offered.
 	private speaker!: DropdownComponent;
 	/** How many transcript lines the form offered to merge. */
 	private lineCount = 0;
 
 	constructor(
 		app: App,
-		private readonly context: TranscriptLineSelection,
-		private readonly options: TranscriptEditServices,
+		context: TranscriptLineSelection,
+		options: TranscriptEditServices,
 	) {
-		super(app);
+		super(app, context, options, MERGE_TEXT);
 	}
 
-	override onOpen(): void {
-		this.setDialogTitle('Merge selected lines into one');
-		void this.render();
-	}
-
-	override onClose(): void {
-		this.preview?.dispose();
-		this.preview = null;
-		super.onClose();
+	protected override prepare(): Promise<Refusable<PreparedMerge>> {
+		return prepareMerge(this.app, this.options, this.context);
 	}
 
 	/**
-	 * Reads what the merge needs and builds the dialog, or explains why this
-	 * selection cannot be merged.
-	 */
-	private async render(): Promise<void> {
-		const prepared = await prepareMerge(
-			this.app,
-			this.options,
-			this.context,
-		);
-		const { contentEl } = this;
-		contentEl.empty();
-		this.renderSource(this.context.audio);
-		if (isRefusal(prepared)) {
-			this.renderEmptyState(prepared.refusal);
-			return;
-		}
-		this.renderForm(prepared.value);
-	}
-
-	/**
-	 * Builds the form: the lines and their merged text, the speaker of the
-	 * merged line, the passage it spans with a play button, what happens to
-	 * the transcript files, and the actions.
+	 * The lines and their merged text, the speaker of the merged line, and the
+	 * passage it spans with a play button.
 	 * @param prepared - What the merge works from
 	 */
-	private renderForm(prepared: PreparedMerge): void {
+	protected override renderFields(prepared: PreparedMerge): void {
 		const { contentEl } = this;
 		const { rows, timing } = prepared;
 		const [first] = rows;
@@ -125,43 +96,18 @@ export class TranscriptMergeModal extends PluginModal {
 		new Setting(contentEl)
 			.setName('Merged text')
 			.setDesc(quote(mergedLineText(rows.map((row) => row.text))));
-		const speakerOptions = mergeSpeakerOptions(prepared);
-		new Setting(contentEl)
-			.setName('Spoken by')
-			.setDesc(
-				'Who the merged line belongs to. It starts as the speaker of the first line.',
-			)
-			.addDropdown((dropdown) => {
-				fillSpeakerDropdown(dropdown, speakerOptions);
-				dropdown.setValue(speakerValue(first?.speaker));
+		this.addSpeakerRow(
+			{
+				name: 'Spoken by',
+				desc: 'Who the merged line belongs to. It starts as the speaker of the first line.',
+			},
+			mergeSpeakerOptions(prepared),
+			speakerValue(first?.speaker),
+			(dropdown) => {
 				this.speaker = dropdown;
-			});
+			},
+		);
 		this.renderPassage(timing);
-		const kept = keptFilesReason(
-			prepared.source,
-			prepared.span,
-			'no unbroken run of segments matching these lines',
-			'a merge',
-		);
-		if (kept) {
-			contentEl.createEl('p', {
-				cls: 'setting-item-description',
-				text: kept,
-			});
-		}
-		this.renderActions(
-			{
-				text: 'Merge',
-				cta: true,
-				onClick: () => this.merge(),
-			},
-			{
-				text: 'Cancel',
-				onClick: () => {
-					this.close();
-				},
-			},
-		);
 	}
 
 	/**
@@ -182,34 +128,10 @@ export class TranscriptMergeModal extends PluginModal {
 		const span = { start: timing.start, end: timing.end };
 		row.setDesc(
 			`${formatLineTime(span.start)} to ${formatLineTime(span.end)}. Play the whole passage to check that one speaker says it.`,
-		).addExtraButton((button) => {
-			button
-				.setIcon('play')
-				.setTooltip('Play the merged passage')
-				.onClick(() => {
-					this.previewPlayer().toggle(MERGED_PREVIEW_ID, span);
-				});
-			this.previewButton = button;
-		});
-	}
-
-	/**
-	 * The preview player, created on the first press so a dialog nobody
-	 * previews never resolves a media URL.
-	 */
-	private previewPlayer(): SpeakerPreviewPlayer {
-		const existing = this.preview;
-		if (existing) {
-			return existing;
-		}
-		const player = new SpeakerPreviewPlayer(
-			() => this.app.vault.getResourcePath(this.context.audio),
-			(playingId) => {
-				this.previewButton?.setIcon(playingId ? 'square' : 'play');
-			},
 		);
-		this.preview = player;
-		return player;
+		this.addPreviewButton(row, 'Play the merged passage', () => {
+			this.togglePreview(span);
+		});
 	}
 
 	/**
@@ -232,25 +154,17 @@ export class TranscriptMergeModal extends PluginModal {
 		});
 	}
 
-	/**
-	 * Merges the lines, after confirming a merge of more than two, through the
-	 * editor so the merge is undone like any other edit.
-	 */
-	private async merge(): Promise<void> {
-		await this.runExclusive(async () => {
-			if (!(await this.confirmMerge())) {
-				return;
-			}
-			new Notice(
-				await performMerge(
-					this.app,
-					this.options,
-					this.context,
-					pickedChoice(this.speaker.getValue()),
-					'The lines changed while this dialog was open. Select them again.',
-				),
-			);
-			this.close();
-		});
+	/** Merges the lines, after confirming a merge of more than two. */
+	protected override async applyEdit(): Promise<string | null> {
+		if (!(await this.confirmMerge())) {
+			return null;
+		}
+		return performMerge(
+			this.app,
+			this.options,
+			this.context,
+			pickedChoice(this.speaker.getValue()),
+			'The lines changed while this dialog was open. Select them again.',
+		);
 	}
 }
