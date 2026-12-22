@@ -24,6 +24,7 @@ interface JobRequest {
 	audio_url: string;
 	speech_models: string[];
 	speaker_labels: boolean;
+	disfluencies: boolean;
 	language_code?: string;
 	language_detection?: boolean;
 	keyterms_prompt?: string[];
@@ -119,8 +120,9 @@ describe('AssemblyAiProvider', () => {
 		}
 		expect(jsonBody<JobRequest>(at(sent, 1))).toEqual({
 			audio_url: UPLOAD_URL,
-			speech_models: [MODEL],
+			speech_models: [MODEL, 'universal-2'],
 			speaker_labels: false,
+			disfluencies: false,
 			language_detection: true,
 		});
 		expect(result).toEqual({
@@ -137,6 +139,42 @@ describe('AssemblyAiProvider', () => {
 				},
 			],
 			usage: { audioSeconds: 12 },
+		});
+	});
+
+	it('names Universal-2 once when it is the model in use', async () => {
+		const sent = queueResponses(WHOLE_JOB);
+
+		await provider({ model: 'universal-2' }).transcribe(
+			PAYLOAD,
+			transcribeOptions(),
+		);
+
+		expect(jsonBody<JobRequest>(at(sent, 1)).speech_models).toEqual([
+			'universal-2',
+		]);
+	});
+
+	it('reports the model that transcribed the recording beside what it billed', async () => {
+		queueResponses([
+			UPLOADED,
+			QUEUED,
+			answer({
+				status: 'completed',
+				audio_duration: 12,
+				speech_model_used: 'universal-2',
+			}),
+			SENTENCES,
+		]);
+
+		const result = await provider().transcribe(
+			PAYLOAD,
+			transcribeOptions(),
+		);
+
+		expect(result.usage).toEqual({
+			audioSeconds: 12,
+			model: 'universal-2',
 		});
 	});
 

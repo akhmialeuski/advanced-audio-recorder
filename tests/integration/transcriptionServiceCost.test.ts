@@ -265,6 +265,24 @@ describe('an engine that bills what the run asks for', () => {
 		expect(cost.usd).toBeCloseTo(0.28, 10);
 	});
 
+	it.each([
+		{ served: 'universal-2', usd: 0.17 },
+		{ served: 'assemblyai-stt-3-7', usd: 0.28 },
+		// No rate of its own, so the closest one is that of the model asked for
+		{ served: 'a-later-model', usd: 0.28 },
+	])(
+		'bills an hour AssemblyAI gave to $served at $usd',
+		async ({ served, usd }) => {
+			const cost = await runWith(
+				{ segments, usage: { audioSeconds: 3600, model: served } },
+				assemblyAiWith(['Obsidian'], { transcriptionDiarize: true }),
+			);
+
+			expect(cost.usd).toBeCloseTo(usd, 10);
+			expect(cost.usage).toEqual({ audioSeconds: 3600 });
+		},
+	);
+
 	it("plans the dictionary against the selected engine's own model", async () => {
 		// Universal-2 carries 200 keyterm words where the flagship carries
 		// 1000. A plan made against the Deepgram model id, which is what the

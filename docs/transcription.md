@@ -141,8 +141,9 @@ Works as a job: upload, queue a transcript, poll every three seconds until done.
 
 - **Up to ten hours and 2.2 GB** in the original container, the default `webm` included, with consistent speakers named `Speaker 1`, `Speaker 2`.
 - **Each sentence is one line**, with per-word timing on every run (**Word-level timestamps** shows on and disabled).
-- **One language:** the first code is sent (regional codes like `en-US` supported). None means auto-detect. The flagship covers 32 languages and falls back to Universal-2 for other codes, but detection alone does not, so name the language or pick `universal-2` for an uncovered one.
-- **Price:** about $0.21/hour (flagship) or $0.15 (`universal-2`), plus about $0.02 for speaker labels and $0.05 for keyterms. The [estimate](#cost-estimates) includes them.
+- **One language:** the first code is sent (regional codes like `en-US` supported). None means auto-detect. The flagship covers 32 languages. Each job also names `universal-2`, so a language the flagship does not know is transcribed by that model.
+- **Price:** about $0.21/hour (flagship) or $0.15 (`universal-2`), plus about $0.02 for speaker labels and, on the flagship, $0.05 for keyterms. The [estimate](#cost-estimates) includes them and quotes the model you picked. A finished run is priced by the model that transcribed it.
+- **Filler words** ("um", "uh") are left out on both models.
 - **Request timeout** caps the upload and the wait, so raise it for multi-hour recordings. Transient status-read failures are retried on the same job, so it is billed once.
 - **No speech translation.**
 

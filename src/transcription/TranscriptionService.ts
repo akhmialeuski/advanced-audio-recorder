@@ -149,12 +149,8 @@ import {
 } from './templaterStep';
 import type { NoteProperties } from '../templates/partProperties';
 import { TemplateRenderError } from '../templates/TemplateEngine';
-import {
-	costFromUsage,
-	resolveEnginePricing,
-	selectedEngineModel,
-	sumUsage,
-} from './costs';
+import { selectedEngineModel, sumUsage } from './costs';
+import { transcriptionRunCost } from './runCost';
 import { joinSeams } from './partSeams';
 import { runBounded } from '../utils/workerPool';
 import { describePart, runPart } from './partRunner';
@@ -1282,7 +1278,7 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * Opens the ledger a run's passes record into, priced once so every
+	 * Opens the ledger a run's passes record into, priced by one rule so every
 	 * per-part update and the final result use the same rate for the same
 	 * engine and model.
 	 * @param settings - The run's settings snapshot
@@ -1310,21 +1306,22 @@ export class TranscriptionService {
 		// retried): kept apart from `results` so it counts toward the cost
 		// without being mistaken for a successful part in the failure check.
 		const discardedUsage: TranscriptionUsage[] = [];
-		const pricing = resolveEnginePricing(
-			settings.transcriptionProvider,
-			selectedEngineModel(settings, settings.transcriptionProvider),
-			billed,
-		);
+		const engineId = settings.transcriptionProvider;
+		const asked = {
+			engineId,
+			model: selectedEngineModel(settings, engineId),
+			features: billed,
+		};
 		const runCost = (): TranscribeRunCost => {
-			const usage = sumUsage([
+			const usages = [
 				...results.map((entry) => entry.usage),
 				...secondPassResults.map((entry) => entry.usage),
 				...discardedUsage,
-			]);
+			];
 			return {
-				engineId: settings.transcriptionProvider,
-				usd: pricing ? costFromUsage(pricing, usage) : null,
-				usage,
+				engineId,
+				usd: transcriptionRunCost(asked, usages),
+				usage: sumUsage(usages),
 			};
 		};
 		return {

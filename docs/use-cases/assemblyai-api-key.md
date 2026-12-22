@@ -29,7 +29,7 @@ AssemblyAI is the engine to reach for when a meeting has many speakers in it:
 | Diarization             | Supported (off by default), about $0.02 per hour extra             |
 | Language hint           | The first code in **Language**, or detection when it is empty      |
 | Word-level timestamps   | Returned on every run                                              |
-| Custom dictionary       | Sent as keyterms, about $0.05 per hour extra                       |
+| Custom dictionary       | Sent as keyterms, about $0.05 per hour extra on the flagship       |
 | Cost                    | About $0.21 per audio hour, or $0.15 on `universal-2`              |
 
 ---
@@ -85,7 +85,9 @@ The cost of a run is the model's rate plus the extras the run asks for. A two-ho
 (0.21 + 0.02 + 0.05) USD per hour * 2 hours = 0.56 USD
 ```
 
-The [cost estimate](../transcription.md#cost-estimates) in the **Transcribe audio** dialog adds the same extras before the run starts.
+The [cost estimate](../transcription.md#cost-estimates) in the **Transcribe audio** dialog adds the same extras before the run starts. Keyterms cost nothing extra on `universal-2`.
+
+Every job names `universal-2` after the flagship, so a language the flagship does not cover is transcribed by that model. The estimate quotes the flagship, and the finished run is recorded at the price of the model that did the work.
 
 ---
 
@@ -107,9 +109,9 @@ If a transcript appears with clickable timecodes, and with speaker labels when d
 | `401` / `Unauthorized`                                          | The key is wrong or truncated. Copy it again from the [AssemblyAI dashboard](https://www.assemblyai.com/dashboard) and store it in the secret linked on **AssemblyAI API key** (edit it on **Settings > Keychain**), with no spaces. |
 | `AssemblyAI could not transcribe the recording: ...`            | The job itself failed, and the text after the colon is AssemblyAI's own reason, such as a recording with no speech in it.                                                                                                            |
 | `Timed out waiting for AssemblyAI to transcribe the recording.` | The job did not complete within **Request timeout**. Raise that setting (up to 60 minutes) and run the transcription again.                                                                                                          |
-| The transcript is in the wrong language                         | Detection picked another language. Set **Language** to the code of the recording, or pick `universal-2` for a language the flagship model does not cover.                                                                            |
+| The transcript is in the wrong language                         | Detection picked another language. Set **Language** to the code of the recording.                                                                                                                                                    |
 | Some dictionary terms were not sent                             | A phrase may hold at most 6 words, and all phrases together at most 1000 words on the flagship and 200 on `universal-2`. The notice names how many terms were sent.                                                                  |
-| The cost is higher than the model's rate                        | Speaker labels and keyterms are billed as extras. Turn off **Speaker diarization**, or select no dictionary, for a run that needs neither.                                                                                           |
+| The cost is higher than the model's rate                        | Speaker labels and keyterms are billed as extras. Turn off **Speaker diarization**, or select no dictionary (free on `universal-2`), for a run that needs neither.                                                                   |
 | Connection or network errors                                    | AssemblyAI is a cloud engine and needs internet. For fully offline transcription, use [local whisper.cpp](local-whisper-cpp.md).                                                                                                     |
 
 > **Key privacy.** Your AssemblyAI API key is kept in Obsidian's keychain (**Settings > Keychain**) on this device, not in the plugin's `data.json`, and is never written to diagnostics. The keychain does not sync, so on another device link the key once more under the same ID. If you need everything to stay offline, use the [local whisper.cpp engine](local-whisper-cpp.md) instead.
