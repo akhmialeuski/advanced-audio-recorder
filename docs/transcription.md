@@ -319,7 +319,7 @@ With **Show cost estimates** on (default):
 - **Pricing basis:** Deepgram, Whisper API, Voxtral and AssemblyAI per audio minute (AssemblyAI extras added). Gemini by audio tokens (about 32 per second). LLM steps by transcript tokens and model, sized by task (a summary answers far shorter than a cleanup).
 - **During a multi-part run**, "Cost so far" adds up what finished parts billed.
 - **After the run**, a notice and the dialog's **Session spending** block show the run's cost and **Spent this session** (per engine, since Obsidian started), noting runs that could not be priced and steps that are estimates.
-- **Measured, not guessed.** Costs use what the provider reported (Deepgram, OpenAI and AssemblyAI billed duration, Gemini token counts by modality, LLM token counts, with reasoning tokens at the output rate, answers cut at the token limit still count). The estimate is used only when nothing was reported.
+- **Measured, not guessed.** Costs use what the provider reported (Deepgram, OpenAI and AssemblyAI billed duration, Gemini token counts by modality, LLM token counts, with reasoning tokens at the output rate, answers cut short or refused still count when they were billed). The estimate is used only when nothing was reported.
 - **Check current pricing** links each provider's pricing page. Built-in rates are approximate pay-as-you-go prices for common models. A model without a rate shows "no built-in rate" and is counted separately. whisper.cpp is free.
 
 ## LLM post-processing and auto chapters
