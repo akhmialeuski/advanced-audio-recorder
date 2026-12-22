@@ -33,6 +33,12 @@ import {
 	tableColumns,
 } from './partRenderers';
 import { normalizeWhitespace } from './markdownSafety';
+import {
+	type AnswerSchema,
+	objectOf,
+	TEXT,
+	TEXT_LIST,
+} from '../transcription/llm/answerSchema';
 
 import {
 	type PartSetting,
@@ -52,6 +58,8 @@ export interface PartFormat {
 	readonly id: string;
 	/** What the value is, told to the model in the prompt. */
 	readonly contract: (shape: PartShape) => string;
+	/** The same value as a schema, for a vendor that can enforce one. */
+	readonly schema: (shape: PartShape) => AnswerSchema;
 	/** What the format is for, for the list of formats. */
 	readonly description: string;
 	/**
@@ -114,20 +122,57 @@ function asRecords(value: PartValue): readonly PartRecord[] {
 	return Array.isArray(value) ? (value as readonly PartRecord[]) : [];
 }
 
+/** The two descriptions of a value, which are only ever written together. */
+type ValueDescription = Pick<PartFormat, 'contract' | 'schema'>;
+
+/** A field of a record: its name, what it holds, and its schema unless text. */
+type RecordField = readonly [name: string, what: string, schema?: AnswerSchema];
+
+/** Paragraphs of Markdown as one text. */
+const PARAGRAPHS: ValueDescription = {
+	contract: () => 'a string of Markdown paragraphs',
+	schema: () => TEXT,
+};
+
 /**
- * The JSON shape of a list of objects, for a contract.
- * @param fields - The fields, each with what it holds
+ * A list of texts.
+ * @param what - What each text is
  */
-function objects(fields: readonly (readonly [string, string])[]): string {
-	return `an array of objects, one per item, with ${fields
-		.map(([name, what]) => `"${name}" (${what})`)
-		.join(', ')}`;
+function textsOf(what: string): ValueDescription {
+	return {
+		contract: () => `an array of strings, ${what}`,
+		schema: () => TEXT_LIST,
+	};
+}
+
+/**
+ * A list of objects.
+ * @param fieldsOf - The fields of each, as the part's settings make them
+ */
+function recordsOf(
+	fieldsOf: (shape: PartShape) => readonly RecordField[],
+): ValueDescription {
+	return {
+		contract: (shape) =>
+			`an array of objects, one per item, with ${fieldsOf(shape)
+				.map(([name, what]) => `"${name}" (${what})`)
+				.join(', ')}`,
+		schema: (shape) => ({
+			type: 'array',
+			items: objectOf(
+				fieldsOf(shape).map(([name, , schema = TEXT]) => [
+					name,
+					schema,
+				]),
+			),
+		}),
+	};
 }
 
 /** A format that reads a list of records and writes it one way. */
 function recordFormat(
-	spec: Omit<PartFormat, 'read' | 'render' | 'contract'> & {
-		readonly fields: readonly (readonly [string, string])[];
+	spec: Omit<PartFormat, 'read' | 'render' | keyof ValueDescription> & {
+		readonly fields: readonly RecordField[];
 		/**
 		 * Whether an item sent as plain text is divided at its first colon
 		 * into the first two fields, as `term: meaning`.
@@ -143,7 +188,7 @@ function recordFormat(
 	const { fields, write, splitsAtColon = false, ...rest } = spec;
 	return {
 		...rest,
-		contract: () => objects(fields),
+		...recordsOf(() => fields),
 		read: (answer) => answerRecords(answer, names, { splitsAtColon }),
 		render: (value, shape) => write(asRecords(value), shape),
 	};
@@ -152,7 +197,7 @@ function recordFormat(
 /** Paragraphs of text, the format a part takes when it names none. */
 const PROSE: PartFormat = {
 	id: 'prose',
-	contract: () => 'a string of Markdown paragraphs',
+	...PARAGRAPHS,
 	description: 'Paragraphs of text.',
 	outputRatio: 0.15,
 	options: [],
@@ -165,8 +210,7 @@ const FORMATS: readonly PartFormat[] = [
 	PROSE,
 	{
 		id: 'bullets',
-		contract: () =>
-			'an array of strings, one per point, without list markers',
+		...textsOf('one per point, without list markers'),
 		description: 'A bulleted list.',
 		outputRatio: 0.08,
 		options: [],
@@ -175,8 +219,7 @@ const FORMATS: readonly PartFormat[] = [
 	},
 	{
 		id: 'numbered',
-		contract: () =>
-			'an array of strings, one per step, in order, without numbers',
+		...textsOf('one per step, in order, without numbers'),
 		description: 'A numbered list, for steps in order.',
 		outputRatio: 0.08,
 		options: [],
@@ -229,7 +272,11 @@ const FORMATS: readonly PartFormat[] = [
 		id: 'outline',
 		fields: [
 			['title', 'a topic, in a few words'],
-			['points', 'an array of strings, the points made about it'],
+			[
+				'points',
+				'an array of strings, the points made about it',
+				TEXT_LIST,
+			],
 		],
 		description: 'The topics discussed, each with its points.',
 		outputRatio: 0.1,
@@ -251,12 +298,9 @@ const FORMATS: readonly PartFormat[] = [
 	}),
 	{
 		id: 'table',
-		contract: (shape) =>
-			objects(
-				tableColumns(shape).map(
-					(column) => [column, 'a short text'] as const,
-				),
-			),
+		...recordsOf((shape) =>
+			tableColumns(shape).map((column) => [column, 'a short text']),
+		),
 		description: 'A table with the columns columns="A, B, C" names.',
 		outputRatio: 0.08,
 		options: [textSetting('columns')],
@@ -274,7 +318,7 @@ const FORMATS: readonly PartFormat[] = [
 	},
 	{
 		id: CALLOUT_FORMAT,
-		contract: () => 'a string of Markdown paragraphs',
+		...PARAGRAPHS,
 		description:
 			'Paragraphs in a callout; type="tip" picks its kind, title="..." its title, folded=true folds it.',
 		outputRatio: 0.15,

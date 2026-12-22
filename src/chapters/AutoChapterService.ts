@@ -36,6 +36,7 @@ import { generateMarkerId } from '../markers/markerFactory';
 import {
 	applyGeneratedChapters,
 	buildChapterPrompt,
+	CHAPTERS_ANSWER,
 	isAutoChapterId,
 	minChapterSecondsFor,
 	parseChapterResponse,
@@ -278,6 +279,7 @@ export class AutoChapterService {
 				step: LlmJobId.AutoChapters,
 				llm,
 				prompt,
+				options: { answer: CHAPTERS_ANSWER },
 				maxTokens: vendorMaxTokens(settings, vendorId),
 				settings,
 				durationSeconds,

@@ -11,7 +11,10 @@ import {
 	AutoChapterService,
 	type ChapterGenerationOptions,
 } from 'src/chapters/AutoChapterService';
-import { AUTO_CHAPTER_ID_PREFIX } from 'src/chapters/chapterGeneration';
+import {
+	AUTO_CHAPTER_ID_PREFIX,
+	CHAPTERS_ANSWER,
+} from 'src/chapters/chapterGeneration';
 import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import { MARKER_KIND, type PlayerMarker } from 'src/markers/markerModel';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
@@ -221,6 +224,19 @@ describe('AutoChapterService.generate', () => {
 		expect(refreshed).toEqual(['rec.wav']);
 		expect(noticeTexts().some((t) => t.includes('Added 2 chapters'))).toBe(
 			true,
+		);
+	});
+
+	it('asks for the chapters in the shape they are read in', async () => {
+		const llm = makeLlm('{"chapters": [{"time": 0, "title": "Intro"}]}');
+		const service = makeService({ llm, store: makeStore().store });
+
+		await service.generate(tf('rec.wav'), TRANSCRIPT);
+
+		expect(llm.complete).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.any(Number),
+			expect.objectContaining({ answer: CHAPTERS_ANSWER }),
 		);
 	});
 

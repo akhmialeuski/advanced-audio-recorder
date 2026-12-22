@@ -18,6 +18,7 @@ import type { RunFacts } from '../templates/runVariables';
 import { formatDate, formatDuration } from '../templates/templateHelpers';
 import type { Transcript } from './TranscriptTypes';
 import { formatTimecode } from '../utils/TimeUtils';
+import { type AnswerShape, objectOf } from './llm/answerSchema';
 import { parseJsonAnswer } from './llm/jsonAnswer';
 
 /** One part of a call, with the instruction it is asked for with. */
@@ -140,19 +141,44 @@ export function buildTemplatePrompt(input: TemplatePromptInput): LlmPrompt {
 }
 
 /**
+ * The answer a call's prompt asks for: a key per part, each with the value its
+ * format describes. Built from the parts, so a table takes the columns its
+ * template names.
+ * @param parts - The parts the call asks for
+ */
+export function templateAnswerShape(parts: readonly PromptPart[]): AnswerShape {
+	return {
+		name: 'note_parts',
+		schema: objectOf(
+			parts.map(({ spec }) => [
+				spec.name,
+				formatOf(spec.format).schema({
+					max: spec.max,
+					options: spec.options,
+				}),
+			]),
+		),
+	};
+}
+
+/**
  * The answer for each part of a call, as the model gave it. A call of one part
  * is read leniently: a value given alone rather than inside an object, or
  * under another key as the only one, is read as that part's answer.
  * @param output - The model's answer
  * @param names - The names of the call's parts
  * @returns The raw answer per part, where a part the model left out is
- *   absent; undefined for a call of several parts whose answer holds no JSON
- *   object, or one that names none of its parts
+ *   absent; undefined for an answer of no text, which is how DeepSeek returns
+ *   one that was not JSON, and for a call of several parts whose answer holds
+ *   no JSON object, or one that names none of its parts
  */
 export function readTemplateAnswer(
 	output: string,
 	names: readonly string[],
 ): Map<string, unknown> | undefined {
+	if (output.trim() === '') {
+		return undefined;
+	}
 	const only = names.length === 1 ? names[0] : undefined;
 	const parsed = parseJsonAnswer(output, 'object');
 	if (!parsed) {

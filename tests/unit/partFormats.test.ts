@@ -57,6 +57,28 @@ describe('partFormat', () => {
 	});
 });
 
+describe('the schema of a format', () => {
+	it.each(['tasks', 'decisions', 'terms', 'outline', 'quotes', 'table'])(
+		'has the fields the prompt names for %s',
+		(id) => {
+			const shape: PartShape = { options: { columns: 'Who, What' } };
+			const schema = formatOf(id).schema(shape);
+			const fields =
+				schema.type === 'array' && schema.items.type === 'object'
+					? Object.keys(schema.items.properties)
+					: [];
+
+			expect(fields).toEqual(
+				[
+					...formatOf(id)
+						.contract(shape)
+						.matchAll(/"([^"]+)" \(/g),
+				].map((match) => match[1]),
+			);
+		},
+	);
+});
+
 describe('prose and lists', () => {
 	it('writes prose as it came back, with links a model wrote shown as text', () => {
 		expect(written('prose', ' See [[Atlas]] and ![[img.png]]. ')).toBe(

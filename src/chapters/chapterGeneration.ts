@@ -15,6 +15,11 @@ import {
 	type PlayerMarker,
 } from '../markers/markerModel';
 import { formatTimecode, parseTimecode } from '../utils/TimeUtils';
+import {
+	type AnswerShape,
+	objectOf,
+	TEXT,
+} from '../transcription/llm/answerSchema';
 import { parseJsonAnswer } from '../transcription/llm/jsonAnswer';
 import { isRecord } from '../utils/objects';
 
@@ -91,6 +96,30 @@ export function minChapterSecondsFor(durationSeconds: number | null): number {
 	);
 }
 
+/** The key of the answer that holds the chapters. */
+const CHAPTERS_KEY = 'chapters';
+
+/**
+ * The answer the prompt below asks for, for a vendor that can hold the model
+ * to it. The list sits under a key because no vendor's schema mode is certain
+ * to take a list as the whole answer.
+ */
+export const CHAPTERS_ANSWER: AnswerShape = {
+	name: CHAPTERS_KEY,
+	schema: objectOf([
+		[
+			CHAPTERS_KEY,
+			{
+				type: 'array',
+				items: objectOf([
+					['time', { type: 'integer' }],
+					['title', TEXT],
+				]),
+			},
+		],
+	]),
+};
+
 /**
  * Base system instruction for the chapter-generation request. The response
  * contract is strict JSON so the output can be validated instead of trusted.
@@ -113,8 +142,9 @@ const CHAPTER_SYSTEM_PROMPT =
 	'start; each chapter is a substantial span, never only a few seconds long; ' +
 	'use between 3 and 12 chapters, fewer for a short recording; titles are ' +
 	'concise (under 60 characters) and describe the topic. Output: return ONLY ' +
-	'a JSON array and nothing else, with no prose, no code fences, and no ' +
-	'comments; each element is exactly {"time": <start in whole seconds>, ' +
+	'a JSON object and nothing else, with no prose, no code fences, and no ' +
+	`comments; its one key "${CHAPTERS_KEY}" holds a JSON array, each element ` +
+	'of which is exactly {"time": <start in whole seconds>, ' +
 	'"title": "<title>"}.';
 
 /**
@@ -240,6 +270,18 @@ function snapToNearestTime(time: number, times: readonly number[]): number {
 }
 
 /**
+ * The chapter entries of an answer: the list under its key, or a bare list,
+ * which a model no schema held may still write.
+ * @param output - Raw model output
+ */
+function chapterEntries(output: string): unknown[] {
+	const listed = parseJsonAnswer(output, 'object')?.[CHAPTERS_KEY];
+	return Array.isArray(listed)
+		? listed
+		: (parseJsonAnswer(output, 'array') ?? []);
+}
+
+/**
  * Parses and validates an LLM chapter response. This is the trust
  * boundary for model output: entries that are not objects, carry an
  * unreadable time, or have an empty title are dropped; negative times are
@@ -270,12 +312,8 @@ export function parseChapterResponse(
 	minGapSeconds: number = DUPLICATE_TIME_TOLERANCE_SECONDS,
 	snapTimes: readonly number[] = [],
 ): GeneratedChapter[] {
-	const parsed = parseJsonAnswer(output, 'array');
-	if (!parsed) {
-		return [];
-	}
 	const candidates: GeneratedChapter[] = [];
-	for (const entry of parsed) {
+	for (const entry of chapterEntries(output)) {
 		if (!isRecord(entry)) {
 			continue;
 		}

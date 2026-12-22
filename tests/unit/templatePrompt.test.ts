@@ -8,6 +8,7 @@ import type { RunFacts } from 'src/templates/runVariables';
 import {
 	buildTemplatePrompt,
 	readTemplateAnswer,
+	templateAnswerShape,
 	transcriptForModel,
 } from 'src/transcription/templatePrompt';
 
@@ -206,7 +207,44 @@ describe('readTemplateAnswer', () => {
 		expect(readTemplateAnswer(output, ['a', 'b'])).toBeUndefined();
 	});
 
+	it('fails a call answered with blank text, as DeepSeek sends what was not JSON', () => {
+		expect(readTemplateAnswer('  \n ', ['summary'])).toBeUndefined();
+	});
+
 	it('reads nothing it cannot place', () => {
 		expect(readTemplateAnswer('{"x": 1, "y": 2}', ['a'])?.size).toBe(0);
+	});
+});
+
+describe('templateAnswerShape', () => {
+	it('has a key per part, and the columns a table names', () => {
+		const shape = templateAnswerShape([
+			{ spec: spec({}), instruction: '' },
+			{
+				spec: spec({
+					name: 'risks',
+					format: 'table',
+					options: { columns: 'Risk, Owner' },
+				}),
+				instruction: '',
+			},
+		]);
+
+		expect(shape.schema).toEqual({
+			type: 'object',
+			properties: {
+				summary: { type: 'string' },
+				risks: {
+					type: 'array',
+					items: {
+						type: 'object',
+						properties: {
+							Risk: { type: 'string' },
+							Owner: { type: 'string' },
+						},
+					},
+				},
+			},
+		});
 	});
 });

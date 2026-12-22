@@ -83,6 +83,7 @@ import {
 	type PromptPart,
 	buildTemplatePrompt,
 	readTemplateAnswer,
+	templateAnswerShape,
 } from './templatePrompt';
 
 /** Everything one template pass needs. */
@@ -570,6 +571,7 @@ export class TemplatePass {
 					glossary: request.glossary,
 					transcript: request.source.transcript,
 				}),
+				options: { answer: templateAnswerShape(group) },
 				maxTokens: request.maxTokens,
 				settings: request.source.settings,
 				durationSeconds: facts.durationSeconds,
