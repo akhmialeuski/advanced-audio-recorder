@@ -20,6 +20,7 @@ import {
 import type { PlayerMarker } from 'src/markers/markerModel';
 import { ProfileKindId, createProfile } from 'src/settings/profiles';
 import { LLM_PROVIDER_IDS } from 'src/constants';
+import { refuseTrash } from '../helpers/createApp';
 import { recordingVault } from '../helpers/recordingVault';
 import { partial } from '../helpers/doubles';
 import { noticeMessages } from '../mocks/obsidian';
@@ -183,6 +184,48 @@ describe('deleting a recording with its links', () => {
 			'locked',
 		);
 		await expect(sut.read()).resolves.toBe('![[standup.webm]]');
+	});
+
+	it('leaves the links of a recording the trash refused, reached through its note', async () => {
+		const sut = createSut();
+		refuseTrash(sut.app);
+
+		await expect(deleteRecordingWithLink(sut.context)).rejects.toThrow(
+			`${STANDUP} could not be moved to the trash and is still in the vault.`,
+		);
+		await expect(sut.read()).resolves.toBe('![[standup.webm]]');
+	});
+
+	it('leaves the link of a recording the trash refused, opened on that link', async () => {
+		const sut = createSut();
+		refuseTrash(sut.app);
+		const replaceRange = jest.fn();
+
+		await expect(
+			deleteRecordingWithLink(
+				sut.atLink({
+					editor: partial<Editor>({ replaceRange }),
+					subpath: '',
+					line: 0,
+					start: 0,
+					end: 17,
+				}),
+			),
+		).rejects.toThrow(`${STANDUP} could not be moved to the trash`);
+		expect(replaceRange).not.toHaveBeenCalled();
+	});
+
+	it('does not say a recording the trash refused was deleted, reached on its own', async () => {
+		const sut = createSut();
+		refuseTrash(sut.app);
+
+		await expect(
+			deleteRecordingWithLink({
+				file: sut.file(STANDUP),
+				services: sut.services,
+				origin: RecordingOrigin.direct(),
+			}),
+		).rejects.toThrow(`${STANDUP} could not be moved to the trash`);
 	});
 });
 

@@ -9,6 +9,7 @@
 
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { moveToTrash } from '../obsidian/trash';
 import { AudioProcessingService } from './AudioProcessingService';
 import type { AudioDspConfig } from './audioDsp';
 
@@ -77,7 +78,7 @@ export async function cleanUpRecording(
 		return { outputPath, sourceKept: false };
 	}
 	try {
-		await app.fileManager.trashFile(file);
+		await moveToTrash(app, file);
 		return { outputPath, sourceKept: false };
 	} catch (deleteError) {
 		console.warn(

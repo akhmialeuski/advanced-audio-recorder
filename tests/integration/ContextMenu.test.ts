@@ -533,7 +533,9 @@ describe('ContextMenu', () => {
 			fileMenuCallback(menu, makeAudioFile());
 			await clickItem(menu, 'Delete recording');
 
-			expect(Notice).toHaveBeenCalledWith('Failed to delete recording');
+			expect(Notice).toHaveBeenCalledWith(
+				'Failed to delete recording: Delete failed',
+			);
 			expect(consoleSpy).toHaveBeenCalledTimes(1);
 		});
 	});
@@ -741,7 +743,9 @@ describe('ContextMenu', () => {
 			editorMenuCallback(menu, mockEditor, {});
 			await clickItem(menu, 'Delete recording & link to file');
 
-			expect(Notice).toHaveBeenCalledWith('Failed to delete recording');
+			expect(Notice).toHaveBeenCalledWith(
+				'Failed to delete recording: Delete failed',
+			);
 			expect(consoleSpy).toHaveBeenCalledTimes(1);
 		});
 

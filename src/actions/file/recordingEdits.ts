@@ -31,6 +31,7 @@ import {
 	writeChapterExportFile,
 } from '../../chapters/chapterExportFiles';
 import { timecodeLinkBuilder } from '../../obsidian/timecodeRefs';
+import { moveToTrash } from '../../obsidian/trash';
 import { removeReferences, wholeFileReferences } from '../../utils/LinkUpdater';
 import { collectingNotify } from '../../utils/notify';
 import {
@@ -333,7 +334,7 @@ export async function deleteRecordingWithLink(
 	// links the whole recording. A link into a part of it is not "the link"
 	// to the recording, so the note's whole-file links go instead.
 	if (link?.subpath === '') {
-		await app.fileManager.trashFile(file);
+		await moveToTrash(app, file);
 		link.editor.replaceRange(
 			'',
 			{ line: link.line, ch: link.start },
@@ -342,13 +343,13 @@ export async function deleteRecordingWithLink(
 		return 'Recording and link deleted';
 	}
 	if (!note) {
-		await app.fileManager.trashFile(file);
+		await moveToTrash(app, file);
 		return 'Recording deleted';
 	}
 	// Found before the file goes: a link to a file that is gone resolves to
 	// nothing and could no longer be told from any other.
 	const found = wholeFileReferences(app, note, file);
-	await app.fileManager.trashFile(file);
+	await moveToTrash(app, file);
 	const removed = await removeReferences(app, note, found.references);
 	const left: string[] = [];
 	if (removed.skipped > 0) {

@@ -7,7 +7,9 @@
  */
 
 import { Notice } from 'obsidian';
+import type { TFile } from 'obsidian';
 import { COMMAND_IDS, PLUGIN_LOG_PREFIX } from '../../constants';
+import { errorMessage } from '../../errors';
 import { getAudioFileInfo } from '../../utils/AudioFileAnalyzer';
 import { AudioFileInfoModal } from '../../ui/AudioFileInfoModal';
 import { ConversionModal } from '../../ui/ConversionModal';
@@ -19,6 +21,7 @@ import { settingsWithDefaultPreset } from '../../transcription/runPreset';
 import { ChapterExportModal } from '../../ui/ChapterExportModal';
 import type { PlayerMarker } from '../../markers/markerModel';
 import { timecodeLinkBuilder } from '../../obsidian/timecodeRefs';
+import { moveToTrash } from '../../obsidian/trash';
 import { AudioProcessingModal } from '../../cleanup/AudioProcessingModal';
 import { insertProcessedAudioEmbed } from '../../recording/NoteInserter';
 import type { ActionFamily } from '../core/PluginAction';
@@ -336,14 +339,10 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			origin.offersPlainDelete(),
 		run: async ({ file, services }: FileContext): Promise<void> => {
 			try {
-				await services.app.fileManager.trashFile(file);
+				await moveToTrash(services.app, file);
 				new Notice('Recording deleted');
 			} catch (error) {
-				new Notice('Failed to delete recording');
-				console.error(
-					`${PLUGIN_LOG_PREFIX} Failed to delete ${file.path}:`,
-					error,
-				);
+				reportFailedDelete(file, error);
 			}
 		},
 		cli: {
@@ -355,7 +354,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 				file,
 				services,
 			}: FileContext): Promise<string> => {
-				await services.app.fileManager.trashFile(file);
+				await moveToTrash(services.app, file);
 				return `Moved ${file.path} to the trash.`;
 			},
 		},
@@ -376,11 +375,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			try {
 				new Notice(await deleteRecordingWithLink(context));
 			} catch (error) {
-				new Notice('Failed to delete recording');
-				console.error(
-					`${PLUGIN_LOG_PREFIX} Failed to delete ${context.file.path}:`,
-					error,
-				);
+				reportFailedDelete(context.file, error);
 			}
 		},
 		cli: {
@@ -393,6 +388,17 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 		},
 	},
 ];
+
+/**
+ * Tells the user a delete did not happen, and why: the recording is still in
+ * the vault, and so is every link to it.
+ * @param file - The recording that stayed
+ * @param error - What the delete failed with
+ */
+function reportFailedDelete(file: TFile, error: unknown): void {
+	new Notice(`Failed to delete recording: ${errorMessage(error)}`);
+	console.error(`${PLUGIN_LOG_PREFIX} Failed to delete ${file.path}:`, error);
+}
 
 /**
  * Reads a recording's markers and opens the export dialog over them.

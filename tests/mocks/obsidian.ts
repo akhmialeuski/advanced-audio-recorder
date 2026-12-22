@@ -560,11 +560,12 @@ export class App {
 export class FileManager {
 	constructor(private readonly vault: Vault) {}
 
-	trashFile = jest.fn(
-		async (file: TFile, _system?: boolean): Promise<void> => {
-			this.vault.forget(file.path);
-		},
-	);
+	// Answers whether the file was removed. A test of a file the system trash
+	// refuses makes it resolve to `false`, see `refuseTrash`.
+	trashFile = jest.fn(async (file: TFile): Promise<boolean> => {
+		this.vault.forget(file.path);
+		return true;
+	});
 
 	// Obsidian drops the extension for a note and keeps it for anything else,
 	// which is the difference between an audio embed that resolves and one

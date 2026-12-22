@@ -15,6 +15,7 @@ import type {
 	ConversionLinkAction,
 } from '../settings/settingsSchema';
 import { errorMessage } from '../errors';
+import { moveToTrash } from '../obsidian/trash';
 import { SourceReplacer } from './SourceReplacer';
 import { showNotice, type Notify } from '../utils/notify';
 import { isOfflineEncodingSupported } from '../audio/AudioEncoder';
@@ -233,11 +234,14 @@ export class ConversionService {
 			createdFile = await this.app.vault.createBinary(newPath, data);
 			if (token.isCancelled()) {
 				try {
-					await this.app.fileManager.trashFile(createdFile);
+					await moveToTrash(this.app, createdFile);
 				} catch (cleanupError) {
 					console.error(
 						`${PLUGIN_LOG_PREFIX} Failed to remove the converted file after a cancel:`,
 						{ path: newPath, cleanupError },
+					);
+					this.notify(
+						`The conversion was cancelled, but "${newFileName}" was already written and could not be removed: ${errorMessage(cleanupError)}`,
 					);
 				}
 				onProgress('');
