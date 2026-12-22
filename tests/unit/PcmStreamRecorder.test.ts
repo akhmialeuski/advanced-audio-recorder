@@ -172,6 +172,7 @@ describe('PcmStreamRecorder', () => {
 					numberOfInputs: 1,
 					numberOfOutputs: 1,
 					channelCount: 1,
+					channelCountMode: 'explicit',
 					processorOptions: {
 						channelMode: 'source',
 						sampleFormat: 'int16',
@@ -200,6 +201,37 @@ describe('PcmStreamRecorder', () => {
 			);
 		});
 
+		it.each([
+			{ claimed: 1, node: 2 },
+			{ claimed: 2, node: 2 },
+			{ claimed: 0, node: 2 },
+		])(
+			'has the browser deliver the width the file declares when the track claims $claimed',
+			async ({ claimed, node }) => {
+				// Without 'explicit' the count is ignored, and a stereo
+				// microphone under voice processing delivers two channels on
+				// a track that claims one.
+				mockSourceNode.channelCount = node;
+				const recorder = new PcmStreamRecorder(
+					createMockStream(claimed),
+					44100,
+					onChunkMock,
+				);
+
+				await recorder.start();
+
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock global constructor
+				expect((global as any).AudioWorkletNode).toHaveBeenCalledWith(
+					mockAudioContext,
+					'pcm-capture-processor',
+					expect.objectContaining({
+						channelCount: recorder.channels,
+						channelCountMode: 'explicit',
+					}),
+				);
+			},
+		);
+
 		it('passes the mono channel mode to the worklet and keep the full input width', async () => {
 			mockSourceNode.channelCount = 2;
 			const stream = createMockStream(2);
@@ -222,6 +254,7 @@ describe('PcmStreamRecorder', () => {
 					// All source channels still reach the worklet; the
 					// downmix happens inside it
 					channelCount: 2,
+					channelCountMode: 'explicit',
 					processorOptions: {
 						channelMode: 'mono-mix',
 						sampleFormat: 'int16',

@@ -294,6 +294,12 @@ export class PcmStreamRecorder {
 					numberOfInputs: 1,
 					numberOfOutputs: 1,
 					channelCount: sourceChannels,
+					// The default mode, 'max', ignores the count and hands
+					// the worklet what the source delivers. With voice
+					// processing on, Chromium calls the track of a stereo
+					// microphone mono and still delivers two channels, which
+					// made a WAV twice as long as the recording.
+					channelCountMode: 'explicit',
 					processorOptions: {
 						channelMode: this.channelMode,
 						sampleFormat: this.sampleFormat,
