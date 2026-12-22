@@ -363,6 +363,24 @@ Work out which of these it is:
 Never lower a threshold to make a run pass. Lowering one is a deliberate act
 with an explanation attached.
 
+**Mutation testing** asks what coverage cannot: whether a wrong answer would be
+noticed. Every line of `seamDrift.ts` was covered while its median could lose its
+sort and no test failed. Stryker changes a module one operator at a time and runs the
+suite named after it against each change:
+
+```bash
+npm run test:mutation
+npm run test:mutation -- --mutate src/transcription/seamDrift.ts
+```
+
+A change listed as `Survived` is either a case no test states, which gets one, or
+a change that alters nothing the module returns, which stays. The modules are
+listed in `scripts/stryker.config.mjs`: pure ones whose value is their
+arithmetic, each with a suite of the same name in `tests/unit/`. A new module of
+that kind joins the list. The run takes a few minutes, so
+`.github/workflows/mutation.yml` does it weekly and on demand, not for every pull
+request, and it fails below the score the config sets.
+
 **Size and CRAP limits** hold every function in `src/` to a cyclomatic
 complexity of 8, five parameters and 50 code lines, every file to 500 code
 lines, and every function to a CRAP score of 8, which combines its complexity

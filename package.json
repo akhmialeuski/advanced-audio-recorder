@@ -15,6 +15,7 @@
 		"test:conventions": "node scripts/test-conventions.mjs",
 		"test:clones": "node scripts/clone-check.mjs",
 		"test:crap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/crap-gate.mjs",
+		"test:mutation": "stryker run scripts/stryker.config.mjs",
 		"lint": "eslint . --max-warnings 0 --suppressions-location .config/eslint-suppressions.json",
 		"lint:fix": "eslint . --fix --suppressions-location .config/eslint-suppressions.json",
 		"lint:scan": "node scripts/review-scan.mjs",
@@ -76,6 +77,8 @@
 	"devDependencies": {
 		"@codemirror/state": "6.7.6",
 		"@codemirror/view": "6.43.13",
+		"@stryker-mutator/core": "10.2.0",
+		"@stryker-mutator/jest-runner": "10.2.0",
 		"@types/jest": "30.0.0",
 		"@types/node": "24.19.2",
 		"esbuild": "0.28.2",
