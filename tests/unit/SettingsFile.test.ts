@@ -1,0 +1,288 @@
+/**
+ * Tests for the settings file: what is read from data.json and its backup,
+ * and when neither may be written.
+ * @module tests/unit/SettingsFile.test
+ */
+
+import { App } from 'obsidian';
+import { SettingsFile } from 'src/settings/SettingsFile';
+import {
+	DEFAULT_SETTINGS,
+	type AudioRecorderSettings,
+} from 'src/settings/settingsSchema';
+import { noticeMessages } from '../mocks/obsidian';
+
+const DATA_PATH = 'plugin/data.json';
+const BACKUP_PATH = 'plugin/data.json.bak';
+const RETRY_DELAY_MS = 250;
+
+interface Sut {
+	file: SettingsFile;
+	/** The settings the plugin holds, as the file last set them. */
+	live: () => AudioRecorderSettings;
+	loadData: jest.Mock;
+	saveData: jest.Mock;
+	readBackup: jest.Mock;
+	writeBackup: jest.Mock;
+	/** Loads, stepping over the wait before a second read. */
+	load: () => Promise<void>;
+	unload: () => void;
+}
+
+/**
+ * A settings file over a plugin folder.
+ * @param options - What each read of data.json answers, in turn, the last
+ *   answer repeating; which files exist; what the backup holds
+ */
+function createSut(options: {
+	reads: unknown[];
+	existing?: string[];
+	backup?: string;
+}): Sut {
+	const app = new App();
+	const reads = [...options.reads];
+	const loadData = jest.fn(() =>
+		Promise.resolve(reads.length > 1 ? reads.shift() : reads[0]),
+	);
+	const saveData = jest.fn().mockResolvedValue(undefined);
+	const readBackup = jest.fn(() =>
+		options.backup === undefined
+			? Promise.reject(new Error('EBUSY'))
+			: Promise.resolve(options.backup),
+	);
+	const writeBackup = jest.fn().mockResolvedValue(undefined);
+	app.vault.adapter.exists = (path: string): Promise<boolean> =>
+		Promise.resolve((options.existing ?? []).includes(path));
+	app.vault.adapter.read = readBackup;
+	app.vault.adapter.write = writeBackup;
+	let settings: AudioRecorderSettings | undefined;
+	let unloaded = false;
+	const file = new SettingsFile({
+		app,
+		resolvePath: (fileName) => `plugin/${fileName}`,
+		loadData,
+		saveData,
+		getSettings: () => settings as AudioRecorderSettings,
+		setSettings: (loaded) => {
+			settings = loaded;
+		},
+		isUnloaded: () => unloaded,
+	});
+	return {
+		file,
+		live: () => settings as AudioRecorderSettings,
+		loadData,
+		saveData,
+		readBackup,
+		writeBackup,
+		load: async (): Promise<void> => {
+			const loading = file.load();
+			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+			await loading;
+		},
+		unload: (): void => {
+			unloaded = true;
+		},
+	};
+}
+
+describe('SettingsFile', () => {
+	beforeEach(() => {
+		jest.useFakeTimers();
+	});
+
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	describe('loading', () => {
+		it('completes what data.json holds with the defaults', async () => {
+			const sut = createSut({ reads: [{ filePrefix: 'meeting' }] });
+
+			await sut.load();
+
+			expect(sut.live()).toMatchObject({
+				filePrefix: 'meeting',
+				recordingFormat: DEFAULT_SETTINGS.recordingFormat,
+			});
+		});
+
+		it('refreshes the backup and leaves data.json alone after a read', async () => {
+			const sut = createSut({ reads: [{ filePrefix: 'meeting' }] });
+
+			await sut.load();
+
+			expect(sut.writeBackup).toHaveBeenCalledWith(
+				BACKUP_PATH,
+				expect.stringContaining('"filePrefix":"meeting"'),
+			);
+			expect(sut.saveData).not.toHaveBeenCalled();
+		});
+
+		it('starts a first install on the defaults, free to save', async () => {
+			const sut = createSut({ reads: [null] });
+
+			await sut.load();
+
+			expect(sut.live().filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
+			expect(sut.file.savingBlocked).toBe(false);
+		});
+
+		it('writes data.json again from the backup when it is missing', async () => {
+			const sut = createSut({
+				reads: [null],
+				existing: [BACKUP_PATH],
+				backup: '{"filePrefix":"kept"}',
+			});
+
+			await sut.load();
+
+			expect(sut.saveData).toHaveBeenCalledWith(
+				expect.objectContaining({ filePrefix: 'kept' }),
+			);
+		});
+
+		it('leaves the only backup alone when data.json cannot be written again', async () => {
+			jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+			const sut = createSut({
+				reads: [null],
+				existing: [BACKUP_PATH],
+				backup: '{"filePrefix":"kept"}',
+			});
+			sut.saveData.mockRejectedValue(new Error('ENOSPC'));
+
+			await sut.load();
+
+			expect(sut.live().filePrefix).toBe('kept');
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+
+		it('reads an existing file a second time before giving it up', async () => {
+			const sut = createSut({
+				reads: [undefined, { filePrefix: 'late' }],
+				existing: [DATA_PATH],
+			});
+
+			await sut.load();
+
+			expect(sut.live().filePrefix).toBe('late');
+			expect(sut.file.savingBlocked).toBe(false);
+		});
+
+		it('sets nothing for a plugin unloaded during the read', async () => {
+			const sut = createSut({ reads: [{ filePrefix: 'meeting' }] });
+			const loading = sut.file.load();
+			sut.unload();
+
+			await loading;
+
+			expect(sut.live()).toBeUndefined();
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('an existing file that cannot be read', () => {
+		it.each([
+			{
+				name: 'the backup when it reads',
+				backup: '{"filePrefix":"kept"}',
+				prefix: 'kept',
+			},
+			{
+				name: 'the defaults when the backup is not JSON',
+				backup: '{ truncated',
+				prefix: DEFAULT_SETTINGS.filePrefix,
+			},
+			{
+				name: 'the defaults when the backup cannot be read',
+				backup: undefined,
+				prefix: DEFAULT_SETTINGS.filePrefix,
+			},
+		])(
+			'runs the session on $name, with saving blocked',
+			async ({ backup, prefix }) => {
+				const sut = createSut({
+					reads: [undefined],
+					existing: [DATA_PATH, BACKUP_PATH],
+					...(backup === undefined ? {} : { backup }),
+				});
+
+				await sut.load();
+
+				expect(sut.live().filePrefix).toBe(prefix);
+				expect(sut.file.savingBlocked).toBe(true);
+				expect(noticeMessages()).toEqual([
+					expect.stringContaining('Restart Obsidian to recover'),
+				]);
+			},
+		);
+
+		it('is not written over, and neither is its backup', async () => {
+			const sut = createSut({
+				reads: [undefined],
+				existing: [DATA_PATH],
+			});
+			await sut.load();
+
+			await expect(sut.file.write()).resolves.toBe(false);
+
+			expect(sut.saveData).not.toHaveBeenCalled();
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+
+		it('leaves the settings of a running session in place on a reload', async () => {
+			const sut = createSut({
+				reads: [{ filePrefix: 'running' }, undefined],
+				existing: [DATA_PATH],
+				backup: '{"filePrefix":"older"}',
+			});
+			await sut.load();
+			const running = sut.live();
+
+			await sut.load();
+
+			expect(sut.live()).toBe(running);
+			expect(sut.file.savingBlocked).toBe(true);
+		});
+
+		it('can be written again after a reload that reads it', async () => {
+			const sut = createSut({
+				reads: [undefined, undefined, { filePrefix: 'back' }],
+				existing: [DATA_PATH],
+			});
+			await sut.load();
+
+			await sut.load();
+
+			await expect(sut.file.write()).resolves.toBe(true);
+			expect(sut.saveData).toHaveBeenCalledWith(
+				expect.objectContaining({ filePrefix: 'back' }),
+			);
+		});
+	});
+
+	describe('writing', () => {
+		it('writes data.json before the backup', async () => {
+			const sut = createSut({ reads: [null] });
+			await sut.load();
+			sut.writeBackup.mockClear();
+
+			await sut.file.write();
+
+			expect(sut.saveData.mock.invocationCallOrder[0]).toBeLessThan(
+				sut.writeBackup.mock.invocationCallOrder[0] ?? 0,
+			);
+		});
+
+		it('keeps the last good backup when data.json is refused', async () => {
+			const sut = createSut({ reads: [null] });
+			await sut.load();
+			sut.writeBackup.mockClear();
+			sut.saveData.mockRejectedValue(new Error('ENOSPC'));
+
+			await expect(sut.file.write()).rejects.toThrow('ENOSPC');
+
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+	});
+});

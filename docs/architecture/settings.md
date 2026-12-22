@@ -6,7 +6,7 @@ For every individual setting and its default, see the [Settings reference](../se
 
 ## Load and backup
 
-Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. The load path in `main.ts` tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
+Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. `SettingsFile` (`settings/SettingsFile`) owns both files: `main.ts` holds the settings and never touches the files itself. Its load tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
 
 ```mermaid
 flowchart TD
