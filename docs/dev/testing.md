@@ -222,7 +222,8 @@ A plugin is loaded with `loadPlugin()` (`tests/helpers/pluginHarness.ts`) or
 and `onunload()` directly. The mock `Plugin` is a `Component`, as the real one
 is, so `unload()` also releases the events, intervals and callbacks the plugin
 registered, in Obsidian's order, and does nothing to a plugin that was never
-loaded.
+loaded. Something new that the plugin has to release gets a row in
+`tests/e2e/pluginTeardown.e2e.test.ts`.
 
 The mock has its own tests, under `tests/unit/mocks/`. A double complex enough
 to be wrong is complex enough to test.

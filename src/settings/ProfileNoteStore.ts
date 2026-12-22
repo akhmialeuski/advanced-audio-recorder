@@ -26,6 +26,7 @@ import {
 	newDictionaryTerms,
 	newParticipantNames,
 } from './profileResolution';
+import { onLayoutReadyWhileLoaded } from '../obsidian/layoutReady';
 import { findNoteView } from '../utils/noteViews';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { isTemplateFile, noteBody, noteFields } from './presetFile';
@@ -128,10 +129,13 @@ export class ProfileNoteStore {
 		// A write still waiting at unload would save the settings of a plugin
 		// that is gone. Nothing is lost by dropping it: the next load reads
 		// every note again.
+		// A note still being read then must not start another one either.
+		let unloaded = false;
 		plugin.register(() => {
+			unloaded = true;
 			this.persistSoon.cancel();
 		});
-		this.app.workspace.onLayoutReady(() => {
+		onLayoutReadyWhileLoaded(plugin, this.app, () => {
 			const { vault } = this.app;
 			// A note saved, or a note arriving: created, restored from the
 			// trash, or delivered by sync after a read that found it missing.
@@ -140,7 +144,7 @@ export class ProfileNoteStore {
 					return;
 				}
 				void this.readNote(file.path).then((changed) => {
-					if (changed) {
+					if (changed && !unloaded) {
 						this.persistSoon();
 					}
 				});
@@ -153,7 +157,7 @@ export class ProfileNoteStore {
 				}),
 			);
 			void this.reconcile().then((changed) =>
-				changed ? this.persist() : undefined,
+				changed && !unloaded ? this.persist() : undefined,
 			);
 		});
 	}
