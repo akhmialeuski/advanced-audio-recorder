@@ -279,6 +279,19 @@ describe('GeminiProvider on a recording asked for in stretches', () => {
 		expect(wire.generates).toHaveLength(1);
 	});
 
+	it('has nothing to delete when the run ends while its upload is failing', async () => {
+		const wire = script([], 1);
+		const gemini = provider();
+		const sent = transcribe(gemini, part(SECOND_PART));
+
+		await Promise.all([
+			expect(sent).rejects.toThrow('500'),
+			gemini.dispose(),
+		]);
+
+		expect(wire.deletes).toHaveLength(0);
+	});
+
 	it('deletes an upload Gemini could not process, and says so', async () => {
 		const wire = script([], 0, 'FAILED');
 

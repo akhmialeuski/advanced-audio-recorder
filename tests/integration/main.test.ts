@@ -1689,6 +1689,19 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		expect(mockConversionModalOpen).toHaveBeenCalled();
 	});
 
+	it('has the dialog read the settings as they are when it converts', () => {
+		const { hooks, file } = primedPlugin();
+		hooks.openMonoConversion(file, 'mono-left');
+		const settings = at(
+			(ConversionModal as jest.Mock).mock.calls,
+			0,
+		)[2] as () => unknown;
+
+		hooks.settings = { ...DEFAULT_SETTINGS };
+
+		expect(settings()).toBe(hooks.settings);
+	});
+
 	it('gives the dialog the encoder the rest of the plugin shares', () => {
 		// A second worker would spin up a second encoder process for what is
 		// the same session's work.

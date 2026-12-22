@@ -200,6 +200,19 @@ describe('the surfaces of the recorder', () => {
 		expect(bar.textContent).toContain(FIRST.progress.description);
 	});
 
+	it('keep the transcription shown when a job is cleared twice', () => {
+		const { surfaces, bar } = createSut();
+		const first = surfaces.backgroundProgress();
+		first.show(FIRST.progress, FIRST.restore);
+		const second = surfaces.backgroundProgress();
+		second.show(LAST.progress, LAST.restore);
+
+		first.clear();
+		first.clear();
+
+		expect(bar.textContent).toContain(LAST.progress.description);
+	});
+
 	it('show the playback that started during a recording once it ends', () => {
 		const { surfaces, bar } = createSut();
 		surfaces.showRecording(Recording);

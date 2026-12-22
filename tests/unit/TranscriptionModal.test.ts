@@ -29,7 +29,7 @@ import {
 	pickInRow,
 } from '../helpers/settingRows';
 import { setPlatform, useDesktopPlatform } from '../helpers/platform';
-import { tick } from '../helpers/async';
+import { deferred, tick } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { internalsOf, transcriberDouble } from '../helpers/doubles';
 import { asMockApp, asMockVault } from '../helpers/obsidianMock';
@@ -44,6 +44,9 @@ let transcriber: ReturnType<typeof transcriberDouble>;
 beforeEach(() => {
 	transcriber = transcriberDouble();
 });
+
+/** How a scripted run ends. */
+type RunOutcome = Awaited<ReturnType<typeof transcriber.transcribe>>;
 
 type TranscriptionModalInternals = {
 	startRun: (picked: boolean) => Promise<void>;
@@ -1349,6 +1352,59 @@ describe('TranscriptionModal running the job', () => {
 		await internals.startRun(true);
 
 		expect(internals.minimized).toBe(false);
+	});
+
+	describe('that ends while the dialog is minimized', () => {
+		/** A run minimized after it began, and what ends it. */
+		function minimizedRun(): {
+			modal: TranscriptionModal;
+			internals: TranscriptionModalInternals;
+			end: (outcome: RunOutcome) => Promise<void>;
+		} {
+			const run = deferred<RunOutcome>();
+			transcriber.transcribe.mockReturnValue(run.promise);
+			const { modal, internals } = openRunnable();
+			const started = internals.startRun(true);
+			internals.minimize();
+			return {
+				modal,
+				internals,
+				end: (outcome) => {
+					run.resolve(outcome);
+					return started;
+				},
+			};
+		}
+
+		it('is opened again to show the failure', async () => {
+			const { modal, internals, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
+
+			await end({ status: 'failed', message: 'no network' });
+
+			expect(reopened).toHaveBeenCalledTimes(1);
+			expect(internals.minimized).toBe(false);
+			expect(modal.contentEl.textContent).toContain('Failed: no network');
+		});
+
+		it('stays out of sight after a run that finished', async () => {
+			const { modal, internals, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
+
+			await end({
+				status: 'done',
+				destination: 'file',
+				notePath: 'Notes/meeting.md',
+				missingParts: 0,
+				usd: null,
+				sessionTotalUsd: 0,
+				chapters: null,
+			});
+
+			expect(reopened).not.toHaveBeenCalled();
+			expect(internals.minimized).toBe(false);
+			expect(modal.contentEl.childElementCount).toBe(0);
+		});
 	});
 
 	// A save that finishes while the next meeting records starts its

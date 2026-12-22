@@ -713,6 +713,19 @@ describe('TranscriptSplitModal', () => {
 		expect(audio.play).toHaveBeenCalledTimes(1);
 	});
 
+	it('plays on when the handles are let go on top of each other', async () => {
+		const audio = installControlledAudio({ duration: 60 });
+		const sut = createSut();
+		const modal = await openDialog(sut, 'Wait, I have a question.');
+		clickControl(modal.contentEl, 'Play the selection');
+
+		moveHandle(modal, 'Selection start', 12.5, 'input');
+		moveHandle(modal, 'Selection start', 11, 'change');
+
+		expect(timeFields(modal)).toEqual(['0:11', '0:11']);
+		expect(audio.play).toHaveBeenCalledTimes(1);
+	});
+
 	it('refuses a line that only mentions the recording', async () => {
 		const sut = createSut({
 			appended: '\nSee [[rec.m4a#t=5|0:05]] for how it started.\n',
