@@ -34,6 +34,11 @@ export interface ActionServices {
 	/** Persists the (mutated) settings, e.g. after registry updates. */
 	readonly saveSettings: () => Promise<void>;
 	/**
+	 * Saves the settings for an action that does not report a failure: it is
+	 * reported once for all of them, and the promise never rejects.
+	 */
+	readonly saveSettingsInBackground: () => Promise<void>;
+	/**
 	 * Draws the settings tab again from the live settings, after an action
 	 * changed them outside it (a profile that grew), so an open page shows
 	 * the new text instead of storing its old one over it.

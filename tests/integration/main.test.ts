@@ -22,7 +22,7 @@ import {
 	startPlugin,
 } from '../helpers/obsidianMock';
 import { SHIPPED_PROFILES_GIVEN } from '../helpers/settingsFixtures';
-import { modalInstances } from '../mocks/obsidian';
+import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { ReleaseNotesModal } from 'src/ui/ReleaseNotesModal';
 import { ActionTargetModal } from 'src/ui/ActionTargetModal';
 import { makePlaybackState } from '../helpers/playbackHarness';
@@ -48,6 +48,7 @@ import { ContextMenu } from 'src/actions/ContextMenu';
 import type { ActionServices } from 'src/actions/core/actionServices';
 import type { TFolder } from 'obsidian';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
+import { ProfileKindId } from 'src/settings/profiles';
 import type { AudioRecorderSettingTab } from 'src/settings/SettingsTab';
 
 /**
@@ -300,6 +301,19 @@ async function writesDrivenBySave(
 	saveData.mockClear();
 	await plugin.saveSettings();
 	return saveData.mock.calls.length;
+}
+
+/**
+ * The settings tab the plugin added, its definitions read once as Obsidian
+ * reads them for the settings search.
+ * @param plugin - The loaded plugin
+ */
+function settingsTabOf(plugin: AudioRecorderPlugin): AudioRecorderSettingTab {
+	const tab = internalsOf<AudioRecorderSettingTab>(
+		at(asMockPlugin(plugin).settingTabs, 0),
+	);
+	tab.getSettingDefinitions();
+	return tab;
 }
 
 describe('AudioRecorderPlugin settings persistence', () => {
@@ -731,12 +745,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		const tabOf = (
 			plugin: AudioRecorderPlugin,
 		): { tab: AudioRecorderSettingTab; update: jest.SpyInstance } => {
-			const tab = at(
-				asMockPlugin(plugin).settingTabs,
-				0,
-			) as unknown as AudioRecorderSettingTab;
-			// Read once by Obsidian as the tab is added, for the search.
-			tab.getSettingDefinitions();
+			const tab = settingsTabOf(plugin);
 			return { tab, update: jest.spyOn(tab, 'update') };
 		};
 
@@ -840,13 +849,18 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		});
 
 		it('redraw the tab only once the text field in use is left', async () => {
-			const { plugin } = createPlugin([{}, { filePrefix: 'after' }]);
+			const { plugin } = createPlugin([
+				{},
+				{ filePrefix: 'after' },
+				{ filePrefix: 'later' },
+			]);
 			await onloadWithTimers(plugin);
 			const { update } = tabOf(plugin);
 			const field = document.createElement('textarea');
 			document.body.appendChild(field);
 			field.focus();
 
+			await plugin.onExternalSettingsChange();
 			await plugin.onExternalSettingsChange();
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 			const whileTyping = update.mock.calls.length;
@@ -857,6 +871,130 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			expect(whileTyping).toBe(0);
 			expect(update).toHaveBeenCalledTimes(1);
 		});
+	});
+
+	describe('a save the disk refuses', () => {
+		/** A loaded plugin whose disk refuses every save, and its tab. */
+		const createRefusedSut = async (): Promise<
+			PluginHarness & {
+				tab: AudioRecorderSettingTab;
+				failures: () => string[];
+			}
+		> => {
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+			const harness = createPlugin([{}]);
+			await onloadWithTimers(harness.plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			harness.saveData.mockRejectedValue(new Error('ENOSPC'));
+			const tab = settingsTabOf(harness.plugin);
+			return {
+				...harness,
+				tab,
+				failures: () =>
+					noticeMessages().filter((message) =>
+						message.includes('ENOSPC'),
+					),
+			};
+		};
+
+		it('is shown once for several edits in the settings tab', async () => {
+			const { tab, failures } = await createRefusedSut();
+
+			await tab.setControlValue('debug', true);
+			await tab.setControlValue('filePrefix', 'a');
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+			await tab.setControlValue('filePrefix', 'ab');
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(failures()).toHaveLength(1);
+		});
+
+		it('is shown again after a save somebody waited for went through', async () => {
+			const { plugin, tab, saveData, failures } =
+				await createRefusedSut();
+			await tab.setControlValue('debug', true);
+			saveData.mockResolvedValueOnce(undefined);
+			await plugin.saveSettings();
+
+			await tab.setControlValue('debug', false);
+
+			expect(failures()).toHaveLength(2);
+		});
+
+		it('is left to a caller that waits for it', async () => {
+			const { plugin, failures } = await createRefusedSut();
+
+			await expect(plugin.saveSettings()).rejects.toThrow('ENOSPC');
+
+			expect(failures()).toEqual([]);
+		});
+
+		it('still puts the change into effect for this session', async () => {
+			const { plugin, tab } = await createRefusedSut();
+			const registrar = at(
+				(EnhancedPlayerRegistrar as jest.Mock).mock.results,
+				0,
+			).value as { refresh: jest.Mock };
+			registrar.refresh.mockClear();
+
+			await tab.setControlValue('debug', true);
+
+			expect(plugin.settings.debug).toBe(true);
+			expect(registrar.refresh).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			{
+				name: 'a profile picked for a run',
+				choose: (options: TranscriptionModalOptions) =>
+					options.onProfileSelected?.(ProfileKindId.Dictionary, ''),
+			},
+			{
+				name: 'a preset saved in the dialog',
+				choose: (options: TranscriptionModalOptions) =>
+					options.onPresetSaved?.('Mine', ''),
+			},
+		])('does not reject for $name', async ({ choose }) => {
+			const { plugin, failures } = await createRefusedSut();
+			const options = internalsOf<{
+				createTranscriptionModalOptions(): TranscriptionModalOptions;
+			}>(plugin).createTranscriptionModalOptions();
+
+			await choose(options);
+
+			expect(failures()).toHaveLength(1);
+		});
+	});
+
+	it('gives actions a save that reports a failure itself', async () => {
+		jest.spyOn(console, 'error').mockImplementation(() => undefined);
+		const { plugin, saveData } = createPlugin([{}]);
+		await onloadWithTimers(plugin);
+		saveData.mockRejectedValue(new Error('ENOSPC'));
+
+		await internalsOf<{ createActionServices(): ActionServices }>(plugin)
+			.createActionServices()
+			.saveSettingsInBackground();
+
+		expect(noticeMessages()).toContainEqual(
+			expect.stringContaining('could not be saved: ENOSPC'),
+		);
+	});
+
+	it('says once in the settings tab that saving is blocked', async () => {
+		const { plugin, adapterExists } = createPlugin([undefined, undefined]);
+		adapterExists.mockResolvedValue(true);
+		await onloadWithTimers(plugin);
+		const tab = settingsTabOf(plugin);
+
+		await tab.setControlValue('debug', true);
+		await tab.setControlValue('debug', false);
+
+		expect(
+			noticeMessages().filter((message) =>
+				message.includes('changes are not saved'),
+			),
+		).toHaveLength(1);
 	});
 
 	describe('a profile whose body is read from a note', () => {

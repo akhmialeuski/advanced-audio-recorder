@@ -35,6 +35,7 @@ flowchart TD
 - **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
 - **New settings take effect in one place.** `applySettings` in `main.ts` tells the recorder, quick notes, the banner, open players and the recording panels, after a save here and after an external change alike. A reload replaces the settings object, so the settings tab is drawn again too. A save here does not redraw it.
 - **An external change keeps the text being typed.** Text typed into the settings tab and not saved yet is written into the settings that arrived and then saved, so that field keeps the local text and every other setting takes the synced value. While a text field has the focus, the redraw waits until it is left. A recording in progress goes on, as it does after a save here.
+- **A failed save is told by whoever can.** A caller that waits for `saveSettings()` gets the rejection and reports it in its own words. Everything else (the settings tab, choices a dialog remembers, profile notes, the banner position) uses `saveSettingsInBackground()`, which never rejects: `settings/BackgroundSave` logs each failure and shows one notice, and the next one only after a save of either kind went through. Edits made while saving is blocked are answered the same way. The change applies to the session whether or not it was written.
 - **API keys leave `data.json` after a restart.** See [API keys and the keychain](api-keys.md).
 
 ## The settings tab as definitions
@@ -73,7 +74,7 @@ All engine configuration is written by `applyEngineSettings` (`src/providers/eng
 
 ### Writing values
 
-The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettings()`:
+The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettingsInBackground()`:
 
 - text writes are debounced (they fire per keystroke) and flushed in `hide()`.
 - per-track sources use `track.<n>.<field>` keys, since they live in a Map.

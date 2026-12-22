@@ -74,8 +74,10 @@ export type { SpeakerRenameSidecarAccess } from '../speakers/speakerRenameFlow';
 export interface SpeakerRenameModalOptions {
 	/** Returns current plugin settings. */
 	getSettings: () => AudioRecorderSettings;
-	/** Persists settings after a profile was created or extended. */
+	/** Persists settings after a profile was extended. */
 	saveSettings: () => Promise<void>;
+	/** Saves a profile just created, reporting a failure itself. */
+	saveSettingsInBackground: () => Promise<void>;
 	/** Draws the settings tab again after a profile grew. */
 	redrawSettings: () => void;
 	/** Recording sidecar access: the roster and outputs to rename. */
@@ -439,7 +441,7 @@ export class SpeakerRenameModal extends PluginModal {
 		}
 		const created = createProfile(ProfileKindId.Participants, name);
 		settings.profiles = addProfile(settings.profiles, created);
-		await this.options.saveSettings();
+		await this.options.saveSettingsInBackground();
 		this.selectedProfileId = created.id;
 		this.profileDropdown?.addOption(created.id, created.name);
 		this.profileDropdown?.setValue(created.id);

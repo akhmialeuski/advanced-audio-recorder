@@ -199,7 +199,7 @@ function tabOver(settings: AudioRecorderSettings): AudioRecorderSettingTab {
 		new App(),
 		partial<AudioRecorderPluginInterface>({
 			settings,
-			saveSettings: jest.fn().mockResolvedValue(undefined),
+			saveSettingsInBackground: jest.fn().mockResolvedValue(undefined),
 			manifest: {
 				id: 'advanced-audio-recorder',
 				name: PLUGIN_MANIFEST_NAME,
@@ -274,7 +274,7 @@ describe('AudioRecorderSettingTab', () => {
 		saveSettingsMock = jest.fn().mockResolvedValue(undefined);
 		mockPlugin = partial<AudioRecorderPluginInterface>({
 			settings: mockSettings,
-			saveSettings: saveSettingsMock,
+			saveSettingsInBackground: saveSettingsMock,
 			manifest: {
 				id: 'advanced-audio-recorder',
 				name: PLUGIN_MANIFEST_NAME,
@@ -2209,6 +2209,15 @@ describe('AudioRecorderSettingTab', () => {
 					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
 				});
 
+				it('points nothing at the note when the profile is gone by the answer', async () => {
+					const profile = await pickOverTyped('- Argo');
+					tab.plugin.settings = { ...mockSettings, profiles: [] };
+
+					await answer('Use the note');
+
+					expect(profile.sourcePath).toBeUndefined();
+				});
+
 				it('keeps the typed text when the question is cancelled', async () => {
 					const profile = await pickOverTyped('- Argo');
 
@@ -2907,7 +2916,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			new App(),
 			partial<AudioRecorderPluginInterface>({
 				settings: mockSettings,
-				saveSettings,
+				saveSettingsInBackground: saveSettings,
 				manifest: {
 					id: 'advanced-audio-recorder',
 					name: PLUGIN_MANIFEST_NAME,
@@ -4114,7 +4123,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 			new App(),
 			partial<AudioRecorderPluginInterface>({
 				settings,
-				saveSettings,
+				saveSettingsInBackground: saveSettings,
 				manifest: {
 					id: 'advanced-audio-recorder',
 					name: PLUGIN_MANIFEST_NAME,
@@ -4219,7 +4228,22 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 		tab.hide();
 
 		expect(stored(arrived)).toBe('typed');
-		expect(tab.plugin.saveSettings).toHaveBeenCalledTimes(1);
+		expect(tab.plugin.saveSettingsInBackground).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays unsaved when it was typed during an earlier save', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'first');
+		tab.hide();
+		await tab.setControlValue('filePrefix', 'second');
+		await tick();
+		const arrived = defaultSettings();
+
+		tab.holdTextEdits();
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+
+		expect(arrived.filePrefix).toBe('second');
 	});
 
 	it('is not written again once it is saved', async () => {

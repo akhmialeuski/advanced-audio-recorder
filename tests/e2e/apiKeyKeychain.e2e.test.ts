@@ -432,14 +432,17 @@ describe('a secret changed in the keychain page of Obsidian', () => {
 	it('reports a failed write after a deleted secret instead of leaving the rejection unhandled', async () => {
 		const { app, saveData } = await loadPlugin({ ...PLAIN_TEXT_KEYS });
 		saveData.mockRejectedValue(new Error('EACCES'));
-		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const log = jest.spyOn(console, 'error').mockImplementation(() => {});
 
 		keychainOf(app).deleteSecret('deepgram-api-key');
 		await flushMicrotasks(20);
 
-		expect(warn).toHaveBeenCalledWith(
-			expect.stringContaining('after a deleted keychain secret failed'),
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining('Saving the settings failed'),
 			expect.any(Error),
+		);
+		expect(noticeMessages()).toContainEqual(
+			expect.stringContaining('could not be saved: EACCES'),
 		);
 	});
 
