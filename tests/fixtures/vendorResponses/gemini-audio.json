@@ -1,0 +1,45 @@
+{
+	"origin": "documentation example",
+	"source": "https://github.com/google-gemini/cookbook/blob/main/quickstarts/rest/Audio_REST.ipynb",
+	"retrieved": "2026-12-22",
+	"copied": "from the published file",
+	"note": "The output printed under the request that describes an uploaded recording. The question asked for prose, so the text is not the JSON transcript the plugin asks for.",
+	"body": {
+		"candidates": [
+			{
+				"content": {
+					"parts": [
+						{
+							"text": "This clip is an audio recording of President Kennedy\u2019s State of the Union address to Congress on January 30, 1961 in Washington D.C. He is speaking to the Vice President and Members of the Congress.\n"
+						}
+					],
+					"role": "model"
+				},
+				"finishReason": "STOP",
+				"avgLogprobs": -0.681359271613919
+			}
+		],
+		"usageMetadata": {
+			"promptTokenCount": 754,
+			"candidatesTokenCount": 49,
+			"totalTokenCount": 803,
+			"promptTokensDetails": [
+				{
+					"modality": "TEXT",
+					"tokenCount": 4
+				},
+				{
+					"modality": "AUDIO",
+					"tokenCount": 750
+				}
+			],
+			"candidatesTokensDetails": [
+				{
+					"modality": "TEXT",
+					"tokenCount": 49
+				}
+			]
+		},
+		"modelVersion": "gemini-3.7-flash"
+	}
+}

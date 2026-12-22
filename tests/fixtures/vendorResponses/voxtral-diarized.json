@@ -1,0 +1,39 @@
+{
+	"origin": "documentation example",
+	"source": "https://docs.mistral.ai/studio/audio/speech-to-text/diarize-speakers",
+	"retrieved": "2026-12-22",
+	"copied": "field by field from the page",
+	"note": "The page prints the \"segments\" list alone, without the text, language and usage around it.",
+	"body": {
+		"segments": [
+			{
+				"type": "transcription_segment",
+				"text": "Thanks for calling Northwind Support.",
+				"start": 0.0,
+				"end": 1.6,
+				"speaker_id": "speaker_1"
+			},
+			{
+				"type": "transcription_segment",
+				"text": " This is Daniel.",
+				"start": 1.7,
+				"end": 2.4,
+				"speaker_id": "speaker_1"
+			},
+			{
+				"type": "transcription_segment",
+				"text": " How can I help you today?",
+				"start": 2.6,
+				"end": 3.5,
+				"speaker_id": "speaker_1"
+			},
+			{
+				"type": "transcription_segment",
+				"text": " Hi Daniel.",
+				"start": 4.1,
+				"end": 4.8,
+				"speaker_id": "speaker_2"
+			}
+		]
+	}
+}

@@ -1,0 +1,46 @@
+{
+	"origin": "documentation example",
+	"source": "https://github.com/google-gemini/cookbook/blob/main/quickstarts/rest/Prompting_REST.ipynb",
+	"retrieved": "2026-12-22",
+	"copied": "from the published file",
+	"note": "The output printed under the first request.",
+	"body": {
+		"candidates": [
+			{
+				"content": {
+					"parts": [
+						{
+							"text": "```python\n# Example list to be sorted\nmy_list = [5, 3, 1, 2, 4]\n\n# Sort the list in ascending order using the sort() method\nmy_list.sort()\n\n# Print the sorted list\nprint(my_list)\n```\n\nOutput:\n\n```\n[1, 2, 3, 4, 5]\n```"
+						}
+					],
+					"role": "model"
+				},
+				"finishReason": "STOP",
+				"index": 0,
+				"safetyRatings": [
+					{
+						"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+						"probability": "NEGLIGIBLE"
+					},
+					{
+						"category": "HARM_CATEGORY_HATE_SPEECH",
+						"probability": "NEGLIGIBLE"
+					},
+					{
+						"category": "HARM_CATEGORY_HARASSMENT",
+						"probability": "NEGLIGIBLE"
+					},
+					{
+						"category": "HARM_CATEGORY_DANGEROUS_CONTENT",
+						"probability": "NEGLIGIBLE"
+					}
+				]
+			}
+		],
+		"usageMetadata": {
+			"promptTokenCount": 9,
+			"candidatesTokenCount": 87,
+			"totalTokenCount": 96
+		}
+	}
+}
