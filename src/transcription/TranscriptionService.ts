@@ -538,12 +538,6 @@ export interface DictateOptions {
 	token?: CancellationToken | undefined;
 }
 
-/** Result of a dictation run. */
-export interface DictationResult extends DictationCharge {
-	/** The text to insert: rewritten by the quick note profile, or as heard. */
-	readonly text: string;
-}
-
 /** File name a dictation is uploaded under, before its extension. */
 const DICTATION_FILE_STEM = 'quick-note';
 
@@ -984,7 +978,7 @@ export class TranscriptionService {
 	async dictate(
 		audio: DictationAudio,
 		options: DictateOptions,
-	): Promise<DictationResult> {
+	): Promise<string> {
 		const token = options.token ?? NEVER_CANCELLED;
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
@@ -1098,6 +1092,7 @@ export class TranscriptionService {
 		}
 
 		const heard = plainText(transcript);
+
 		// The last segment's end is how much speech the rewrite reads, which
 		// is what sizes its estimate. A dictation that heard nothing has
 		// nothing to rewrite and is not sent.
@@ -1119,10 +1114,8 @@ export class TranscriptionService {
 				: heard;
 
 		options.onProgress?.(1, 'Done');
-		return {
-			text,
-			...chargeOf(ledger.context.runCost()),
-		};
+
+		return text;
 	}
 
 	/**
@@ -1549,23 +1542,28 @@ export class TranscriptionService {
 			progress: () => progressBase + (done / partCount) * progressSpan,
 		};
 
+		// A part that failed unbilled is recorded and ends no run, so a part
+		// having ended does not mean that anything was charged. A cost without
+		// usage is estimated over all the audio, so none is reported before
+		// something was answered or billed.
+		const reportCost = (): void => {
+			if (passResults.length > 0 || context.discardedUsage.length > 0) {
+				context.onCost?.(context.runCost());
+			}
+		};
+
 		await runBounded(
 			partCount,
 			provider.capabilities.maxParallelRequests,
 			async (index) => {
 				try {
 					await this.sendPart(context, pass, index);
-				} catch (error) {
-					// The run ends here, and what its answers were billed for
-					// is reported first: a failed run has no result to carry it.
-					if (context.discardedUsage.length > 0) {
-						context.onCost?.(context.runCost());
-					}
-					throw error;
+					done++;
+				} finally {
+					// Also when the run ends here: a failed run has no result
+					// to carry what its answers were billed for.
+					reportCost();
 				}
-
-				done++;
-				context.onCost?.(context.runCost());
 			},
 		);
 
