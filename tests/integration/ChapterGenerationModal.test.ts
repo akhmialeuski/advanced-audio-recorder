@@ -60,7 +60,7 @@ function build(
 	const modal = new ChapterGenerationModal(app, file, {
 		getSettings: () => settings,
 		startSettings: { ...settings, ...start },
-		saveSettings,
+		saveSettingsInBackground: saveSettings,
 		autoChapters,
 		sidecar: { getTranscript: jest.fn() },
 	});
