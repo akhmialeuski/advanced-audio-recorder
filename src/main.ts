@@ -263,6 +263,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.encodingWorker?.terminate();
 			this.encodingWorker = null;
 		});
+
 		// Every run that calls a paid engine or an LLM carries this token, a
 		// minimized one and one started from a dialog left open included.
 		this.releaseOnUnload(() => {
