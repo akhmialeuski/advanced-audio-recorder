@@ -553,8 +553,8 @@ export interface DictateOptions {
 	/** Progress callback: fraction 0..1 and a short stage label. */
 	onProgress?: ((fraction: number, label: string) => void) | undefined;
 	/**
-	 * Told the charge so far as the run is billed, so a dictation that fails
-	 * or is cancelled afterwards is still counted.
+	 * Told the charge so far as the run is billed, the last one being the
+	 * whole of it, so a dictation that fails or is cancelled is counted too.
 	 */
 	onCharge?: ((charge: DictationCharge) => void) | undefined;
 	/** Cancellation token. */
@@ -1186,8 +1186,8 @@ export class TranscriptionService {
 	 * the transcription request itself when the engine can rewrite there, and
 	 * as a second request to the quick note LLM otherwise.
 	 * @param audio - The dictated audio, held in memory
-	 * @param options - Progress and cancellation
-	 * @returns The text to insert and what producing it cost
+	 * @param options - Progress, cancellation, and where the charge is told
+	 * @returns The text to insert
 	 */
 	async dictate(
 		audio: DictationAudio,
@@ -1201,7 +1201,7 @@ export class TranscriptionService {
 			this.app,
 			this.getSettings(),
 		);
-		// One snapshot for the whole run, and the one the result hands back,
+		// One snapshot for the whole run, and the one its charge names,
 		// so the engine called, its limits and the price recorded for it all
 		// name the quick note transcription engine.
 		const settings = quickNoteTranscriptionSettings(read);
