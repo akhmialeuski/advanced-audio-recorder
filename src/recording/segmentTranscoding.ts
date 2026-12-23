@@ -88,6 +88,7 @@ async function transcodeRecording(
 		report(40, 'Assembling audio...');
 		return convertBlobToWavBuffer(blob, { workerClient });
 	}
+
 	// Offline-only format: decode intermediate blob, re-encode to target
 	report(40, 'Encoding audio...');
 	// A rate change is logged where it is made. The intermediate is
@@ -103,6 +104,7 @@ async function transcodeRecording(
 		// bitrate, so a codec-matching remux preserves it
 		{ allowRemux: true, workerClient },
 	);
+
 	return data;
 }
 

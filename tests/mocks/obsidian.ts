@@ -1168,6 +1168,7 @@ export class Vault extends Events {
 		const segments = folderPath.split('/').filter(Boolean);
 		let parent = this.root;
 		let prefix = '';
+
 		for (const segment of segments) {
 			prefix = prefix === '' ? segment : `${prefix}/${segment}`;
 			const known = this.folders.get(prefix);
@@ -1175,12 +1176,14 @@ export class Vault extends Events {
 				parent = known;
 				continue;
 			}
+
 			const folder = new TFolder(prefix);
 			folder.parent = parent;
 			parent.children.push(folder);
 			this.folders.set(prefix, folder);
 			parent = folder;
 		}
+
 		return parent;
 	}
 

@@ -109,10 +109,12 @@ export function mapAssemblyAiResponse(
 	const segments = (Array.isArray(entries) ? entries : [])
 		.map((entry) => sentenceSegment(entry, diarize))
 		.filter((segment): segment is TranscriptSegment => segment !== null);
+
 	const flatText = textOf(body.text);
 	if (segments.length === 0 && flatText !== '') {
 		segments.push({ start: 0, end: 0, text: flatText });
 	}
+
 	const usage = assemblyAiUsage(body);
 	return {
 		language:

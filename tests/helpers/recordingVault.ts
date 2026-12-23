@@ -82,6 +82,7 @@ export function recordingVault(
 	const app = new App();
 	const mock = asMockApp(app);
 	const notes = options.notes ?? {};
+
 	mock.vault.seed([
 		...(options.recordings ?? []).map((path) => ({
 			path,
@@ -92,6 +93,7 @@ export function recordingVault(
 			content: textOf(note),
 		})),
 	]);
+
 	const file = (path: string): TFile => {
 		const found = app.vault.getFileByPath(path);
 		if (!found) {
@@ -99,6 +101,7 @@ export function recordingVault(
 		}
 		return found;
 	};
+
 	// Read off the note as it was seeded: like Obsidian's own cache until it
 	// parses a changed note again, it does not follow a write.
 	const texts = new Map(
@@ -108,6 +111,7 @@ export function recordingVault(
 		const text = texts.get(note.path);
 		return text === undefined ? null : noteReferences(text);
 	});
+
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(
 		(link: string) => {
 			const linkpath = link.split('#')[0] ?? link;
@@ -123,9 +127,11 @@ export function recordingVault(
 			);
 		},
 	);
+
 	if (options.active) {
 		mock.workspace.seedActiveFile(file(options.active));
 	}
+
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
 		...options.settings,
@@ -135,6 +141,7 @@ export function recordingVault(
 		app,
 		getSettings: () => settings,
 	};
+
 	return {
 		app,
 		settings,

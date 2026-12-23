@@ -218,7 +218,8 @@ On Gemini and Deepgram `nova-3`:
 - The JSON output stores each segment's `language`. Markdown, SRT and VTT show text only.
 - The recording's language is the one most text is in. The panel, auto chapters and post-processing use it.
 - On Gemini a language outside the list is tagged `other` and never becomes the recording's language. On Deepgram the list is a hint, so speech in another language is tagged with that language.
-- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear.
+- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear. Where AssemblyAI settled on one language, the second pass is told that one and has to come back in it.
+- Two regions of one language (`en-US, en-GB`) count as one language: the first code is sent, at the price of one.
 - Any combination works (`pl, uk, be`, `de, en`): the codes come only from the field.
 
 Such recordings usually also need Gemini and a matching cleanup profile. A [preset](transcription-presets.md) sets all three in one pick.

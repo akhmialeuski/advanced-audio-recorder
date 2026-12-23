@@ -182,11 +182,13 @@ export class RecordingFinalizer {
 						),
 					);
 				}
+
 				this.reportProgress(40, 'Mixing tracks...');
 				// Computed once from the session snapshot and passed all
 				// the way to the encoder, so the file extension and the
 				// encoded content can never diverge
 				const targetFormat = mergedFileFormat(session.outputFormat);
+
 				if (
 					targetFormat === FORMAT_WAV &&
 					session.outputFormat !== FORMAT_WAV
@@ -201,6 +203,7 @@ export class RecordingFinalizer {
 						'Merged multi-track output saved as .wav (encoding unavailable for this format).',
 					);
 				}
+
 				const filePath = await this.writeMergedFile(
 					targets,
 					targetFormat,
@@ -500,6 +503,7 @@ export class RecordingFinalizer {
 		if (segmentPaths.length === 0) {
 			return null;
 		}
+
 		const report = (percent: number, description: string): void => {
 			if (reportProgress) {
 				this.reportProgress(percent, description);
@@ -620,8 +624,10 @@ export class RecordingFinalizer {
 				...(session.trackMix[index] ?? {}),
 			}))
 			.filter((track) => track.segmentPaths.length > 0);
+
 		const path = await resolveUniquePath(fileName, this.app, this.settings);
 		const target = { path, device: this.journal.device };
+
 		// A mix past the container ceiling is refused here rather than
 		// answered by the fallback, and the refusal names auto-split, which
 		// is what the user can act on.
@@ -635,6 +641,7 @@ export class RecordingFinalizer {
 			alignLevels: session.alignTrackLevels,
 			format: session.pcmFormat,
 		});
+
 		if (!written) {
 			this.debugLogger.log('Mixing through the Web Audio route', {
 				reason: 'the streaming mixer did not take these tracks',
@@ -642,6 +649,7 @@ export class RecordingFinalizer {
 			});
 			return null;
 		}
+
 		this.debugLogger.log('Mixed through the streaming route', {
 			tracks: tracks.length,
 			alignLevels: session.alignTrackLevels,

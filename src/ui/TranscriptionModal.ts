@@ -191,6 +191,7 @@ export class TranscriptionModal extends PluginModal {
 		private readonly options: TranscriptionModalOptions,
 	) {
 		super(app);
+
 		// Prefer an explicit note (transcribe-on-save passes the note the
 		// recording embed was inserted into); otherwise the active Markdown
 		// note. When neither exists (e.g. the audio file itself is the active
@@ -202,8 +203,10 @@ export class TranscriptionModal extends PluginModal {
 			app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ??
 			'';
 		this.note = app.vault.getFileByPath(this.openedNotePath);
+
 		this.draft = new RunDraft(app, getSettings, () => this.notePath);
 		this.runSettings = this.draft.settings;
+
 		this.probe = new RecordingProbe(app.vault, file, () => {
 			this.updateCostEstimate();
 		});
@@ -626,6 +629,7 @@ export class TranscriptionModal extends PluginModal {
 			},
 			rerender: true,
 		});
+
 		if (s.llmPostProcessEnabled) {
 			// The dialog offers only the task. The LLM engine and model are
 			// per run as well, but a run takes them from its preset or from
@@ -650,6 +654,7 @@ export class TranscriptionModal extends PluginModal {
 				this.draft.route,
 			);
 		}
+
 		if (s.transcriptionAutoChaptersEnabled) {
 			addToggle(advancedCtx, {
 				name: optionLabel('chapters'),
@@ -673,6 +678,7 @@ export class TranscriptionModal extends PluginModal {
 				);
 			}
 		}
+
 		restoreFocus(container, focus);
 		// Re-evaluated on every rerender (the Engine dropdown triggers one),
 		// so the Transcribe button tracks the freshly selected engine.
@@ -692,6 +698,7 @@ export class TranscriptionModal extends PluginModal {
 		if (!el) {
 			return;
 		}
+
 		el.empty();
 		const view = runCostView(
 			this.runSettings,
@@ -701,6 +708,7 @@ export class TranscriptionModal extends PluginModal {
 		if (view.status === 'off') {
 			return;
 		}
+
 		if (view.status === 'measuring') {
 			this.probe.start();
 			el.createDiv({
@@ -710,6 +718,7 @@ export class TranscriptionModal extends PluginModal {
 		} else if (view.status === 'priced') {
 			this.renderCostEstimate(el, view);
 		}
+
 		this.renderSessionTotal(el);
 	}
 
@@ -723,6 +732,7 @@ export class TranscriptionModal extends PluginModal {
 		for (const text of view.lines) {
 			list.createEl('li', { text });
 		}
+
 		if (view.total !== null) {
 			el.createDiv({
 				cls: 'aar-transcribe-cost-total',
@@ -735,6 +745,7 @@ export class TranscriptionModal extends PluginModal {
 				text: 'The LLM steps above are billed by their own provider, which reports no usage, so their share of the session total is estimated.',
 			});
 		}
+
 		this.renderPricingLinks(el, view.pricing);
 	}
 
@@ -750,10 +761,12 @@ export class TranscriptionModal extends PluginModal {
 		if (links.length === 0) {
 			return;
 		}
+
 		const note = el.createDiv({ cls: 'aar-transcribe-cost-note' });
 		note.createSpan({
 			text: 'Built-in approximate rates. Check current pricing: ',
 		});
+
 		links.forEach((link, index) => {
 			if (index > 0) {
 				note.createSpan({ text: ', ' });
@@ -770,6 +783,7 @@ export class TranscriptionModal extends PluginModal {
 				},
 			});
 		});
+
 		note.createSpan({ text: '.' });
 	}
 
@@ -783,6 +797,7 @@ export class TranscriptionModal extends PluginModal {
 		if (text === null) {
 			return;
 		}
+
 		el.createDiv({
 			cls: 'aar-transcribe-cost-session-title',
 			text: 'Session spending',
@@ -826,6 +841,7 @@ export class TranscriptionModal extends PluginModal {
 		if (this.job.running) {
 			return;
 		}
+
 		// Guard the run itself, not just the option's disabled state: a
 		// stored engine that cannot execute here (local whisper.cpp on
 		// mobile) stays the selected value, so without this a click would
@@ -838,6 +854,7 @@ export class TranscriptionModal extends PluginModal {
 			});
 			return;
 		}
+
 		try {
 			const outcome = await this.job.run({
 				file: this.file,
@@ -850,6 +867,7 @@ export class TranscriptionModal extends PluginModal {
 				// which never measures).
 				audioBytes: this.probe.bytes ?? undefined,
 			});
+
 			// Whatever the run recorded, a failed one included, is in the
 			// session line before a follow-up run is priced.
 			this.updateCostEstimate();

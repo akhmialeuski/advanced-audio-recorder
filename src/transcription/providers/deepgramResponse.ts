@@ -65,9 +65,11 @@ function utteranceSegment(
 	if (text === '') {
 		return null;
 	}
+
 	const speaker = speakerLabel(entry.speaker, diarize);
 	const words = mapWords(entry.words, WORD_TEXT_KEYS);
 	const language = prevailingLanguage(entry);
+
 	return {
 		start: num(entry.start),
 		end: num(entry.end, num(entry.start)),
@@ -140,11 +142,13 @@ export function mapDeepgramResponse(
 		Array.isArray(channels) && isRecord(channels[0])
 			? channels[0]
 			: undefined;
+
 	const alternatives = channel0?.alternatives;
 	const alt =
 		Array.isArray(alternatives) && isRecord(alternatives[0])
 			? alternatives[0]
 			: undefined;
+
 	const language =
 		channel0 && typeof channel0.detected_language === 'string'
 			? channel0.detected_language

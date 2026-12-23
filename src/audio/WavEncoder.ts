@@ -560,6 +560,7 @@ export interface PcmLayout {
  * The header comes first and states the size of what follows, so the segments
  * are measured before one is read, and a segment that then turns out to have
  * another size ends the assembly. The sizes are read afresh the next time.
+ * Segments that hold no sample make no pieces, not even a header.
  * @param segmentPaths - Segment files in capture order (vault-relative)
  * @param layout - How the samples are stored
  * @param app - Obsidian App instance
@@ -581,18 +582,25 @@ export async function* wavPiecesFromPcmSegmentFiles(
 		}
 		expected += stat.size;
 	}
+
+	if (expected === 0) {
+		return;
+	}
+
 	yield createWavHeader(
 		layout.channels,
 		layout.sampleRate,
 		expected,
 		layout.format,
 	);
+
 	let read = 0;
 	for (const path of segmentPaths) {
 		const segment = await adapter.readBinary(path);
 		read += segment.byteLength;
 		yield segment;
 	}
+
 	if (read !== expected) {
 		throw new Error('PCM segment changed during WAV assembly');
 	}
