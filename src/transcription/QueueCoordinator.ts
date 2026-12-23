@@ -39,16 +39,22 @@ export interface QueueCoordinatorDeps {
  * Owns the queue for the plugin.
  */
 export class QueueCoordinator {
+	/** Whether the plugin is gone, after which nothing may start a drain. */
+	private stopped = false;
+
 	/**
 	 * @param deps - The queue, its runner, and the settings that price it
 	 */
 	constructor(private readonly deps: QueueCoordinatorDeps) {}
 
 	/**
-	 * Stops a drain in flight, for plugin unload. The coordinator is what the
-	 * plugin holds, so the lifecycle reaches the runner through here.
+	 * Stops a drain in flight, for plugin unload, and refuses every later one:
+	 * a dialog left open, or an offer still reading the queue, would otherwise
+	 * call a paid engine for a plugin that is gone. The coordinator is what
+	 * the plugin holds, so the lifecycle reaches the runner through here.
 	 */
 	stop(): void {
+		this.stopped = true;
 		this.deps.runner.stop();
 	}
 
@@ -111,6 +117,9 @@ export class QueueCoordinator {
 	 * Resume. The drain un-pauses the queue itself.
 	 */
 	start(): void {
+		if (this.stopped) {
+			return;
+		}
 		void this.deps.runner.drain();
 	}
 
@@ -141,6 +150,7 @@ export class QueueCoordinator {
 		// Priced on the settings each recording runs on: the default preset
 		// over the plugin's, as the runner reads them.
 		const { settings } = settingsWithDefaultPreset(this.deps.getSettings());
+
 		// Priced per recording and multiplied by the dialog, which reads how
 		// many are still to run from the live queue: a queue reopened after it
 		// drained has nothing left to bill for, and one edited while it is
@@ -149,12 +159,13 @@ export class QueueCoordinator {
 			settings,
 			this.deps.assumedSecondsPerRecording,
 		);
+
 		new TranscriptionQueueModal(this.deps.app, {
 			queue: this.deps.queue,
 			usdPerRecording: one.totalUsd,
 			hasUnpriced: one.hasUnpriced,
 			onStart: () => {
-				void this.deps.runner.drain();
+				this.start();
 			},
 			isRunning: () => this.deps.runner.isRunning(),
 		}).open();
@@ -167,13 +178,19 @@ export class QueueCoordinator {
 	 */
 	async resumeIfPending(): Promise<void> {
 		await this.deps.queue.load();
+		if (this.stopped) {
+			return;
+		}
+
 		this.deps.queue.requeueInterrupted();
 		if (!this.deps.queue.hasWork()) {
 			return;
 		}
+
 		const waiting = this.deps.queue
 			.entries()
 			.filter((entry) => entry.state === QueueEntryState.Waiting).length;
+
 		new ConfirmModal(this.deps.app, {
 			title: 'Continue the transcription queue',
 			message:
@@ -182,7 +199,7 @@ export class QueueCoordinator {
 				'paid API. Continue?',
 			confirmText: 'Continue',
 			onConfirm: () => {
-				void this.deps.runner.drain();
+				this.start();
 			},
 		}).open();
 		// Declining leaves the queue where it is rather than discarding it:

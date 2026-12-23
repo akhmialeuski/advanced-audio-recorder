@@ -1317,12 +1317,43 @@ describe('TranscriptionModal running the job', () => {
 			status: 'failed',
 			message: 'no network',
 		});
-		const { internals } = openRunnable();
+		const { modal, internals } = openRunnable();
+		const open = jest.spyOn(modal, 'open');
+		const run = internals.startRun(true);
 		internals.minimize();
 
-		await internals.startRun(true);
+		await run;
 
+		expect(open).toHaveBeenCalledTimes(1);
 		expect(internals.minimized).toBe(false);
+	});
+
+	it('drops what a minimized run drew once it finished', async () => {
+		const { modal, internals } = openRunnable();
+		const open = jest.spyOn(modal, 'open');
+		const run = internals.startRun(true);
+		internals.minimize();
+
+		await run;
+
+		expect(open).not.toHaveBeenCalled();
+		expect(internals.minimized).toBe(false);
+		expect(modal.contentEl.childElementCount).toBe(0);
+	});
+
+	it('stays out of sight when the unload of the plugin ended the run', async () => {
+		transcriber.transcribe.mockResolvedValue({
+			status: 'cancelled',
+			unloaded: true,
+		});
+		const { modal, internals } = openRunnable();
+		const open = jest.spyOn(modal, 'open');
+		const run = internals.startRun(true);
+		internals.minimize();
+
+		await run;
+
+		expect(open).not.toHaveBeenCalled();
 	});
 
 	// A save that finishes while the next meeting records starts its

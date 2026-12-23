@@ -152,13 +152,13 @@
 	},
 	"src/main.ts": {
 		"complexity": {
-			"count": 4
+			"count": 2
 		},
 		"max-lines": {
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 4
+			"count": 2
 		}
 	},
 	"src/markers/markerModel.ts": {

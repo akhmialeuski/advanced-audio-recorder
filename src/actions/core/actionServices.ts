@@ -16,6 +16,7 @@ import type { RecordingSidecarStore } from '../../sidecar/RecordingSidecarStore'
 import type { LlmCostSink } from '../../transcription/llm/llmStep';
 import type { RecordingTranscriber } from '../../transcription/RecordingTranscriber';
 import type { RunCostSink } from '../../transcription/SessionCostTracker';
+import type { CancellationToken } from '../../utils/cancellation';
 
 /**
  * Primes freshly written files for the enhanced player: starts their
@@ -33,6 +34,11 @@ export interface ActionServices {
 	readonly getSettings: () => AudioRecorderSettings;
 	/** Persists the (mutated) settings, e.g. after registry updates. */
 	readonly saveSettings: () => Promise<void>;
+	/**
+	 * Saves the settings for an action that does not report a failure: it is
+	 * reported once for all of them, and the promise never rejects.
+	 */
+	readonly saveSettingsInBackground: () => Promise<void>;
 	/**
 	 * Draws the settings tab again from the live settings, after an action
 	 * changed them outside it (a profile that grew), so an open page shows
@@ -73,6 +79,11 @@ export interface ActionServices {
 	 * works and simply accounts nothing.
 	 */
 	readonly transcriptionCosts?: (LlmCostSink & RunCostSink) | undefined;
+	/**
+	 * Cancelled when the plugin unloads, for a paid run an action makes
+	 * without the transcriber, which has nothing on screen to cancel it from.
+	 */
+	readonly unloadToken?: CancellationToken | undefined;
 }
 
 /** One recording in the transcription queue, as the queue reports it. */

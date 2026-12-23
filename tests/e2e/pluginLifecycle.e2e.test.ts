@@ -14,7 +14,7 @@
 
 import { COMMAND_IDS } from 'src/constants';
 import { at } from '../helpers/assertions';
-import { asMockPlugin } from '../helpers/obsidianMock';
+import { asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { setPlatform } from '../helpers/platform';
 import { showDeviceSelectionModal } from 'src/ui/DeviceSelectionModal';
 import { RecordingManager } from 'src/recording/RecordingManager';
@@ -24,6 +24,8 @@ import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { validateSettings } from 'src/settings/settingsValidation';
 import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
 import { RecordingStatus } from 'src/types';
+import type { PlaybackControlsState } from 'src/player/playbackControls';
+import { makePlaybackState } from '../helpers/playbackHarness';
 import type { RecordingSaveResult } from 'src/types';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { TranscriptionModal } from 'src/ui/TranscriptionModal';
@@ -32,6 +34,8 @@ import { asMockVault } from '../helpers/obsidianMock';
 // The double itself is the one every e2e suite is mocked with; its shape is
 // declared there rather than restated per suite.
 import type { RecorderDouble } from '../mocks/modules/recordingManager';
+import type { RegistrarDouble } from '../mocks/modules/enhancedPlayerRegistrar';
+import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
 
 jest.mock('src/ui/TranscriptionModal', () => ({
 	TranscriptionModal: jest
@@ -61,6 +65,14 @@ jest.mock('src/ui/DeviceSelectionModal', () => ({
 function recorder(): RecorderDouble {
 	return at(jest.mocked(RecordingManager).mock.results, 0)
 		.value as RecorderDouble;
+}
+
+/**
+ * The player registrar the plugin built.
+ * @returns The double, so a test can assert on it
+ */
+function registrar(): RegistrarDouble {
+	return at(jest.mocked(EnhancedPlayerRegistrar).mock.results, 0).value;
 }
 
 describe('loading the plugin', () => {
@@ -454,35 +466,80 @@ describe('the device selection command', () => {
 });
 
 describe('unloading the plugin', () => {
-	it('releases the recorder and the player registrar', async () => {
+	it('releases the recorder', async () => {
 		const { plugin } = await loadPlugin();
 
-		plugin.onunload();
+		plugin.unload();
 
 		expect(recorder().cleanup).toHaveBeenCalledTimes(1);
 	});
 
-	it('leaves the ribbon icon and status bar in their idle state', async () => {
+	it('releases the player registrar', async () => {
 		const { plugin } = await loadPlugin();
-		const mock = asMockPlugin(plugin);
 
-		plugin.onunload();
+		plugin.unload();
 
-		// A plugin that unloads mid-recording must not leave a red dot behind.
-		expect(at(mock.ribbonIcons, 0).el.classList).not.toContain(
-			'is-recording',
-		);
-		expect(at(mock.statusBarItems, 0).textContent).toBe('');
+		expect(registrar().dispose).toHaveBeenCalledTimes(1);
 	});
 
-	it('can be unloaded twice without complaint', async () => {
+	it('leaves the ribbon icon and status bar of a live recording for Obsidian to remove', async () => {
+		// Both are taken out of the window with the plugin, so the teardown
+		// draws nothing on them, whatever the recorder reports while it is
+		// being released.
 		const { plugin } = await loadPlugin();
+		const mock = asMockPlugin(plugin);
+		const bar = at(mock.statusBarItems, 0);
+		const [, , onStatusChange] = at(
+			jest.mocked(RecordingManager).mock.calls,
+			0,
+		);
 
-		plugin.onunload();
+		onStatusChange(RecordingStatus.Recording);
+		expect(at(mock.ribbonIcons, 0).el.classList).toContain('is-recording');
 
-		expect(() => {
-			plugin.onunload();
-		}).not.toThrow();
+		const drawn = [...bar.children];
+		expect(drawn.length).toBeGreaterThan(0);
+
+		recorder().cleanup.mockImplementation(() => {
+			onStatusChange(RecordingStatus.Idle);
+		});
+
+		plugin.unload();
+
+		expect([...bar.children]).toEqual(drawn);
+		expect(at(mock.ribbonIcons, 0).el.classList).toContain('is-recording');
+	});
+
+	it('draws nothing for a playback that ends with the player', async () => {
+		// Disposing the registrar stops what is playing, and it says so to the
+		// status bar the way any stop does.
+		const { plugin } = await loadPlugin();
+		const bar = at(asMockPlugin(plugin).statusBarItems, 0);
+		const onPlayback = at(
+			registrar().subscribePlayback.mock.calls,
+			0,
+		)[0] as (state: PlaybackControlsState | null) => void;
+
+		onPlayback(makePlaybackState());
+		const drawn = [...bar.children];
+		expect(drawn.length).toBeGreaterThan(0);
+
+		registrar().dispose.mockImplementation(() => {
+			onPlayback(null);
+		});
+
+		plugin.unload();
+
+		expect([...bar.children]).toEqual(drawn);
+	});
+
+	it('releases nothing a second time', async () => {
+		const { plugin } = await loadPlugin();
+		plugin.unload();
+
+		plugin.unload();
+
+		expect(recorder().cleanup).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -499,7 +556,7 @@ describe('loading the plugin when its stored settings are unusable', () => {
 		const persistence = plugin as unknown as Record<string, unknown>;
 		persistence.loadData = loadData;
 		persistence.saveData = jest.fn().mockResolvedValue(undefined);
-		await plugin.onload();
+		await startPlugin(plugin);
 		return plugin;
 	}
 
@@ -569,7 +626,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 		const { plugin } = await loadPlugin();
 		recorder().getStatus.mockReturnValue(RecordingStatus.Recording);
 
-		plugin.onunload();
+		plugin.unload();
 
 		expect(recorder().cleanup).toHaveBeenCalledTimes(1);
 	});
@@ -585,7 +642,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 			0,
 		)[2];
 		const mock = asMockPlugin(plugin);
-		plugin.onunload();
+		plugin.unload();
 
 		onStatusChange(RecordingStatus.Recording);
 
@@ -601,6 +658,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 		// window driven by services that have already been disposed.
 		const app = new App();
 		asMockVault(app.vault).seed([{ path: 'Recordings/take.webm' }]);
+
 		const { plugin } = await loadPlugin(
 			{
 				transcriptionEnabled: true,
@@ -609,10 +667,12 @@ describe('work still in flight when the plugin is unloaded', () => {
 			},
 			app,
 		);
+
 		const onSaved = at(jest.mocked(RecordingManager).mock.calls, 0)[5] as (
 			saved: RecordingSaveResult,
 		) => void;
-		plugin.onunload();
+
+		plugin.unload();
 
 		onSaved({
 			audioPaths: ['Recordings/take.webm'],

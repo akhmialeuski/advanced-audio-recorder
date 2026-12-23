@@ -2,7 +2,7 @@
 
 [Architecture](../architecture.md) › Plugin lifecycle
 
-`onload()` runs once when the plugin is enabled. It loads settings (with backup restore), builds the managers, registers commands and UI, and defers the release-notes announcement and the crash-recovery check until the workspace is ready, so plugin load is never delayed. `onunload()` tears everything down.
+`onload()` runs once when the plugin is enabled. It loads settings (with backup restore), builds the managers, registers commands and UI, and defers the release-notes announcement and the crash-recovery check until the workspace is ready, so plugin load is never delayed. Each object hands its release to `releaseOnUnload` where it is built, and Obsidian runs the releases when it unloads the plugin.
 
 ```mermaid
 flowchart TD
@@ -20,12 +20,13 @@ flowchart TD
     READY --> NOTES[announceReleaseNotes:<br/>release notes dialog after an update]
     NOTES --> RECCHK[checkForInterruptedSessions:<br/>recovery modal if any]
 
-    UNLOAD([onunload]) --> C1[RecordingManager.cleanup]
-    C1 --> C1B[QuickNoteController.cancel:<br/>close the microphone, drop the run]
-    C1B --> C2[Hide recording banner]
-    C2 --> C3[EnhancedPlayerRegistrar.dispose:<br/>restore native embeds]
-    C3 --> C4[Terminate encoding worker]
-    C4 --> C5[Reset status bar + ribbon]
+    UNLOAD([unload]) --> C1[EnhancedPlayerRegistrar.dispose:<br/>restore native embeds]
+    C1 --> C2[Stop the transcription queue,<br/>then write it to disk]
+    C2 --> C3[QuickNoteController.cancel:<br/>close the microphone, drop the run]
+    C3 --> C4[RecordingManager.cleanup]
+    C4 --> C5[Hide recording banner]
+    C5 --> C6[Cancel paid runs in flight,<br/>then terminate the encoding worker]
+    C6 --> C7([onunload])
 ```
 
 - **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `data.json.bak` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
@@ -34,4 +35,8 @@ flowchart TD
 - **Commands come from the action registry**, which resolves each command's context afresh on every palette check and hides a command whose context does not resolve. No default hotkeys are assigned. The command families are listed in [Actions](actions.md#families-and-their-commands).
 - **What an update changed is announced once**, from the layout-ready callback and before the recovery check, because both can open a dialog and a lost recording must be answered first. The version is recorded whether or not the dialog opens. A config that has announced nothing yet records the running version silently, so neither a first install nor the upgrade into the first build with this dialog shows the whole history. See [After an update](../getting-started.md#after-an-update).
 - **Recovery runs after layout is ready**, never during load, and its failures are caught and logged.
+- **The unload order is the load order reversed.** Obsidian unloads the child components, runs everything registered on the plugin from the last registration to the first, and calls `onunload()` after that. So the encoding worker, built first, is terminated last. A save still converting at that moment loses its request and converts again on the main thread. The queue is stopped before it is written, and a queue that was never read from the disk is not written at all. A load that threw releases exactly what it had built. A release that throws is logged and the rest still run.
+- **Nothing starts after an unload.** The first release marks the plugin unloaded, and work in flight checks that mark before it touches the UI. `onload()` stops after its only `await`, the settings load, when the plugin was unloaded meanwhile. Work put off until the layout is ready goes through `onLayoutReadyWhileLoaded`, because Obsidian has no way to take such a callback back. A recording whose start still waits for the microphone gives it back as soon as access is granted, and says nothing.
+- **Nothing is saved after an unload.** Another instance of the plugin may own `data.json` and the queue file by then, so a dialog left open changes only the old instance's memory. A write already under way finishes.
+- **Paid runs end with the plugin.** One cancellation, pulled on unload, is joined into every transcription, chapter generation, structuring and top-up of failed parts. A run started from a dialog left open is refused, and a minimized dialog does not come back for a run the unload ended.
 - **Unload restores Obsidian's native embeds first**, then flushes recording buffers best-effort. The crash-recovery journal is deliberately _not_ ended on unload: an unload mid-recording is exactly what the next launch should offer to recover.

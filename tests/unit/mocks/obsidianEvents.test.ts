@@ -142,7 +142,7 @@ describe('Events on the vault, workspace, and metadata cache', () => {
 });
 
 describe('Plugin.registerEvent', () => {
-	it('returns the handle it was given, like the real API', () => {
+	it('unsubscribes the handler when the plugin unloads', () => {
 		const plugin = new Plugin(new App(), {
 			id: 'test',
 			name: 'Test',
@@ -150,9 +150,13 @@ describe('Plugin.registerEvent', () => {
 			minAppVersion: '1.0.0',
 			author: 'Test',
 		});
-		const ref = plugin.app.vault.on('delete', jest.fn());
+		void plugin.load();
+		plugin.registerEvent(plugin.app.vault.on('delete', jest.fn()));
+		expect(plugin.app.vault.countHandlers()).toBe(1);
 
-		expect(plugin.registerEvent(ref)).toBe(ref);
+		plugin.unload();
+
+		expect(plugin.app.vault.countHandlers()).toBe(0);
 	});
 
 	it('records every registration so a test can assert what was hooked up', () => {

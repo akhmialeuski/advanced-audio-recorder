@@ -336,9 +336,11 @@ describe('renaming speakers in an LLM-cleaned note', () => {
 		const modal = new SpeakerRenameModal(app, audioFile, {
 			getSettings: () => settings,
 			saveSettings: () => Promise.resolve(),
+			saveSettingsInBackground: () => Promise.resolve(),
 			redrawSettings: () => undefined,
 			sidecar: store,
 		});
+
 		const internals = internalsOf<ModalInternals>(modal);
 		modal.open();
 		await internals.render();
@@ -346,10 +348,12 @@ describe('renaming speakers in an LLM-cleaned note', () => {
 			'Rename in notes without timecodes',
 		);
 		typeSpeakerNames(internals.inputs, names);
+
 		internals.allowBroad = options.allowBroad ?? false;
 		await internals.apply();
 		modal.close();
 		const calls = jest.mocked(Notice).mock.calls;
+
 		return {
 			notice: (calls.at(-1)?.[0] as string | undefined) ?? '',
 			offeredBroad,

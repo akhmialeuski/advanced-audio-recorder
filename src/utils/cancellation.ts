@@ -112,6 +112,61 @@ export function onCancelled(
 	};
 }
 
+/** A job's cancellation made of several, and the way to let go of them. */
+export interface JoinedCancellation {
+	/** Cancelled as soon as any of the joined tokens is. */
+	readonly token: CancellationToken;
+	/** The token's signal, for a job that takes only that. */
+	readonly signal: AbortSignal;
+	/** Stops listening to the joined tokens, once the job is over. */
+	readonly detach: () => void;
+}
+
+/**
+ * Joins the cancellations a job answers to: the Cancel of the surface that
+ * started it, and the plugin's own unload.
+ * @param tokens - The cancellations; an absent one never cancels
+ * @returns The token to run the job on
+ */
+export function joinCancellations(
+	...tokens: readonly (CancellationToken | undefined)[]
+): JoinedCancellation {
+	const joined = new AbortController();
+	const present = tokens.filter((token) => token !== undefined);
+	const detachers = present.map((token) =>
+		onCancelled(token, () => {
+			joined.abort(cancellationReason(token.signal));
+		}),
+	);
+
+	return {
+		token: {
+			signal: joined.signal,
+			// Asked of each token, since one may cancel with no signal to fire.
+			isCancelled: () => present.some((token) => token.isCancelled()),
+		},
+		signal: joined.signal,
+		detach: () => {
+			detachers.forEach((detach) => {
+				detach();
+			});
+		},
+	};
+}
+
+/**
+ * A job's cancellation, for a job that was handed only the signal.
+ * @param signal - The signal, or none for a job nothing cancels
+ * @returns The token that says the same
+ */
+export function signalToken(
+	signal: AbortSignal | undefined,
+): CancellationToken {
+	return signal
+		? { isCancelled: () => signal.aborted, signal }
+		: NEVER_CANCELLED;
+}
+
 /**
  * Owns one job's cancellation and hands out its token.
  *

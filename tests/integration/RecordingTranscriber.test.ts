@@ -78,6 +78,8 @@ function billedThenFails(cost: TranscribeRunCost, thrown: unknown): void {
 
 interface Sut {
 	transcriber: RecordingTranscriber;
+	/** Cancelled when the plugin unloads. */
+	unloading: CancellationSource;
 	tracker: SessionCostTracker;
 	sidecar: TranscriptOutputSidecar;
 	generateChapters: jest.Mock;
@@ -87,17 +89,22 @@ interface Sut {
 function createSut(): Sut {
 	const app = new App();
 	const tracker = new SessionCostTracker();
+	const unloading = new CancellationSource();
+
 	// The pipeline that writes through it is mocked, so the store is only
 	// ever handed on.
 	const sidecar = partial<TranscriptOutputSidecar>({});
 	const generateChapters = jest.fn().mockResolvedValue(undefined);
+
 	return {
 		transcriber: new RecordingTranscriber({
 			app,
 			sidecar,
 			costs: tracker,
 			generateChapters,
+			unloadToken: unloading.token,
 		}),
+		unloading,
 		tracker,
 		sidecar,
 		generateChapters,
@@ -164,8 +171,7 @@ describe('what a finished run reports', () => {
 	it('hands the pipeline the run it was asked for, with the plugin services', async () => {
 		const { transcriber, tracker, sidecar, app } = createSut();
 		const bytes = new ArrayBuffer(8);
-		const { token } = new CancellationSource();
-		const run = request({}, { audioBytes: bytes, token });
+		const run = request({}, { audioBytes: bytes });
 
 		await transcriber.transcribe(run);
 
@@ -173,15 +179,17 @@ describe('what a finished run reports', () => {
 			pipeline.mock.calls,
 			0,
 		);
+
 		expect(passedApp).toBe(app);
 		expect(getSettings()).toEqual(run.settings);
 		expect(file).toBe(run.file);
+
 		expect(options).toMatchObject({
 			notePathForLinks: NOTE,
 			audioBytes: bytes,
-			token,
 			sidecar,
 		});
+
 		// The run's LLM steps report to the same session total as it goes.
 		expect(deps).toEqual({ costSink: tracker });
 	});
@@ -413,6 +421,39 @@ describe('what a run adds to the session total', () => {
 			message: 'Vault is read-only',
 		});
 		expect(tracker.totalUsd()).toBeCloseTo(0.07, 10);
+	});
+
+	describe('when the plugin unloads', () => {
+		it.each([
+			{ name: 'the unload', cancel: (sut: Sut) => sut.unloading },
+			{
+				name: 'the surface that started it',
+				cancel: (_sut: Sut, surface: CancellationSource) => surface,
+			},
+		])('ends a run in flight on $name', async ({ cancel }) => {
+			const sut = createSut();
+			const surface = new CancellationSource();
+			void sut.transcriber.transcribe(
+				request({}, { token: surface.token }),
+			);
+			const { token } = at(pipeline.mock.calls, 0)[3];
+			expect(token?.isCancelled()).toBe(false);
+
+			cancel(sut, surface).cancel();
+
+			expect(token?.isCancelled()).toBe(true);
+			expect(token?.signal?.aborted).toBe(true);
+		});
+
+		it('refuses a run started from a dialog left open', async () => {
+			const { transcriber, unloading } = createSut();
+			unloading.cancel();
+
+			const outcome = await transcriber.transcribe(request());
+
+			expect(outcome).toEqual({ status: 'cancelled', unloaded: true });
+			expect(pipeline).not.toHaveBeenCalled();
+		});
 	});
 
 	it('counts what the engine billed before the run was cancelled', async () => {

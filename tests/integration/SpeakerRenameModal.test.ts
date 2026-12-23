@@ -91,9 +91,11 @@ function makeModal(
 	const modal = new SpeakerRenameModal(app, audioFile, {
 		getSettings: () => settings,
 		saveSettings,
+		saveSettingsInBackground: saveSettings,
 		redrawSettings: () => undefined,
 		sidecar,
 	});
+
 	return {
 		modal,
 		internals: internalsOf<ModalInternals>(modal),
@@ -1216,6 +1218,7 @@ describe('SpeakerRenameModal', () => {
 				path: NOTE_PATH,
 				name: 'Weekly sync.md',
 			});
+
 			const process = jest.fn(
 				(
 					_file: TFile,
@@ -1226,6 +1229,7 @@ describe('SpeakerRenameModal', () => {
 				},
 			);
 			const read = jest.fn(() => Promise.resolve(text));
+
 			const noteApp = createMockApp({
 				vault: {
 					getResourcePath: () => 'app://vault/audio/rec.wav',
@@ -1235,13 +1239,18 @@ describe('SpeakerRenameModal', () => {
 					process,
 				},
 			}).app;
+
 			const { settings, sidecar } = weeklySyncRoster(NOTE_PATH);
 			const modal = new SpeakerRenameModal(noteApp, audioFile, {
 				getSettings: () => settings,
 				saveSettings: jest.fn().mockResolvedValue(undefined),
+				saveSettingsInBackground: jest
+					.fn()
+					.mockResolvedValue(undefined),
 				redrawSettings: () => undefined,
 				sidecar,
 			});
+
 			return {
 				internals: internalsOf<ModalInternals>(modal),
 				modal,

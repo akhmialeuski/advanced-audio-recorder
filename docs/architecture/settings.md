@@ -30,9 +30,12 @@ flowchart TD
 ```
 
 - **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
-- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy.
+- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
+- **A write that fails removes what it cut off.** A full disk leaves `data.json` empty, which the next load would take for a locked file and block saving. So every failed write removes a `data.json` whose text can be read and is no JSON, as long as the backup is whole, and the next load restores from it. A locked file stays.
+- **A write is proved by reading `data.json` back.** Obsidian catches a failed write itself and `saveData()` resolves all the same, so its promise says nothing about the disk. The backup is written only after `data.json` was read back whole, and a save that did not reach the disk rejects.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
 - **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
+- **A failed save is told by whoever can.** A caller that waits for `saveSettings()` gets the rejection and reports it in its own words. Everything else (the settings tab, choices a dialog remembers, profile notes, the banner position) uses `saveSettingsInBackground()`, which never rejects: `settings/BackgroundSave` logs each failure and shows one notice, and the next one only after a save of either kind went through. Edits made while saving is blocked are answered the same way. The change applies to the session whether or not it was written.
 - **API keys leave `data.json` after a restart.** See [API keys and the keychain](api-keys.md).
 
 ## The settings tab as definitions
@@ -71,7 +74,7 @@ All engine configuration is written by `applyEngineSettings` (`src/providers/eng
 
 ### Writing values
 
-The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettings()`:
+The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettingsInBackground()`:
 
 - text writes are debounced (they fire per keystroke) and flushed in `hide()`.
 - per-track sources use `track.<n>.<field>` keys, since they live in a Map.

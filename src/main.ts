@@ -29,6 +29,10 @@ import {
 	mergeSettingsAsync,
 	serializeSettings,
 } from './settings/settingsSerialization';
+import {
+	BackgroundSave,
+	SAVING_BLOCKED_NOTICE,
+} from './settings/BackgroundSave';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
 import {
@@ -98,6 +102,7 @@ import { MediaKindStore, MEDIA_KIND_STORE_FILE } from './player/MediaKindStore';
 import { RecordingSidecarStore } from './sidecar/RecordingSidecarStore';
 import { AutoChapterService } from './chapters/AutoChapterService';
 import { RecordingMarkerModal } from './ui/MarkerModal';
+import { onLayoutReadyWhileLoaded } from './obsidian/layoutReady';
 import { openPluginSettings } from './obsidian/settingsNavigation';
 import { quickNotesAvailable } from './settings/settingsSchema';
 import { QuickNoteController } from './quicknotes/QuickNoteController';
@@ -119,7 +124,9 @@ import {
 } from './transcription/api';
 import type { MarkerKind } from './markers/markerModel';
 import type { PlaybackControlsState } from './player/playbackControls';
+import { isJson } from './utils/json';
 import { delay } from './utils/TimeUtils';
+import { CancellationSource } from './utils/cancellation';
 import { QueueCoordinator } from './transcription/QueueCoordinator';
 import { QueueRunner } from './transcription/QueueRunner';
 import {
@@ -249,12 +256,17 @@ export default class AudioRecorderPlugin extends Plugin {
 
 	/**
 	 * Keeps the bodies of note-backed profiles in step with their notes. Built
-	 * with the plugin, so every path into saveSettings finds it there.
+	 * with the plugin, so every path into a save finds it there.
 	 */
 	private readonly profileNotes = new ProfileNoteStore(
 		this.app,
 		() => this.settings,
-		() => this.saveSettings(),
+		() => this.saveSettingsInBackground(),
+	);
+
+	/** Saves the settings where nobody waits to hear that it failed. */
+	private readonly backgroundSave = new BackgroundSave(() =>
+		this.persistSettings(),
 	);
 
 	/**
@@ -263,22 +275,18 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * something to queue into.
 	 *
 	 * Nullable rather than asserted, because it is built well into onload and
-	 * Obsidian still unloads a plugin whose load threw. Asserted, the first
-	 * line of the teardown raised on the missing field and took the rest of it
-	 * with it: the recorder was never stopped and the encoding worker was left
-	 * running.
+	 * the actions that read it are registered before it.
 	 */
 	private transcriptionQueue: QueueCoordinator | null = null;
 
-	/** The queue itself, kept so its pending writes are flushed on unload. */
-	private queuedTranscriptions: TranscriptionQueue | null = null;
 	/** Current actionable silent-channel notice, replaced per save. */
 	private silentChannelNotice: Notice | null = null;
 	/** Invalidates an older asynchronous analysis when a newer save starts. */
 	private silentChannelSuggestionGeneration = 0;
 	/**
-	 * Whether Obsidian has unloaded this plugin. Work already in flight when
-	 * that happens must not reach back into the UI it tore down.
+	 * Whether Obsidian has unloaded this plugin, or is unloading it. Work
+	 * already in flight when that happens must not reach back into the UI it
+	 * tore down.
 	 */
 	private unloaded = false;
 	/**
@@ -308,12 +316,29 @@ export default class AudioRecorderPlugin extends Plugin {
 		keychainDeviceId(this.app),
 	);
 
+	/** Settles when the last write of data.json has, however it ended. */
+	private dataFileWrites: Promise<void> = Promise.resolve();
+	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
+	private readonly unloading = new CancellationSource();
+
 	/**
 	 * Called when the plugin is loaded.
 	 */
 	override async onload(): Promise<void> {
 		await this.loadSettings();
+
+		// Obsidian can unload a plugin whose load is still waiting for the disk.
+		// Its cleanups have run by then, so anything built or registered from
+		// here on would never be released. This is the only await of the load.
+		if (this.unloaded) {
+			return;
+		}
+
+		// Each object below hands its release to releaseOnUnload where it is
+		// built, so a load that fails partway releases what it got to and
+		// nothing else. Obsidian runs the releases last registered first.
 		this.profileNotes.register(this);
+
 		// A key edited, linked, or deleted in Obsidian's keychain page changes
 		// what a run is sent with, without anything of this plugin being
 		// saved. The keys are resolved again, in place, so every reader of the
@@ -337,10 +362,24 @@ export default class AudioRecorderPlugin extends Plugin {
 					: null,
 			),
 		);
+		// Built first and so released last. A save still converting then falls
+		// back to the main thread.
+		this.releaseOnUnload(() => {
+			this.encodingWorker?.terminate();
+			this.encodingWorker = null;
+		});
+
+		// Every run that calls a paid engine or an LLM carries this token, a
+		// minimized one and one started from a dialog left open included.
+		this.releaseOnUnload(() => {
+			this.unloading.cancel();
+		});
+
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
 			this.app,
 		);
+
 		// One sidecar store owns every `<recording>.markers.json`: markers and
 		// transcript data live in the same document, so a single cache and
 		// serialized write chain keep the two sections from clobbering each
@@ -348,6 +387,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// stop), the player registrar (which reads/edits them), auto
 		// chapters, transcription, and the rename dialog.
 		this.sidecarStore = new RecordingSidecarStore(this.app);
+
 		// Auto chapters write into the same store; the player registrar is
 		// created later, so the refresh closure resolves it lazily.
 		this.autoChapterService = new AutoChapterService(
@@ -358,13 +398,18 @@ export default class AudioRecorderPlugin extends Plugin {
 			},
 			// Chapter generation bills the LLM provider, so its estimated cost
 			// joins the same session counter the transcription runs report to.
-			{ costSink: this.transcriptionCostTracker },
+			{
+				costSink: this.transcriptionCostTracker,
+				unloadToken: this.unloading.token,
+			},
 		);
+
 		this.recordingTranscriber = new RecordingTranscriber({
 			app: this.app,
 			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
 			costs: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 			generateChapters: async (
 				file,
 				transcript,
@@ -379,20 +424,20 @@ export default class AudioRecorderPlugin extends Plugin {
 				});
 			},
 		});
+
 		this.recordingBanner = new RecordingBanner({
 			onStop: () => {
 				void this.recordingManager.stopRecording();
 			},
 			onAnchorChange: (anchor) => {
 				this.settings.mobileRecordingBannerPosition = anchor;
-				void this.saveSettings().catch((error: unknown) => {
-					console.warn(
-						`${PLUGIN_LOG_PREFIX} Saving the recording banner position failed:`,
-						error,
-					);
-				});
+				void this.saveSettingsInBackground();
 			},
 		});
+		this.releaseOnUnload(() => {
+			this.recordingBanner.hide();
+		});
+
 		this.recordingManager = new RecordingManager(
 			this.app,
 			this.settings,
@@ -415,10 +460,18 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.handleSavesChange(saves);
 			},
 		);
+		this.releaseOnUnload(() => {
+			this.recordingManager.cleanup();
+		});
+
+		this.releaseOnUnload(() => {
+			this.withdrawSilentChannelNotice();
+		});
 
 		// Every Markdown editor carries the field a dictation anchors its text
 		// in, so the anchor follows the edits made while it is transcribed.
 		this.registerEditorExtension(dictationAnchorField);
+
 		this.quickNotes = new QuickNoteController({
 			app: this.app,
 			getSettings: () => this.settings,
@@ -434,6 +487,15 @@ export default class AudioRecorderPlugin extends Plugin {
 			onStatusChange: (status, progress) => {
 				this.handleQuickNoteStatus(status, progress);
 			},
+		});
+
+		this.releaseOnUnload(() => {
+			this.hideQuickNoteNotice();
+		});
+		// A dictation has nowhere to go once the plugin is gone, so its
+		// microphone is closed and its run cancelled rather than finished.
+		this.releaseOnUnload(() => {
+			this.quickNotes.cancel();
 		});
 
 		this.settingTab = new AudioRecorderSettingTab(this.app, this);
@@ -494,6 +556,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.getPluginFilePath(TRANSCRIPTION_QUEUE_FILE),
 			this.app,
 		);
+		// The queue is losable but not worth losing a change to: whatever the
+		// last state change was, it goes to disk before the plugin does.
+		this.releaseOnUnload(() => {
+			void queue.close();
+		});
+
 		this.transcriptionQueue = new QueueCoordinator({
 			app: this.app,
 			queue,
@@ -510,12 +578,21 @@ export default class AudioRecorderPlugin extends Plugin {
 			getSettings: () => this.settings,
 			assumedSecondsPerRecording: QUEUE_ASSUMED_RECORDING_SECONDS,
 		});
-		this.queuedTranscriptions = queue;
-		// Offered once the workspace is up, so the prompt lands on a window
-		// the user can see rather than during load. Held as a local, since the
-		// coordinator this closure resumes is the one built right here.
+
+		// Held as a local, since the coordinator these closures stop and resume
+		// is the one built right here.
 		const coordinator = this.transcriptionQueue;
-		this.app.workspace.onLayoutReady(() => {
+		// Registered after the flush and so run before it: what goes to disk is
+		// the queue as the stop left it. A drain holds the app and the settings
+		// reader, so without this it went on calling a paid engine and writing
+		// transcripts into a vault the plugin had already been removed from.
+		this.releaseOnUnload(() => {
+			coordinator.stop();
+		});
+
+		// Offered once the workspace is up, so the prompt lands on a window
+		// the user can see rather than during load.
+		onLayoutReadyWhileLoaded(this, this.app, () => {
 			void coordinator.resumeIfPending();
 		});
 
@@ -525,6 +602,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.app,
 			this.getPluginFilePath(MEDIA_KIND_STORE_FILE),
 		);
+
 		this.playerRegistrar = new EnhancedPlayerRegistrar(
 			this,
 			this.app,
@@ -532,6 +610,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.sidecarStore,
 			mediaKindStore,
 		);
+		// Before register() below, which can fail with Obsidian's own embeds
+		// already overridden.
+		this.releaseOnUnload(() => {
+			this.playerRegistrar.dispose();
+		});
+
 		this.playerRegistrar.subscribePlayback((state) => {
 			this.playbackState = state;
 			// Recording and saving own the status bar and repaint their live
@@ -543,11 +627,12 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.renderStatusBar();
 			}
 		});
+
 		this.playerRegistrar.register();
 
 		// Recovery runs after the workspace is ready so plugin load is
 		// never delayed; a failure here must not break the plugin
-		this.app.workspace.onLayoutReady(() => {
+		onLayoutReadyWhileLoaded(this, this.app, () => {
 			// Announced before the recovery check rather than after it: both
 			// can open a dialog, and a recording the app lost is the one the
 			// user has to answer first, so it belongs on top of the stack.
@@ -629,9 +714,13 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.journal,
 				this.app,
 			);
-			if (sessions.length === 0) {
+
+			// The journal keeps the sessions for the next launch, so a check that
+			// ends after the plugin is gone has nothing to offer.
+			if (this.unloaded || sessions.length === 0) {
 				return;
 			}
+
 			new RecoveryModal(this.app, sessions, {
 				onRecover: async () => {
 					const recovered: string[] = [];
@@ -723,37 +812,45 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Called when the plugin is unloaded.
+	 * Hands Obsidian the release of something the load just built, for it to
+	 * run when it unloads the plugin, a plugin whose load failed included.
+	 *
+	 * Obsidian runs these before onunload, last registered first. Whichever
+	 * comes first marks the plugin unloaded, because the recorder's stop
+	 * sequence is asynchronous: disabling the plugin mid-save leaves its status
+	 * and saved-recording callbacks in flight, and both of them reach back into
+	 * UI Obsidian has already detached.
+	 *
+	 * A release that throws is reported and the rest still run. Obsidian stops
+	 * at the first one that throws, which would leave a microphone open for a
+	 * fault in something unrelated.
+	 * @param release - Undoes what was just built
+	 */
+	private releaseOnUnload(release: () => void): void {
+		this.register(() => {
+			this.unloaded = true;
+			try {
+				release();
+			} catch (error) {
+				console.error(
+					`${PLUGIN_LOG_PREFIX} Releasing a resource on unload failed:`,
+					error,
+				);
+			}
+		});
+	}
+
+	/**
+	 * Called when the plugin is unloaded, after everything the load registered
+	 * was released. Nothing is released here: a load that never got as far as
+	 * building something has nothing to release (see
+	 * {@link AudioRecorderPlugin.releaseOnUnload}). The status bar item and the
+	 * ribbon icon are Obsidian's to remove.
 	 */
 	override onunload(): void {
-		// Stopped before the flush, so what goes to disk is the queue as the
-		// stop left it. A drain holds the app and the settings reader, so
-		// without this it went on calling a paid engine and writing
-		// transcripts into a vault the plugin had already been removed from.
-		this.transcriptionQueue?.stop();
-		// The queue is losable but not worth losing a change to: whatever the
-		// last state change was, it goes to disk before the plugin does.
-		void this.queuedTranscriptions?.flush();
-		// Set before anything is torn down: the recorder's stop sequence is
-		// asynchronous, so disabling the plugin mid-save leaves its status and
-		// saved-recording callbacks in flight, and both of them reach back
-		// into UI Obsidian has already detached.
+		// For an unload that lands while the settings are still loading, when
+		// no release is registered yet and onload has to be told to stop.
 		this.unloaded = true;
-		this.silentChannelSuggestionGeneration++;
-		this.silentChannelNotice?.hide();
-		this.silentChannelNotice = null;
-		this.recordingManager.cleanup();
-		// A dictation has nowhere to go once the plugin is gone, so its
-		// microphone is closed and its run cancelled rather than finished.
-		this.quickNotes.cancel();
-		this.quickNoteNotice?.hide();
-		this.quickNoteNotice = null;
-		this.recordingBanner.hide();
-		this.playerRegistrar.dispose();
-		this.encodingWorker?.terminate();
-		this.encodingWorker = null;
-		// The status bar item and the ribbon icon are not reset here: Obsidian
-		// removes both when the plugin unloads.
 	}
 
 	/**
@@ -772,65 +869,193 @@ export default class AudioRecorderPlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const { data, restoredFromBackup, blockSaving } =
 			await this.readStoredSettings();
+		if (this.unloaded) {
+			// Another instance may own the files by now, and nobody is left to
+			// read what a notice says about this one.
+			return;
+		}
 
 		if (blockSaving) {
-			this.settingsLoadFailed = true;
-			// A readable backup keeps the session usable on the
-			// initial load; a failed reload keeps the current
-			// in-memory settings (external change while the file is
-			// locked). Saving stays blocked either way so the possibly
-			// intact and possibly newer stored settings are never
-			// overwritten by this session.
-			const backupApplies =
-				!this.settingsInitialized &&
-				data !== undefined &&
-				data !== null;
-			new Notice(
-				backupApplies
-					? 'Advanced Audio Recorder: the settings file could not ' +
-							'be read. Settings from the backup file are used ' +
-							'for this session, and saving is disabled to ' +
-							'protect the stored file. Restart Obsidian to ' +
-							'recover.'
-					: 'Advanced Audio Recorder: the settings file could not ' +
-							'be read. Settings stored on disk are untouched, ' +
-							'and saving is disabled to protect them. Restart ' +
-							'Obsidian to recover.',
-			);
-			if (backupApplies) {
-				this.settings = await mergeSettingsAsync(data);
-			} else if (!this.settingsInitialized) {
-				this.settings = await mergeSettingsAsync({});
-			}
-			// Resolved but not migrated: a key moved into the keychain is only
-			// out of data.json once data.json is written, and nothing may be
-			// written this session.
-			resolveApiKeys(this.settings, this.app.secretStorage);
-			this.settingsInitialized = true;
+			await this.adoptUnsavableSettings(data);
+			return;
+		}
+
+		const settings = await mergeSettingsAsync(data ?? {});
+		// The merge asks the system for the default input device, which can wait
+		// on a microphone prompt for as long as the user leaves it open.
+		if (this.unloaded) {
 			return;
 		}
 
 		this.settingsLoadFailed = false;
-		this.settings = await mergeSettingsAsync(data ?? {});
+		this.settings = settings;
 		this.settingsInitialized = true;
+
 		const migration = this.apiKeyMigration.migrate(this.settings);
 		resolveApiKeys(this.settings, this.app.secretStorage);
-		if (restoredFromBackup) {
-			new Notice('Settings were restored from the backup file.');
-			// Complete the recovery: recreate the missing data.json
-			// right away instead of leaving the backup as the only
-			// copy until the user happens to change a setting.
-			// saveSettings() is not usable here: loadSettings() runs
-			// before the RecordingManager is constructed in onload.
-			await this.saveData(serializeSettings(this.settings));
+
+		// After a refused write the backup may be the only whole copy on disk,
+		// so it is not written over.
+		if (!restoredFromBackup || (await this.recreateDataFile())) {
+			await this.settleLoadedSettings(migration);
 		}
-		// After the restore's own write rather than instead of it: a backup
-		// written by an earlier version holds the keys in plain text too, and
-		// the move is announced only by the write that records it.
-		if (migration.changed) {
-			await this.persistApiKeyMigration(migration.linked);
+	}
+
+	/**
+	 * Completes a restore from the backup: recreates the missing data.json
+	 * right away instead of leaving the backup as the only copy until the user
+	 * happens to change a setting. saveSettings() is not usable here, because
+	 * loadSettings() runs before the RecordingManager is constructed in onload.
+	 * @returns Whether data.json was written
+	 */
+	private async recreateDataFile(): Promise<boolean> {
+		new Notice('Settings were restored from the backup file.');
+
+		return this.tryWriteLoadedSettings(
+			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
+		);
+	}
+
+	/**
+	 * Writes what loading the settings changed about them, then the backup.
+	 *
+	 * After the restore's own write rather than instead of it: a backup written
+	 * by an earlier version holds the keys in plain text too, and the move is
+	 * announced only by the write that records it.
+	 * @param migration - What the move of the API keys changed
+	 */
+	private async settleLoadedSettings(
+		migration: ReturnType<ApiKeyMigration['migrate']>,
+	): Promise<void> {
+		if (
+			migration.changed &&
+			!(await this.persistApiKeyMigration(migration.linked))
+		) {
+			// Whatever the refused write left of data.json, the backup may be
+			// the only whole copy now.
+			return;
 		}
+
 		await this.backupSettings();
+	}
+
+	/**
+	 * Settles on what the session runs on when a settings file exists on disk
+	 * and could not be read, with saving blocked and the user told why.
+	 * @param data - The backup's settings, when it could be read
+	 */
+	private async adoptUnsavableSettings(
+		data: StoredSettingsReadResult['data'],
+	): Promise<void> {
+		this.settingsLoadFailed = true;
+
+		// A readable backup keeps the session usable on the
+		// initial load; a failed reload keeps the current
+		// in-memory settings (external change while the file is
+		// locked). Saving stays blocked either way so the possibly
+		// intact and possibly newer stored settings are never
+		// overwritten by this session.
+		const backupApplies =
+			!this.settingsInitialized && data !== undefined && data !== null;
+
+		new Notice(
+			backupApplies
+				? 'Advanced Audio Recorder: the settings file could not ' +
+						'be read. Settings from the backup file are used ' +
+						'for this session, and saving is disabled to ' +
+						'protect the stored file. Restart Obsidian to ' +
+						'recover.'
+				: 'Advanced Audio Recorder: the settings file could not ' +
+						'be read. Settings stored on disk are untouched, ' +
+						'and saving is disabled to protect them. Restart ' +
+						'Obsidian to recover.',
+		);
+
+		if (backupApplies) {
+			this.settings = await mergeSettingsAsync(data);
+		} else if (!this.settingsInitialized) {
+			this.settings = await mergeSettingsAsync({});
+		}
+
+		// Resolved but not migrated: a key moved into the keychain is only
+		// out of data.json once data.json is written, and nothing may be
+		// written this session.
+		resolveApiKeys(this.settings, this.app.secretStorage);
+		this.settingsInitialized = true;
+	}
+
+	/**
+	 * Writes data.json as part of loading the settings. A failed write is not a
+	 * failed load: the settings are in memory and whatever was on disk still
+	 * is, so the plugin comes up and the next load does the write again.
+	 * @param failure - What the log says when the write fails
+	 * @returns Whether data.json was written
+	 */
+	private async tryWriteLoadedSettings(failure: string): Promise<boolean> {
+		try {
+			await this.writeDataFile();
+			return true;
+		} catch (error) {
+			console.warn(`${PLUGIN_LOG_PREFIX} ${failure}`, error);
+			return false;
+		}
+	}
+
+	/**
+	 * Writes the live settings to data.json and proves that they are there.
+	 *
+	 * Every write of data.json goes through here. Obsidian catches a failed
+	 * write itself and saveData() resolves all the same, on a full disk after
+	 * truncating the file, so only the file read back shows what became of it.
+	 * Writes run one after another, because a second one landing between a
+	 * write and its reading back would read as a failure of the first.
+	 * @throws When data.json does not hold the settings afterwards
+	 */
+	private writeDataFile(): Promise<void> {
+		const write = this.dataFileWrites.then(async () => {
+			const settings = serializeSettings(this.settings);
+			// Taken before the write: the copy shares its profiles with the
+			// live settings, which can change while the disk answers.
+			const written = JSON.stringify(settings);
+			await this.saveData(settings);
+
+			const stored = await this.tryLoadData();
+			if (JSON.stringify(stored) !== written) {
+				await this.removeCutOffDataFile();
+				throw new Error(
+					'data.json does not hold the settings written to it',
+				);
+			}
+		});
+
+		this.dataFileWrites = write.catch(() => undefined);
+		return write;
+	}
+
+	/**
+	 * Removes a data.json that a failed write cut off. The next load takes a
+	 * data.json that exists and cannot be read for a locked one, and blocks
+	 * saving instead of restoring the backup. Only text that was read and is no
+	 * JSON is removed, and only while the backup is whole: a locked file, and
+	 * one that somebody else wrote meanwhile, such as sync, stay.
+	 */
+	private async removeCutOffDataFile(): Promise<void> {
+		const path = this.getPluginFilePath(SETTINGS_DATA_FILE);
+		if (!path || !(await this.readSettingsBackup())) {
+			return;
+		}
+
+		const { adapter } = this.app.vault;
+		try {
+			if (!isJson(await adapter.read(path))) {
+				await adapter.remove(path);
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} The unfinished data.json could not be removed:`,
+				error,
+			);
+		}
 	}
 
 	/**
@@ -846,20 +1071,18 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * announced until a write has succeeded, so the notice never claims a move
 	 * that the file on disk does not show.
 	 * @param linked - The accounts linked to a secret by this load
+	 * @returns Whether data.json was written
 	 */
-	private async persistApiKeyMigration(linked: AccountId[]): Promise<void> {
-		try {
-			await this.saveData(serializeSettings(this.settings));
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:`,
-				error,
-			);
-			return;
+	private async persistApiKeyMigration(
+		linked: AccountId[],
+	): Promise<boolean> {
+		const written = await this.tryWriteLoadedSettings(
+			"The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:",
+		);
+		if (!written || linked.length === 0) {
+			return written;
 		}
-		if (linked.length === 0) {
-			return;
-		}
+
 		const names = linked.map((id) => ACCOUNTS[id].keyFieldName);
 		new Notice(
 			`Advanced Audio Recorder: ${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} copied into Obsidian's keychain (Settings > Keychain). ` +
@@ -867,6 +1090,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				'Secrets are kept on each device, and on the desktop in each vault, and are not synced, so enter the key once on your other devices and vaults.',
 			0,
 		);
+		return true;
 	}
 
 	/**
@@ -887,12 +1111,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			!this.settingsLoadFailed &&
 			this.apiKeyMigration.forgetDeletedMoves(this.settings)
 		) {
-			void this.saveSettings().catch((error: unknown) => {
-				console.warn(
-					`${PLUGIN_LOG_PREFIX} Saving the settings after a deleted keychain secret failed:`,
-					error,
-				);
-			});
+			void this.saveSettingsInBackground();
 		}
 		this.redrawSettings();
 	}
@@ -906,35 +1125,78 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Saves plugin settings to storage.
+	 * Saves the settings for a caller that waits and reports a failure in its
+	 * own words, which the rejection is for. Every other caller uses
+	 * {@link AudioRecorderPlugin.saveSettingsInBackground}.
 	 */
 	async saveSettings(): Promise<void> {
+		if (!(await this.persistSettings())) {
+			new Notice(SAVING_BLOCKED_NOTICE);
+		}
+	}
+
+	/**
+	 * Saves the settings for a caller that does not report a failure. The
+	 * failure is logged and shown here, once until a save goes through.
+	 * @returns Resolves once the save has ended, and never rejects
+	 */
+	saveSettingsInBackground(): Promise<void> {
+		return this.backgroundSave.run();
+	}
+
+	/**
+	 * Writes the settings and puts them into effect. A dialog left open can
+	 * still ask for it after the plugin was unloaded, and is refused: another
+	 * instance may own the files by then. A save already under way finishes
+	 * its write.
+	 * @returns False while saving is blocked, which the user has to be told
+	 * @throws When data.json could not be written; the subsystems are told
+	 *   about the settings all the same, because the session runs on them
+	 */
+	private async persistSettings(): Promise<boolean> {
+		if (this.unloaded) {
+			return true;
+		}
+
 		// First, because the change being saved may be a newly linked secret:
 		// the key it names is what every subsystem told below has to see.
 		resolveApiKeys(this.settings, this.app.secretStorage);
+
 		// A note just picked for a profile is read before anything is written
 		// or redrawn, so the save carries its text and the tab shows it.
 		await this.profileNotes.reconcile();
+
 		if (this.settingsLoadFailed) {
 			// Never overwrite a possibly intact data.json with the
-			// in-memory fallback that replaced the unreadable settings
-			new Notice(
-				'Settings were not loaded correctly; changes are not saved ' +
-					'to protect your stored settings. Restart Obsidian.',
-			);
-			// The settings tab mutates the in-memory settings before
-			// calling saveSettings: propagate them so every subsystem
-			// sees the same session state even though nothing is
-			// persisted
-			this.recordingManager.updateSettings(this.settings);
-			this.applyQuickNoteSettings();
-			this.renderRecordingBanner();
-			this.playerRegistrar.refresh();
-			this.refreshRecordingPanels();
+			// in-memory fallback that replaced the unreadable settings.
+			// The change is in the live settings already, so every
+			// subsystem is told of it even though nothing is persisted.
+			this.applySettings();
+			return false;
+		}
+
+		try {
+			await this.writeDataFile();
+			// Only after a data.json known to be whole: until then the backup
+			// can be the last good copy.
+			await this.backupSettings();
+			this.backgroundSave.saved();
+			return true;
+		} finally {
+			this.applySettings();
+		}
+	}
+
+	/**
+	 * Tells every subsystem about the settings a save or a load from outside
+	 * left. One that was still waiting for the disk when the plugin unloaded
+	 * stops there: the subsystems are released, and a quick note button added
+	 * now would stay in the ribbon.
+	 */
+	private applySettings(): void {
+		if (this.unloaded) {
 			return;
 		}
-		await this.saveData(serializeSettings(this.settings));
-		await this.backupSettings();
 		this.recordingManager.updateSettings(this.settings);
 		this.applyQuickNoteSettings();
 		// The banner switch and position apply to a recording in progress
@@ -953,14 +1215,13 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
 		await this.loadSettings();
+
 		// The bodies that arrived were cached on another device and may be
 		// older than the notes here. Read again, and not written back: writing
 		// would send data.json straight back to the device it came from.
 		await this.profileNotes.reconcile();
-		this.recordingManager.updateSettings(this.settings);
-		this.applyQuickNoteSettings();
-		this.renderRecordingBanner();
-		this.refreshRecordingPanels();
+
+		this.applySettings();
 	}
 
 	/**
@@ -1179,6 +1440,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			app: this.app,
 			getSettings: () => this.settings,
 			saveSettings: () => this.saveSettings(),
+			saveSettingsInBackground: () => this.saveSettingsInBackground(),
 			redrawSettings: () => {
 				this.redrawSettings();
 			},
@@ -1198,6 +1460,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			recordingSidecar: this.sidecarStore,
 			transcriber: this.recordingTranscriber,
 			transcriptionCosts: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 		};
 	}
 
@@ -1387,25 +1650,23 @@ export default class AudioRecorderPlugin extends Plugin {
 			// doing. The unreadable settings file is reported on its own.
 			return;
 		}
+
 		const current = this.manifest.version;
 		const announced = this.settings.lastReleaseNotesVersion;
 		if (announced === current) {
 			return;
 		}
+
 		this.settings.lastReleaseNotesVersion = current;
 		// Through the shared save rather than a bare saveData, although this
-		// writes one bookkeeping field. Everything else saveSettings does is
+		// writes one bookkeeping field. Everything else that save does is
 		// either wanted here or costs nothing: the backup stays in step with
 		// data.json, the player refresh returns without touching an embed when
 		// no player setting moved, and the profile-note read is idempotent and
 		// swallows its own failures. A second persistence path would drift
 		// from this one the first time the shared one gains a step.
-		void this.saveSettings().catch((error: unknown) => {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Recording the announced version failed:`,
-				error,
-			);
-		});
+		void this.saveSettingsInBackground();
+
 		if (announced === '' || !this.settings.showReleaseNotes) {
 			return;
 		}
@@ -1416,6 +1677,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			// pruned. A dialog saying nothing is worse than no dialog.
 			return;
 		}
+
 		new ReleaseNotesModal(this.app, notes).open();
 	}
 
@@ -1547,15 +1809,14 @@ export default class AudioRecorderPlugin extends Plugin {
 	private async maybeSuggestMonoConversion(
 		result: RecordingSaveResult,
 	): Promise<void> {
-		const generation = ++this.silentChannelSuggestionGeneration;
-		this.silentChannelNotice?.hide();
-		this.silentChannelNotice = null;
+		const generation = this.withdrawSilentChannelNotice();
 		if (
 			!this.settings.detectSilentChannelOnSave ||
 			result.audioPaths.length === 0
 		) {
 			return;
 		}
+
 		const perTrackPaths = result.trackFiles
 			?.map((group) => group.files[0])
 			.filter((path): path is string => Boolean(path));
@@ -1566,6 +1827,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					: result.audioPaths.slice(0, 1),
 			),
 		);
+
 		const suggestions: SilentChannelSuggestion[] = [];
 		for (const path of candidates) {
 			if (generation !== this.silentChannelSuggestionGeneration) {
@@ -1587,6 +1849,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				});
 			}
 		}
+
 		if (
 			generation !== this.silentChannelSuggestionGeneration ||
 			!this.settings.detectSilentChannelOnSave ||
@@ -1594,7 +1857,19 @@ export default class AudioRecorderPlugin extends Plugin {
 		) {
 			return;
 		}
+
 		this.showSilentChannelNotice(suggestions);
+	}
+
+	/**
+	 * Takes the silent-channel notice down and calls off an analysis that
+	 * would raise another one.
+	 * @returns The generation a new analysis runs as
+	 */
+	private withdrawSilentChannelNotice(): number {
+		this.silentChannelNotice?.hide();
+		this.silentChannelNotice = null;
+		return ++this.silentChannelSuggestionGeneration;
 	}
 
 	/**
@@ -1683,6 +1958,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					name,
 					body,
 				);
+
 				this.settings.profiles = addProfile(
 					this.settings.profiles,
 					preset,
@@ -1692,7 +1968,8 @@ export default class AudioRecorderPlugin extends Plugin {
 					ProfileKindId.RunPreset,
 					preset.id,
 				);
-				await this.saveSettings();
+
+				await this.saveSettingsInBackground();
 				return preset.id;
 			},
 			onPresetUpdated: async (id: string, body: string) => {
@@ -1701,7 +1978,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					return;
 				}
 				preset.body = body;
-				await this.saveSettings();
+				await this.saveSettingsInBackground();
 			},
 			onEditPresets: () => {
 				openPluginSettings(this.app, this.manifest.id);
@@ -1731,7 +2008,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					return;
 				}
 				setSelectedProfileId(this.settings, kind, profileId);
-				await this.saveSettings();
+				await this.saveSettingsInBackground();
 			},
 			...this.presetCallbacks(),
 			transcriber: this.recordingTranscriber,
@@ -1772,55 +2049,19 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Renders the shared status bar. A live recording takes precedence, then
-	 * a quick note, then the background save of a stopped recording, then
-	 * active playback and minimized transcription progress.
+	 * Renders the shared status bar. A live recording takes precedence over
+	 * everything that can run behind it.
 	 */
 	private renderStatusBar(): void {
-		const active = this.activeBackgroundTranscription();
-		// A dictation is what the user is doing right now, so it outranks a
-		// save, a playback and a minimized transcription the way a recording
-		// does.
-		if (
-			this.recordingStatus === RecordingStatus.Idle &&
-			this.quickNoteStatus !== RecordingStatus.Idle
-		) {
-			renderQuickNoteStatusBar(
-				this.statusBarItem,
-				this.quickNoteStatus,
-				this.quickNoteProgress,
-				() => {
-					void this.quickNotes.toggle();
-				},
-				{
-					showStats: this.settings.showRecordingStats,
-					showMeter: this.settings.showInputLevelMeter,
-				},
-			);
+		// Releasing the player ends its playback, and a minimized transcription
+		// ends with the plugin. Both report here, for an item that is gone.
+		if (this.unloaded) {
 			return;
 		}
 		if (
 			this.recordingStatus === RecordingStatus.Idle &&
-			this.recordingSaves.status !== RecordingStatus.Idle
+			this.renderIdleStatusBar()
 		) {
-			renderRecordingSaveStatusBar(
-				this.statusBarItem,
-				this.recordingSaves,
-			);
-			return;
-		}
-		if (
-			this.recordingStatus === RecordingStatus.Idle &&
-			this.playbackState
-		) {
-			renderPlaybackStatusBar(this.statusBarItem, this.playbackState);
-			return;
-		}
-		if (this.recordingStatus === RecordingStatus.Idle && active) {
-			renderTranscriptionStatusBar(this.statusBarItem, active.progress, {
-				onActivate: active.restore,
-				activationLabel: RESTORE_TRANSCRIPTION_LABEL,
-			});
 			return;
 		}
 
@@ -1835,6 +2076,57 @@ export default class AudioRecorderPlugin extends Plugin {
 				showMeter: this.settings.showInputLevelMeter,
 			},
 		);
+	}
+
+	/**
+	 * Renders what the status bar shows while nothing is being recorded: a
+	 * quick note, then the background save of a stopped recording, then active
+	 * playback and minimized transcription progress.
+	 * @returns Whether there was anything to show
+	 */
+	private renderIdleStatusBar(): boolean {
+		// A dictation is what the user is doing right now, so it outranks a
+		// save, a playback and a minimized transcription the way a recording
+		// does.
+		if (this.quickNoteStatus !== RecordingStatus.Idle) {
+			renderQuickNoteStatusBar(
+				this.statusBarItem,
+				this.quickNoteStatus,
+				this.quickNoteProgress,
+				() => {
+					void this.quickNotes.toggle();
+				},
+				{
+					showStats: this.settings.showRecordingStats,
+					showMeter: this.settings.showInputLevelMeter,
+				},
+			);
+			return true;
+		}
+
+		if (this.recordingSaves.status !== RecordingStatus.Idle) {
+			renderRecordingSaveStatusBar(
+				this.statusBarItem,
+				this.recordingSaves,
+			);
+			return true;
+		}
+
+		if (this.playbackState) {
+			renderPlaybackStatusBar(this.statusBarItem, this.playbackState);
+			return true;
+		}
+
+		const active = this.activeBackgroundTranscription();
+		if (active) {
+			renderTranscriptionStatusBar(this.statusBarItem, active.progress, {
+				onActivate: active.restore,
+				activationLabel: RESTORE_TRANSCRIPTION_LABEL,
+			});
+			return true;
+		}
+
+		return false;
 	}
 
 	/**
@@ -1914,28 +2206,37 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (this.unloaded) {
 			return;
 		}
+
 		this.quickNoteStatus = status;
 		this.quickNoteProgress = progress;
 		updateRibbonIcon(this.quickNoteRibbonEl, status, QUICK_NOTE_GLYPHS);
 		this.renderStatusBar();
+
 		if (!isRecordingBannerSupported()) {
 			return;
 		}
 		if (status === RecordingStatus.Idle) {
-			this.quickNoteNotice?.hide();
-			this.quickNoteNotice = null;
+			this.hideQuickNoteNotice();
 			return;
 		}
+
 		// A processing stage always arrives with its progress, and recording
 		// is the one state that carries none.
 		const message = progress
 			? progress.description
 			: 'Quick note: recording. Run the command again to stop.';
+
 		if (this.quickNoteNotice) {
 			this.quickNoteNotice.setMessage(message);
 		} else {
 			this.quickNoteNotice = new Notice(message, 0);
 		}
+	}
+
+	/** Takes down the notice a quick note reports its stages in. */
+	private hideQuickNoteNotice(): void {
+		this.quickNoteNotice?.hide();
+		this.quickNoteNotice = null;
 	}
 
 	/**
@@ -2017,10 +2318,6 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * both the status and the settings, so a change to either applies at once.
 	 */
 	private renderRecordingBanner(): void {
-		// A save still settling after unload must not bring the banner back
-		if (this.unloaded) {
-			return;
-		}
 		const status = this.recordingStatus;
 		const active =
 			status === RecordingStatus.Recording ||

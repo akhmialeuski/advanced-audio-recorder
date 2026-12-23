@@ -102,6 +102,13 @@ describe('ProfileNoteStore', () => {
 		return profile;
 	};
 
+	/** Runs what the store registered, as Obsidian does on unload. */
+	const unload = (): void => {
+		for (const [cleanup] of jest.mocked(plugin.register).mock.calls) {
+			cleanup();
+		}
+	};
+
 	/** Lets every read already started finish, without passing the debounce. */
 	const settle = (): Promise<void> => jest.advanceTimersByTimeAsync(0);
 
@@ -175,13 +182,34 @@ describe('ProfileNoteStore', () => {
 		await saveNote(edited, '- Helm');
 		persist.mockClear();
 
-		// Obsidian runs what a plugin registered once it unloads the plugin.
-		for (const [cleanup] of jest.mocked(plugin.register).mock.calls) {
-			cleanup();
-		}
+		unload();
 		await jest.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS);
 
 		expect(persist).toHaveBeenCalledTimes(0);
+	});
+
+	it('writes nothing for a note still being read when the plugin unloads', async () => {
+		const edited = seedNote('- Kubernetes');
+		store.register(plugin);
+		await settle();
+		persist.mockClear();
+		await vault().modify(edited, '- Helm');
+		vault().trigger('modify', edited);
+
+		unload();
+		await jest.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS);
+
+		expect(persist).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing when the first read ends after the plugin unloads', async () => {
+		seedNote('- Kubernetes');
+		store.register(plugin);
+
+		unload();
+		await settle();
+
+		expect(persist).not.toHaveBeenCalled();
 	});
 
 	it('ignores a note no profile is read from', async () => {

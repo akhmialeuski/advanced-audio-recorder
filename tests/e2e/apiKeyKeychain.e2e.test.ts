@@ -9,8 +9,8 @@
 
 import { App } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
-import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
-import { asMockApp, asMockPlugin } from '../helpers/obsidianMock';
+import { createDataFile, loadPlugin, MANIFEST } from '../helpers/pluginHarness';
+import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
@@ -249,16 +249,18 @@ describe('loading a data.json that holds API keys in plain text', () => {
 		const app = new App();
 		const plugin = new AudioRecorderPlugin(app, MANIFEST);
 		const persistence = internalsOf<Record<string, unknown>>(plugin);
-		persistence.loadData = jest.fn().mockResolvedValue({
-			...PLAIN_TEXT_KEYS,
-		});
-		const saveData = jest.fn().mockRejectedValue(new Error('EACCES'));
-		persistence.saveData = saveData;
+
+		const { loadData, saveData } = createDataFile({ ...PLAIN_TEXT_KEYS });
+		Object.assign(persistence, { loadData, saveData });
+
+		// Obsidian swallows a refused write: the promise resolves and the file
+		// holds what it held.
+		saveData.mockResolvedValueOnce(undefined);
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
-		await plugin.onload();
+
+		await startPlugin(plugin);
 		expect(keychainNotices()).toEqual([]);
 
-		saveData.mockResolvedValue(undefined);
 		await plugin.loadSettings();
 
 		// The secrets the failed load created are linked, not copied.
@@ -300,7 +302,7 @@ describe('loading while data.json cannot be used', () => {
 		const saveData = jest.fn().mockResolvedValue(undefined);
 		persistence.saveData = saveData;
 
-		await plugin.onload();
+		await startPlugin(plugin);
 
 		expect(keychainOf(app).listSecrets()).toEqual([]);
 		expect(saveData).not.toHaveBeenCalled();
@@ -432,14 +434,17 @@ describe('a secret changed in the keychain page of Obsidian', () => {
 	it('reports a failed write after a deleted secret instead of leaving the rejection unhandled', async () => {
 		const { app, saveData } = await loadPlugin({ ...PLAIN_TEXT_KEYS });
 		saveData.mockRejectedValue(new Error('EACCES'));
-		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const log = jest.spyOn(console, 'error').mockImplementation(() => {});
 
 		keychainOf(app).deleteSecret('deepgram-api-key');
 		await flushMicrotasks(20);
 
-		expect(warn).toHaveBeenCalledWith(
-			expect.stringContaining('after a deleted keychain secret failed'),
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining('Saving the settings failed'),
 			expect.any(Error),
+		);
+		expect(noticeMessages()).toContainEqual(
+			expect.stringContaining('could not be saved: EACCES'),
 		);
 	});
 

@@ -20,6 +20,7 @@ import { IDLE_SAVE_STATE } from 'src/recording/RecordingSaveQueue';
 import { RecordingMarkerModal } from 'src/ui/MarkerModal';
 import { RecordingBannerAnchor } from 'src/settings/settingsSchema';
 import { at } from '../helpers/assertions';
+import { noticeMessages } from '../mocks/obsidian';
 import { waitFor } from '../helpers/async';
 import { allEls, control, el, maybeEl } from '../helpers/dom';
 import { asMockPlugin } from '../helpers/obsidianMock';
@@ -254,7 +255,7 @@ describe('the status bar during a recording', () => {
 	// must not reach back into a status bar the plugin has torn down.
 	it('shows nothing of a save that reports after the plugin unloaded', async () => {
 		const plugin = await loadRecording();
-		plugin.onunload();
+		plugin.unload();
 
 		reportSave({ percent: 40, description: 'Assembling audio...' });
 
@@ -482,16 +483,18 @@ describe('the mobile recording banner', () => {
 		expect(recorder().stopRecording).not.toHaveBeenCalled();
 	});
 
-	it('logs a failed save of the dragged anchor instead of dropping it', async () => {
+	it('reports a failed save of the dragged anchor instead of dropping it', async () => {
 		// A floating rejection would leave the anchor unsaved with no trace
 		// of why it is gone after a restart
 		const { saveData } = await loadPlugin();
 		setPlatform({ isMobile: true, isMobileApp: true });
 		reportStatus(RecordingStatus.Recording);
-		const warn = jest
-			.spyOn(console, 'warn')
+
+		const log = jest
+			.spyOn(console, 'error')
 			.mockImplementation(() => undefined);
 		saveData.mockRejectedValueOnce(new Error('disk full'));
+
 		const banner = el(document.body, BANNER.root);
 		banner.setPointerCapture = jest.fn();
 		banner.getBoundingClientRect = jest.fn(
@@ -500,11 +503,14 @@ describe('the mobile recording banner', () => {
 
 		dragToBottomRight(banner);
 
-		await waitFor(() => warn.mock.calls.length > 0);
-		expect(String(at(warn.mock.calls, 0)[0])).toContain(
-			'Saving the recording banner position failed',
+		await waitFor(() => log.mock.calls.length > 0);
+		expect(String(at(log.mock.calls, 0)[0])).toContain(
+			'Saving the settings failed',
 		);
-		warn.mockRestore();
+		expect(noticeMessages()).toContainEqual(
+			expect.stringContaining('could not be saved: disk full'),
+		);
+		log.mockRestore();
 	});
 });
 

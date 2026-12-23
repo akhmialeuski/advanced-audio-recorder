@@ -50,6 +50,7 @@ import {
 	type CostEstimateLine,
 	type LlmTask,
 	type RecordingTranscriber,
+	endedByUnload,
 	runOutcomeNotice,
 	type SessionCostTracker,
 	TranscriptDestination,
@@ -1142,7 +1143,8 @@ export class TranscriptionModal extends PluginModal {
 	 * Tells the user how the run ended, and closes the dialog after one that
 	 * finished. A minimized run that did not finish comes back into view,
 	 * because a notice alone would leave it unexplained behind a status bar
-	 * the user has stopped watching.
+	 * the user has stopped watching. One the plugin's unload ended does not:
+	 * the dialog belongs to a plugin that is gone.
 	 * @param outcome - How the run ended
 	 */
 	private showOutcome(outcome: TranscriptionRunOutcome): void {
@@ -1150,6 +1152,7 @@ export class TranscriptionModal extends PluginModal {
 		if (notice !== null) {
 			new Notice(notice);
 		}
+
 		if (outcome.status === 'done') {
 			this.setRunning(false);
 			this.clearBackgroundProgress();
@@ -1162,12 +1165,14 @@ export class TranscriptionModal extends PluginModal {
 			}
 			return;
 		}
+
 		this.statusEl?.setText(
 			outcome.status === 'cancelled'
 				? 'Cancelled.'
 				: `Failed: ${outcome.message}`,
 		);
-		if (this.minimized) {
+
+		if (this.minimized && !endedByUnload(outcome)) {
 			this.restore();
 		}
 	}

@@ -86,7 +86,10 @@ const mockEngineRun = jest.fn();
 // The engine the top-up drives is a spy for the same reason the dialogs are:
 // what the action owes is sending the stretches that failed and accounting
 // what came back, not what the engine does with them.
+import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
+
 jest.mock('src/transcription/TranscriptionService', () => ({
+	...jest.requireActual<object>('src/transcription/TranscriptionService'),
 	TranscriptionService: jest.fn(() => ({ run: mockEngineRun })),
 }));
 
@@ -129,8 +132,10 @@ function createServices(
 				Promise.resolve(files[target.path] ?? ''),
 		},
 	});
+
 	const primeForEnhancement = jest.fn();
 	const recordRun = jest.fn().mockReturnValue(0.02);
+
 	return {
 		primeForEnhancement,
 		recordRun,
@@ -138,6 +143,7 @@ function createServices(
 			app,
 			getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }),
 			saveSettings: jest.fn().mockResolvedValue(undefined),
+			saveSettingsInBackground: jest.fn().mockResolvedValue(undefined),
 			redrawSettings: jest.fn(),
 			createTranscriptionModalOptions: jest.fn(() => ({
 				transcriber: transcriberDouble(),
@@ -770,6 +776,27 @@ describe('transcribing the parts that failed', () => {
 
 		expect(noticeMessages().join(' ')).toContain('sidecar unreadable');
 		error.mockRestore();
+	});
+
+	it('reports the unload that ended it as a cancel', async () => {
+		const { services } = createServices(
+			{ transcriptionEnabled: true },
+			sidecarDouble({
+				getFailedParts: jest
+					.fn()
+					.mockRejectedValue(new TranscriptionCancelledError()),
+			}),
+		);
+
+		await action(COMMAND_IDS.retryFailedParts).run({
+			file,
+			services,
+			origin,
+		});
+
+		expect(noticeMessages()).toContain(
+			'Transcribing the missing parts was cancelled.',
+		);
 	});
 
 	it('reports a rejection that is not an error at all', async () => {

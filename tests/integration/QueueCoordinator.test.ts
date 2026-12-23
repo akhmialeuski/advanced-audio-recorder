@@ -15,10 +15,12 @@ import { createMockApp } from '../helpers/createApp';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { ConfirmModal } from 'src/ui/ConfirmModal';
 import { TranscriptionQueueModal } from 'src/ui/TranscriptionQueueModal';
+import { flushMicrotasks } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { FINISHED_RUN } from '../helpers/doubles';
 import { el } from '../helpers/dom';
 import { QUEUE } from '../helpers/selectors';
+import { rowButton } from '../helpers/settingRows';
 import {
 	RunCostStepId,
 	estimateStepCost,
@@ -306,6 +308,63 @@ describe('a queue a previous session left', () => {
 		await coordinator.resumeIfPending();
 
 		expect(modalInstances).toHaveLength(before);
+	});
+});
+
+describe('after the plugin unloaded', () => {
+	it('goes no further than the recording being transcribed', async () => {
+		const { coordinator, transcribed } = createSut([
+			{ path: 'a.webm', state: 'waiting' },
+			{ path: 'b.webm', state: 'waiting' },
+		]);
+		coordinator.start();
+
+		coordinator.stop();
+		await flushMicrotasks(20);
+
+		expect(transcribed).toEqual(['a.webm']);
+	});
+
+	it('starts nothing from an offer left open', async () => {
+		// The dialog is not the plugin's to close, and its button calls a
+		// paid engine.
+		const { coordinator, transcribed } = createSut([
+			{ path: 'a.webm', state: 'waiting' },
+		]);
+		await coordinator.resumeIfPending();
+		const offer = at(modalInstances, modalInstances.length - 1);
+
+		coordinator.stop();
+		rowButton(offer.modalEl, 'Continue').click();
+		await flushMicrotasks(20);
+
+		expect(transcribed).toEqual([]);
+	});
+
+	it('starts nothing from the queue dialog left open', async () => {
+		const { coordinator, transcribed } = createSut([
+			{ path: 'a.webm', state: 'waiting' },
+		]);
+		coordinator.open();
+		const dialog = at(modalInstances, modalInstances.length - 1);
+
+		coordinator.stop();
+		rowButton(dialog.modalEl, 'Start').click();
+		await flushMicrotasks(20);
+
+		expect(transcribed).toEqual([]);
+	});
+
+	it('offers nothing when the queue is read only then', async () => {
+		const { coordinator } = createSut([
+			{ path: 'a.webm', state: 'waiting' },
+		]);
+
+		const offering = coordinator.resumeIfPending();
+		coordinator.stop();
+		await offering;
+
+		expect(modalInstances).toHaveLength(0);
 	});
 });
 
