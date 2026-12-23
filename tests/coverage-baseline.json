@@ -2,7 +2,7 @@
 	"coverage": {
 		"total": {
 			"statements": 99.45,
-			"branches": 97.14,
+			"branches": 97.15,
 			"functions": 99.58,
 			"lines": 99.45
 		},
@@ -494,10 +494,10 @@
 				"lines": 100
 			},
 			"src/player/EnhancedPlayerRegistrar.ts": {
-				"statements": 98.9,
-				"branches": 95.38,
-				"functions": 97.5,
-				"lines": 98.9
+				"statements": 98.92,
+				"branches": 95.58,
+				"functions": 97.56,
+				"lines": 98.92
 			},
 			"src/player/LiveVoiceBoost.ts": {
 				"statements": 93.16,
@@ -729,7 +729,7 @@
 			},
 			"src/recording/PcmStreamRecorder.ts": {
 				"statements": 97.72,
-				"branches": 96.42,
+				"branches": 100,
 				"functions": 93.75,
 				"lines": 97.72
 			},
@@ -2363,8 +2363,8 @@
 	},
 	"suite": {
 		"suites": 448,
-		"tests": 10651,
-		"passed": 10651,
+		"tests": 10658,
+		"passed": 10658,
 		"failed": 0,
 		"todo": 0
 	}
