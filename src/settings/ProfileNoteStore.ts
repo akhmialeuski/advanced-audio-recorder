@@ -135,8 +135,10 @@ export class ProfileNoteStore {
 			unloaded = true;
 			this.persistSoon.cancel();
 		});
+
 		onLayoutReadyWhileLoaded(plugin, this.app, () => {
 			const { vault } = this.app;
+
 			// A note saved, or a note arriving: created, restored from the
 			// trash, or delivered by sync after a read that found it missing.
 			const reread = (file: TAbstractFile): void => {
@@ -149,6 +151,7 @@ export class ProfileNoteStore {
 					}
 				});
 			};
+
 			plugin.registerEvent(vault.on('modify', reread));
 			plugin.registerEvent(vault.on('create', reread));
 			plugin.registerEvent(
@@ -156,6 +159,7 @@ export class ProfileNoteStore {
 					this.repoint(oldPath, file.path);
 				}),
 			);
+
 			void this.reconcile().then((changed) =>
 				changed && !unloaded ? this.persist() : undefined,
 			);

@@ -75,6 +75,7 @@ type Release = (typeof RELEASES)[number];
  */
 function watchReleases(): Release[] {
 	const ran: Release[] = [];
+
 	const watch = <K extends string>(
 		prototype: Record<K, () => unknown>,
 		method: K,
@@ -89,6 +90,7 @@ function watchReleases(): Release[] {
 			return original.call(this);
 		});
 	};
+
 	watch(EnhancedPlayerRegistrar.prototype, 'dispose', 'player');
 	watch(QueueCoordinator.prototype, 'stop', 'queue run');
 	watch(TranscriptionQueue.prototype, 'flush', 'queue write');
@@ -96,6 +98,7 @@ function watchReleases(): Release[] {
 	watch(RecordingManager.prototype, 'cleanup', 'recorder');
 	watch(RecordingBanner.prototype, 'hide', 'banner');
 	watch(EncodingWorkerClient.prototype, 'terminate', 'encoding worker');
+
 	return ran;
 }
 
@@ -144,9 +147,11 @@ function createLoadingSut(): {
 	const app = new App();
 	holdLayout(app);
 	const plugin = new AudioRecorderPlugin(app, MANIFEST);
+
 	const read = deferred<unknown>();
 	const saveData = jest.fn().mockResolvedValue(undefined);
 	Object.assign(plugin, { loadData: () => read.promise, saveData });
+
 	return {
 		plugin,
 		app,
@@ -251,14 +256,17 @@ describe('the notices still up when the plugin unloads', () => {
 		const app = new App();
 		asMockVault(app.vault).seed([{ path: 'take.wav' }]);
 		const { plugin } = await loadPlugin(null, app);
+
 		jest.mocked(detectSilentChannel).mockResolvedValue(
 			partial({ silentChannel: 1, keepMode: 'mono-left' }),
 		);
+
 		noticeInstances.length = 0;
 		internalsOf<{ handleRecordingSaved(result: object): void }>(
 			plugin,
 		).handleRecordingSaved({ audioPaths: ['take.wav'], notePath: null });
 		await flushMicrotasks(20);
+
 		const notice = at(noticeInstances, 0);
 		expect(notice.hide).not.toHaveBeenCalled();
 
@@ -271,12 +279,15 @@ describe('the notices still up when the plugin unloads', () => {
 		const app = new App();
 		asMockVault(app.vault).seed([{ path: 'take.wav' }]);
 		const { plugin } = await loadPlugin(null, app);
+
 		const check =
 			deferred<Awaited<ReturnType<typeof detectSilentChannel>>>();
 		jest.mocked(detectSilentChannel).mockReturnValue(check.promise);
+
 		internalsOf<{ handleRecordingSaved(result: object): void }>(
 			plugin,
 		).handleRecordingSaved({ audioPaths: ['take.wav'], notePath: null });
+
 		noticeInstances.length = 0;
 
 		plugin.unload();

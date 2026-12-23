@@ -249,12 +249,15 @@ describe('loading a data.json that holds API keys in plain text', () => {
 		const app = new App();
 		const plugin = new AudioRecorderPlugin(app, MANIFEST);
 		const persistence = internalsOf<Record<string, unknown>>(plugin);
+
 		persistence.loadData = jest.fn().mockResolvedValue({
 			...PLAIN_TEXT_KEYS,
 		});
+
 		const saveData = jest.fn().mockRejectedValue(new Error('EACCES'));
 		persistence.saveData = saveData;
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
+
 		await startPlugin(plugin);
 		expect(keychainNotices()).toEqual([]);
 

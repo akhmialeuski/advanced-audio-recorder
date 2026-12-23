@@ -46,9 +46,11 @@ export async function loadPlugin(
 	const plugin = new AudioRecorderPlugin(app, MANIFEST);
 	const loadData = jest.fn().mockResolvedValue(stored);
 	const saveData = jest.fn().mockResolvedValue(undefined);
+
 	const persistence = plugin as unknown as Record<string, unknown>;
 	persistence.loadData = loadData;
 	persistence.saveData = saveData;
+
 	await startPlugin(plugin);
 	return { plugin, app, loadData, saveData };
 }
