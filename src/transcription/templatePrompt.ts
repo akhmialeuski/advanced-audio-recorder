@@ -179,6 +179,7 @@ export function readTemplateAnswer(
 	if (output.trim() === '') {
 		return undefined;
 	}
+
 	const only = names.length === 1 ? names[0] : undefined;
 	const parsed = parseJsonAnswer(output, 'object');
 	if (!parsed) {
@@ -191,6 +192,7 @@ export function readTemplateAnswer(
 			[only, parseJsonAnswer(output, 'array') ?? output.trim()],
 		]);
 	}
+
 	const answers = answersInObject(parsed, names);
 	// An object naming none of a shared call's parts, such as one wrapping
 	// them under a key of its own, breaks the contract as plain text does.

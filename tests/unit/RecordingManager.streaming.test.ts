@@ -141,11 +141,13 @@ describe('RecordingManager', () => {
 				expect.stringMatching(/-part1\.webm\.tmp$/),
 				expect.any(ArrayBuffer),
 			);
+
 			// ...that was finalized into a real part file...
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
 				expect.stringMatching(/-part1\.webm$/),
 			);
+
 			// ...and capture continued on a fresh recorder (stop + restart),
 			// so the next part starts with its own container header
 			expect(mockMediaRecorder.stop).toHaveBeenCalled();
@@ -927,10 +929,12 @@ describe('RecordingManager', () => {
 
 			// Shared log capturing recorder construction vs part writes
 			const callLog: string[] = [];
+
 			installMediaRecorderFactory(() => {
 				callLog.push('recorder-created');
 				return mockMediaRecorder;
 			});
+
 			jest.mocked(mockApp.vault.adapter.rename).mockImplementation(
 				(_from: string, path: string) => {
 					if (/-part1\.webm$/.test(path)) {

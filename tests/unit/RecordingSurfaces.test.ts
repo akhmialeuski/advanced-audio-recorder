@@ -9,16 +9,15 @@
 import { IDLE_SAVE_STATE } from 'src/recording/RecordingSaveQueue';
 import { RecordingStatus } from 'src/types';
 import {
-	RecordingSurfaces,
-	type RecordingSurfacesHost,
+	type RecordingSurfaces,
 	type StatusBarState,
 	statusBarSubject,
 } from 'src/ui/RecordingSurfaces';
 import { noticeInstances, noticeMessages } from '../mocks/obsidian';
 import { useMobilePlatform } from '../helpers/platform';
 import { makePlaybackState } from '../helpers/playbackHarness';
+import { createRecordingSurfaces } from '../helpers/recordingSurfaces';
 import { savingState } from '../helpers/saveStateFixtures';
-import { defaultSettings } from '../helpers/settingsFixtures';
 
 const { Idle, Recording, Paused, Saving, Interrupted } = RecordingStatus;
 
@@ -125,71 +124,9 @@ describe('the one thing the status bar shows', () => {
 	});
 });
 
-/** The surfaces of a plugin that is loaded until the test says otherwise. */
-function createSut(): {
-	surfaces: RecordingSurfaces;
-	bar: HTMLElement;
-	buttons: HTMLElement[];
-	onRecordingStateChange: jest.Mock;
-	/** Marks the plugin unloaded and runs what it was asked to release. */
-	unload: () => void;
-} {
-	const bar = createDiv();
-	const buttons: HTMLElement[] = [];
-	const releases: (() => void)[] = [];
-	const onRecordingStateChange = jest.fn();
-	let unloaded = false;
-	const host: RecordingSurfacesHost = {
-		plugin: {
-			addRibbonIcon: () => {
-				const button = createDiv();
-				buttons.push(button);
-				return button;
-			},
-			addStatusBarItem: () => bar,
-			registerInterval: (id) => {
-				window.clearInterval(id);
-				return id;
-			},
-		},
-		pluginName: 'Recorder',
-		isUnloaded: () => unloaded,
-		releaseOnUnload: (release) => {
-			releases.push(release);
-		},
-		getSettings: defaultSettings,
-		recorder: () => {
-			throw new Error('No button was pressed');
-		},
-		quickNote: () => ({
-			toggle: () => Promise.resolve(),
-			liveStats: () => null,
-			getStatus: () => Idle,
-		}),
-		openMarkerModal: jest.fn(),
-		onBannerAnchorChange: jest.fn(),
-		onRecordingStateChange,
-	};
-	const surfaces = new RecordingSurfaces(host);
-	surfaces.addRecorderButton();
-	surfaces.addStatusBar();
-	return {
-		surfaces,
-		bar,
-		buttons,
-		onRecordingStateChange,
-		unload: () => {
-			unloaded = true;
-			releases.forEach((release) => {
-				release();
-			});
-		},
-	};
-}
-
 describe('the surfaces of the recorder', () => {
 	it('fall back to the transcription before the one that was cleared', () => {
-		const { surfaces, bar } = createSut();
+		const { surfaces, bar } = createRecordingSurfaces();
 		const first = surfaces.backgroundProgress();
 		const second = surfaces.backgroundProgress();
 		first.show(FIRST.progress, FIRST.restore);
@@ -201,7 +138,7 @@ describe('the surfaces of the recorder', () => {
 	});
 
 	it('keep the transcription shown when a job is cleared twice', () => {
-		const { surfaces, bar } = createSut();
+		const { surfaces, bar } = createRecordingSurfaces();
 		const first = surfaces.backgroundProgress();
 		first.show(FIRST.progress, FIRST.restore);
 		const second = surfaces.backgroundProgress();
@@ -214,7 +151,7 @@ describe('the surfaces of the recorder', () => {
 	});
 
 	it('show the playback that started during a recording once it ends', () => {
-		const { surfaces, bar } = createSut();
+		const { surfaces, bar } = createRecordingSurfaces();
 		surfaces.showRecording(Recording);
 		const recording = bar.innerHTML;
 
@@ -226,7 +163,7 @@ describe('the surfaces of the recorder', () => {
 	});
 
 	it('tell the panels of the capture and of its saves', () => {
-		const { surfaces, onRecordingStateChange } = createSut();
+		const { surfaces, onRecordingStateChange } = createRecordingSurfaces();
 
 		surfaces.showRecording(Recording);
 		surfaces.showSaves(SAVES);
@@ -235,7 +172,7 @@ describe('the surfaces of the recorder', () => {
 	});
 
 	it('register the quick note button once, however often it is offered', () => {
-		const { surfaces, buttons } = createSut();
+		const { surfaces, buttons } = createRecordingSurfaces();
 		surfaces.offerQuickNote(false);
 		expect(buttons).toHaveLength(1);
 
@@ -282,7 +219,7 @@ describe('the surfaces once the plugin is gone', () => {
 	])('show nothing of $name', ({ report }) => {
 		useMobilePlatform();
 		const { surfaces, bar, buttons, onRecordingStateChange, unload } =
-			createSut();
+			createRecordingSurfaces();
 		unload();
 		const before = [bar, ...buttons].map((el) => el.outerHTML);
 
@@ -295,7 +232,7 @@ describe('the surfaces once the plugin is gone', () => {
 
 	it('take the notice of a quick note with them', () => {
 		useMobilePlatform();
-		const { surfaces, unload } = createSut();
+		const { surfaces, unload } = createRecordingSurfaces();
 		surfaces.showQuickNote(Recording, undefined);
 		expect(noticeMessages()).toEqual([
 			'Quick note: recording. Run the command again to stop.',

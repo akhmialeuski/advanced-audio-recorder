@@ -33,10 +33,12 @@ export function transcriptionRunCost(
 		served: string,
 	): ReturnType<typeof resolveEnginePricing> =>
 		resolveEnginePricing(engineId, served, features);
+
 	const reported = usages.filter((usage) => usage !== undefined);
 	const servedBy = new Set(reported.map((usage) => usage.model ?? model));
 	// A run that reported nothing still has the price of an engine that is free.
 	const models = servedBy.size > 0 ? [...servedBy] : [model];
+
 	let total: number | null = null;
 	for (const served of models) {
 		const pricing = pricingOf(served) ?? pricingOf(model);
@@ -51,5 +53,6 @@ export function transcriptionRunCost(
 		);
 		total = cost === null ? total : (total ?? 0) + cost;
 	}
+
 	return total;
 }

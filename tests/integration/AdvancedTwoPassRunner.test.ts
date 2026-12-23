@@ -12,10 +12,10 @@ import {
 	AdvancedTwoPassRunner,
 	advancedSkipNotice,
 	type AdvancedTwoPassInput,
-	type PassResult,
-	type TranscribePass,
 } from 'src/transcription/advanced/AdvancedTwoPassRunner';
 import { generateContext } from 'src/transcription/advanced/contextPipeline';
+import type { PassResult } from 'src/transcription/partRunner';
+import type { PassPlan } from 'src/transcription/runPasses';
 import { TranscriptionCancelledError } from 'src/transcription/runCancellation';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Transcript } from 'src/transcription/TranscriptTypes';
@@ -53,21 +53,35 @@ function usableContext(): Awaited<ReturnType<typeof generateContext>> {
 	};
 }
 
-/** A run told the recording switches between Polish and Ukrainian. */
-const POLISH_AND_UKRAINIAN: AdvancedTwoPassInput['transcribeOptions'] = {
-	diarize: false,
-	wordTimestamps: false,
-	language: 'pl',
-	languages: ['pl', 'uk'],
+/**
+ * A run told the recording switches between Polish and Ukrainian, on an engine
+ * that writes each as spoken.
+ */
+const POLISH_AND_UKRAINIAN: Pick<
+	AdvancedTwoPassInput,
+	'settings' | 'transcribeOptions'
+> = {
+	settings: mergeSettings({
+		transcriptionAdvancedSettingsEnabled: true,
+		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
+	}),
+	transcribeOptions: {
+		diarize: false,
+		wordTimestamps: false,
+		language: 'pl',
+		languages: ['pl', 'uk'],
+	},
 };
 
 /**
  * A second pass of comparable length that came back in `language`.
  * @param language - The language the pass reports
  */
-function secondPassIn(language: string): TranscribePass {
-	return async (_options, passResults) => {
-		passResults.push({
+function secondPassIn(
+	language: string,
+): AdvancedTwoPassInput['transcribePass'] {
+	return async ({ results }) => {
+		results.push({
 			offsetSeconds: 0,
 			transcript: transcriptOf(
 				'a second pass of comparable length here',
@@ -103,19 +117,20 @@ function partsTagged(...languages: string[]): PassResult[] {
  * A second pass that came back as the given parts.
  * @param parts - The parts the pass returns
  */
-function secondPassOf(parts: PassResult[]): TranscribePass {
-	return async (_options, passResults) => {
-		passResults.push(...parts);
+function secondPassOf(
+	parts: PassResult[],
+): AdvancedTwoPassInput['transcribePass'] {
+	return async ({ results }) => {
+		results.push(...parts);
 	};
 }
 
 function createSut(
 	overrides: Partial<AdvancedTwoPassInput> = {},
-	passBehaviour: TranscribePass = async (
-		_options,
-		passResults: PassResult[],
-	) => {
-		passResults.push({
+	passBehaviour: AdvancedTwoPassInput['transcribePass'] = async ({
+		results,
+	}) => {
+		results.push({
 			offsetSeconds: 0,
 			transcript: transcriptOf('a second pass of comparable length here'),
 		});
@@ -134,7 +149,7 @@ function createSut(
 		sourcePath: 'rec.webm',
 		secondPassResults,
 		progressBase: 0.4,
-		progressSpan: 0.4,
+		progressSpan: 0.3,
 		transcribePass: passBehaviour,
 		createLlm: () => ({
 			id: LLM_PROVIDER_IDS.OPENAI_COMPATIBLE,
@@ -177,23 +192,18 @@ describe('a second pass that is declined', () => {
 
 	it('declines when a part of the second pass did not come back', async () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
-		const { runner } = createSut(
-			{},
-			async (_o, passResults, passFailed) => {
-				passFailed.push({
-					label: '0:00-0:10',
-					message: 'rate limited',
-					startSeconds: 0,
-					endSeconds: 10,
-				});
-				passResults.push({
-					offsetSeconds: 0,
-					transcript: transcriptOf(
-						'a second pass of comparable length',
-					),
-				});
-			},
-		);
+		const { runner } = createSut({}, async ({ results, failed }) => {
+			failed.push({
+				label: '0:00-0:10',
+				message: 'rate limited',
+				startSeconds: 0,
+				endSeconds: 10,
+			});
+			results.push({
+				offsetSeconds: 0,
+				transcript: transcriptOf('a second pass of comparable length'),
+			});
+		});
 
 		const outcome = await runner.run();
 
@@ -205,8 +215,8 @@ describe('a second pass that is declined', () => {
 
 	it('declines when the second pass came back too short to trust', async () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
-		const { runner } = createSut({}, async (_o, passResults) => {
-			passResults.push({
+		const { runner } = createSut({}, async ({ results }) => {
+			results.push({
 				offsetSeconds: 0,
 				transcript: transcriptOf('short'),
 			});
@@ -240,7 +250,7 @@ describe('a second pass that is declined', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baseline: transcriptOf(
 					'a first pass of comparable length here now',
 					'pl',
@@ -257,13 +267,51 @@ describe('a second pass that is declined', () => {
 		});
 	});
 
+	it('holds an engine that settles on one listed language to the one it settled on', async () => {
+		// The flagship does not cover Ukrainian, so AssemblyAI writes the whole
+		// recording in one language. Another listed one is a wrong transcript.
+		mockGenerateContext.mockResolvedValue(usableContext());
+		const transcribePass = jest.fn(secondPassIn('en_us'));
+		const { runner } = createSut(
+			{
+				settings: mergeSettings({
+					transcriptionProvider:
+						TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+					assemblyAiModel: 'assemblyai-stt-3-7',
+				}),
+				transcribeOptions: {
+					diarize: false,
+					wordTimestamps: false,
+					language: 'uk',
+					languages: ['uk', 'en'],
+				},
+				baseline: transcriptOf(
+					'a first pass of comparable length here now',
+					'uk',
+				),
+			},
+			transcribePass,
+		);
+
+		const outcome = await runner.run();
+
+		expect(transcribePass.mock.calls[0]?.[0].options).toMatchObject({
+			language: 'uk',
+			languages: undefined,
+		});
+		expect(outcome).toEqual({
+			status: 'skipped',
+			reason: 'language-drift',
+		});
+	});
+
 	it('declines a several-language pass when one of its parts drifted out of the list', async () => {
 		// Each part is its own request, so the middle one can flip into
 		// English while the stitched pass still reads as Polish.
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baselineResults: partsTagged('pl', 'uk', 'pl'),
 			},
 			secondPassOf(partsTagged('pl', 'other', 'pl')),
@@ -283,7 +331,7 @@ describe('a second pass that is declined', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baselineResults: partsTagged('pl', 'other', 'uk'),
 			},
 			secondPassOf(partsTagged('pl', 'other', 'pl')),
@@ -368,7 +416,7 @@ describe('a second pass that is adopted', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baseline: transcriptOf(
 					'a first pass of comparable length here now',
 					'pl',
@@ -387,7 +435,7 @@ describe('a second pass that is adopted', () => {
 		// sentence is written in Ukrainian.
 		mockGenerateContext.mockResolvedValue(null);
 		const { runner } = createSut({
-			transcribeOptions: POLISH_AND_UKRAINIAN,
+			...POLISH_AND_UKRAINIAN,
 			baseline: transcriptOf('Добрий день, як справи сьогодні', 'uk'),
 		});
 
@@ -401,7 +449,7 @@ describe('a second pass that is adopted', () => {
 		// language of its own, would otherwise leave the agents guessing.
 		mockGenerateContext.mockResolvedValue(null);
 		const { runner } = createSut({
-			transcribeOptions: POLISH_AND_UKRAINIAN,
+			...POLISH_AND_UKRAINIAN,
 			baseline: {
 				segments: [{ start: 0, end: 10, text: 'Гэта па-беларуску.' }],
 				speakers: [],
@@ -415,28 +463,29 @@ describe('a second pass that is adopted', () => {
 
 	it('pins the second pass to the language the first pass detected', async () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
-		const transcribePass = jest.fn<
-			ReturnType<TranscribePass>,
-			Parameters<TranscribePass>
-		>(async (_options, passResults) => {
-			passResults.push({
-				offsetSeconds: 0,
-				transcript: transcriptOf(
-					'a second pass of comparable length here',
-				),
-			});
-		});
+		const transcribePass = jest.fn<Promise<void>, [PassPlan]>(
+			async ({ results }) => {
+				results.push({
+					offsetSeconds: 0,
+					transcript: transcriptOf(
+						'a second pass of comparable length here',
+					),
+				});
+			},
+		);
 		const { runner } = createSut({}, transcribePass);
 
 		await runner.run();
 
 		expect(transcribePass).toHaveBeenCalledWith(
-			expect.objectContaining({ language: 'ru' }),
-			expect.anything(),
-			expect.anything(),
-			0.4,
-			0.4,
-			'Second pass: transcribing',
+			expect.objectContaining({
+				options: expect.objectContaining({
+					language: 'ru',
+				}) as PassPlan['options'],
+				progressBase: 0.4,
+				progressSpan: 0.3,
+				verb: 'Second pass: transcribing',
+			}),
 		);
 	});
 });

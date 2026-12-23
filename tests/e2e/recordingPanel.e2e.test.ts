@@ -173,6 +173,7 @@ describe('settings changing under an open panel', () => {
 		const [file] = asMockVault(app.vault).seed([{ path: 'rec.webm' }]);
 		asMockWorkspace(app.workspace).seedActiveFile(file ?? null);
 		seedLeaves(app, [view.leaf]);
+
 		plugin.settings.transcriptionEnabled = false;
 		await view.refresh();
 		plugin.settings.transcriptionEnabled = true;

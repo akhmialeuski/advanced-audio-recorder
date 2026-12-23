@@ -249,31 +249,22 @@ function withUnlistedSegments(
 
 /**
  * Builds a session from the names of its segments.
- * @param segments - Every segment of the session, at least one
- * @returns The session, or null for none
+ * @param segments - Every segment of the session
+ * @returns The session the names agree on, or an empty list for no segments
  */
-function sessionFromNames(
-	segments: readonly FoundSegment[],
-): JournalSession | null {
-	const [first] = segments;
-	if (!first) {
-		return null;
-	}
-
-	const { sessionId, startedAt, device, container } = first.name;
-
-	return {
-		sessionId,
-		startedAt,
-		device,
+function sessionFromNames(segments: readonly FoundSegment[]): JournalSession[] {
+	return segments.slice(0, 1).map(({ name }) => ({
+		sessionId: name.sessionId,
+		startedAt: name.startedAt,
+		device: name.device,
 		orphaned: true,
 		captureMode: 'stream',
-		outputFormat: container ?? FORMAT_WAV,
-		recorderFormat: container ?? FORMAT_WEBM,
+		outputFormat: name.container ?? FORMAT_WAV,
+		recorderFormat: name.container ?? FORMAT_WEBM,
 		// Read only by a merge, which needs the journal to know there was one
 		bitrate: 0,
 		tracks: tracksFromNames(segments),
-	};
+	}));
 }
 
 /**
@@ -334,10 +325,11 @@ export function sessionsOnDisk(
 		}
 	}
 
-	const orphaned = [...found.values()].flatMap((segments) => {
-		const session = sessionFromNames(segments);
-		return session && mayOffer(journal, session, segments) ? [session] : [];
-	});
+	const orphaned = [...found.values()].flatMap((segments) =>
+		sessionFromNames(segments).filter((session) =>
+			mayOffer(journal, session, segments),
+		),
+	);
 
 	return { offered, orphaned, withheld };
 }

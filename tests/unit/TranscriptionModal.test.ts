@@ -1353,6 +1353,7 @@ describe('TranscriptionModal running the job', () => {
 			const { modal, internals } = openRunnable();
 			const started = internals.startRun(true);
 			internals.minimize();
+
 			return {
 				modal,
 				internals,

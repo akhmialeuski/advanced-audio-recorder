@@ -8,8 +8,19 @@
  * @module transcription/providers/assemblyAiLanguages
  */
 
-import { isAssemblyAiUniversal2 } from '../dictionaryBias';
 import { primaryLanguage } from './languageCodes';
+
+/** Model-id fragment naming the AssemblyAI model with the smaller budget. */
+export const ASSEMBLYAI_UNIVERSAL_2 = 'universal-2';
+
+/**
+ * Whether an AssemblyAI model id names Universal-2, whose limits, languages
+ * and prices differ from the flagship's.
+ * @param model - An AssemblyAI model id
+ */
+export function isAssemblyAiUniversal2(model: string): boolean {
+	return model.trim().toLowerCase().includes(ASSEMBLYAI_UNIVERSAL_2);
+}
 
 /** The regional codes the endpoint knows, by their usual spelling. */
 const REGIONAL_CODES: ReadonlyMap<string, string> = new Map([
@@ -40,13 +51,22 @@ function assemblyAiCode(code: string): string {
 	);
 }
 
+/** The languages of a list of codes, each once and without its region. */
+function withoutRegions(codes: readonly string[]): string[] {
+	return [...new Set(codes.map(primaryLanguage))];
+}
+
 /**
  * Whether the model can switch between these languages. Universal-2 does so
  * only between English and one other.
  * @param model - The model the settings select
- * @param languages - The languages, without their regions
+ * @param codes - The languages of the recording
  */
-function switchesBetween(model: string, languages: readonly string[]): boolean {
+export function assemblyAiSwitchesBetween(
+	model: string,
+	codes: readonly string[],
+): boolean {
+	const languages = withoutRegions(codes);
 	return isAssemblyAiUniversal2(model)
 		? languages.length === 2 && languages.includes('en')
 		: languages.every((language) => FLAGSHIP_LANGUAGES.has(language));
@@ -65,9 +85,9 @@ export function assemblyAiLanguageFields(
 	language: string | undefined,
 	languages: readonly string[] | undefined,
 ): Record<string, unknown> {
-	const expected = [...new Set((languages ?? []).map(primaryLanguage))];
+	const expected = withoutRegions(languages ?? []);
 	if (expected.length > 1) {
-		return switchesBetween(model, expected)
+		return assemblyAiSwitchesBetween(model, expected)
 			? { language_codes: expected }
 			: {
 					language_detection: true,

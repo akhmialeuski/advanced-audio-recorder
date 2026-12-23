@@ -27,9 +27,16 @@ type AnyFunction = (...args: never[]) => unknown;
 /** A class's instance, read off the prototype: a constructor may be private. */
 type Instance<T> = T extends { prototype: infer I } ? I : never;
 
-/** The exports the two share that are classes. */
+/**
+ * The exports the two share that are classes. A function has a prototype too,
+ * so it is told apart by being callable.
+ */
 type SharedClass = {
-	[K in Shared]: Double[K] extends { prototype: unknown } ? K : never;
+	[K in Shared]: Double[K] extends AnyFunction
+		? never
+		: Double[K] extends { prototype: unknown }
+			? K
+			: never;
 }[Shared];
 
 /** A type with the inside of its objects and callbacks forgotten. */

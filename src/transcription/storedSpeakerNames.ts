@@ -74,6 +74,7 @@ function applicableNames(
 	// Object.prototype members.
 	const names = emptyNameMap();
 	let droppedCollisions = false;
+
 	for (const entry of stored) {
 		if (!entry.name) {
 			continue;
@@ -88,6 +89,7 @@ function applicableNames(
 		}
 		names[entry.label] = entry.name;
 	}
+
 	return { names, droppedCollisions };
 }
 
@@ -169,6 +171,7 @@ export async function applyStoredSpeakerNames(
 			transcript.speakers,
 		);
 		const renamed = renameSpeakers(transcript, names);
+
 		if (run.wholeRecording) {
 			await sidecar.setSpeakers(
 				path,
@@ -176,6 +179,7 @@ export async function applyStoredSpeakerNames(
 				run.participants,
 			);
 		}
+
 		if (droppedCollisions) {
 			new Notice(
 				"A stored speaker name matched another speaker's label " +
@@ -189,6 +193,7 @@ export async function applyStoredSpeakerNames(
 					'check the assigned names.',
 			);
 		}
+
 		return renamed;
 	} catch (error) {
 		console.warn(

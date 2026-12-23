@@ -211,19 +211,23 @@ export class AutoChapterService {
 				);
 				return false;
 			}
+
 			const { lines } = resolved;
 			notify(`Generating chapters for ${file.name}...`);
+
 			// Guidance kept in a note is read now, so the note applies as it
 			// stands when generation starts.
 			const { settings, unread } = await readProfileNotes(
 				this.app,
 				given,
 			);
+
 			// The engine this job names, not the one post-processing points at:
 			// chapters are configured on a row of their own.
 			const vendorId = jobVendorId(settings, LlmJobId.AutoChapters);
 			const llm = this.createLlm(settings, vendorId);
 			const lastSegment = transcript?.segments.at(-1);
+
 			// Bound everything by the recording's REAL length. Prefer the
 			// in-memory transcript's own end; otherwise probe the audio's
 			// duration; only as a last resort use the last transcript line,
@@ -234,6 +238,7 @@ export class AutoChapterService {
 				(await this.probeDuration(file)) ??
 				lines[lines.length - 1]?.time ??
 				null;
+
 			// Keep chapters spread out and long enough: the prompt states this
 			// minimum and parseChapterResponse drops anything bunched closer.
 			const minGap = minChapterSecondsFor(durationSeconds);
@@ -246,6 +251,7 @@ export class AutoChapterService {
 					: lines
 							.map((line) => line.time)
 							.filter((time) => time <= durationSeconds);
+
 			// The prompt's language is the transcript's own when known (the
 			// in-memory run's detected language, else the JSON sidecar's).
 			// When neither carries one (note-derived lines, or a subtitle/text
@@ -258,6 +264,7 @@ export class AutoChapterService {
 			const language =
 				resolved.language ??
 				configuredLanguageHint(settings.transcriptionLanguage);
+
 			// The selected chapter profile steers how the recording is split;
 			// an empty selection appends no guidance and keeps the base prompt.
 			// It may name facts of the recording, filled in from what this
@@ -272,6 +279,7 @@ export class AutoChapterService {
 				durationSeconds,
 				language,
 			})(resolveChapterGuidance(settings));
+
 			// Guidance kept in a note that went missing or could not be read is
 			// the text last read from it, and the run says so instead of passing
 			// it off as current.
@@ -282,6 +290,7 @@ export class AutoChapterService {
 			if (lostSourceNotice) {
 				notify(lostSourceNotice);
 			}
+
 			const prompt = buildChapterPrompt(lines, {
 				...(language ? { language } : {}),
 				...(guidance ? { guidance } : {}),
@@ -298,6 +307,7 @@ export class AutoChapterService {
 				costSink: this.costSink,
 				signal,
 			});
+
 			const chapters = parseChapterResponse(
 				output,
 				durationSeconds,
@@ -310,6 +320,7 @@ export class AutoChapterService {
 				);
 				return false;
 			}
+
 			// Atomic read-modify-write: a bookmark added while the LLM was
 			// generating is merged into the result, not clobbered by it.
 			await this.markerStore.updateMarkers(file.path, (existing) =>

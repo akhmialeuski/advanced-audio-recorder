@@ -294,6 +294,7 @@ export default tseslint.config(
             'dist/**',
             'coverage/**',
             '.obsidian-cache/**',
+            '.stryker-tmp/**',
             'node_modules/**',
             '**/*.config.mjs',
             '.agent/**',

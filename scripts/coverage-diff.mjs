@@ -102,6 +102,7 @@ if (process.argv.includes('--update-baseline')) {
 		BASELINE_PATH,
 		`${JSON.stringify(baseline, null, '\t')}\n`,
 	);
+
 	console.log(
 		`Baseline updated: ${Object.keys(baseline.coverage.files).length} files, ` +
 			`${baseline.suite.tests} tests in ${baseline.suite.suites} suites.`,
@@ -111,6 +112,7 @@ if (process.argv.includes('--update-baseline')) {
 		kept,
 		`Raise the coverage back. A loss that is right is recorded by editing that number in ${BASELINE_PATH}, with the reason in the commit message.`,
 	);
+
 	process.exit(kept.length > 0 ? 1 : 0);
 }
 

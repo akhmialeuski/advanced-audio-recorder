@@ -27,7 +27,6 @@ import {
 	removeTemporaryArtifacts,
 	resolveUniquePathInDirectory,
 } from '../audio/RecordingFileManager';
-import { PLUGIN_LOG_PREFIX } from '../constants';
 import { concatArrayBuffers } from '../utils/buffers';
 import { directoryOf, fileNameOf } from '../utils/paths';
 import { delay } from '../utils/TimeUtils';
@@ -47,8 +46,23 @@ const RENAME_RETRY_MS = 200;
 /** The end of a temporary file's name, with the tag of its device. */
 const ASSEMBLY_NAME = /-aar(?<device>[0-9a-z]{8})-saving(?:_\d+)*\.tmp$/;
 
-/** The files being written by this window right now. */
-const inProgress = new Set<string>();
+/** Where a window keeps the names of the files it is writing. */
+const IN_PROGRESS: unique symbol = Symbol.for(
+	'advanced-audio-recorder.assemblies',
+);
+
+/**
+ * The files being written by this window right now, by any load of the plugin:
+ * one that was turned off or updated still finishes the save it had begun, and
+ * the next one must not take that file for a leftover. Kept on the window, so
+ * it is gone exactly when a file is abandoned, with a crash or a restart.
+ */
+const inProgress = ((window as Window & { [IN_PROGRESS]?: Set<string> })[
+	IN_PROGRESS
+] ??= new Set<string>());
+
+/** What the console says of a temporary file that stays. */
+const REMOVAL_FAILED = 'Failed to remove an unfinished recording file';
 
 /**
  * A file that could not be written, for a caller that has another way to make
@@ -113,15 +127,18 @@ async function appendPieces(
 	let written = 0;
 	let gathered: ArrayBuffer[] = [];
 	let gatheredBytes = 0;
+
 	const flush = async (): Promise<void> => {
 		const [first] = gathered;
 		if (first === undefined) {
 			return;
 		}
+
 		const bytes =
 			gathered.length === 1 ? first : concatArrayBuffers(gathered).buffer;
 		gathered = [];
 		gatheredBytes = 0;
+
 		try {
 			// The first write makes the file, so nothing is ever added to one
 			// that was already there.
@@ -133,16 +150,25 @@ async function appendPieces(
 		}
 		written += bytes.byteLength;
 	};
+
 	for await (const piece of pieces) {
 		if (piece.byteLength === 0) {
 			continue;
 		}
+
+		if (piece.byteLength >= APPEND_BYTES) {
+			// Large enough to be written by itself. Joined with what waits, a
+			// WAV header at the least, it would be held twice.
+			await flush();
+		}
+
 		gathered.push(piece);
 		gatheredBytes += piece.byteLength;
 		if (gatheredBytes >= APPEND_BYTES) {
 			await flush();
 		}
 	}
+
 	await flush();
 	return written;
 }
@@ -193,12 +219,14 @@ export async function writeAssembledFile(
 		`${fileNameOf(path)}-aar${device}-saving.tmp`,
 		app,
 	);
+
 	inProgress.add(temporary);
 	try {
 		const written = await appendPieces(app, temporary, pieces);
 		if (written === 0) {
 			return false;
 		}
+
 		const size = (await app.vault.adapter.stat(temporary))?.size;
 		if (size !== written) {
 			throw new AssembledFileError(
@@ -206,33 +234,18 @@ export async function writeAssembledFile(
 				`${String(written)} bytes were written and ${String(size ?? 0)} are on disk`,
 			);
 		}
+
 		await renameIntoPlace(app, temporary, path);
 		return true;
 	} catch (error) {
-		await dropTemporaryFile(app, temporary);
+		// Not there yet when the first write failed. What stays is removed at
+		// the next launch.
+		if (await app.vault.adapter.exists(temporary).catch(() => true)) {
+			await removeTemporaryArtifacts([temporary], REMOVAL_FAILED, app);
+		}
 		throw error;
 	} finally {
 		inProgress.delete(temporary);
-	}
-}
-
-/**
- * Removes the temporary file of a write that failed. Best-effort: what stays
- * is removed at the next launch.
- * @param app - Obsidian App instance
- * @param path - The temporary file, which may not exist yet
- */
-async function dropTemporaryFile(app: App, path: string): Promise<void> {
-	try {
-		if (await app.vault.adapter.exists(path)) {
-			await app.vault.adapter.remove(path);
-		}
-	} catch (error) {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} Failed to remove an unfinished recording file:`,
-			path,
-			error,
-		);
 	}
 }
 
@@ -262,7 +275,7 @@ export async function removeAbandonedAssemblies(
 	});
 	await removeTemporaryArtifacts(
 		abandoned.map((file) => file.path),
-		'Failed to remove an unfinished recording file',
+		REMOVAL_FAILED,
 		app,
 	);
 }

@@ -720,6 +720,7 @@ describe('AudioRecorderSettingTab', () => {
 			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
 			const desc = el(templateVariablesRow(), SETTING.description);
 			tab.hide();
+
 			jest.useFakeTimers();
 			void tab.setControlValue(
 				'profile.chapterPrompt.body#a',
@@ -3756,6 +3757,16 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		expect(
 			Array.from(dropdown.options).map((option) => option.value),
 		).toContain('aiff');
+	});
+
+	it('stores the format the user picks', async () => {
+		const { dropdown } = formatRow();
+
+		dropdown.value = 'ogg';
+		dropdown.dispatchEvent(new Event('change'));
+		await tick();
+
+		expect(mockSettings.recordingFormat).toBe('ogg');
 	});
 
 	it('offers only the bitrates the format and rate reach', () => {
