@@ -24,6 +24,18 @@ fs.mkdirSync(process.env.XDG_DATA_HOME, { recursive: true });
 const FAILURES = path.join(ROOT, 'smoke-failures');
 
 /**
+ * Keeps what the window showed when a check or a hook failed.
+ * @param title - What failed
+ */
+async function keepScreenshot(title: string): Promise<void> {
+	fs.mkdirSync(FAILURES, { recursive: true });
+	const name = `${browser.getObsidianVersion()} ${title}`;
+	await browser.saveScreenshot(
+		path.join(FAILURES, `${name.replace(/[^\w.]+/g, '-')}.png`),
+	);
+}
+
+/**
  * The versions to run in: the oldest the manifest promises, on the oldest
  * Electron that still opens it, and the newest public one. A person who never
  * reinstalls Obsidian has a new app on an old Electron, so both ends matter.
@@ -60,13 +72,15 @@ export const config: WebdriverIO.Config = {
 	mochaOpts: { ui: 'bdd', timeout: 120_000 },
 	logLevel: 'error',
 	afterTest: async (test, _context, { passed }) => {
-		if (passed) {
-			return;
+		if (!passed) {
+			await keepScreenshot(test.title);
 		}
-		fs.mkdirSync(FAILURES, { recursive: true });
-		const name = `${browser.getObsidianVersion()} ${test.title}`;
-		await browser.saveScreenshot(
-			path.join(FAILURES, `${name.replace(/[^\w.]+/g, '-')}.png`),
-		);
+	},
+	// The hooks start the app and record, so most of what a new Obsidian
+	// breaks fails in one of them, and afterTest hears nothing of it.
+	afterHook: async (hook, _context, { passed }) => {
+		if (!passed) {
+			await keepScreenshot(hook.title);
+		}
 	},
 };

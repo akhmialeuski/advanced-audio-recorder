@@ -581,15 +581,24 @@ describe('RecordingSidecarStore', () => {
 		});
 	});
 
+	/** A store that has saved one marker of `rec.wav`. */
+	async function storedMarker(): Promise<
+		ReturnType<typeof makeApp> & { store: RecordingSidecarStore }
+	> {
+		const made = makeApp();
+		const store = new RecordingSidecarStore(made.app);
+		await store.setMarkers('rec.wav', [marker('a', 1)]);
+
+		return { ...made, store };
+	}
+
 	describe('a trash that refuses the sidecar', () => {
 		beforeEach(() => {
 			jest.spyOn(console, 'warn').mockImplementation();
 		});
 
 		it('tells the user the sidecar of a deleted recording stayed', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 
 			await store.handleDelete('rec.wav');
@@ -603,9 +612,7 @@ describe('RecordingSidecarStore', () => {
 		// Sync removes both files at once, and the vault reports them one by
 		// one: the index lists the sidecar the disk has already lost.
 		it('says nothing about a sidecar that is gone from the disk already', async () => {
-			const { app } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, store } = await storedMarker();
 			refuseTrash(app);
 			jest.spyOn(app.vault.adapter, 'exists').mockResolvedValue(false);
 
@@ -656,9 +663,7 @@ describe('RecordingSidecarStore', () => {
 
 		// What the user cleared must not come back on the next start.
 		it('empties the file of a cleared document where it is', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 
 			await store.setMarkers('rec.wav', []);
@@ -667,15 +672,15 @@ describe('RecordingSidecarStore', () => {
 			await expect(
 				new RecordingSidecarStore(app).getMarkers('rec.wav'),
 			).resolves.toEqual([]);
+			// Obsidian has said that the file stayed, see tests/smoke/trash.smoke.ts
+			expect(noticeMessages()).toEqual([]);
 		});
 
 		// The document taken for one with no file behind it would find the
 		// file that stayed, take it for one sync had delivered, and bring back
 		// what the user cleared along with the next change.
 		it('goes on saving into the file that stayed', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 			await store.setMarkers('rec.wav', []);
 
@@ -688,32 +693,32 @@ describe('RecordingSidecarStore', () => {
 		});
 
 		it('says once that an emptied file stayed, however often it is emptied', async () => {
-			const { app } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
-			refuseTrash(app);
+			const { app, store } = await storedMarker();
+			jest.mocked(app.fileManager.trashFile).mockRejectedValue(
+				new Error('EBUSY'),
+			);
 
 			await store.setMarkers('rec.wav', []);
 			await store.setMarkers('rec.wav', []);
 
 			expect(noticeMessages()).toEqual([
-				'The emptied sidecar file stayed: rec.wav.markers.json could not be moved to the trash and is still in the vault.',
+				'The emptied sidecar file rec.wav.markers.json stayed: EBUSY',
 			]);
 		});
 	});
 
 	it('names an emptied file that can be neither trashed nor written', async () => {
 		jest.spyOn(console, 'warn').mockImplementation();
-		const { app } = makeApp();
-		const store = new RecordingSidecarStore(app);
-		await store.setMarkers('rec.wav', [marker('a', 1)]);
-		refuseTrash(app);
+		const { app, store } = await storedMarker();
+		jest.mocked(app.fileManager.trashFile).mockRejectedValue(
+			new Error('EBUSY'),
+		);
 		jest.mocked(app.vault.modify).mockRejectedValue(new Error('EBUSY'));
 
 		await store.setMarkers('rec.wav', []);
 
 		expect(noticeMessages()).toEqual([
-			expect.stringContaining('rec.wav.markers.json could not be moved'),
+			expect.stringContaining('rec.wav.markers.json stayed'),
 		]);
 	});
 

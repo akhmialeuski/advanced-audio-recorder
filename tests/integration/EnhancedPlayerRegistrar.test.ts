@@ -12,9 +12,10 @@
  * 2. Issue #39, "background media probe triggers a full note rebuild":
  *    a probe verdict must NEVER re-render a note. A not-yet-probed file
  *    renders inside a MediaEmbedShell that upgrades this one embed to the
- *    enhanced player in place; leaf.rebuildView() is reserved for the
- *    master toggle flip alone. These tests fail on the previous design,
- *    which upgraded probed files by rebuilding the embedding leaves.
+ *    enhanced player in place; leaf.rebuildView() is reserved for what
+ *    changes every embed at once: the master toggle, enabling the plugin
+ *    in a running app, and unloading it. These tests fail on the previous
+ *    design, which upgraded probed files by rebuilding the embedding leaves.
  */
 
 import {
@@ -147,6 +148,7 @@ function viewStub(
 function leafStub(parts: {
 	view: unknown;
 	rebuildView?: () => void;
+	isDeferred?: boolean;
 }): WorkspaceLeaf {
 	return partial<WorkspaceLeaf>(parts);
 }
@@ -205,7 +207,9 @@ function setup(
 	creator: (info: EmbedInfo, file: TFile, subpath: string) => unknown;
 	nativeCreator: jest.Mock;
 	settings: AudioRecorderSettings;
-	leaves: { preview: RebuildableLeaf; source: RebuildableLeaf };
+	leaves: Record<'preview' | 'source' | 'board', RebuildableLeaf>;
+	/** The open leaves by view type, for a case to replace. */
+	open: Record<string, WorkspaceLeaf[]>;
 	getLeaves: jest.Mock;
 	plugin: Plugin;
 	app: App;
@@ -234,7 +238,15 @@ function setup(
 		view: viewStub('source', 'other.md'),
 		rebuildView: jest.fn(),
 	});
-	const getLeaves = jest.fn(() => [previewLeaf, sourceLeaf]);
+	const boardLeaf = partial<RebuildableLeaf>({
+		view: {},
+		rebuildView: jest.fn(),
+	});
+	const open: Record<string, WorkspaceLeaf[]> = {
+		markdown: [previewLeaf, sourceLeaf],
+		canvas: [boardLeaf],
+	};
+	const getLeaves = jest.fn((type: string) => open[type] ?? []);
 
 	const app = createMockApp({
 		embedRegistry:
@@ -291,7 +303,8 @@ function setup(
 		creator,
 		nativeCreator,
 		settings,
-		leaves: { preview: previewLeaf, source: sourceLeaf },
+		leaves: { preview: previewLeaf, source: sourceLeaf, board: boardLeaf },
+		open,
 		getLeaves,
 		plugin,
 		app,
@@ -1195,12 +1208,12 @@ describe('EnhancedPlayerRegistrar without the internal embed registry', () => {
 	});
 });
 
-describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
+describe('EnhancedPlayerRegistrar rebuilding open views', () => {
 	it.each([
 		{ name: 'gives the embeds back', enabled: true, rebuilds: 1 },
 		{ name: 'never took them over', enabled: false, rebuilds: 0 },
 	])(
-		'rebuilds open notes $rebuilds times on unload when it $name',
+		'rebuilds open notes and boards $rebuilds times on unload when it $name',
 		({ enabled, rebuilds }) => {
 			// The players of an open note stay in it otherwise, with no
 			// stylesheet and nothing to drive them.
@@ -1210,6 +1223,7 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 
 			expect(leaves.source.rebuildView).toHaveBeenCalledTimes(rebuilds);
 			expect(leaves.preview.rebuildView).toHaveBeenCalledTimes(rebuilds);
+			expect(leaves.board.rebuildView).toHaveBeenCalledTimes(rebuilds);
 		},
 	);
 
@@ -1217,28 +1231,39 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 		{ when: 'enabled in a running app', layoutReady: true, rebuilds: 1 },
 		{ when: 'loaded at startup', layoutReady: false, rebuilds: 0 },
 	])(
-		'rebuilds open notes $rebuilds times when $when',
+		'rebuilds open notes and boards $rebuilds times when $when',
 		async ({ layoutReady, rebuilds }) => {
 			const { leaves } = setup(true, null, { layoutReady });
 
 			await pastDebounce(RERENDER_DEBOUNCE_MS);
 
 			expect(leaves.source.rebuildView).toHaveBeenCalledTimes(rebuilds);
+			expect(leaves.board.rebuildView).toHaveBeenCalledTimes(rebuilds);
 		},
 	);
+
+	it('leaves a background tab that was never shown unloaded', () => {
+		const { registrar, open } = setup(true);
+		const rebuildView = jest.fn();
+		open.canvas = [leafStub({ view: {}, rebuildView, isDeferred: true })];
+
+		registrar.dispose();
+
+		expect(rebuildView).not.toHaveBeenCalled();
+	});
 
 	it('re-renders a reading view that cannot be rebuilt outright', async () => {
 		// rebuildView is an internal API. Where it is missing, reading view
 		// still has to pick up the toggle without reopening the note.
 		const rerender = jest.fn();
-		const { registrar, settings, getLeaves } = setup(true);
-		getLeaves.mockReturnValue([
+		const { registrar, settings, open } = setup(true);
+		open.markdown = [
 			leafStub({
 				view: Object.assign(viewStub('preview'), {
 					previewMode: { rerender },
 				}),
 			}),
-		]);
+		];
 
 		settings.enhancedPlayerEnabled = false;
 		registrar.refresh();
@@ -1248,14 +1273,14 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 	});
 
 	it('leaves an editor it cannot rebuild alone rather than guessing', async () => {
-		const { registrar, settings, getLeaves } = setup(true);
+		const { registrar, settings, open } = setup(true);
 		const view = viewStub('source');
 		const rerender = jest.fn();
-		getLeaves.mockReturnValue([
+		open.markdown = [
 			leafStub({
 				view: Object.assign(view, { previewMode: { rerender } }),
 			}),
-		]);
+		];
 
 		settings.enhancedPlayerEnabled = false;
 		registrar.refresh();
@@ -1267,10 +1292,10 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 	it('skips a leaf that is not showing a note at all', async () => {
 		// The workspace can hand back a leaf whose view has been swapped out
 		// between the query and the rebuild.
-		const { registrar, settings, getLeaves } = setup(true);
-		getLeaves.mockReturnValue([
+		const { registrar, settings, open } = setup(true);
+		open.markdown = [
 			leafStub({ view: { getMode: (): string => 'preview' } }),
-		]);
+		];
 
 		settings.enhancedPlayerEnabled = false;
 
@@ -1287,8 +1312,8 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 			.spyOn(console, 'error')
 			.mockImplementation(() => undefined);
 		const good = jest.fn();
-		const { registrar, settings, getLeaves } = setup(true);
-		getLeaves.mockReturnValue([
+		const { registrar, settings, open } = setup(true);
+		open.markdown = [
 			leafStub({
 				view: viewStub('preview'),
 				rebuildView: jest.fn(() => {
@@ -1296,7 +1321,7 @@ describe('EnhancedPlayerRegistrar rebuilding open notes', () => {
 				}),
 			}),
 			leafStub({ view: viewStub('preview'), rebuildView: good }),
-		]);
+		];
 
 		settings.enhancedPlayerEnabled = false;
 		registrar.refresh();

@@ -28,7 +28,7 @@ import { errorMessage } from '../errors';
 import type { PlayerMarker } from '../markers/markerModel';
 import type { PartFailure } from '../transcription/partFailure';
 import { serializeMarkers } from '../markers/markerModel';
-import { moveToTrash } from '../obsidian/trash';
+import { FileNotTrashedError, moveToTrash } from '../obsidian/trash';
 import { mergeParticipantNames } from '../speakers/participantRoster';
 import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
 import { showNotice, type Notify } from '../utils/notify';
@@ -1192,11 +1192,14 @@ export class RecordingSidecarStore {
 			);
 
 			// Said before the write, because a file another program holds open
-			// can refuse both.
-			if (!this.reportedStuck.has(file.path)) {
+			// can refuse both. A refusal Obsidian has reported itself.
+			if (
+				!(error instanceof FileNotTrashedError) &&
+				!this.reportedStuck.has(file.path)
+			) {
 				this.reportedStuck.add(file.path);
 				this.notifyUser(
-					`The emptied sidecar file stayed: ${errorMessage(error)}`,
+					`The emptied sidecar file ${file.path} stayed: ${errorMessage(error)}`,
 				);
 			}
 

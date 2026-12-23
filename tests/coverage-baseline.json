@@ -501,7 +501,7 @@
 			},
 			"src/player/EnhancedPlayerRegistrar.ts": {
 				"statements": 98.92,
-				"branches": 95.58,
+				"branches": 95.65,
 				"functions": 97.56,
 				"lines": 98.92
 			},
@@ -1173,7 +1173,7 @@
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
 				"statements": 99.04,
-				"branches": 97.81,
+				"branches": 97.84,
 				"functions": 98.79,
 				"lines": 99.01
 			},
@@ -2369,8 +2369,8 @@
 	},
 	"suite": {
 		"suites": 449,
-		"tests": 10706,
-		"passed": 10706,
+		"tests": 10709,
+		"passed": 10709,
 		"failed": 0,
 		"todo": 0
 	}

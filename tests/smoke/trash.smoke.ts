@@ -16,13 +16,14 @@ const RECORDING = 'refused.webm';
 const TRASH = path.join(process.env.XDG_DATA_HOME!, 'Trash');
 
 /** The app from which a refused system trash leaves the file in the vault. */
-const REFUSES_SINCE = [1, 15, 1] as const;
+const REFUSES_SINCE = '1.15.1';
 
 /** Whether the app under test answers a refused trash with `false`. */
-function trashCanRefuse(): boolean {
-	const version = browser.getObsidianVersion().split('.').map(Number);
-	const differs = REFUSES_SINCE.findIndex((part, i) => part !== version[i]);
-	return differs < 0 || version[differs]! > REFUSES_SINCE[differs]!;
+async function trashCanRefuse(): Promise<boolean> {
+	return browser.executeObsidian(
+		({ obsidian }, since) => obsidian.requireApiVersion(since),
+		REFUSES_SINCE,
+	);
 }
 
 /** The texts of the notices on screen. */
@@ -39,13 +40,16 @@ describe('a recording the system trash refuses', () => {
 	before(async function () {
 		// Only on Linux can a check take the trash away: there it is a
 		// directory, which `wdio.conf.ts` gives the app one of its own for
-		if (process.platform !== 'linux' || !trashCanRefuse()) {
+		if (process.platform !== 'linux' || !(await trashCanRefuse())) {
 			this.skip();
 		}
+
 		await browser.reloadObsidian({ vault: 'tests/smoke/vault' });
+
 		// A file where the directory goes, so nothing can be put into it
 		fs.rmSync(TRASH, { recursive: true, force: true });
 		fs.writeFileSync(TRASH, '');
+
 		await browser.executeObsidian(
 			async ({ app }, recording, note) => {
 				await app.vault.createBinary(recording, new ArrayBuffer(8));

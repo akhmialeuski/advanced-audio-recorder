@@ -588,19 +588,28 @@ describe('the delete action', () => {
 	});
 
 	// Obsidian says it itself, see tests/smoke/trash.smoke.ts
-	it('leaves the notice of a refused trash to Obsidian', async () => {
-		const error = silenceConsole('error');
-		const { services } = createServices();
-		refuseTrash(services.app);
+	it.each([
+		{ id: COMMAND_IDS.deleteRecording, from: origin },
+		{
+			id: COMMAND_IDS.deleteRecordingAndLink,
+			from: RecordingOrigin.inNote(createFile('Meetings/standup.md')),
+		},
+	])(
+		'leaves the notice of a refused trash to Obsidian: $id',
+		async ({ id, from }) => {
+			const error = silenceConsole('error');
+			const { services } = createServices();
+			refuseTrash(services.app);
 
-		await runDelete(services);
+			await action(id).run({ file, services, origin: from });
 
-		expect(noticeMessages()).toEqual([]);
-		expect(error).toHaveBeenCalledWith(
-			`[AudioRecorder] Failed to delete ${file.path}:`,
-			expect.any(FileNotTrashedError),
-		);
-	});
+			expect(noticeMessages()).toEqual([]);
+			expect(error).toHaveBeenCalledWith(
+				`[AudioRecorder] Failed to delete ${file.path}:`,
+				expect.any(FileNotTrashedError),
+			);
+		},
+	);
 
 	it('fails the command line delete of a recording the trash refused', async () => {
 		const { services } = createServices();

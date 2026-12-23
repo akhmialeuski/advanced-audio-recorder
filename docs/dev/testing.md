@@ -535,6 +535,11 @@ offered for recovery, a recording the system trash refuses stays with its link a
 is reported once, and disabling and enabling the plugin changes the open
 note at once and leaves nothing behind.
 
+The check of a refused trash runs on Linux only, and is skipped in an app before
+1.15.1, `earliest` included, which never refuses. It breaks the trash in
+`.obsidian-cache/data`, the data directory the suite gives Obsidian instead of
+your own.
+
 The microphone is Chromium's fake one, which beeps once a second. It is a stereo
 device, and under voice processing its track says it is mono. The length of a
 recording is compared with the time that passed for that reason: every part of a

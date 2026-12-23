@@ -1,8 +1,8 @@
 /**
- * A timecode link clicked in a note, followed through the real components to
- * what the user sees: the registrar's own click handler, the AudioPlayer it
- * mounted for the recording's embed, and the registry publishing to the
- * status bar, all on one shared audio element.
+ * An embed's player driven through the plugin's own entry points, with the
+ * real registrar, the AudioPlayer it mounted for the recording's embed and the
+ * registry publishing to the status bar, all on one shared audio element: a
+ * timecode link clicked in a note, and the plugin turned off while it plays.
  *
  * The registrar's own suite mocks the player and stubs the registry's seek,
  * and the playback-sync suite seeks the registry directly, so neither proves
@@ -15,7 +15,7 @@
  * @jest-environment jsdom
  */
 
-import type { App, Component, TFile } from 'obsidian';
+import type { App, Component, TFile, WorkspaceLeaf } from 'obsidian';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
 import type { EmbedInfo } from 'src/obsidian/embedRegistry';
 import type { MediaKindStore } from 'src/player/MediaKindStore';
@@ -27,6 +27,7 @@ import { partial } from '../helpers/doubles';
 import { at } from '../helpers/assertions';
 import { mountLiveEditor, rangeOf } from '../helpers/liveEditor';
 import {
+	type ControllableAudio,
 	installSharedAudio,
 	makeMarkerStore,
 	makePlayerContainer,
@@ -45,6 +46,13 @@ interface Sut {
 	snapshot: () => PlaybackControlsState | null;
 	/** The note the links are written in. */
 	note: TFile;
+	/** The element every player of the recording shares. */
+	audio: ControllableAudio;
+	/** The positions stored for recordings, by path. */
+	positions: ReadonlyMap<string, number>;
+	registrar: EnhancedPlayerRegistrar;
+	/** How often the view of the note was built again. */
+	rebuildView: jest.Mock;
 }
 
 /** Teardown for whatever a case installed, drained after each. */
@@ -61,11 +69,18 @@ afterEach(() => {
  * Registers the real registrar over a vault holding the recording, mounts the
  * player its embed creator builds for it, and parks playback at the start of
  * a ten-minute file.
- * @returns The player's container, the status-bar reader and the note
+ * @returns What a case drives and reads
  */
 async function mountedEmbed(): Promise<Sut> {
 	const shared = installSharedAudio();
 	cleanups.push(shared.restore);
+	const store = makeMarkerStore();
+	// Building the view again unloads what was embedded in it
+	const rebuildView = jest.fn(() => {
+		player.unload();
+	});
+	const leaf = partial<WorkspaceLeaf>({ rebuildView });
+
 	const recording = fileAt(RECORDING);
 	const note = fileAt('note.md');
 	const embedByExtension: Record<string, unknown> = { mp4: jest.fn() };
@@ -85,7 +100,10 @@ async function mountedEmbed(): Promise<Sut> {
 		},
 		workspace: {
 			getActiveFile: () => note,
-			getLeavesOfType: () => [],
+			// The plugin loads with the app, before any note is shown
+			layoutReady: false,
+			getLeavesOfType: (type: string) =>
+				type === 'markdown' ? [leaf] : [],
 			iterateAllLeaves: jest.fn(),
 		},
 	}).app;
@@ -114,7 +132,7 @@ async function mountedEmbed(): Promise<Sut> {
 			enhancedPlayerEnabled: true,
 			playerShowWaveform: false,
 		}),
-		makeMarkerStore(),
+		store,
 		// Probed as audio in an earlier session, so the embed creator builds
 		// the enhanced player at once instead of probing the file.
 		partial<MediaKindStore>({
@@ -140,16 +158,26 @@ async function mountedEmbed(): Promise<Sut> {
 		info: EmbedInfo,
 		file: TFile,
 		subpath: string,
-	) => { load(): void };
-	create(
+	) => { load(): void; unload(): void };
+	const player = create(
 		partial<EmbedInfo>({ containerEl: container, sourcePath: 'note.md' }),
 		recording,
 		'',
-	).load();
+	);
+	player.load();
 	await tick();
 	shared.audio.setReady(1);
 	shared.audio.setDuration(600);
-	return { container, snapshot: () => latest, note };
+
+	return {
+		container,
+		snapshot: () => latest,
+		note,
+		audio: shared.audio,
+		positions: store.positions,
+		registrar,
+		rebuildView,
+	};
 }
 
 /**
@@ -219,5 +247,28 @@ describe('a timecode link clicked in a note', () => {
 		expect(snapshot()).toEqual(
 			expect.objectContaining({ currentTime: 50, duration: 600 }),
 		);
+	});
+});
+
+describe('the plugin turned off while a recording plays', () => {
+	// The note is built again while the registry still knows the playback, or
+	// the player on its way out has no position to save.
+	it('keeps the position the recording was at', async () => {
+		const { audio, positions, registrar, rebuildView } =
+			await mountedEmbed();
+		// A browser reports a pause in a later task, not inside pause(). The
+		// shared double reports it at once, which saves the position in any
+		// order.
+		jest.mocked(audio.pause).mockImplementation(() => {
+			setTimeout(() => audio.dispatchEvent(new Event('pause')), 0);
+		});
+
+		await audio.play();
+		audio.currentTime = 40;
+		registrar.dispose();
+		await tick();
+
+		expect(rebuildView).toHaveBeenCalledTimes(1);
+		expect(positions.get(RECORDING)).toBe(40);
 	});
 });
