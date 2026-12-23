@@ -208,13 +208,16 @@ export class RecordingSaveQueue {
 		if (this.abandoned) {
 			return ABANDONED_SAVE_MESSAGE;
 		}
+
 		const { app, journal, debugLogger, getWorkerClient } = this.deps;
 		const status = snapshot.interrupted
 			? RecordingStatus.Interrupted
 			: RecordingStatus.Saving;
 		this.running = { status, progress: undefined, recording };
+
 		const writeQueue = new TrackWriteQueue(app, this.settings, journal);
 		writeQueue.beginSession(snapshot.session);
+
 		const finalizer = new RecordingFinalizer(
 			app,
 			this.settings,
@@ -228,22 +231,26 @@ export class RecordingSaveQueue {
 			getWorkerClient,
 		);
 		finalizer.beginSession(snapshot.session);
+
 		try {
 			finalizer.reportProgress(0, 'Saving...');
 			const finalized = await finalizer.saveRecording(
 				snapshot.targets,
 				snapshot.insertionContext,
 			);
+
 			const result: RecordingSaveResult = {
 				...finalized,
 				durationSeconds: snapshot.durationSeconds,
 			};
+
 			// Persisted before the hook, so they are on disk when a post-save
 			// action (opening the player, for one) reads the sidecar
 			await this.deps.markers.persistMarkers(
 				snapshot.markerDrafts,
 				result,
 			);
+
 			if (result.audioPaths.length > 0) {
 				// A hook failure must never fail the save it follows
 				try {
@@ -255,12 +262,14 @@ export class RecordingSaveQueue {
 					);
 				}
 			}
+
 			// The session finalized cleanly, so the journal has nothing more
 			// to say about it. A segment that could not be removed had its own
 			// Notice, and the next launch finds it by name and offers it with
 			// a note that its recording may be saved already
 			journal.endSession(snapshot.session.sessionId);
 			await journal.flush();
+
 			finalizer.reportProgress(100, 'Saved');
 			return null;
 		} catch (error) {

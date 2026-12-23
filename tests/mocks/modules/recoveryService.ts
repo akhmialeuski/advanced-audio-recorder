@@ -5,7 +5,11 @@
  */
 
 export const collectRecoverableSessions = jest.fn().mockResolvedValue([]);
-export const recoverSession = jest
+export const recoverSession = jest.fn().mockResolvedValue({
+	recoveredPaths: [],
+	failedTracks: [],
+	remaining: null,
+});
+export const discardSession = jest
 	.fn()
-	.mockResolvedValue({ recoveredPaths: [], failedTracks: [] });
-export const discardSession = jest.fn().mockResolvedValue([]);
+	.mockResolvedValue({ failedPaths: [], remaining: null });
