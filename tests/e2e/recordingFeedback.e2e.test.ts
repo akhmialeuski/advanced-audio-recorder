@@ -489,10 +489,12 @@ describe('the mobile recording banner', () => {
 		const { saveData } = await loadPlugin();
 		setPlatform({ isMobile: true, isMobileApp: true });
 		reportStatus(RecordingStatus.Recording);
+
 		const log = jest
 			.spyOn(console, 'error')
 			.mockImplementation(() => undefined);
 		saveData.mockRejectedValueOnce(new Error('disk full'));
+
 		const banner = el(document.body, BANNER.root);
 		banner.setPointerCapture = jest.fn();
 		banner.getBoundingClientRect = jest.fn(

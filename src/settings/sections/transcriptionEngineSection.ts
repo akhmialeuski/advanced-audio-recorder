@@ -24,6 +24,7 @@ export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
 	const unavailableHint = unavailable
 		? ' Local whisper.cpp is not available on this device; pick a cloud engine to transcribe here.'
 		: '';
+
 	addText(ctx, {
 		name: 'whisper.cpp binary path',
 		desc: `Absolute path to the whisper.cpp executable.${unavailableHint}`,
@@ -31,6 +32,7 @@ export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
 		set: (v) => (ctx.settings.localWhisperBinaryPath = v),
 		disabled: unavailable,
 	});
+
 	addText(ctx, {
 		name: 'Model path',
 		desc: `Absolute path to a GGML model file (.bin). Download one of: ${LOCAL_WHISPER_MODEL_NAMES.join(', ')} (names ending in .en are English-only).`,
@@ -42,6 +44,7 @@ export function renderLocalWhisperSettings(ctx: SettingsSectionContext): void {
 		set: (v) => (ctx.settings.localWhisperModelPath = v),
 		disabled: unavailable,
 	});
+
 	addText(ctx, {
 		name: 'Extra arguments',
 		desc: 'Optional extra CLI arguments, space-separated.',
