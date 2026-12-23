@@ -286,12 +286,14 @@ export class AdvancedTwoPassRunner {
 			createdAt: new Date().toISOString(),
 			sourcePath: this.input.sourcePath,
 		});
+
 		if (
 			secondFailed.length > 0 ||
 			this.input.secondPassResults.length === 0
 		) {
 			return { status: 'skipped', reason: 'incomplete-second-pass' };
 		}
+
 		if (
 			!meetsLengthSafeguard(
 				plainText(baseline),
@@ -303,6 +305,7 @@ export class AdvancedTwoPassRunner {
 			// lost this much text is discarded in favour of the baseline.
 			return { status: 'skipped', reason: 'too-short' };
 		}
+
 		// The same guard on the other axis: a pass that answered in another
 		// language transcribed something the first pass did not, however long
 		// it came out, and the field asking for the language cannot prevent it
@@ -318,6 +321,7 @@ export class AdvancedTwoPassRunner {
 		) {
 			return { status: 'skipped', reason: 'language-drift' };
 		}
+
 		// Reached only with `secondFailed` empty, because the guard above turns
 		// any part this pass lost into a skip. So the adopted pass succeeded on
 		// every part, including any the first pass lost, and the

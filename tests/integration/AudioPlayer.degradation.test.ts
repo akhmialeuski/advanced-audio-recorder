@@ -209,6 +209,7 @@ describe('waiting for Obsidian to populate the embed', () => {
 		player.load();
 		jest.spyOn(internals(player), 'isEmbedLoaded').mockReturnValue(false);
 		const run = jest.fn();
+
 		internals(player).whenEmbedReady(run);
 
 		player.unload();
