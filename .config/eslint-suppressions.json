@@ -397,13 +397,13 @@
 	},
 	"src/settings/SettingsTab.ts": {
 		"complexity": {
-			"count": 4
+			"count": 2
 		},
 		"max-lines": {
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 4
+			"count": 3
 		}
 	},
 	"src/settings/apiKeySecrets.ts": {
