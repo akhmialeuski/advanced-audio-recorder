@@ -380,6 +380,7 @@ describe('the dialog after an answer that failed', () => {
 			outcome.mockResolvedValue({
 				recoveredPaths: [],
 				failedTracks: [],
+				mergeFailed: false,
 				failedPaths: [],
 				remaining: null,
 			});
