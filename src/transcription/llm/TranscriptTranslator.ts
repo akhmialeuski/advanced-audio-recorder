@@ -273,15 +273,18 @@ export class TranscriptTranslator {
 		if (answered.size === wanted.size) {
 			return answered;
 		}
+
 		this.warnMismatch(answered.size, wanted.size, true);
 		for (const [index, text] of await this.askOrGap(
 			indices.filter((index) => !answered.has(index)),
 		)) {
 			answered.set(index, text);
 		}
+
 		if (answered.size !== wanted.size) {
 			this.warnMismatch(answered.size, wanted.size, false);
 		}
+
 		return answered;
 	}
 
@@ -305,6 +308,10 @@ export class TranscriptTranslator {
 				throw error;
 			}
 
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} A translation call gave no lines.`,
+				error,
+			);
 			this.lastGap = error;
 			return new Map();
 		}
