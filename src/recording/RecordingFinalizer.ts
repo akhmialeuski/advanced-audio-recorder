@@ -36,12 +36,7 @@ import {
 	removeTemporaryArtifacts,
 	cleanupIntermediateFiles,
 } from '../audio/RecordingFileManager';
-import {
-	isOfflineOnlyFormat,
-	convertBlobToWavBuffer,
-	convertBlobToFormatBuffer,
-	mergeAudioTracks,
-} from '../audio/AudioFormatConverter';
+import { mergeAudioTracks } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { audioMimeForExtension } from '../audio/formatRegistry';
 import {
@@ -51,6 +46,7 @@ import {
 } from './mergeOutput';
 import { buildPartFileName } from './AudioSplitter';
 import { insertFileLinks } from './NoteInserter';
+import { encodeSegments } from './segmentEncoding';
 import type { TrackWriteQueue } from './TrackWriteQueue';
 import { SessionJournal } from './SessionJournal';
 
@@ -347,9 +343,54 @@ export class RecordingFinalizer {
 	}
 
 	/**
+	 * Saves the oldest finished part of a track that no file holds yet, as a
+	 * part file of its own. A part that fails stays first in line, and nothing
+	 * after it may be saved before it: the parts are numbered as they are
+	 * written, and have to follow the recording.
+	 * @param target - Recording target with a finished part waiting, whose
+	 *   chunks are all in segment files
+	 * @param reportProgress - Whether to emit save-progress status updates
+	 * @returns Path of the part file, or null when the part held no audio
+	 */
+	async saveNextStream(
+		target: RecordingTarget,
+		reportProgress: boolean = false,
+	): Promise<string | null> {
+		const session = this.requireSession();
+		const [stream] = target.unsavedStreams;
+		if (!stream) {
+			return null;
+		}
+
+		const filePath = await this.finalizeSegmentsToFile(
+			stream.segmentPaths,
+			buildPartFileName(
+				target.fileBaseName,
+				session.partSuffix,
+				target.partIndex + 1,
+				session.outputFormat,
+			),
+			reportProgress,
+		);
+
+		target.unsavedStreams.shift();
+		if (filePath) {
+			target.partIndex += 1;
+			target.partPaths.push(filePath);
+			this.journal.addPart(
+				session.sessionId,
+				target.fileBaseName,
+				filePath,
+				stream.endedAtMs,
+			);
+		}
+		return filePath;
+	}
+
+	/**
 	 * Finalizes one track into its final file(s) at session stop.
 	 * @param target - Recording target to finalize
-	 * @returns Paths of the created files
+	 * @returns Paths of the created files, without the part files
 	 */
 	private async finalizeTrackFiles(
 		target: RecordingTarget,
@@ -375,6 +416,12 @@ export class RecordingFinalizer {
 			return fileLinks;
 		}
 
+		await this.writeQueue.flushChunkBuffer(target);
+		while (target.unsavedStreams.length > 0) {
+			await this.saveNextStream(target, true);
+		}
+
+		// Named after the parts above, which move its number on
 		const fileName = this.buildTrackFileName(target, session.outputFormat);
 		const filePath = await this.finalizeMediaTrackToFile(
 			target,
@@ -388,21 +435,18 @@ export class RecordingFinalizer {
 	}
 
 	/**
-	 * Finalizes buffered MediaRecorder data of one track into a final
-	 * audio file: flushes the chunk buffer to segment files and hands
-	 * them to finalizeSegmentsToFile. Used at stop; part rotation
-	 * finalizes detached snapshots directly instead.
+	 * Finalizes the MediaRecorder data of one track that no part holds into a
+	 * final audio file, at stop. Its chunks are in segment files by then.
 	 * @param target - Recording target to finalize
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status updates
-	 * @returns Final file path, or null when no audio data is buffered
+	 * @returns Final file path, or null when no audio data was captured
 	 */
 	private async finalizeMediaTrackToFile(
 		target: RecordingTarget,
 		fileName: string,
 		reportProgress: boolean = false,
 	): Promise<string | null> {
-		await this.writeQueue.flushChunkBuffer(target);
 		const filePath = await this.finalizeSegmentsToFile(
 			target.segmentPaths,
 			fileName,
@@ -446,64 +490,26 @@ export class RecordingFinalizer {
 			return null;
 		}
 
-		const outputFormat = session.outputFormat;
 		const filePath = await resolveUniquePath(
 			fileName,
 			this.app,
 			this.settings,
 		);
 
-		if (outputFormat === FORMAT_WAV) {
+		const report = (percent: number, description: string): void => {
 			if (reportProgress) {
-				this.reportProgress(40, 'Assembling audio...');
+				this.reportProgress(percent, description);
 			}
-			const wavData = await convertBlobToWavBuffer(blob, {
-				workerClient: this.getWorkerClient(),
-			});
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, wavData);
-		} else if (isOfflineOnlyFormat(outputFormat, session.recorderFormat)) {
-			// Offline-only format: decode intermediate blob, re-encode to target
-			if (reportProgress) {
-				this.reportProgress(40, 'Encoding audio...');
-			}
-			// A rate change is logged where it is made. The intermediate is
-			// recorded at the device's rate, which the encoders here take.
-			const { data: outputData } = await convertBlobToFormatBuffer(
-				blob,
-				outputFormat,
-				session.bitrate,
-				(percent) => {
-					if (reportProgress) {
-						this.reportProgress(
-							40 + Math.round(percent * 0.2),
-							'Encoding audio...',
-						);
-					}
-				},
-				// The intermediate blob was recorded at the session
-				// bitrate, so a codec-matching remux preserves it
-				{ allowRemux: true, workerClient: this.getWorkerClient() },
-			);
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, outputData);
-		} else {
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(
-				filePath,
-				await blob.arrayBuffer(),
-			);
-		}
+		};
+		const data = await encodeSegments(blob, session, {
+			workerClient: this.getWorkerClient(),
+			report,
+		});
 
-		if (reportProgress) {
-			this.reportProgress(80, 'Cleaning up...');
-		}
+		report(60, 'Writing file...');
+		await this.app.vault.createBinary(filePath, data);
+
+		report(80, 'Cleaning up...');
 		await this.cleanupTemporarySegments(segmentPaths, () =>
 			removeTemporaryArtifacts(
 				segmentPaths,

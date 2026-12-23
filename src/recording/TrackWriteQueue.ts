@@ -10,7 +10,11 @@
 
 import { Notice } from 'obsidian';
 import type { App } from 'obsidian';
-import type { RecordingSessionConfig, RecordingTarget } from '../types';
+import type {
+	RecorderStream,
+	RecordingSessionConfig,
+	RecordingTarget,
+} from '../types';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import { PLUGIN_LOG_PREFIX, SEGMENT_FLUSH_INTERVAL_MS } from '../constants';
 import { concatArrayBuffers } from '../utils/buffers';
@@ -147,10 +151,12 @@ export class TrackWriteQueue {
 
 	/** Whether a track holds audio that should be on disk by now. */
 	private isFlushDue(target: RecordingTarget, paused: boolean): boolean {
-		if (
-			target.bufferedChunks.length === 0 &&
-			target.pcmBuffers.length === 0
-		) {
+		const waiting =
+			target.pcmBuffers.length > 0 ||
+			[target, ...target.unsavedStreams].some(
+				({ bufferedChunks }) => bufferedChunks.length > 0,
+			);
+		if (!waiting) {
 			return false;
 		}
 		const since = this.flushedAt.get(target) ?? this.sessionBeganAt;
@@ -198,8 +204,10 @@ export class TrackWriteQueue {
 	}
 
 	/**
-	 * Flushes buffered MediaRecorder chunks of a target to a raw `.tmp`
-	 * segment file in the recorder container. Segments are byte
+	 * Flushes buffered MediaRecorder chunks of a target to raw `.tmp`
+	 * segment files in the recorder container, one per recorder stream. The
+	 * chunks a finished part could not write go first, so the journal lists
+	 * the segments in capture order. Segments are byte
 	 * fragments of one continuous recorder stream; the finalization
 	 * paths concatenate them back into a whole container before any
 	 * conversion, so a flush is valid at any point of the stream. On
@@ -211,18 +219,32 @@ export class TrackWriteQueue {
 	 * @param target - Recording target to flush
 	 */
 	async flushChunkBuffer(target: RecordingTarget): Promise<void> {
-		if (target.bufferedChunks.length === 0) {
-			return;
+		for (const stream of [...target.unsavedStreams, target]) {
+			if (stream.bufferedChunks.length > 0) {
+				await this.flushStream(target, stream);
+			}
 		}
+	}
+
+	/**
+	 * Writes the buffered chunks of one recorder stream to a segment file.
+	 * @param target - Recording target the stream belongs to
+	 * @param stream - The stream, with chunks buffered
+	 */
+	private async flushStream(
+		target: RecordingTarget,
+		stream: RecorderStream,
+	): Promise<void> {
 		const session = this.requireSession();
-		const combined = new Blob(target.bufferedChunks, {
+		const combined = new Blob(stream.bufferedChunks, {
 			type: session.recorderMimeType,
 		});
-		await this.writeSegment(target, session.recorderFormat, () =>
+
+		await this.writeSegment(target, stream, session.recorderFormat, () =>
 			combined.arrayBuffer(),
 		);
-		target.bufferedChunks = [];
-		target.bufferedBytes = 0;
+		stream.bufferedChunks = [];
+		stream.bufferedBytes = 0;
 	}
 
 	/**
@@ -234,7 +256,7 @@ export class TrackWriteQueue {
 		if (target.pcmBuffers.length === 0) {
 			return;
 		}
-		await this.writeSegment(target, null, () =>
+		await this.writeSegment(target, target, null, () =>
 			Promise.resolve(concatArrayBuffers(target.pcmBuffers).buffer),
 		);
 		target.pcmBuffers = [];
@@ -250,24 +272,35 @@ export class TrackWriteQueue {
 	 * and a sync client uploads each piece once instead of the whole recording
 	 * at every flush.
 	 * @param target - Recording target the audio belongs to
+	 * @param stream - The recorder stream it is a piece of
 	 * @param container - Container of the recorder stream, null for raw PCM
 	 * @param read - Reads the bytes to write
 	 */
 	private async writeSegment(
 		target: RecordingTarget,
+		stream: RecorderStream,
 		container: string | null,
 		read: () => Promise<ArrayBuffer>,
 	): Promise<void> {
 		const session = this.requireSession();
+
 		// Counted from the attempt, so a disk that refuses is asked again
 		// after the interval and not at every chunk
 		this.flushedAt.set(target, performance.now());
+
 		await ensureFolderExists(this.segmentDirectory, this.app);
 		const segmentPath = await resolveUniquePathInDirectory(
 			this.segmentDirectory,
-			segmentFileName(target, session, this.journal.device, container),
+			segmentFileName(
+				target,
+				stream,
+				session,
+				this.journal.device,
+				container,
+			),
 			this.app,
 		);
+
 		const bytes = await read();
 		try {
 			// Temporary segment: a plain adapter write skips
@@ -279,13 +312,15 @@ export class TrackWriteQueue {
 			await this.dropPartialSegment(segmentPath);
 			throw error;
 		}
-		target.segmentIndex += 1;
-		target.segmentPaths.push(segmentPath);
+
+		stream.segmentIndex += 1;
+		stream.segmentPaths.push(segmentPath);
 		this.journal.addSegment(
 			session.sessionId,
 			target.fileBaseName,
 			segmentPath,
 		);
+
 		// A successful flush ends the failure streak: re-arm the Notice
 		this.writeFailureNotified = false;
 	}

@@ -224,15 +224,38 @@ export interface RecordingNameContext {
 }
 
 /**
- * State for a single recording track (audio source).
+ * What one recorder stream has handed over and no file holds yet. Its header
+ * comes once, at its start, so two streams never go into one file.
  */
-export type RecordingTarget = {
-	fileBaseName: string;
-	sourceName: string;
+export interface RecorderStream {
+	/** Chunks not written to a segment yet. */
 	bufferedChunks: Blob[];
 	bufferedBytes: number;
+	/** Number of the last segment written. */
 	segmentIndex: number;
+	/** Segment files in capture order. */
 	segmentPaths: string[];
+}
+
+/** The stream of a part that has ended and is not saved yet. */
+export interface FinishedStream extends RecorderStream {
+	/** Session active time when the part ended, in milliseconds. */
+	readonly endedAtMs: number;
+}
+
+/**
+ * State for a single recording track (audio source). The stream of its own
+ * fields is the one being recorded now.
+ */
+export type RecordingTarget = RecorderStream & {
+	fileBaseName: string;
+	sourceName: string;
+	/**
+	 * Finished parts still to be saved, oldest first. Emptied at every part
+	 * boundary, unless a write or an encode fails: the part then waits here for
+	 * the next boundary or the stop.
+	 */
+	unsavedStreams: FinishedStream[];
 	pendingWrite: Promise<void>;
 	pcmBuffers: ArrayBuffer[];
 	pcmBufferedBytes: number;
