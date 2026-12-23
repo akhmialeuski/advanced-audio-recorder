@@ -75,14 +75,17 @@ describe('the name of a segment', () => {
 		expectForAll(parts, (part) => {
 			const session = createSession();
 			const device = deviceTag(part.deviceId);
+			const target = createTarget({
+				fileBaseName: part.fileBaseName,
+				segmentIndex: part.segmentIndex,
+				pcmSampleRate: part.sampleRate,
+				pcmChannels: part.channels,
+				pcmFormat: part.format,
+			});
+
 			const name = segmentFileName(
-				createTarget({
-					fileBaseName: part.fileBaseName,
-					segmentIndex: part.segmentIndex,
-					pcmSampleRate: part.sampleRate,
-					pcmChannels: part.channels,
-					pcmFormat: part.format,
-				}),
+				target,
+				target,
 				{
 					...session,
 					fileName: {
