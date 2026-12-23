@@ -12,6 +12,7 @@ import {
 	spliceSegments,
 	type RetrySidecar,
 } from 'src/transcription/retryFailedParts';
+import { CancellationSource } from 'src/utils/cancellation';
 import type { PartFailure } from 'src/transcription/partFailure';
 import type { TranscribeRunCost } from 'src/transcription/TranscriptionService';
 import type {
@@ -604,6 +605,15 @@ describe('the runner a top-up drives the service through', () => {
 		expect(run.mock.calls[0]?.[1]).toMatchObject({
 			skipPostProcessing: true,
 		});
+	});
+
+	it('runs on the cancellation it is given, so an unload ends it', async () => {
+		const { run, file, ranges } = runnerSut();
+		const { token } = new CancellationSource();
+
+		await serviceRunner({ run }, undefined, token)(file, ranges);
+
+		expect(run.mock.calls[0]?.[1]).toMatchObject({ token });
 	});
 
 	it('hands the sidecar through so recovered speakers keep their names', async () => {
