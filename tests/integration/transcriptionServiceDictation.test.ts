@@ -11,7 +11,7 @@
 import {
 	TranscriptionCancelledError,
 	TranscriptionService,
-	type DictationResult,
+	type DictationCharge,
 } from 'src/transcription/TranscriptionService';
 import { prepareAudio } from 'src/transcription/audioPrep';
 import { mergeSettings } from 'src/settings/settingsSerialization';
@@ -113,20 +113,35 @@ function dictation(
 	return { service, provider, createProvider, createLlm, complete };
 }
 
+/** What a dictation came to. */
+interface Dictated {
+	/** The text it returned. */
+	text: string;
+	/** The last charge it reported, which is the whole of it. */
+	charge: DictationCharge | undefined;
+}
+
 /**
  * Runs the dictation over a clip in memory.
  * @param run - The service to dictate through
  * @param cancel - Cancellation for the run, when the test cancels it
- * @returns What the run returned
+ * @returns The text and what was charged for it
  */
-function dictate(
+async function dictate(
 	run: Dictation,
 	cancel?: CancellationSource,
-): Promise<DictationResult> {
-	return run.service.dictate(
+): Promise<Dictated> {
+	const charges: DictationCharge[] = [];
+
+	const text = await run.service.dictate(
 		{ bytes: new ArrayBuffer(4), extension: 'webm' },
-		{ token: cancel?.token },
+		{
+			token: cancel?.token,
+			onCharge: (charge) => charges.push(charge),
+		},
 	);
+
+	return { text, charge: charges.at(-1) };
 }
 
 /**
@@ -176,7 +191,7 @@ describe('a long dictation', () => {
 
 		expect(run.provider.transcribe).toHaveBeenCalledTimes(2);
 		expect(result.text).toBe('first thought second thought');
-		expect(result.sentSeconds).toBe(300);
+		expect(result.charge?.sentSeconds).toBe(300);
 	});
 
 	it('is transcribed once even when the advanced two-pass mode is on', async () => {
@@ -207,6 +222,26 @@ describe('a long dictation', () => {
 	});
 });
 
+describe('what a dictation reports as charged', () => {
+	it('is nothing when every part was refused unbilled', async () => {
+		const run = dictation([
+			new Error('401 bad key'),
+			new Error('401 bad key'),
+		]);
+		const onCharge = jest.fn();
+
+		await expect(
+			run.service.dictate(
+				{ bytes: new ArrayBuffer(4), extension: 'webm' },
+				{ onCharge },
+			),
+		).rejects.toThrow('401 bad key');
+
+		expect(run.provider.transcribe).toHaveBeenCalledTimes(2);
+		expect(onCharge).not.toHaveBeenCalled();
+	});
+});
+
 describe("a dictation's inputs and its rewrite", () => {
 	it('is transcribed by the quick note transcription engine, not the one recordings use', async () => {
 		// A dictation and a recording are different jobs, and a vault may
@@ -223,8 +258,10 @@ describe("a dictation's inputs and its rewrite", () => {
 		expect(used).toMatchObject({
 			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 		});
-		expect(result.cost.engineId).toBe(TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM);
-		expect(result.settings.transcriptionProvider).toBe(
+		expect(result.charge?.cost.engineId).toBe(
+			TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		);
+		expect(result.charge?.settings.transcriptionProvider).toBe(
 			TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 		);
 	});
@@ -347,7 +384,7 @@ describe('a dictation rewritten in the transcription request', () => {
 	async function throughGemini(
 		settings: Partial<AudioRecorderSettings>,
 		structured: unknown,
-	): Promise<{ run: Dictation; result: DictationResult; sent: string[] }> {
+	): Promise<{ run: Dictation; result: Dictated; sent: string[] }> {
 		const run = dictation([heard('never sent')], settings);
 		run.createProvider.mockReturnValue(
 			new GeminiProvider({
