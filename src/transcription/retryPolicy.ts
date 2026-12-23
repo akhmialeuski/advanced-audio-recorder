@@ -6,7 +6,8 @@
  * Only a failure the classifier calls retryable is sent again. A timeout or a
  * dropped connection never is: `requestUrl` cannot stop a request, so it may
  * still be running and billed. A gateway that reports the timeout says the
- * same about the server behind it.
+ * same about the server behind it. A status read is the exception, because it is
+ * billed nothing: {@link readStatus} repeats it in place.
  *
  * One layer retries. The clients below renegotiate fields an endpoint refuses,
  * which is another status, and nothing above sends a failed call again.
@@ -26,12 +27,12 @@ import {
 	type CancellationToken,
 } from '../utils/cancellation';
 import { delay } from '../utils/TimeUtils';
-import { HttpError } from './httpClient';
+import { HttpError, NO_HTTP_STATUS } from './httpClient';
 
 /**
  * A gateway gave up waiting for the server behind it: 504, and Cloudflare's
- * 524. The classifier still calls both temporary, because a status read, which
- * is billed nothing, is safe to send again.
+ * 524. The classifier still calls both temporary, because {@link readStatus}
+ * may send its request again after them.
  */
 const GATEWAY_TIMEOUTS: ReadonlySet<number> = new Set([504, 524]);
 
@@ -124,6 +125,54 @@ export async function sendWithRetries<T>(
 			// A token with no signal is only noticed here.
 			throwIfCancelled(token);
 			observer?.onResume?.();
+		}
+	}
+}
+
+/** How long a status is read for. */
+export interface StatusReadOptions {
+	/** When the budget of the job runs out, as a timestamp. */
+	readonly deadline: number;
+	/** The pause after a failure that names none. */
+	readonly intervalMs: number;
+	/** The run's cancel, which also ends the pause. */
+	readonly signal: AbortSignal | undefined;
+}
+
+/**
+ * Reads the status of an upload or a job, again while the failure is one that
+ * passes.
+ *
+ * For a GET alone: it is billed nothing, so a timeout, of the client or of a
+ * gateway, is safe to repeat too. It is repeated here and not by
+ * {@link sendWithRetries}, which would upload the recording again, and on an
+ * engine that works as a job queue and bill a second one. Once the pause no
+ * longer fits the deadline, the failure leaves as one that is not retryable.
+ * @param read - Sends the GET once
+ * @param options - The deadline and what paces the reads
+ * @returns What the read answered
+ */
+export async function readStatus<T>(
+	read: () => Promise<T>,
+	{ deadline, intervalMs, signal }: StatusReadOptions,
+): Promise<T> {
+	for (;;) {
+		try {
+			return await read();
+		} catch (error) {
+			if (
+				!(error instanceof HttpError) ||
+				!(error.retryable || error.status === NO_HTTP_STATUS)
+			) {
+				throw error;
+			}
+
+			const waitMs = error.retryAfterMs ?? intervalMs;
+			if (Date.now() + waitMs > deadline) {
+				throw new HttpError(error.status, error.message);
+			}
+
+			await delay(waitMs, signal);
 		}
 	}
 }
