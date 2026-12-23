@@ -701,6 +701,24 @@ describe('a failure the run could try again', () => {
 		},
 		{ name: 'a provider outage', status: 503, body: '', retryable: true },
 		{ name: 'an internal error', status: 500, body: '', retryable: true },
+		{
+			name: 'the HTML page of a gateway',
+			status: 502,
+			body: '<html><body>Bad Gateway</body></html>',
+			retryable: true,
+		},
+		{
+			name: 'a request larger than the limit per minute',
+			status: 413,
+			body: '{"error":{"message":"Request too large for model on tokens per minute (TPM): Limit 12000, Requested 21044, please reduce your message size and try again. Need more tokens? Upgrade at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}',
+			retryable: false,
+		},
+		{
+			name: 'a refused request echoed with a transcript about rate limits',
+			status: 422,
+			body: '{"detail":[{"msg":"Field required","input":{"text":"we hit the rate limit"}}]}',
+			retryable: false,
+		},
 		{ name: 'a bad key', status: 401, body: '', retryable: false },
 		{ name: 'a forbidden key', status: 403, body: '', retryable: false },
 		{
@@ -728,6 +746,16 @@ describe('a failure the run could try again', () => {
 			expect((await failureFor(status, body)).retryable).toBe(retryable);
 		},
 	);
+
+	it("keeps the provider's advice for a request that is too large", async () => {
+		const failure = await failureFor(
+			413,
+			'{"error":{"message":"Request too large, please reduce your message size.","code":"rate_limit_exceeded"}}',
+		);
+
+		expect(failure.message).toContain('please reduce your message size');
+		expect(failure.message).not.toContain('Rate limit reached');
+	});
 
 	// A quota that ran out is a rate limit shaped like one and fixed by
 	// nothing a retry can do, so the billing branch wins over the 429.

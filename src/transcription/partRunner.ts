@@ -131,6 +131,7 @@ function estimatedSpan(part: PartRun): PartSpan | null {
 	) {
 		return null;
 	}
+
 	return {
 		durationSeconds: prepared.endSeconds - prepared.offsetSeconds,
 		isLast:
@@ -212,6 +213,7 @@ export async function runPart(part: PartRun): Promise<void> {
 	// Materialize this payload's bytes only now, so a multi-chunk job never
 	// holds more than one chunk's WAV in memory at a time.
 	const payload = payloadOf(prepared, await prepared.createData());
+
 	try {
 		const answer = await answerWithinPart(part, payload);
 		part.results.push(passResult(prepared, answer));
@@ -256,6 +258,7 @@ async function answerWithinPart(
 	if (!span || !firstFault) {
 		return fittedToPart(first, span);
 	}
+
 	console.warn(
 		`${PLUGIN_LOG_PREFIX} ${part.label || 'The audio'} came back ` +
 			'with timecodes that do not fit the part; sending it again.',
@@ -263,6 +266,7 @@ async function answerWithinPart(
 	if (first.usage) {
 		part.discardedUsage.push(first.usage);
 	}
+
 	const { answer, retryFailure } = await askAgain(part, payload, first);
 	const fault = judgePartTimeline(answer.segments, span);
 	if (fault) {
@@ -270,6 +274,7 @@ async function answerWithinPart(
 			retryFailure === undefined ? { firstFault } : { retryFailure };
 		part.failedParts.push(timelineFailure(part, span, fault, attempt));
 	}
+
 	return fittedToPart(answer, span);
 }
 
@@ -368,6 +373,7 @@ function passResult(
 async function runInPieces(part: PartRun): Promise<boolean> {
 	const name = part.label || 'The audio';
 	const pieces = part.prepared.subdivide?.() ?? [];
+
 	if (pieces.length === 0) {
 		// At the minimum subdividable length a further split would cost
 		// more requests than it saves, so stop here and let the part be
@@ -379,11 +385,13 @@ async function runInPieces(part: PartRun): Promise<boolean> {
 		);
 		return false;
 	}
+
 	console.debug(
 		`${PLUGIN_LOG_PREFIX} ${name} overran ` +
 			'the output token limit; retrying as ' +
 			`${String(pieces.length)} smaller pieces.`,
 	);
+
 	for (const piece of pieces) {
 		await runPart({
 			...part,
@@ -391,6 +399,7 @@ async function runInPieces(part: PartRun): Promise<boolean> {
 			label: partTimeLabel(piece),
 		});
 	}
+
 	return true;
 }
 
@@ -407,9 +416,11 @@ async function runInPieces(part: PartRun): Promise<boolean> {
 function recordFailure(part: PartRun, error: unknown): void {
 	const { label, prepared } = part;
 	const message = errorMessage(error);
+
 	if (!label) {
 		throw error;
 	}
+
 	// The bounds come from the payload rather than the label: a
 	// label is prose for the user, and asking for exactly this part
 	// again needs the numbers the plan produced.
