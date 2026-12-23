@@ -201,6 +201,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 		options?: LlmCompleteOptions,
 	): Promise<LlmCompletion> {
 		const fields = this.controls(options ?? {});
+
 		const attempt = async (param: OutputTokenParam): Promise<unknown> => {
 			const answer = await this.optional.send(fields, (optional) =>
 				this.request(
@@ -214,6 +215,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 			this.acceptedParam = param;
 			return answer;
 		};
+
 		// The remembered name leads and the other still follows a refusal, so
 		// an endpoint that changes under a live provider - a base URL repointed
 		// at another server between runs - renegotiates instead of failing on a
@@ -229,10 +231,12 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 					: OutputTokenParam.MaxTokens,
 			);
 		});
+
 		assertAnswerComplete(readOpenAiEnding(json), {
 			label: this.label,
 			maxTokens,
 		});
+
 		return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
 	}
 
@@ -326,10 +330,12 @@ export class AnthropicLlmProvider implements LlmProvider {
 					signal: options?.signal,
 				}),
 		);
+
 		assertAnswerComplete(readAnthropicEnding(json), {
 			label: this.label,
 			maxTokens,
 		});
+
 		return withUsage(
 			extractAnthropicText(json),
 			extractAnthropicUsage(json),
@@ -384,6 +390,7 @@ export class GeminiLlmProvider implements LlmProvider {
 			this.config.baseUrl,
 			this.config.model,
 		);
+
 		// Cleanup/summary is deterministic; on models that support a thinking
 		// budget, thinking would otherwise consume maxOutputTokens and truncate
 		// or empty the answer. The temperature travels with that decision,
@@ -393,6 +400,7 @@ export class GeminiLlmProvider implements LlmProvider {
 			this.config.model,
 			options?.temperature,
 		);
+
 		const json = await this.optional.send(
 			[...geminiOptionalFields(controls), ...geminiAnswerField(options)],
 			(optional) =>
@@ -418,10 +426,12 @@ export class GeminiLlmProvider implements LlmProvider {
 					signal: options?.signal,
 				}),
 		);
+
 		assertAnswerComplete(readGeminiEnding(json), {
 			label: this.label,
 			maxTokens,
 		});
+
 		return withUsage(extractGeminiText(json), extractGeminiUsage(json));
 	}
 }

@@ -40,13 +40,16 @@ import { at, defined } from '../helpers/assertions';
 import { completed } from '../helpers/llmDoubles';
 import { EngineLabel } from 'src/providers/providers';
 
+/** The longest answer the engine of these tests is set to write. */
+const ENGINE_MAX_TOKENS = 32000;
+
 /**
  * Settings the agents are priced against. Required by the pipeline: there is
  * no unaccounted path to an LLM call, so a test cannot exercise one either.
  */
 const RUN_SETTINGS = mergeSettings({
 	llmProvider: LLM_PROVIDER_IDS.GEMINI,
-	llmMaxTokens: 32000,
+	llmMaxTokens: ENGINE_MAX_TOKENS,
 });
 
 /** One recorded agent call made through the scripted provider. */
@@ -344,12 +347,34 @@ describe('generateContext', () => {
 			// so the limit is not sized for the short answer alone.
 			expect(call.options?.skipReasoning).toBe(true);
 			expect(call.maxTokens).toBeGreaterThan(DEFAULT_LLM_MAX_TOKENS);
+			expect(call.maxTokens).toBeLessThanOrEqual(ENGINE_MAX_TOKENS);
 		}
+
 		// The sentence builder receives the terms in ascending value order,
 		// so the most valuable token is listed last.
 		const sentenceCall = calls[calls.length - 1];
 		expect(sentenceCall?.user.trim().endsWith('Kubernetes')).toBe(true);
 	});
+
+	// The setting is how a user says that a server has less room.
+	it.each([
+		{ engineLimit: 1024, limits: [1024, 1024, 1024, 1024, 1024, 1024] },
+		{ engineLimit: 200, limits: [512, 512, 512, 512, 200, 300] },
+	])(
+		'asks for no more than an engine set to $engineLimit writes, but for the whole answer',
+		async ({ engineLimit, limits }) => {
+			const { llm, calls } = scriptedLlm(replies);
+
+			await generateContext(russianBaseline(), llm, {
+				settings: mergeSettings({
+					llmProvider: LLM_PROVIDER_IDS.GEMINI,
+					llmMaxTokens: engineLimit,
+				}),
+			});
+
+			expect(calls.map((call) => call.maxTokens)).toEqual(limits);
+		},
+	);
 
 	it('bills each agent one share, summing to the pre-run team line', async () => {
 		const { llm, calls } = scriptedLlm(replies);
