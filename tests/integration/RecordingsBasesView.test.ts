@@ -375,6 +375,15 @@ describe('opening from a row', () => {
 		expect(sut.app.workspace.getLeaf).not.toHaveBeenCalled();
 	});
 
+	it('opens nothing for a linked note that is gone', async () => {
+		const sut = await createSut({ links: { 'Note.md': { [A]: 1 } } });
+		jest.mocked(sut.app.vault.getFileByPath).mockReturnValue(null);
+
+		el(sut.el, RECORDINGS_BASE.note).click();
+
+		expect(sut.app.workspace.getLeaf).not.toHaveBeenCalled();
+	});
+
 	it('leaves a link Bases drew in a cell to itself', async () => {
 		const sut = await createSut();
 		const link = el(sut.el, RECORDINGS_BASE.property).createEl('a');
