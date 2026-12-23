@@ -140,25 +140,41 @@ export class TrackWriteQueue {
 	 * the others still record.
 	 * @param targets - The session's tracks
 	 * @param paused - Whether the capture is paused
+	 * @param endedOnly - Whether only streams that have ended may be written,
+	 *   because a file cut from a running one would not play on its own
 	 */
-	flushDue(targets: readonly RecordingTarget[], paused: boolean): void {
+	flushDue(
+		targets: readonly RecordingTarget[],
+		paused: boolean,
+		endedOnly: boolean,
+	): void {
 		for (const target of targets) {
-			if (this.isFlushDue(target, paused)) {
-				void this.enqueue(target, () => this.flushBuffers(target));
+			if (this.isFlushDue(target, paused, endedOnly)) {
+				void this.enqueue(target, () =>
+					endedOnly
+						? this.flushStreams(target, target.unsavedStreams)
+						: this.flushBuffers(target),
+				);
 			}
 		}
 	}
 
 	/** Whether a track holds audio that should be on disk by now. */
-	private isFlushDue(target: RecordingTarget, paused: boolean): boolean {
-		const waiting =
-			target.pcmBuffers.length > 0 ||
-			[target, ...target.unsavedStreams].some(
-				({ bufferedChunks }) => bufferedChunks.length > 0,
-			);
-		if (!waiting) {
+	private isFlushDue(
+		target: RecordingTarget,
+		paused: boolean,
+		endedOnly: boolean,
+	): boolean {
+		const running = endedOnly
+			? []
+			: [target.bufferedChunks, target.pcmBuffers];
+		const ended = target.unsavedStreams.map(
+			({ bufferedChunks }) => bufferedChunks,
+		);
+		if ([...running, ...ended].every((buffer) => buffer.length === 0)) {
 			return false;
 		}
+
 		const since = this.flushedAt.get(target) ?? this.sessionBeganAt;
 		return paused || performance.now() - since >= SEGMENT_FLUSH_INTERVAL_MS;
 	}
@@ -219,7 +235,19 @@ export class TrackWriteQueue {
 	 * @param target - Recording target to flush
 	 */
 	async flushChunkBuffer(target: RecordingTarget): Promise<void> {
-		for (const stream of [...target.unsavedStreams, target]) {
+		await this.flushStreams(target, [...target.unsavedStreams, target]);
+	}
+
+	/**
+	 * Writes out the recorder streams that hold chunks, in the order given.
+	 * @param target - Recording target the streams belong to
+	 * @param streams - The streams, oldest first
+	 */
+	private async flushStreams(
+		target: RecordingTarget,
+		streams: readonly RecorderStream[],
+	): Promise<void> {
+		for (const stream of streams) {
 			if (stream.bufferedChunks.length > 0) {
 				await this.flushStream(target, stream);
 			}
