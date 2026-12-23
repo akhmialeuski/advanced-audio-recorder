@@ -23,6 +23,7 @@ import { dedupeTerms } from '../dictionary';
 import {
 	authHeader,
 	HttpError,
+	NO_HTTP_STATUS,
 	requestJson,
 	trimTrailingSlash,
 	uploadTimeoutMs,
@@ -32,6 +33,7 @@ import {
 	assemblyAiLanguageFields,
 	isAssemblyAiUniversal2,
 } from './assemblyAiLanguages';
+import { readStatus } from '../retryPolicy';
 import { mapAssemblyAiResponse } from './assemblyAiResponse';
 import { ASSEMBLYAI_CAPABILITIES } from './capabilities';
 import { isRecord } from '../../utils/objects';
@@ -42,9 +44,6 @@ import type {
 	TranscribeOptions,
 	TranscriptionProvider,
 } from './TranscriptionProvider';
-
-/** Status used for failures that never reached an HTTP response. */
-const NO_HTTP_STATUS = 0;
 
 /** The job status that ends the wait with a transcript. */
 const STATUS_COMPLETED = 'completed';
@@ -236,47 +235,28 @@ export class AssemblyAiProvider implements TranscriptionProvider {
 
 	/**
 	 * Reads one resource of a queued job, waiting out a failure that passes.
-	 *
-	 * By now the job is billed, and the service answers a retryable failure
-	 * by calling {@link transcribe} again, which would upload the recording
-	 * and queue a second job beside the first. A GET is safe to repeat, so a
-	 * temporary refusal and a request that never reached an answer are both
-	 * read again here, after the pause the endpoint asked for or one poll
-	 * interval. Once the pause no longer fits the job's budget the failure
-	 * leaves as one that is not retryable.
+	 * By now the job is billed, so the failure must not reach the caller as
+	 * one worth sending the part again.
 	 * @param url - The job's own URL, or that of its sentences
 	 * @param deadline - When the job's budget runs out, as a timestamp
 	 * @param signal - The run's cancel, which also ends the pause
 	 * @returns The parsed body of the answer
 	 */
-	private async readJob(
+	private readJob(
 		url: string,
 		deadline: number,
 		signal: AbortSignal | undefined,
 	): Promise<unknown> {
-		for (;;) {
-			try {
-				return await requestJson<unknown>({
+		return readStatus(
+			() =>
+				requestJson<unknown>({
 					url,
 					method: 'GET',
 					headers: this.headers,
 					signal,
-				});
-			} catch (error) {
-				if (
-					!(error instanceof HttpError) ||
-					!(error.retryable || error.status === NO_HTTP_STATUS)
-				) {
-					throw error;
-				}
-				const waitMs =
-					error.retryAfterMs ?? ASSEMBLYAI_POLL_INTERVAL_MS;
-				if (Date.now() + waitMs > deadline) {
-					throw new HttpError(error.status, error.message);
-				}
-				await delay(waitMs, signal);
-			}
-		}
+				}),
+			{ deadline, intervalMs: ASSEMBLYAI_POLL_INTERVAL_MS, signal },
+		);
 	}
 
 	/**
