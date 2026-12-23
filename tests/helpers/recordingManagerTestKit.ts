@@ -267,6 +267,7 @@ export const makeMediaRecorderDouble = (
 	options: DesktopRecorderOptions = {},
 ): MockMediaRecorder => {
 	const { stopFiresImmediately = true, state, stop } = options;
+
 	const double: MockMediaRecorder = {
 		start: jest.fn(),
 		stop: stop ?? jest.fn(),
@@ -283,9 +284,11 @@ export const makeMediaRecorderDouble = (
 				})
 			: jest.fn(),
 	};
+
 	if (state !== undefined) {
 		double.state = state;
 	}
+
 	installMediaRecorder(double);
 	return double;
 };
@@ -596,12 +599,14 @@ export const installMultiTrackRecorders = (
 			}
 		}),
 	}));
+
 	let index = 0;
 	installMediaRecorderFactory(() => {
 		const recorder = recorders[index] ?? recorders[0];
 		index += 1;
 		return recorder;
 	});
+
 	const streams = jest.requireMock<{ getAudioStreams: jest.Mock }>(
 		'src/recording/AudioStreamHandler',
 	);
@@ -612,6 +617,7 @@ export const installMultiTrackRecorders = (
 		}),
 		trackOrder: [],
 	});
+
 	return recorders;
 };
 

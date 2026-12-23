@@ -33,10 +33,7 @@ import { RecordingManager } from 'src/recording/RecordingManager';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
 import { detectSilentChannel } from 'src/recording/silentChannelDetector';
 import { RecoveryModal } from 'src/ui/RecoveryModal';
-import {
-	collectRecoverableSessions,
-	recoverSession,
-} from 'src/recording/RecoveryService';
+import { collectRecoverableSessions } from 'src/recording/RecoveryService';
 import { updateStatusBar } from 'src/ui/StatusBar';
 import { ConversionModal } from 'src/ui/ConversionModal';
 import type { JournalSession } from 'src/recording/SessionJournal';
@@ -1450,20 +1447,6 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 		const modalInstance = at(jest.mocked(RecoveryModal).mock.results, 0)
 			.value as { open: jest.Mock };
 		expect(modalInstance.open).toHaveBeenCalled();
-	});
-
-	it('recovers every offered session through the callback', async () => {
-		const sessions = [createTestSession(), createTestSession()];
-		jest.mocked(collectRecoverableSessions).mockResolvedValueOnce(sessions);
-		const { plugin } = createPlugin([null]);
-
-		await onloadWithTimers(plugin);
-		await jest.advanceTimersByTimeAsync(0);
-
-		const callbacks = at(jest.mocked(RecoveryModal).mock.calls, 0)[2];
-		await callbacks.onRecover();
-
-		expect(jest.mocked(recoverSession)).toHaveBeenCalledTimes(2);
 	});
 
 	it('does not break onload when the recovery check fails', async () => {

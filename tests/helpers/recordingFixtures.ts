@@ -26,6 +26,7 @@ export function createTarget(
 		bufferedBytes: 0,
 		segmentIndex: 0,
 		segmentPaths: [],
+		unsavedStreams: [],
 		pendingWrite: Promise.resolve(),
 		pcmBuffers: [],
 		pcmBufferedBytes: 0,
