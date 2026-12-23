@@ -505,6 +505,25 @@ export class SessionJournal {
 	}
 
 	/**
+	 * Stores what recovery left of one session, or drops the session when it
+	 * left nothing. The other sessions stay as this instance knows them: read
+	 * from disk again, a read that fails would leave them out of the write.
+	 * @param session - The answered session, with the tracks it still has
+	 */
+	async settleSession(session: JournalSession): Promise<void> {
+		this.mutate((state) => {
+			state.sessions = state.sessions.filter(
+				(entry) => entry.sessionId !== session.sessionId,
+			);
+
+			if (session.tracks.length > 0) {
+				state.sessions.push(session);
+			}
+		});
+		await this.flush();
+	}
+
+	/**
 	 * Writes out what is not on disk yet, for the app closing.
 	 * @returns Settles once it is written, or null when nothing is pending
 	 */

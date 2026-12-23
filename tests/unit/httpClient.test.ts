@@ -711,6 +711,12 @@ describe('a failure the run could try again', () => {
 			body: '{"detail":[{"msg":"Field required","input":{"text":"we hit the rate limit"}}]}',
 			retryable: false,
 		},
+		{
+			name: 'a request larger than the limit that is refused as a rate limit',
+			status: 429,
+			body: '{"error":{"message":"Request too large for gpt-4o on tokens per min (TPM): Limit 30000, Requested 41000.","type":"tokens","code":"rate_limit_exceeded"}}',
+			retryable: false,
+		},
 		{ name: 'a bad key', status: 401, body: '', retryable: false },
 		{ name: 'a forbidden key', status: 403, body: '', retryable: false },
 		{
@@ -739,15 +745,41 @@ describe('a failure the run could try again', () => {
 		},
 	);
 
-	it("keeps the provider's advice for a request that is too large", async () => {
-		const failure = await failureFor(
-			413,
-			'{"error":{"message":"Request too large, please reduce your message size.","code":"rate_limit_exceeded"}}',
-		);
+	// An error page and an echoed request hold words of their own, however
+	// far down they stand.
+	it.each([
+		{ name: 'billing', words: 'See the Billing page' },
+		{ name: 'a quota', words: 'the sales quota for May' },
+		{ name: 'a region', words: 'the location is not supported by a beam' },
+	])(
+		'does not read $name out of an error page or an echo',
+		async ({ words }) => {
+			const body = `${'x'.repeat(600)} ${words}`;
 
-		expect(failure.message).toContain('please reduce your message size');
-		expect(failure.message).not.toContain('Rate limit reached');
-	});
+			const outage = await failureFor(503, body);
+			expect(outage.retryable).toBe(true);
+			expect(outage.message).toContain('server error');
+
+			const echo = await failureFor(422, body);
+			expect(echo.retryable).toBe(false);
+			expect(echo.message).not.toMatch(/quota or credit|your region/);
+		},
+	);
+
+	it.each([413, 429])(
+		"keeps the provider's advice for a request that is too large on a %i",
+		async (status) => {
+			const failure = await failureFor(
+				status,
+				'{"error":{"message":"Request too large, please reduce your message size.","code":"rate_limit_exceeded"}}',
+			);
+
+			expect(failure.message).toContain(
+				'please reduce your message size',
+			);
+			expect(failure.message).not.toContain('Rate limit reached');
+		},
+	);
 
 	// A quota that ran out is a rate limit shaped like one and fixed by
 	// nothing a retry can do, so the billing branch wins over the 429.
