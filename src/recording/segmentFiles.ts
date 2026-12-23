@@ -14,7 +14,11 @@
  */
 
 import { PCM_SAMPLE_BYTES, type PcmSampleFormat } from '../audio/pcm';
-import type { RecordingSessionConfig, RecordingTarget } from '../types';
+import type {
+	RecorderStream,
+	RecordingSessionConfig,
+	RecordingTarget,
+} from '../types';
 import { sessionTimestamp } from '../utils/ids';
 
 /** Characters of the device token a name carries. */
@@ -79,6 +83,7 @@ export function deviceTag(deviceId: string): string {
 /**
  * Names the next segment of a track.
  * @param target - The track, whose base name and PCM layout go in
+ * @param stream - The recorder stream the segment belongs to
  * @param session - The session it is recorded in
  * @param device - Tag of this device
  * @param container - Container of the recorder stream, null for raw PCM
@@ -86,6 +91,7 @@ export function deviceTag(deviceId: string): string {
  */
 export function segmentFileName(
 	target: RecordingTarget,
+	stream: RecorderStream,
 	session: RecordingSessionConfig,
 	device: string,
 	container: string | null,
@@ -94,7 +100,7 @@ export function segmentFileName(
 	const stem = `${target.fileBaseName}-aar${device}-${start}`;
 	// The number is taken only once the segment is written, so a flush that
 	// failed is tried again under the same one
-	const part = `part${String(target.segmentIndex + 1)}`;
+	const part = `part${String(stream.segmentIndex + 1)}`;
 	if (container !== null) {
 		return `${stem}-${part}.${container}.tmp`;
 	}
@@ -127,12 +133,14 @@ export function parseSegmentFileName(fileName: string): SegmentName | null {
 	if (!groups) {
 		return null;
 	}
+
 	const container = groups.container ?? null;
 	const pcm = pcmLayout(groups);
 	// A recorder stream names its container and raw PCM its layout, never both
 	if ((container === null) === (pcm === null)) {
 		return null;
 	}
+
 	const startedAt = parseInt(groups.start, 36);
 	return {
 		fileBaseName: groups.base,

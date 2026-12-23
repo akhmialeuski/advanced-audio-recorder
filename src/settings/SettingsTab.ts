@@ -2040,10 +2040,12 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		this.deviceRefreshGeneration++;
 		this.formatAvailabilityGeneration++;
 		void this.saveTextNow();
+
 		// A switch to a note that was never picked stored nothing, so the
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();
 		this.cleanupTestRecording();
+
 		const devices = audioDeviceApi();
 		if (devices && this.deviceChangeHandler) {
 			devices.removeEventListener(
@@ -2052,6 +2054,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			);
 		}
 		this.deviceChangeHandler = null;
+
 		// Obsidian's own teardown, which runs the cleanup every render row
 		// returned.
 		super.hide();
