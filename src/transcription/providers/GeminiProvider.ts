@@ -326,6 +326,7 @@ export class GeminiProvider implements TranscriptionProvider {
 		if (payload.clip) {
 			return this.transcribeClip(payload, payload.clip, options);
 		}
+
 		// Already in a container Gemini reads (see the capability's
 		// originalContainers), and only read here: the same payload is sent
 		// again when the service waits out a refusal.
@@ -339,6 +340,7 @@ export class GeminiProvider implements TranscriptionProvider {
 				},
 			});
 		}
+
 		const file = await this.upload(payload, options.signal);
 		try {
 			return await this.generate(payload, options, {
@@ -430,6 +432,7 @@ export class GeminiProvider implements TranscriptionProvider {
 			this.config.requestTimeoutMs,
 			signal,
 		);
+
 		try {
 			await waitUntilActive(
 				this.config.baseUrl,
@@ -442,6 +445,7 @@ export class GeminiProvider implements TranscriptionProvider {
 			await this.discard(file);
 			throw error;
 		}
+
 		return file;
 	}
 

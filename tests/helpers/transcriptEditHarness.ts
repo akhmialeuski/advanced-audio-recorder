@@ -292,6 +292,7 @@ export function createSut(options: SutOptions = {}): Sut {
 	const transcript = options.transcript ?? TRANSCRIPT;
 	const app = new App();
 	const mock = asMockApp(app);
+
 	mock.vault.seed([
 		{ path: AUDIO_PATH, data: new ArrayBuffer(8) },
 		{
@@ -304,8 +305,10 @@ export function createSut(options: SutOptions = {}): Sut {
 		},
 		{ path: SRT_PATH, content: 'original subtitles' },
 	]);
+
 	const audio = app.vault.getFileByPath(AUDIO_PATH);
 	const note = app.vault.getFileByPath(NOTE_PATH);
+
 	const editor = new FakeEditor(
 		`${renderedNote(transcript, options.inCallout)}${options.appended ?? ''}`,
 	);
@@ -316,6 +319,7 @@ export function createSut(options: SutOptions = {}): Sut {
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(
 		(path: string) => (path === 'rec.m4a' ? audio : null),
 	);
+
 	const sidecar = {
 		getTranscript: jest
 			.fn()
@@ -323,6 +327,7 @@ export function createSut(options: SutOptions = {}): Sut {
 		isSidecarCorrupt: jest.fn().mockReturnValue(options.corrupt ?? false),
 		addSpeakers: jest.fn().mockResolvedValue(undefined),
 	};
+
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
 		...options.settings,
@@ -332,12 +337,15 @@ export function createSut(options: SutOptions = {}): Sut {
 		getSettings: () => settings,
 		recordingSidecar: sidecar,
 	});
+
 	if (!note) {
 		throw new Error('The note was not seeded');
 	}
+
 	const probeDuration = jest
 		.fn()
 		.mockReturnValue(options.duration ?? Promise.resolve(60));
+
 	return { app, editor, note, sidecar, services, probeDuration };
 }
 

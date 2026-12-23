@@ -18,11 +18,7 @@ import {
 } from '../../constants';
 import { EngineLabel } from '../../providers/providers';
 import { delay } from '../../utils/TimeUtils';
-import {
-	ASSEMBLYAI_UNIVERSAL_2,
-	isAssemblyAiUniversal2,
-	termsWithinAssemblyAiKeyterms,
-} from '../dictionaryBias';
+import { termsWithinAssemblyAiKeyterms } from '../dictionaryBias';
 import { dedupeTerms } from '../dictionary';
 import {
 	authHeader,
@@ -32,7 +28,11 @@ import {
 	trimTrailingSlash,
 	uploadTimeoutMs,
 } from '../httpClient';
-import { assemblyAiLanguageFields } from './assemblyAiLanguages';
+import {
+	ASSEMBLYAI_UNIVERSAL_2,
+	assemblyAiLanguageFields,
+	isAssemblyAiUniversal2,
+} from './assemblyAiLanguages';
 import { mapAssemblyAiResponse } from './assemblyAiResponse';
 import { ASSEMBLYAI_CAPABILITIES } from './capabilities';
 import { isRecord } from '../../utils/objects';

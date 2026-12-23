@@ -401,6 +401,7 @@ export default class AudioRecorderPlugin extends Plugin {
 
 		this.settingTab = new AudioRecorderSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
+
 		const registry = new ActionRegistry(this, (targets, describe, run) => {
 			new ActionTargetModal(this.app, targets, describe, run).open();
 		});
@@ -413,6 +414,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// The desktop command line, where the app has one. Reports whether it
 		// registered, which is what the CLI-less platforms answer.
 		registerCliCommands(this, registry.cliCommands());
+
 		this.surfaces.addRecorderButton();
 		// After the recorder's own button, so the two sit side by side with
 		// the recorder first whenever quick notes are on.

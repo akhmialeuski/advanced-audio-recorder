@@ -148,8 +148,10 @@ export abstract class TranscriptLineModal<
 			this.renderEmptyState(prepared.refusal);
 			return;
 		}
+
 		this.renderFields(prepared.value);
 		this.renderKeptFiles(prepared.value);
+
 		this.renderActions(
 			{
 				text: this.text.action,

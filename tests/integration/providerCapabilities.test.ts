@@ -650,6 +650,14 @@ describe('a field naming several languages', () => {
 			hint: 'pl',
 		},
 		{
+			name: 'keeps two regions of one language a single-language request',
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3',
+			language: 'en-US, en-GB',
+			languages: undefined,
+			hint: 'en-US',
+		},
+		{
 			name: 'keeps a single code a single-language request',
 			id: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
 			language: 'pl',

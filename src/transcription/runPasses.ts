@@ -175,12 +175,14 @@ export function openLedger(
 	// retried): kept apart from `results` so it counts toward the cost
 	// without being mistaken for a successful part in the failure check.
 	const discardedUsage: TranscriptionUsage[] = [];
+
 	const engineId = settings.transcriptionProvider;
 	const asked = {
 		engineId,
 		model: selectedEngineModel(settings, engineId),
 		features: billed,
 	};
+
 	const runCost = (): TranscribeRunCost => {
 		const usages = [
 			...results.map((entry) => entry.usage),
@@ -193,6 +195,7 @@ export function openLedger(
 			usage: sumUsage(usages),
 		};
 	};
+
 	return {
 		context: {
 			payloads,

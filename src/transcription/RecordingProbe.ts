@@ -66,6 +66,7 @@ export class RecordingProbe {
 			this.durationSeconds = null;
 			this.bytes = null;
 		}
+
 		this.finished = true;
 		this.onFinished();
 	}

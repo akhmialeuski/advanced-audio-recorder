@@ -49,6 +49,7 @@ function createSut(notePath = 'Notes/meeting.md'): {
 	settings.transcriptDestination = 'note';
 	settings.llmPostProcessEnabled = false;
 	settings.profiles = [...settings.profiles, GERMAN, STALE, BY_HAND];
+
 	const draft = new RunDraft(
 		new App(),
 		() => settings,

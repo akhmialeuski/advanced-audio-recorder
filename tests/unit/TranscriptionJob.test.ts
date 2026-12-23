@@ -35,12 +35,14 @@ function createSut(showCosts = true): {
 	const end = deferred<TranscriptionRunOutcome>();
 	const transcriber = transcriberDouble();
 	transcriber.transcribe.mockReturnValue(end.promise);
+
 	const events = {
 		onRunningChange: jest.fn(),
 		onProgress: jest.fn(),
 		onElapsed: jest.fn(),
 		onCostSoFar: jest.fn(),
 	};
+
 	return {
 		job: new TranscriptionJob(transcriber, events),
 		request: {

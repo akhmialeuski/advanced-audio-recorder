@@ -362,6 +362,14 @@ export interface ProviderCapabilities {
 	 */
 	languageList: (model: string) => LanguageListSupport;
 	/**
+	 * Whether the engine writes each of the listed languages as spoken, rather
+	 * than settling on one of them. Only {@link LanguageListSupport.WhereCovered}
+	 * leaves that open.
+	 * @param model - The model the run uses
+	 * @param languages - The languages of the recording
+	 */
+	coversLanguages?: (model: string, languages: readonly string[]) => boolean;
+	/**
 	 * Whether one request can both hear the audio and rewrite what it heard
 	 * by an instruction (see {@link TranscribeOptions.rewrite}). True for an
 	 * engine that is itself a prompt-following model reading audio, which

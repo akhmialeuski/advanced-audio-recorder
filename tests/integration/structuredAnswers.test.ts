@@ -193,6 +193,29 @@ describe('a server that refuses the shape', () => {
 		},
 	);
 
+	it.each(['Failed to validate JSON', 'Failed to generate JSON'])(
+		'is asked with it again on the next call after one failed answer: %s',
+		async (message) => {
+			const sent = queueResponses([
+				{ status: 400, text: JSON.stringify({ error: { message } }) },
+				ANSWER,
+				ANSWER,
+			]);
+			const llm = client(LLM_PROVIDER_IDS.OPENAI_COMPATIBLE);
+
+			await askForSteps(llm);
+			await askForSteps(llm);
+
+			expect(
+				sent.map(
+					(param) =>
+						'response_format' in
+						jsonBody<Record<string, unknown>>(param),
+				),
+			).toEqual([true, false, true]);
+		},
+	);
+
 	it('keeps the reasoning effort Claude takes when only the format is refused', async () => {
 		const sent = queueResponses([
 			{

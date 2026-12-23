@@ -50,8 +50,10 @@ function startedPlayback(options: ControlledAudioOptions = {}): {
 	const registry = new AudioPlayerRegistry();
 	const listener = jest.fn<void, [PlaybackControlsState | null]>();
 	registry.subscribePlayback(listener);
+
 	const onDispose = jest.fn();
 	DetachedPlayback.start(registry, appStub(), fileStub(), 30, onDispose);
+
 	return {
 		harness,
 		registry,
