@@ -24,6 +24,7 @@ import { tokenUpperBound } from '../dictionaryBias';
 import { buildPostProcessPrompt, LlmTask } from '../llmPostProcess';
 import type { Transcript, TranscriptSegment } from '../TranscriptTypes';
 import { AnswerEnding } from '../answerEnding';
+import { HttpError } from '../httpClient';
 import type { LlmProvider } from './LlmProvider';
 import { LlmIncompleteAnswerError } from './llmResponse';
 import { runLlmStep, type LlmCallScope } from './llmStep';
@@ -140,6 +141,24 @@ function isRefusedOrInterrupted(
 }
 
 /**
+ * Whether a call failed on a refusal that passes, which stood after all the
+ * attempts the retry rule allows. A bad key, a spent account and a timeout of
+ * the client are no such refusal: every other call would meet them too.
+ * @param error - What the call threw
+ */
+function isPassingRefusal(error: unknown): error is HttpError {
+	return error instanceof HttpError && error.retryable;
+}
+
+/** What one call answered for the segments it was asked about. */
+interface ChunkAnswer {
+	/** The translated text of each segment the answer covered. */
+	readonly lines: Map<number, string>;
+	/** Whether asking again for the rest may help. */
+	readonly mayAskAgain: boolean;
+}
+
+/**
  * Translates one transcript through a language model.
  */
 export class TranscriptTranslator {
@@ -149,8 +168,8 @@ export class TranscriptTranslator {
 	/** What the chunks may wait for refusals between them all. */
 	private readonly retryBudget = new RetryBudget();
 
-	/** Why the last refused or interrupted call gave no lines, if one did. */
-	private lastGap: LlmIncompleteAnswerError | undefined;
+	/** Why the last call that gave no lines gave none, if one did. */
+	private lastGap: LlmIncompleteAnswerError | HttpError | undefined;
 
 	/**
 	 * @param request - The transcript, the provider, and how to account it
@@ -177,8 +196,8 @@ export class TranscriptTranslator {
 	 * transcript's language, the target, covers it. One left untranslated
 	 * keeps it, because its text is still in that language.
 	 * @returns The translated transcript and the language it is in
-	 * @throws {LlmIncompleteAnswerError} When the model refused or broke off
-	 *   and no segment was translated at all
+	 * @throws {LlmIncompleteAnswerError | HttpError} When the calls were
+	 *   refused or broken off and no segment was translated at all
 	 */
 	async translate(): Promise<TranslationResult> {
 		const translated = new Map<number, string>();
@@ -260,6 +279,9 @@ export class TranscriptTranslator {
 	 * came back with ninety-five of a hundred lines followed by a second that
 	 * came back with five left ninety-five segments untranslated that were
 	 * already translated.
+	 *
+	 * After a refusal that stood there is no second call: the retry rule has
+	 * sent the first one as often as it may.
 	 * @param indices - Segment indices to translate
 	 * @returns The translated text of each segment the answer covered
 	 */
@@ -269,16 +291,19 @@ export class TranscriptTranslator {
 		const wanted = new Set(indices);
 		// Extra lines are dropped by the wanted check, and a missing one
 		// leaves the count short; either way the run is not trustworthy.
-		const answered = await this.askOrGap(indices);
+		const { lines: answered, mayAskAgain } = await this.askOrGap(indices);
 		if (answered.size === wanted.size) {
 			return answered;
 		}
 
-		this.warnMismatch(answered.size, wanted.size, true);
-		for (const [index, text] of await this.askOrGap(
-			indices.filter((index) => !answered.has(index)),
-		)) {
-			answered.set(index, text);
+		if (mayAskAgain) {
+			this.warnMismatch(answered.size, wanted.size, true);
+			const { lines: rest } = await this.askOrGap(
+				indices.filter((index) => !answered.has(index)),
+			);
+			for (const [index, text] of rest) {
+				answered.set(index, text);
+			}
 		}
 
 		if (answered.size !== wanted.size) {
@@ -289,22 +314,22 @@ export class TranscriptTranslator {
 	}
 
 	/**
-	 * Asks for one run of segments, taking a refused or interrupted answer for
-	 * one that left every line out. Lines are matched by number, so such an
-	 * answer cannot pass for a whole one, and failing on it would throw away
-	 * the chunks already translated and billed. An answer cut at a limit stays
+	 * Asks for one run of segments, taking a refused or interrupted answer,
+	 * and a passing refusal of the service that stood, for one that left every
+	 * line out. Lines are matched by number, so such an answer cannot pass for
+	 * a whole one, and failing on it would throw away the chunks already
+	 * translated and billed. An answer cut at a limit stays
 	 * an error, because every chunk would be cut the same way and the message
 	 * says how to raise it.
 	 * @param indices - Segment indices to translate
-	 * @returns The translated text of each segment the answer covered
+	 * @returns The lines it answered, and whether to ask for the rest
 	 */
-	private async askOrGap(
-		indices: readonly number[],
-	): Promise<Map<number, string>> {
+	private async askOrGap(indices: readonly number[]): Promise<ChunkAnswer> {
 		try {
-			return await this.askFor(indices);
+			return { lines: await this.askFor(indices), mayAskAgain: true };
 		} catch (error) {
-			if (!isRefusedOrInterrupted(error)) {
+			const standing = isPassingRefusal(error);
+			if (!standing && !isRefusedOrInterrupted(error)) {
 				throw error;
 			}
 
@@ -313,7 +338,7 @@ export class TranscriptTranslator {
 				error,
 			);
 			this.lastGap = error;
-			return new Map();
+			return { lines: new Map(), mayAskAgain: !standing };
 		}
 	}
 
