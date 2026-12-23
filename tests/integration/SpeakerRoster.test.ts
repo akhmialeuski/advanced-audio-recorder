@@ -205,6 +205,7 @@ describe('speaker roster round trip', () => {
 			redrawSettings: () => undefined,
 			sidecar: reader,
 		});
+
 		const internals = internalsOf<ModalInternals>(modal);
 
 		modal.open();

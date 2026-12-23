@@ -125,6 +125,7 @@ function createSut(
 	const baseline =
 		overrides.baseline ??
 		transcriptOf('a first pass of comparable length here now');
+
 	const runner = new AdvancedTwoPassRunner({
 		settings: mergeSettings({ transcriptionAdvancedSettingsEnabled: true }),
 		baseline,
@@ -145,6 +146,7 @@ function createSut(
 		unsupportedReason: null,
 		...overrides,
 	});
+
 	return { runner, secondPassResults };
 }
 

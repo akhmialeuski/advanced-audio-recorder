@@ -432,6 +432,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.releaseOnUnload(() => {
 			this.recordingManager.cleanup();
 		});
+
 		this.releaseOnUnload(() => {
 			this.withdrawSilentChannelNotice();
 		});

@@ -374,6 +374,7 @@ export class RecordingFinalizer {
 		);
 
 		target.unsavedStreams.shift();
+
 		if (filePath) {
 			target.partIndex += 1;
 			target.partPaths.push(filePath);
@@ -384,6 +385,7 @@ export class RecordingFinalizer {
 				stream.endedAtMs,
 			);
 		}
+
 		return filePath;
 	}
 
