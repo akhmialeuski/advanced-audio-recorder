@@ -149,6 +149,7 @@ export class OptionalFieldNegotiator {
 			const sent = fields.filter(
 				({ names }) => !this.refused.has(names[0]),
 			);
+
 			try {
 				return await send(joinedFragment(sent));
 			} catch (error) {
