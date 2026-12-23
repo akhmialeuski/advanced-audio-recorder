@@ -353,7 +353,9 @@ describe('the playback the status bar shows', () => {
 		const { bar } = mountStatusBar(registry);
 		const container = mountPlayer(registry);
 		await tick();
+
 		startPlaybackAt(registry, shared.audio, 30);
+
 		expect(timeText(container)).toContain('0:30');
 
 		clickControl(bar, 'Stop playback');
@@ -390,6 +392,7 @@ describe('the volume set in the embed', () => {
 		const { bar } = mountStatusBar(registry);
 		const container = mountPlayer(registry);
 		await tick();
+
 		startPlaybackAt(registry, shared.audio, 30);
 		const embedVolume = el<HTMLInputElement>(container, PLAYER.volume);
 
@@ -414,9 +417,11 @@ describe('the volume set in the embed', () => {
 		const container = mountPlayer(registry);
 		await tick();
 		const embedVolume = el<HTMLInputElement>(container, PLAYER.volume);
+
 		embedVolume.value = '0.4';
 		embedVolume.dispatchEvent(new Event('input', { bubbles: true }));
 		clickControl(container, 'Mute / unmute');
+
 		expect(shared.audio.muted).toBe(true);
 		const { bar } = mountStatusBar(registry);
 

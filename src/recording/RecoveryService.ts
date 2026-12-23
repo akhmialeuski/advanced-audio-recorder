@@ -319,6 +319,7 @@ async function pruneSessions(
 	app: App,
 ): Promise<JournalSession[]> {
 	const pruned: JournalSession[] = [];
+
 	for (const session of sessions) {
 		const tracks: JournalTrack[] = [];
 		for (const track of session.tracks) {
@@ -332,6 +333,7 @@ async function pruneSessions(
 			pruned.push({ ...session, tracks });
 		}
 	}
+
 	return pruned;
 }
 

@@ -161,6 +161,7 @@ async function openPanel(): Promise<{
 	)!;
 	const view = factory(leaf);
 	leaf.view = view;
+
 	const panel = internalsOf<RecordingPanelView>(view);
 	await panel.onOpen();
 	return { view: panel, app, plugin };

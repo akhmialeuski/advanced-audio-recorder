@@ -827,6 +827,7 @@ export class Vault extends Events {
 				return null;
 			}
 			const { mtime = 0, ctime = 0 } = this.files.get(path)?.stat ?? {};
+
 			return { type: 'file', size, mtime, ctime };
 		}),
 		read: jest.fn(
