@@ -240,23 +240,28 @@ export async function transcribePass(
 		progress: () => progressBase + (done / partCount) * progressSpan,
 	};
 
+	// A part that failed unbilled is recorded and ends no run, so a part
+	// having ended does not mean that anything was charged. A cost without
+	// usage is estimated over all the audio, so none is reported before
+	// something was answered or billed.
+	const reportCost = (): void => {
+		if (results.length > 0 || context.discardedUsage.length > 0) {
+			context.onCost?.(context.runCost());
+		}
+	};
+
 	await runBounded(
 		partCount,
 		provider.capabilities.maxParallelRequests,
 		async (index) => {
 			try {
 				await sendPart(context, pass, index);
-			} catch (error) {
-				// The run ends here, and what its answers were billed for is
-				// reported first: a failed run has no result to carry it.
-				if (context.discardedUsage.length > 0) {
-					context.onCost?.(context.runCost());
-				}
-				throw error;
+				done++;
+			} finally {
+				// Also when the run ends here: a failed run has no result to
+				// carry what its answers were billed for.
+				reportCost();
 			}
-
-			done++;
-			context.onCost?.(context.runCost());
 		},
 	);
 

@@ -49,7 +49,6 @@ import {
 import {
 	type DictateOptions,
 	type DictationAudio,
-	type DictationResult,
 	DictationRunner,
 } from './DictationRunner';
 import { createLlmProvider, createTranscriptionProvider } from './factories';
@@ -594,13 +593,13 @@ export class TranscriptionService {
 	/**
 	 * Transcribes dictated audio into the text a quick note inserts.
 	 * @param audio - The dictated audio, held in memory
-	 * @param options - Progress and cancellation
-	 * @returns The text to insert and what producing it cost
+	 * @param options - Progress, cancellation, and where the charge is told
+	 * @returns The text to insert
 	 */
 	async dictate(
 		audio: DictationAudio,
 		options: DictateOptions,
-	): Promise<DictationResult> {
+	): Promise<string> {
 		return this.dictations.run(audio, options);
 	}
 
