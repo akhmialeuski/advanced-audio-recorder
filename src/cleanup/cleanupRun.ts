@@ -59,6 +59,7 @@ export async function cleanUpRecording(
 		file,
 		config,
 	);
+
 	if (options.onProcessed) {
 		// Linked before the source is trashed, so the source embed still
 		// resolves when it is matched and replaced.
@@ -74,9 +75,11 @@ export async function cleanUpRecording(
 			);
 		}
 	}
+
 	if (!options.deleteSource) {
 		return { outputPath, sourceKept: false };
 	}
+
 	try {
 		await moveToTrash(app, file);
 		return { outputPath, sourceKept: false };

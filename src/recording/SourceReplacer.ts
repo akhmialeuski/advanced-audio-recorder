@@ -104,6 +104,7 @@ export class SourceReplacer {
 			);
 			return true;
 		}
+
 		onProgress('Removing source file...');
 		try {
 			await moveToTrash(this.app, request.sourceFile);
@@ -115,6 +116,7 @@ export class SourceReplacer {
 			);
 			return false;
 		}
+
 		return true;
 	}
 }
