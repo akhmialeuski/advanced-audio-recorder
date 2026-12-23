@@ -359,6 +359,7 @@ describe('RecordingManager', () => {
 				outputMode: 'multiple',
 				fileNameTemplate: '{{notename}}-{{source}}-{{track}}',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
@@ -367,6 +368,7 @@ describe('RecordingManager', () => {
 			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Songs/Chorus idea.md'),
 			);
+
 			setupTwoTrackRecording([
 				{ trackNumber: 1, deviceId: 'device-a', channelMode: 'source' },
 				{ trackNumber: 2, deviceId: 'device-b', channelMode: 'source' },
@@ -638,11 +640,13 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: '',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
+
 			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
@@ -667,11 +671,13 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
+
 			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
@@ -700,11 +706,13 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: false,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
+
 			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
@@ -746,11 +754,13 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
+
 			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Projects/Notes/Daily.md'),
 			);

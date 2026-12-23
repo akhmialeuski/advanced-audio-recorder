@@ -148,11 +148,13 @@ describe('the engines on their documented responses', () => {
 				},
 			],
 		});
+
 		expect(result.segments[0]?.words?.[0]).toEqual({
 			text: 'Smoke',
 			start: 0.25,
 			end: 0.65,
 		});
+
 		// The example was made without speaker labels, so it names nobody
 		expect(result.segments[0]).not.toHaveProperty('speaker');
 	});
