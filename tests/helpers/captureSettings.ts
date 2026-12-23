@@ -215,7 +215,7 @@ export function changeSetting(
 
 /**
  * Enters a value into the named row's number input and commits it, the way a
- * user leaving the field does. Number rows bind a DOM `change` listener rather
+ * user leaving the field does. Number rows bind a DOM `blur` listener rather
  * than the component's onChange, so {@link changeSetting} cannot drive them.
  * @param name - The setting row name
  * @param value - The value typed into the field (as text, so out-of-range and
@@ -228,7 +228,7 @@ export function enterNumberSetting(name: string, value: string): void {
 		throw new Error(`Setting row "${name}" has no number input`);
 	}
 	inputEl.value = value;
-	inputEl.dispatchEvent(new Event('change'));
+	inputEl.dispatchEvent(new Event('blur'));
 }
 
 /**

@@ -46,6 +46,9 @@ const WORDED_REFUSALS: ReadonlySet<number> = new Set([
 /** Header the pause before the next attempt travels in, by RFC 9110. */
 const RETRY_AFTER_HEADER = 'retry-after';
 
+/** Header OpenAI's services state the same pause in, exact to a millisecond. */
+const RETRY_AFTER_MS_HEADER = 'retry-after-ms';
+
 /**
  * Header a vendor states its own retry decision in. Anthropic documents it:
  * see https://platform.claude.com/docs/en/api/errors
@@ -380,22 +383,38 @@ export function readHeader(
 }
 
 /**
- * Reads the pause a provider asked for in `Retry-After`, in milliseconds.
+ * The number a header holds, or undefined when it holds none above zero.
+ * @param raw - The header's value
+ */
+function positiveNumber(raw: string | undefined): number | undefined {
+	const value = Number(raw?.trim());
+	return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * Reads the pause a provider asked for in its headers, in milliseconds.
  *
- * The header comes in two forms by specification: a whole number of seconds,
- * or an HTTP date to wait until. A date already in the past means the wait is
- * over, which is the same as having asked for nothing.
+ * `retry-after-ms` is the exact one, and OpenAI's own clients read it first.
+ * `Retry-After` stands in when it is missing or names no pause. That header
+ * comes in two forms by specification: a whole number of seconds, or an HTTP
+ * date to wait until. A date already in the past means the wait is over, which
+ * is the same as having asked for nothing.
  * @param headers - The response headers as they arrived
  * @returns The requested pause, or undefined when none was named
  */
 function headerWaitMs(headers: Record<string, string>): number | undefined {
+	const exactMs = positiveNumber(readHeader(headers, RETRY_AFTER_MS_HEADER));
+	if (exactMs !== undefined) {
+		return exactMs;
+	}
+
 	const raw = readHeader(headers, RETRY_AFTER_HEADER);
 	if (!raw) {
 		return undefined;
 	}
 
-	const seconds = Number(raw.trim());
-	if (Number.isFinite(seconds) && seconds > 0) {
+	const seconds = positiveNumber(raw);
+	if (seconds !== undefined) {
 		return seconds * MS_PER_SECOND;
 	}
 

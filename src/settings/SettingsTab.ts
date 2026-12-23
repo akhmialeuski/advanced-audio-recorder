@@ -29,6 +29,7 @@ import {
 	CONTROL_WRITE_EFFECTS,
 	LAYOUT_TRACK_FIELDS,
 	buildSettingsDefinitions,
+	collectControlKeys,
 	collectDebouncedControlKeys,
 	controlValue,
 	parseProfileControlKey,
@@ -159,6 +160,20 @@ const TEXT_FIELD_SELECTOR =
 /** A field of a profile its page edits as text. */
 type ProfileTextField = 'body' | 'routeTag' | 'routeFolder';
 
+/**
+ * What the rows of a track show for a field nobody has set. A track placed
+ * nowhere in particular sits at the centre, at the level it was captured at.
+ */
+const UNSET_TRACK_FIELDS: Readonly<Record<TrackControlField, string | number>> =
+	{
+		deviceId: '',
+		channelMode: ChannelMode.Source,
+		processing: TrackProcessingMode.Global,
+		kind: TrackSourceKind.InputDevice,
+		gainDb: 0,
+		pan: 0,
+	};
+
 /** Marks a row drawn by hand that runs an action when clicked. */
 const CLICKABLE_ROW_CLASS = 'aar-setting-clickable-row';
 
@@ -222,10 +237,10 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
-	 * Text typed and not on disk yet, by field: how to write it into the live
-	 * settings again. Settings that arrive from outside replace the object the
-	 * text was typed into, and with it the text. A save that failed leaves it
-	 * here.
+	 * Text and numbers typed and not on disk yet, by field: how to write each
+	 * into the live settings again. Settings that arrive from outside replace
+	 * the object they were typed into, and with it the edits. A save that
+	 * failed leaves them here.
 	 */
 	private readonly unsavedText = new Map<string, () => void>();
 
@@ -276,6 +291,16 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * keystroke, and each one would otherwise rewrite data.json.
 	 */
 	private debouncedControlKeys: ReadonlySet<string> = new Set();
+
+	/** Keys whose control is a number field, collected the same way. */
+	private numberControlKeys: ReadonlySet<string> = new Set();
+
+	/**
+	 * What each number field on screen shows. Obsidian writes a number field
+	 * whenever it is left, edited or not, and one still waiting for its redraw
+	 * shows a value of the settings that were replaced.
+	 */
+	private readonly shownNumbers = new Map<string, unknown>();
 
 	/**
 	 * Base control keys addressing the body of a profile. A profile is an entry
@@ -427,6 +452,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		});
 
 		this.debouncedControlKeys = collectDebouncedControlKeys(definitions);
+		this.numberControlKeys = collectControlKeys(
+			definitions,
+			new Set(['number']),
+		);
+
 		return definitions;
 	}
 
@@ -517,36 +547,47 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
 	/**
 	 * Reads a control's value. Obsidian calls this on every render of a control
-	 * definition.
+	 * definition, and at no other time, so the value is what the row shows.
 	 * @param key - The settings key the control is bound to
 	 * @returns The stored value
 	 */
 	override getControlValue(key: string): unknown {
+		const value = this.readControlValue(key);
+		if (this.numberControlKeys.has(key)) {
+			this.shownNumbers.set(key, value);
+		}
+
+		return value;
+	}
+
+	/**
+	 * Reads the setting a control is bound to.
+	 * @param key - The settings key the control is bound to
+	 * @returns The value for the control to show
+	 */
+	private readControlValue(key: string): unknown {
 		const profileValue = this.profileControlValue(key);
 		if (profileValue) {
 			return profileValue.value;
 		}
+
 		const track = parseTrackControlKey(key);
 		if (track) {
 			const source = this.plugin.settings.trackAudioSources.get(
 				track.track,
 			);
-			if (track.field === 'deviceId') {
-				return source?.deviceId ?? '';
-			}
-			if (track.field === 'channelMode') {
-				return source?.channelMode ?? ChannelMode.Source;
-			}
-			if (track.field === 'processing') {
-				return source?.processing ?? TrackProcessingMode.Global;
-			}
-			if (track.field === 'kind') {
-				return source?.kind ?? TrackSourceKind.InputDevice;
-			}
-			// A track placed nowhere in particular sits at the centre, at the
-			// level it was captured at.
-			return source?.[track.field] ?? 0;
+			return source?.[track.field] ?? UNSET_TRACK_FIELDS[track.field];
 		}
+
+		return this.storedControlValue(key);
+	}
+
+	/**
+	 * Reads a setting stored under the control's own key.
+	 * @param key - The settings key
+	 * @returns The value for the control to show
+	 */
+	private storedControlValue(key: string): unknown {
 		const stored = (
 			this.plugin.settings as unknown as Record<string, unknown>
 		)[key];
@@ -587,6 +628,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * recording manager and the player registrar have to be told that settings
 	 * changed. `saveSettingsInBackground()` is what does all three, so every write goes
 	 * through it.
+	 *
+	 * A number field left as it was drawn is no edit, and nothing is written:
+	 * the setting may hold a newer value that the field does not show yet. An
+	 * edited number is saved at once, and kept like typed text until it is on
+	 * disk.
 	 * @param key - The settings key the control is bound to
 	 * @param value - The value the control produced
 	 */
@@ -594,72 +640,35 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		key: string,
 		value: unknown,
 	): void | Promise<void> {
-		const option = this.presetOptionFor(key);
-		if (option) {
-			return this.writePresetOption(key, option, value);
-		}
-
-		const field = this.profileTextFieldFor(key);
-		if (field) {
-			this.writeProfileText(key, field, String(value));
-			return;
-		}
-
-		const source = this.profileFieldFor(key, this.profileNotes);
-		if (source) {
-			return source.profile
-				? this.bindProfileNote(source.profile, String(value))
-				: this.commit();
-		}
-
-		const choice = this.profileFieldFor(key, this.profileChoices);
-		if (choice) {
-			const chosen = profileTextChoiceOf(value);
-			const note =
-				choice.profile && chosen === ProfileTextChoice.Typed
-					? this.profileText.note(choice.profile)
-					: null;
-			if (choice.profile && note) {
-				return this.detachProfileNote(choice.profile, note);
-			}
+		if (this.numberControlKeys.has(key)) {
 			if (
-				choice.profile &&
-				this.profileText.choose(choice.profile, chosen)
+				value === this.shownNumbers.get(key) &&
+				!this.unsavedText.has(key)
 			) {
-				return this.commit();
+				return;
 			}
-			// Nothing stored changed, but the page trades its fields and its
-			// Source line. Drawn after this write returns, as every other
-			// redraw is, so the renderer finishes the change it is handling.
-			return Promise.resolve().then(() => {
-				this.update();
+
+			this.shownNumbers.set(key, value);
+			this.unsavedText.set(key, () => {
+				void this.setControlValue(key, value);
 			});
 		}
 
-		const selection = this.profileSelectionFor(key);
-		if (selection) {
-			const settings = this.plugin.settings;
-			// Off means "no default of this kind", which is what the run-time
-			// resolver reads as None. Turning another profile on moves the
-			// selection; turning this one off only clears its own.
-			if (value === true) {
-				setSelectedProfileId(settings, selection.kind, selection.id);
-			} else if (
-				selectedProfileId(settings, selection.kind) === selection.id
-			) {
-				setSelectedProfileId(settings, selection.kind, '');
-			}
-			// Every entry of the catalogue says whether it is the one in use,
-			// so the tree is read again rather than re-evaluated in place.
-			return this.commit();
-		}
+		return this.writeControlValue(key, value);
+	}
 
-		const picker = this.profileSelections.get(key);
-		if (picker) {
-			// The dropdown picks among the kind's profiles, so it writes the
-			// same selection the per-profile toggle does; '' is its None.
-			setSelectedProfileId(this.plugin.settings, picker, String(value));
-			return this.commit();
+	/**
+	 * Writes the setting a control is bound to, and saves it.
+	 * @param key - The settings key the control is bound to
+	 * @param value - The value the control produced
+	 */
+	private writeControlValue(
+		key: string,
+		value: unknown,
+	): void | Promise<void> {
+		const profileWrite = this.writeProfileControl(key, value);
+		if (profileWrite) {
+			return profileWrite.saved;
 		}
 
 		const track = parseTrackControlKey(key);
@@ -675,6 +684,152 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				: this.plugin.saveSettingsInBackground();
 		}
 
+		return this.writeStoredControl(key, value);
+	}
+
+	/**
+	 * Writes a control that addresses a profile, the counterpart of
+	 * {@link profileControlValue}.
+	 * @param key - The control key
+	 * @param value - The value the control produced
+	 * @returns The save to wait for, wrapped so that none is still an answer;
+	 *   or undefined for a key no profile answers
+	 */
+	private writeProfileControl(
+		key: string,
+		value: unknown,
+	): { saved: void | Promise<void> } | undefined {
+		const option = this.presetOptionFor(key);
+		if (option) {
+			return { saved: this.writePresetOption(key, option, value) };
+		}
+
+		const field = this.profileTextFieldFor(key);
+		if (field) {
+			return { saved: this.writeProfileText(key, field, String(value)) };
+		}
+
+		return (
+			this.writeProfileSource(key, value) ??
+			this.writeProfileSelection(key, value)
+		);
+	}
+
+	/**
+	 * Writes where a profile's text comes from: its note, or the choice
+	 * between typed text and a note.
+	 * @param key - The control key
+	 * @param value - The value the control produced
+	 * @returns The save to wait for, or undefined for any other key
+	 */
+	private writeProfileSource(
+		key: string,
+		value: unknown,
+	): { saved: Promise<void> } | undefined {
+		const source = this.profileFieldFor(key, this.profileNotes);
+		if (source) {
+			return {
+				saved: source.profile
+					? this.bindProfileNote(source.profile, String(value))
+					: this.commit(),
+			};
+		}
+
+		const choice = this.profileFieldFor(key, this.profileChoices);
+		return choice
+			? { saved: this.writeProfileChoice(choice.profile, value) }
+			: undefined;
+	}
+
+	/**
+	 * Switches a profile between typed text and a note.
+	 * @param profile - The profile, undefined when it is gone
+	 * @param value - The choice the Source row produced
+	 */
+	private writeProfileChoice(
+		profile: Profile | undefined,
+		value: unknown,
+	): Promise<void> {
+		const chosen = profileTextChoiceOf(value);
+		const note =
+			profile && chosen === ProfileTextChoice.Typed
+				? this.profileText.note(profile)
+				: null;
+		if (profile && note) {
+			return this.detachProfileNote(profile, note);
+		}
+		if (profile && this.profileText.choose(profile, chosen)) {
+			return this.commit();
+		}
+		// Nothing stored changed, but the page trades its fields and its
+		// Source line. Drawn after this write returns, as every other
+		// redraw is, so the renderer finishes the change it is handling.
+		return Promise.resolve().then(() => {
+			this.update();
+		});
+	}
+
+	/**
+	 * Writes which profile of a kind is in use: a profile's own toggle, or the
+	 * picker of its kind.
+	 * @param key - The control key
+	 * @param value - The value the control produced
+	 * @returns The save to wait for, or undefined for any other key
+	 */
+	private writeProfileSelection(
+		key: string,
+		value: unknown,
+	): { saved: Promise<void> } | undefined {
+		const selection = this.profileSelectionFor(key);
+		if (selection) {
+			this.toggleProfile(selection, value === true);
+			// Every entry of the catalogue says whether it is the one in use,
+			// so the tree is read again rather than re-evaluated in place.
+			return { saved: this.commit() };
+		}
+
+		const picker = this.profileSelections.get(key);
+		if (!picker) {
+			return undefined;
+		}
+
+		// The dropdown picks among the kind's profiles, so it writes the
+		// same selection the per-profile toggle does; '' is its None.
+		setSelectedProfileId(this.plugin.settings, picker, String(value));
+		return { saved: this.commit() };
+	}
+
+	/**
+	 * Turns the use of one profile on or off.
+	 * @param selection - The profile's kind and id
+	 * @param on - Whether the profile is to be the one in use
+	 */
+	private toggleProfile(
+		selection: { kind: ProfileKindId; id: string },
+		on: boolean,
+	): void {
+		const settings = this.plugin.settings;
+		// Off means "no default of this kind", which is what the run-time
+		// resolver reads as None. Turning another profile on moves the
+		// selection; turning this one off only clears its own.
+		if (on) {
+			setSelectedProfileId(settings, selection.kind, selection.id);
+		} else if (
+			selectedProfileId(settings, selection.kind) === selection.id
+		) {
+			setSelectedProfileId(settings, selection.kind, '');
+		}
+	}
+
+	/**
+	 * Writes a setting stored under the control's own key.
+	 * @param key - The settings key
+	 * @param value - The value the control produced
+	 */
+	private writeStoredControl(
+		key: string,
+		value: unknown,
+	): void | Promise<void> {
 		const effect = CONTROL_WRITE_EFFECTS[key];
 		const settings = this.plugin.settings as unknown as Record<
 			string,
