@@ -59,6 +59,7 @@ export class JsonBackup {
 		if (!path) {
 			return;
 		}
+
 		try {
 			await this.app.vault.adapter.write(path, JSON.stringify(content));
 		} catch (error) {
