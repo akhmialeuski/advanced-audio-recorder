@@ -1118,6 +1118,7 @@ export class TranscriptionService {
 			run.onProgress,
 			'Rewriting with LLM...',
 		);
+
 		try {
 			const vendorId = jobVendorId(settings, LlmJobId.QuickNote);
 			const output = await runLlmStep({
@@ -1134,6 +1135,7 @@ export class TranscriptionService {
 				durationSeconds: run.durationSeconds,
 				...calls,
 			});
+
 			return output.trim() || text;
 		} catch (error) {
 			rethrowIfRunCancelled(error, run.token);
