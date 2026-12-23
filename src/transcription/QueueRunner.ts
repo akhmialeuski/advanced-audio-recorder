@@ -140,11 +140,14 @@ export class QueueRunner {
 			token: this.cancellation.token,
 		});
 		if (outcome.status === 'done') {
-			// The chapters are the recording's last paid call, so the next
-			// recording waits for them; failed chapters leave the transcript
-			// written and the recording done.
-			await outcome.chapters;
+			// Recorded before the chapters, which an unload can end: the
+			// transcript is written and paid for, so the recording must not be
+			// sent again. Failed chapters change nothing about that.
 			this.deps.queue.setState(path, QueueEntryState.Done);
+
+			// The chapters are the recording's last paid call, so the next
+			// recording waits for them.
+			await outcome.chapters;
 			return;
 		}
 		if (

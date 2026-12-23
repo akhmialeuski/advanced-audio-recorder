@@ -23,7 +23,7 @@ import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { createMockApp, fakeVaultFiles } from '../helpers/createApp';
 import { noticeMessages } from '../mocks/obsidian';
 import { at } from '../helpers/assertions';
-import { tick } from '../helpers/async';
+import { deferred, tick } from '../helpers/async';
 import { partial, silenceConsole } from '../helpers/doubles';
 import { useMobilePlatform } from '../helpers/platform';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
@@ -603,12 +603,45 @@ describe('the chapters that follow a queued run', () => {
 		await tick();
 
 		expect(transcribed).toEqual(['a.webm']);
-		expect(at(queue.entries(), 0).state).toBe('running');
+		// The recording itself is done: its transcript is written
+		expect(queue.entries().map((entry) => entry.state)).toEqual([
+			'done',
+			'waiting',
+		]);
 
 		release();
 		await drained;
 
 		expect(transcribed).toEqual(['a.webm', 'b.webm']);
+	});
+
+	it('keeps a recording done when the unload lands during its chapters', async () => {
+		// Left as running on disk, it would be offered again on the next load
+		// and sent to the paid engine a second time.
+		const { files, adapter } = fakeVaultFiles();
+		const queue = new TranscriptionQueue(
+			QUEUE_PATH,
+			createMockApp({ vault: { adapter } }).app,
+		);
+		await queue.load();
+		queue.add(['a.webm']);
+		const chapters = deferred<void>();
+		const { runner } = createSut({
+			queue,
+			settings: CHAPTERS_AFTER_RUN,
+			chapters: () => chapters.promise,
+		});
+
+		const drained = runner.drain();
+		await tick();
+		runner.stop();
+		await queue.close();
+		chapters.resolve();
+		await drained;
+
+		expect(JSON.parse(files.get(QUEUE_PATH) ?? '')).toMatchObject({
+			entries: [{ path: 'a.webm', state: 'done' }],
+		});
 	});
 
 	it('hands the chapters a cancellation that the stop aborts', async () => {

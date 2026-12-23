@@ -107,6 +107,7 @@ function watchReleases(): Release[] {
 	watch(EnhancedPlayerRegistrar.prototype, 'dispose', 'player');
 	watch(QueueCoordinator.prototype, 'stop', 'queue run');
 	watch(TranscriptionQueue.prototype, 'flush', 'queue write');
+
 	watch(QuickNoteController.prototype, 'cancel', 'dictation');
 	watch(RecordingManager.prototype, 'cleanup', 'recorder');
 	watch(RecordingBanner.prototype, 'hide', 'banner');

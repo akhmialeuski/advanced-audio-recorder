@@ -124,6 +124,7 @@ import {
 } from './transcription/api';
 import type { MarkerKind } from './markers/markerModel';
 import type { PlaybackControlsState } from './player/playbackControls';
+import { isJson } from './utils/json';
 import { delay } from './utils/TimeUtils';
 import { CancellationSource } from './utils/cancellation';
 import { QueueCoordinator } from './transcription/QueueCoordinator';
@@ -462,6 +463,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.releaseOnUnload(() => {
 			this.recordingManager.cleanup();
 		});
+
 		this.releaseOnUnload(() => {
 			this.withdrawSilentChannelNotice();
 		});
@@ -909,13 +911,9 @@ export default class AudioRecorderPlugin extends Plugin {
 	private async recreateDataFile(): Promise<boolean> {
 		new Notice('Settings were restored from the backup file.');
 
-		const recreated = await this.tryWriteLoadedSettings(
+		return this.tryWriteLoadedSettings(
 			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
 		);
-		if (!recreated) {
-			await this.removeUnreadableDataFile();
-		}
-		return recreated;
 	}
 
 	/**
@@ -1023,6 +1021,7 @@ export default class AudioRecorderPlugin extends Plugin {
 
 			const stored = await this.tryLoadData();
 			if (JSON.stringify(stored) !== written) {
+				await this.removeCutOffDataFile();
 				throw new Error(
 					'data.json does not hold the settings written to it',
 				);
@@ -1033,20 +1032,22 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Removes what a refused write left of a data.json that was missing before
-	 * it. The next load takes a data.json that exists and cannot be read for a
-	 * locked one, and blocks saving instead of restoring the backup again. A
-	 * file that reads is somebody else's, such as sync's, and stays.
+	 * Removes a data.json that a failed write cut off. The next load takes a
+	 * data.json that exists and cannot be read for a locked one, and blocks
+	 * saving instead of restoring the backup. Only text that was read and is no
+	 * JSON is removed, and only while the backup is whole: a locked file, and
+	 * one that somebody else wrote meanwhile, such as sync, stay.
 	 */
-	private async removeUnreadableDataFile(): Promise<void> {
+	private async removeCutOffDataFile(): Promise<void> {
 		const path = this.getPluginFilePath(SETTINGS_DATA_FILE);
-		if (!path || (await this.tryLoadData())) {
+		if (!path || !(await this.readSettingsBackup())) {
 			return;
 		}
 
+		const { adapter } = this.app.vault;
 		try {
-			if (await this.app.vault.adapter.exists(path)) {
-				await this.app.vault.adapter.remove(path);
+			if (!isJson(await adapter.read(path))) {
+				await adapter.remove(path);
 			}
 		} catch (error) {
 			console.warn(
@@ -1648,11 +1649,13 @@ export default class AudioRecorderPlugin extends Plugin {
 			// doing. The unreadable settings file is reported on its own.
 			return;
 		}
+
 		const current = this.manifest.version;
 		const announced = this.settings.lastReleaseNotesVersion;
 		if (announced === current) {
 			return;
 		}
+
 		this.settings.lastReleaseNotesVersion = current;
 		// Through the shared save rather than a bare saveData, although this
 		// writes one bookkeeping field. Everything else that save does is
@@ -1662,6 +1665,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// swallows its own failures. A second persistence path would drift
 		// from this one the first time the shared one gains a step.
 		void this.saveSettingsInBackground();
+
 		if (announced === '' || !this.settings.showReleaseNotes) {
 			return;
 		}
@@ -1672,6 +1676,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			// pruned. A dialog saying nothing is worse than no dialog.
 			return;
 		}
+
 		new ReleaseNotesModal(this.app, notes).open();
 	}
 
@@ -1952,6 +1957,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					name,
 					body,
 				);
+
 				this.settings.profiles = addProfile(
 					this.settings.profiles,
 					preset,
@@ -1961,6 +1967,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					ProfileKindId.RunPreset,
 					preset.id,
 				);
+
 				await this.saveSettingsInBackground();
 				return preset.id;
 			},

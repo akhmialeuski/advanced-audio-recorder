@@ -347,9 +347,11 @@ export class ChapterGenerationModal extends PluginModal {
 			this.runSettings,
 		);
 		void this.options.saveSettingsInBackground();
+
 		const cancellation = new CancellationSource();
 		this.cancellation = cancellation;
 		this.renderRunning(cancellation);
+
 		void this.runExclusive(async () => {
 			// Reuse the transcript already located for the dialog, so the
 			// service does not read the sidecar (or scan the notes) again.
