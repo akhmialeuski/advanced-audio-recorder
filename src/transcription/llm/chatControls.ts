@@ -43,7 +43,8 @@ export type ChatControls = (
  * The reasoning efforts the plugin asks for. Cleanup, summaries, chapter
  * titles and the context agents gain nothing from reasoning, and it is billed
  * and counted against the same output limit as the answer, while the vendors'
- * own defaults are `medium` (OpenAI) and `high` (DeepSeek, Mistral Large 4).
+ * own defaults are mostly `medium` (OpenAI) and `high` (DeepSeek, Mistral
+ * Large 4).
  */
 const ReasoningEffort = {
 	/** The lowest effort of a model that reasons. */
@@ -68,7 +69,13 @@ const OPENAI_REASONING_PATTERN = /^gpt-[56](?:[.-]|$)/i;
  * GPT-6.2 Sol and GPT-6.3 Astra answer it with a 400.
  */
 const OPENAI_NO_REASONING_PATTERN =
-	/^gpt-(?:6\.1-terra|6-sol|6-luna|5\.6-(?:sol|terra|luna))(?:-|$)/i;
+	/^gpt-(?:6\.1-terra|6-sol|6-luna|5\.6-(?:sol|terra|luna)|5\.[1245])(?:-|$)/i;
+
+/**
+ * The OpenAI models that do not reason unless asked to. Their pages name
+ * `none` as the default, so `low` would add reasoning rather than limit it.
+ */
+const OPENAI_NONE_BY_DEFAULT_PATTERN = /^gpt-5\.[124](?:-|$)/i;
 
 /**
  * The DeepSeek models with a thinking mode, on by default. The chat endpoint
@@ -131,14 +138,16 @@ export function openAiChatControls(model: string): ChatControls {
 	if (!OPENAI_REASONING_PATTERN.test(id)) {
 		return temperatureField;
 	}
+
 	const lowest = OPENAI_NO_REASONING_PATTERN.test(id)
 		? ReasoningEffort.None
 		: ReasoningEffort.Low;
+	const usual = OPENAI_NONE_BY_DEFAULT_PATTERN.test(id)
+		? ReasoningEffort.None
+		: ReasoningEffort.Low;
+
 	return (options) =>
-		exclusiveControls(
-			options.skipReasoning ? lowest : ReasoningEffort.Low,
-			options,
-		);
+		exclusiveControls(options.skipReasoning ? lowest : usual, options);
 }
 
 /**

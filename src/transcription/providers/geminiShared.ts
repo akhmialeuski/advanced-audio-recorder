@@ -15,7 +15,10 @@ import {
 	GEMINI_PRO_MIN_THINKING_BUDGET,
 	GEMINI_THINKING_BUDGET_OFF,
 } from '../../constants';
-import { TranscriptTruncatedError } from '../transcriptionErrors';
+import {
+	TranscriptIncompleteError,
+	TranscriptTruncatedError,
+} from '../transcriptionErrors';
 import type { TranscriptionUsage } from '../TranscriptTypes';
 
 /** Finish reason set when the model stops because it hit the output token cap. */
@@ -476,29 +479,36 @@ export function geminiPromptBlockReason(body: unknown): string | undefined {
  * reason other than truncation - a prompt-level block, a safety/recitation/
  * policy stop, or an answer the service broke off. Without this such a response
  * maps to an empty or partial transcript with no explanation. Pair with
- * {@link assertGeminiNotTruncated}, which covers the MAX_TOKENS case.
+ * {@link assertGeminiNotTruncated}, which covers the MAX_TOKENS case. The
+ * tokens such an answer reported ride on the error, because it was billed.
  * @param body - Parsed JSON `generateContent` response
  */
 export function assertGeminiNotBlocked(body: unknown): void {
 	const blockReason = geminiPromptBlockReason(body);
 	if (blockReason) {
-		throw new Error(
+		throw new TranscriptIncompleteError(
 			`Gemini blocked the request (${blockReason}) and returned no ` +
 				'output. Adjust the input or check the provider content policy.',
+			usageFromGemini(body),
 		);
 	}
+
 	const ending = geminiEnding(body);
 	const reason = geminiFinishReason(body) ?? '';
+
 	if (ending === AnswerEnding.Refused) {
-		throw new Error(
+		throw new TranscriptIncompleteError(
 			`Gemini stopped without usable output (${reason}). Adjust the ` +
 				'input or check the provider content policy.',
+			usageFromGemini(body),
 		);
 	}
+
 	if (ending === AnswerEnding.Interrupted) {
-		throw new Error(
+		throw new TranscriptIncompleteError(
 			`Gemini broke off before its output was finished (${reason}). ` +
 				'Try again, or choose another model.',
+			usageFromGemini(body),
 		);
 	}
 }
