@@ -180,6 +180,7 @@ export class DictationRunner {
 		);
 		const settings = quickNoteTranscriptionSettings(read);
 		const provider = this.deps.createProvider(settings);
+
 		// Plain text in the language it was spoken in: speakers, word timings
 		// and the translation into English all shape a transcript document.
 		const { transcribeOptions, dictionaryTerms } = requestOptions(
@@ -192,6 +193,7 @@ export class DictationRunner {
 			},
 		);
 		const instruction = resolveQuickNotePrompt(settings);
+
 		const lostSourceNotice = new ProfileTextSource(
 			this.app.vault,
 			unread,
@@ -267,6 +269,7 @@ export class DictationRunner {
 				dictionaryTerms: plan.dictionaryTerms,
 			}),
 		);
+
 		await transcribePass(ledger.context, {
 			options: rewriteInRequest
 				? { ...transcribeOptions, rewrite: plan.instruction }
@@ -279,6 +282,7 @@ export class DictationRunner {
 				? 'Transcribing and rewriting'
 				: 'Transcribing',
 		});
+
 		return ledger;
 	}
 
@@ -365,6 +369,7 @@ export class DictationRunner {
 			return output.trim() || text;
 		} catch (error) {
 			rethrowIfRunCancelled(error, token);
+
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Quick note rewrite failed; keeping the dictated text.`,
 				error,
