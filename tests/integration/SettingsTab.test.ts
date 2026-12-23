@@ -689,8 +689,10 @@ describe('AudioRecorderSettingTab', () => {
 			// check has to reach it without looking it up there.
 			const page = createDiv();
 			page.appendChild(row);
+
 			const desc = el(row, SETTING.description);
 			jest.useFakeTimers();
+
 			try {
 				void tab.setControlValue(
 					'profile.chapterPrompt.body#a',
@@ -1521,6 +1523,7 @@ describe('AudioRecorderSettingTab', () => {
 			jest.useFakeTimers();
 			const testPromise = runTestOn(target, container);
 			await jest.advanceTimersByTimeAsync(0);
+
 			recorder.ondataavailable?.({ data: new Blob(['audio-data']) });
 			await jest.advanceTimersByTimeAsync(5000);
 			await testPromise;
