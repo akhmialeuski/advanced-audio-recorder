@@ -216,6 +216,7 @@ describe('RecordingFinalizer', () => {
 
 				expect(
 					await finalizer.finalizeSegmentsToFile(
+						createTarget(),
 						['seg1.tmp'],
 						`final.${outputFormat}`,
 					),
