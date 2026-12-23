@@ -49,6 +49,7 @@ function createSut(options: {
 	for (const answer of reads) {
 		loadData.mockResolvedValueOnce(answer);
 	}
+
 	const readBackup = jest.fn(() =>
 		options.backup === undefined
 			? Promise.reject(new Error('EBUSY'))
@@ -56,13 +57,16 @@ function createSut(options: {
 	);
 	const writeBackup = jest.fn().mockResolvedValue(undefined);
 	const remove = jest.fn().mockResolvedValue(undefined);
+
 	app.vault.adapter.exists = (path: string): Promise<boolean> =>
 		Promise.resolve((options.existing ?? []).includes(path));
 	app.vault.adapter.read = readBackup;
 	app.vault.adapter.write = writeBackup;
 	app.vault.adapter.remove = remove;
+
 	let settings: AudioRecorderSettings | undefined;
 	let unloaded = false;
+
 	const file = new SettingsFile({
 		app,
 		resolvePath: (fileName) => `plugin/${fileName}`,
@@ -74,6 +78,7 @@ function createSut(options: {
 		},
 		isUnloaded: () => unloaded,
 	});
+
 	return {
 		file,
 		live: () => settings as AudioRecorderSettings,
@@ -168,6 +173,7 @@ describe('SettingsFile', () => {
 				existing,
 				backup: '{"filePrefix":"kept"}',
 			});
+
 			// A full disk, the way Obsidian reports one: not at all.
 			sut.saveData.mockImplementation(() => {
 				existing.push(DATA_PATH);

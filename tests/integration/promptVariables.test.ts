@@ -57,14 +57,17 @@ function withPrompt(
 		name: 'Team',
 		body: 'Anna\nBen',
 	};
+
 	const settings = mergeSettings({
 		...KEYED_WHISPER,
 		llmPostProcessEnabled: true,
 		llmPostProcessTask: task,
 		profiles: [prompt, team],
 	});
+
 	setSelectedProfileId(settings, kind, prompt.id);
 	setSelectedProfileId(settings, 'participants', team.id);
+
 	return settings;
 }
 
