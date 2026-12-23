@@ -115,10 +115,10 @@ There is no limit on how long a dictation can be. A typical quick note lasts und
 ## Behavior and reliability
 
 - **The audio is never saved.** It is held in memory while you speak and while it is transcribed, and dropped as soon as the text is ready, whether the dictation succeeded, failed, or was cancelled. Nothing is written to the vault, so nothing reaches a sync service.
-- **The rewrite is best-effort.** When the LLM call fails, the text is inserted as it was recognized, and a notice says `Quick note rewrite failed; inserting the text as dictated.` A rewrite that rides in the transcription request has no recognized text to fall back on, so when that one request fails, the quick note fails the way a failed transcription does, with `Quick note failed:` and the reason.
+- **The rewrite is best-effort.** When the LLM call fails, the text is inserted as it was recognized, and a notice says `Quick note rewrite failed; inserting the text as dictated.`, followed by the reason when the model declined or did not finish its answer. A rewrite that rides in the transcription request has no recognized text to fall back on, so when that one request fails, the quick note fails the way a failed transcription does, with `Quick note failed:` and the reason.
 - **One dictation at a time.** Pressing the button while the last dictation is still being transcribed only shows `The last quick note is still being transcribed.`, however many presses land while the microphone is opening.
 - **Disabling cancels.** Turning quick notes off, turning transcription off, or disabling the plugin closes the microphone and cancels a dictation in flight, which then inserts nothing.
-- **Costs are counted.** The transcription and the rewrite are added to the session total shown in the Transcribe dialog, like any other run. A single Gemini request is counted once, under Google Gemini, with the tokens it reported.
+- **Costs are counted.** The transcription and the rewrite are added to the session total shown in the Transcribe dialog, like any other run. A single Gemini request is counted once, under Google Gemini, with the tokens it reported. One that was billed and then failed or was cancelled is counted too.
 - **Privacy.** The audio is sent to the quick note transcription engine, and the recognized text to the quick note rewrite engine when a profile is selected. With the local whisper.cpp engine and no profile, a quick note never leaves the computer.
 
 ## Settings summary

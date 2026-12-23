@@ -8,13 +8,17 @@
  */
 
 import { isRecord } from '../../utils/objects';
+import { AnswerEnding } from '../answerEnding';
 import { trimTrailingSlash } from '../httpClient';
 import {
 	GEMINI_LOW_THINKING_LEVEL,
 	GEMINI_PRO_MIN_THINKING_BUDGET,
 	GEMINI_THINKING_BUDGET_OFF,
 } from '../../constants';
-import { TranscriptTruncatedError } from '../transcriptionErrors';
+import {
+	TranscriptIncompleteError,
+	TranscriptTruncatedError,
+} from '../transcriptionErrors';
 import type { TranscriptionUsage } from '../TranscriptTypes';
 
 /** Finish reason set when the model stops because it hit the output token cap. */
@@ -88,16 +92,36 @@ function geminiVersion(model: string): GeminiVersion | null {
 }
 
 /**
- * Terminal finish reasons that mean the model produced no usable output (a
- * safety/recitation/policy stop rather than a normal completion). MAX_TOKENS is
- * handled separately by {@link assertGeminiNotTruncated}.
+ * How a candidate ended, by the `finishReason` it carries. Google's enum also
+ * lists the image and tool stops, which nothing here can cause but which would
+ * leave a partial answer all the same.
+ * See https://ai.google.dev/api/generate-content#FinishReason
  */
-const GEMINI_BLOCKING_FINISH_REASONS: ReadonlySet<string> = new Set([
-	'SAFETY',
-	'RECITATION',
-	'BLOCKLIST',
-	'PROHIBITED_CONTENT',
-	'SPII',
+const GEMINI_ENDINGS: ReadonlyMap<string, AnswerEnding> = new Map([
+	[GEMINI_FINISH_MAX_TOKENS, AnswerEnding.OutputLimit],
+	// The limit of one request was reached, not the one the request carried,
+	// and the rest waits behind a continuation token the plugin does not ask
+	// for.
+	['CONTINUATION', AnswerEnding.RequestLimit],
+	['SAFETY', AnswerEnding.Refused],
+	['RECITATION', AnswerEnding.Refused],
+	['LANGUAGE', AnswerEnding.Refused],
+	['BLOCKLIST', AnswerEnding.Refused],
+	['PROHIBITED_CONTENT', AnswerEnding.Refused],
+	['SPII', AnswerEnding.Refused],
+	['ESCALATION', AnswerEnding.Refused],
+	['PUP_LIMITED_DISABLED', AnswerEnding.Refused],
+	['IMAGE_SAFETY', AnswerEnding.Refused],
+	['IMAGE_PROHIBITED_CONTENT', AnswerEnding.Refused],
+	['IMAGE_RECITATION', AnswerEnding.Refused],
+	['OTHER', AnswerEnding.Interrupted],
+	['MALFORMED_RESPONSE', AnswerEnding.Interrupted],
+	['MALFORMED_FUNCTION_CALL', AnswerEnding.Interrupted],
+	['UNEXPECTED_TOOL_CALL', AnswerEnding.Interrupted],
+	['TOO_MANY_TOOL_CALLS', AnswerEnding.Interrupted],
+	['MISSING_THOUGHT_SIGNATURE', AnswerEnding.Interrupted],
+	['IMAGE_OTHER', AnswerEnding.Interrupted],
+	['NO_IMAGE', AnswerEnding.Interrupted],
 ]);
 
 /**
@@ -260,6 +284,18 @@ export function geminiFinishReason(body: unknown): string | undefined {
 }
 
 /**
+ * How a `generateContent` answer ended, for the transcription and the LLM
+ * client alike. A reason the table does not know counts as complete.
+ * @param body - Parsed JSON `generateContent` response
+ */
+export function geminiEnding(body: unknown): AnswerEnding {
+	return (
+		GEMINI_ENDINGS.get(geminiFinishReason(body) ?? '') ??
+		AnswerEnding.Complete
+	);
+}
+
+/**
  * Token counts Gemini reports in `usageMetadata`. Every field is optional: a
  * response may omit usage data, and only a thinking model reports
  * `thoughtsTokenCount`, so callers treat a missing count as "unknown" rather
@@ -398,7 +434,8 @@ function geminiUsageDetail(body: unknown): string {
 
 /**
  * Throws a clear, actionable error when a Gemini response was cut off because
- * it reached the output token limit. Gemini 2.5 models also spend part of the
+ * it reached the output token limit, its own or the one of a single request:
+ * a shorter part helps against both. Gemini 2.5 models also spend part of the
  * output budget on internal "thinking", so a low limit can truncate or empty
  * the usable text; surfacing this beats silently returning a partial transcript
  * or an empty post-processing result. The message embeds the reported token
@@ -411,7 +448,12 @@ function geminiUsageDetail(body: unknown): string {
  * @param remedy - Task-specific sentence appended to the error
  */
 export function assertGeminiNotTruncated(body: unknown, remedy: string): void {
-	if (geminiFinishReason(body) === GEMINI_FINISH_MAX_TOKENS) {
+	const ending = geminiEnding(body);
+
+	if (
+		ending === AnswerEnding.OutputLimit ||
+		ending === AnswerEnding.RequestLimit
+	) {
 		// The truncated response was still billed for its prompt (audio) and
 		// the output tokens it produced, so carry that usage on the error:
 		// the run subdivides and retries, and the discarded parent request
@@ -431,7 +473,7 @@ export function assertGeminiNotTruncated(body: unknown, remedy: string): void {
  * @param body - Parsed JSON `generateContent` response
  * @returns The block reason string, or undefined when not blocked
  */
-function geminiPromptBlockReason(body: unknown): string | undefined {
+export function geminiPromptBlockReason(body: unknown): string | undefined {
 	if (!isRecord(body) || !isRecord(body.promptFeedback)) {
 		return undefined;
 	}
@@ -441,25 +483,39 @@ function geminiPromptBlockReason(body: unknown): string | undefined {
 
 /**
  * Throws a clear error when Gemini returned no usable content for a terminal
- * reason other than truncation - a prompt-level block or a safety/recitation/
- * policy stop. Without this such a response maps to an empty transcript or an
- * empty post-processing result with no explanation. Pair with
- * {@link assertGeminiNotTruncated}, which covers the MAX_TOKENS case.
+ * reason other than truncation - a prompt-level block, a safety/recitation/
+ * policy stop, or an answer the service broke off. Without this such a response
+ * maps to an empty or partial transcript with no explanation. Pair with
+ * {@link assertGeminiNotTruncated}, which covers the MAX_TOKENS case. The
+ * tokens such an answer reported ride on the error, because it was billed.
  * @param body - Parsed JSON `generateContent` response
  */
 export function assertGeminiNotBlocked(body: unknown): void {
 	const blockReason = geminiPromptBlockReason(body);
 	if (blockReason) {
-		throw new Error(
+		throw new TranscriptIncompleteError(
 			`Gemini blocked the request (${blockReason}) and returned no ` +
 				'output. Adjust the input or check the provider content policy.',
+			usageFromGemini(body),
 		);
 	}
-	const reason = geminiFinishReason(body);
-	if (reason && GEMINI_BLOCKING_FINISH_REASONS.has(reason)) {
-		throw new Error(
+
+	const ending = geminiEnding(body);
+	const reason = geminiFinishReason(body) ?? '';
+
+	if (ending === AnswerEnding.Refused) {
+		throw new TranscriptIncompleteError(
 			`Gemini stopped without usable output (${reason}). Adjust the ` +
 				'input or check the provider content policy.',
+			usageFromGemini(body),
+		);
+	}
+
+	if (ending === AnswerEnding.Interrupted) {
+		throw new TranscriptIncompleteError(
+			`Gemini broke off before its output was finished (${reason}). ` +
+				'Try again, or choose another model.',
+			usageFromGemini(body),
 		);
 	}
 }

@@ -71,7 +71,9 @@ const CONTEXT_AGENT_CALL_ESTIMATE_KEYTERM = 4;
  * pipeline caps well below a long transcript (about 12k characters, roughly
  * 3000 tokens), and emits a short list or sentence. Representative per-call
  * sizes for the estimate, so the agents' cost stays roughly flat per run
- * instead of scaling with the whole recording.
+ * instead of scaling with the whole recording. Reasoning is not counted: the
+ * agents ask for none, and a model that only goes down to a low effort costs
+ * more than the estimate.
  */
 const CONTEXT_AGENT_INPUT_TOKENS = 3000;
 const CONTEXT_AGENT_OUTPUT_TOKENS = 200;

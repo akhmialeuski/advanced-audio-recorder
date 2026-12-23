@@ -13,30 +13,36 @@ import {
 	LLM_REQUEST_TIMEOUT_MS,
 } from '../../constants';
 import { EngineLabel } from '../../providers/providers';
-import {
-	authHeader,
-	HttpError,
-	requestJson,
-	trimTrailingSlash,
-} from '../httpClient';
+import { authHeader, requestJson, trimTrailingSlash } from '../httpClient';
 import type { LlmProviderId } from '../../settings/settingsSchema';
 import type { LlmPrompt } from '../llmPostProcess';
 import {
+	type ChatControls,
+	type GenerationOptions,
+	temperatureField,
+} from './chatControls';
+import {
+	assertAnswerComplete,
 	extractAnthropicText,
 	extractAnthropicUsage,
 	extractGeminiText,
-	assertAnthropicNotTruncated,
-	assertGeminiAnswerNotTruncated,
-	assertOpenAiNotTruncated,
 	extractGeminiUsage,
 	extractOpenAiText,
 	extractOpenAiUsage,
+	readAnthropicEnding,
+	readGeminiEnding,
+	readOpenAiEnding,
 	type LlmUsage,
 } from './llmResponse';
 import {
-	assertGeminiNotBlocked,
+	type OptionalField,
+	OptionalFieldNegotiator,
+	refusesParam,
+} from './optionalFields';
+import {
 	geminiGenerateContentUrl,
 	geminiGenerationControls,
+	type GeminiGenerationControls,
 } from '../providers/geminiShared';
 
 /**
@@ -44,12 +50,7 @@ import {
  * leaves the provider's API default in place, so existing callers are
  * unaffected.
  */
-export interface LlmCompleteOptions {
-	/**
-	 * Sampling temperature. The advanced transcription context agents pin it
-	 * to 0 so the same recording yields the same bias prompt on every run.
-	 */
-	temperature?: number;
+export interface LlmCompleteOptions extends GenerationOptions {
 	/**
 	 * Releases the request when the run is cancelled. Without it a Cancel
 	 * pressed during an LLM step released nothing, and the run waited out the
@@ -84,7 +85,7 @@ export interface LlmProvider {
 	 * usage the vendor reported alongside it.
 	 * @param prompt - System + user prompt
 	 * @param maxTokens - Maximum output tokens
-	 * @param options - Optional generation options (temperature)
+	 * @param options - Optional generation options
 	 */
 	complete(
 		prompt: LlmPrompt,
@@ -146,28 +147,6 @@ const OutputTokenParam = {
 type OutputTokenParam =
 	(typeof OutputTokenParam)[keyof typeof OutputTokenParam];
 
-/** The status an endpoint refuses an unknown parameter with. */
-const HTTP_BAD_REQUEST = 400;
-
-/**
- * Whether a failure is the endpoint saying it does not take this parameter,
- * which is the one failure worth re-sending without it or under another name.
- *
- * Narrow on purpose: a 400 naming the very field just sent. Anything else - a
- * bad key, a rate limit, a model that does not exist - is the caller's answer
- * and is raised as it came, rather than retried in a shape that would fail the
- * same way.
- * @param error - The failure the request threw
- * @param param - The parameter name that request carried
- */
-function rejectedParam(error: unknown, param: string): boolean {
-	return (
-		error instanceof HttpError &&
-		error.status === HTTP_BAD_REQUEST &&
-		error.message.includes(param)
-	);
-}
-
 /**
  * Which vendor a provider instance answers as.
  *
@@ -193,29 +172,23 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 	readonly label: EngineLabel;
 
 	/**
-	 * The name this endpoint took, once it has answered.
+	 * The name this endpoint took, or the one to ask first until it answers.
 	 *
 	 * Which name it takes is a fact about the endpoint rather than about the
 	 * call, so it is asked once and remembered: the advanced two-pass mode
 	 * drives six sequential agent calls through one provider, and renegotiating
 	 * on each of them pays the refused request six times over.
 	 */
-	private acceptedParam: OutputTokenParam | null = null;
+	private acceptedParam: OutputTokenParam = OutputTokenParam.MaxTokens;
 
-	/**
-	 * The vendor fields this endpoint has refused, once it has answered.
-	 *
-	 * Which model an alias names is the vendor's to move, so a field chosen by
-	 * the model id is a guess the endpoint may turn down. The refusal is
-	 * remembered for the same reason the accepted name is.
-	 */
-	private readonly refusedVendorFields = new Set<string>();
+	/** Drops the optional fields this endpoint refuses. */
+	private readonly optional = new OptionalFieldNegotiator();
 
 	constructor(
 		private readonly config: LlmConfig,
 		vendor: LlmVendorIdentity,
-		/** Body fields to send for this model until the endpoint refuses one. */
-		private readonly vendorFields: Readonly<Record<string, string>> = {},
+		/** The optional fields this model is asked with. */
+		private readonly controls: ChatControls = temperatureField,
 	) {
 		this.id = vendor.id;
 		this.label = vendor.label;
@@ -226,156 +199,101 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
 		maxTokens: number,
 		options?: LlmCompleteOptions,
 	): Promise<LlmCompletion> {
-		const headers = authHeader(
-			'Authorization',
-			this.config.apiKey,
-			'Bearer',
-		);
-		const candidates = this.candidateParams();
-		let lastError: unknown;
-		for (const [index, param] of candidates.entries()) {
-			let json: unknown;
-			try {
-				json = await this.request(
+		const fields = this.controls(options ?? {});
+
+		const attempt = async (param: OutputTokenParam): Promise<unknown> => {
+			const answer = await this.optional.send(fields, (optional) =>
+				this.request(
 					prompt,
-					headers,
-					{
-						[param]: maxTokens,
-						...(options?.temperature !== undefined
-							? { temperature: options.temperature }
-							: {}),
-					},
+					{ ...optional, [param]: maxTokens },
 					options?.signal,
-				);
-			} catch (error) {
-				lastError = error;
-				const isLast = index === candidates.length - 1;
-				if (isLast || !rejectedParam(error, param)) {
-					throw error;
-				}
-				continue;
-			}
-			// The request went through, so this is the name this endpoint takes.
-			// Recorded after the call rather than after the parse: an answer this
-			// client cannot read is still an answer the parameter was accepted for.
+				),
+			);
+			// The request went through, so this is the name this endpoint
+			// takes, whether or not the answer turns out to be usable.
 			this.acceptedParam = param;
-			assertOpenAiNotTruncated(json, { label: this.label, maxTokens });
-			return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
-		}
-		// Unreachable: the loop either returns or throws on its last attempt.
-		throw lastError;
+			return answer;
+		};
+
+		// The remembered name leads and the other still follows a refusal, so
+		// an endpoint that changes under a live provider - a base URL repointed
+		// at another server between runs - renegotiates instead of failing on a
+		// memory that has gone stale.
+		const param = this.acceptedParam;
+		const json = await attempt(param).catch((error: unknown) => {
+			if (!refusesParam(error, param)) {
+				throw error;
+			}
+			return attempt(
+				param === OutputTokenParam.MaxTokens
+					? OutputTokenParam.MaxCompletionTokens
+					: OutputTokenParam.MaxTokens,
+			);
+		});
+
+		assertAnswerComplete(readOpenAiEnding(json), {
+			label: this.label,
+			maxTokens,
+		});
+
+		return withUsage(extractOpenAiText(json), extractOpenAiUsage(json));
 	}
 
 	/**
-	 * The names to try, best guess first. A remembered name leads and the other
-	 * still follows it, so an endpoint that changes under a live provider - a
-	 * base URL repointed at another server between runs - renegotiates instead
-	 * of failing on a memory that has gone stale.
-	 */
-	private candidateParams(): readonly OutputTokenParam[] {
-		const accepted = this.acceptedParam;
-		if (accepted === null) {
-			return Object.values(OutputTokenParam);
-		}
-		return [
-			accepted,
-			...Object.values(OutputTokenParam).filter(
-				(param) => param !== accepted,
-			),
-		];
-	}
-
-	/**
-	 * Sends one chat completion, again without a vendor field the endpoint
-	 * refuses.
+	 * Sends one chat completion.
 	 * @param prompt - System + user prompt
-	 * @param headers - Authorization headers, when a key is configured
 	 * @param generation - The generation fields this attempt carries
 	 * @param signal - Releases the request when the run is cancelled
 	 * @returns The parsed response body
 	 */
-	private async request(
+	private request(
 		prompt: LlmPrompt,
-		headers: Record<string, string>,
-		generation: Record<string, number>,
+		generation: Record<string, unknown>,
 		signal?: AbortSignal,
 	): Promise<unknown> {
-		// Each vendor field can be refused at most once, so the last attempt is
-		// the one that carries none of the fields still in question.
-		for (;;) {
-			const fields = Object.entries(this.vendorFields).filter(
-				([name]) => !this.refusedVendorFields.has(name),
-			);
-
-			try {
-				return await requestJson({
-					url: `${trimTrailingSlash(this.config.baseUrl)}/chat/completions`,
-					method: 'POST',
-					headers,
-					contentType: 'application/json',
-					body: JSON.stringify({
-						model: this.config.model,
-						...Object.fromEntries(fields),
-						...generation,
-						messages: [
-							{ role: 'system', content: prompt.system },
-							{ role: 'user', content: prompt.user },
-						],
-					}),
-					timeoutMs: LLM_REQUEST_TIMEOUT_MS,
-					signal,
-				});
-			} catch (error) {
-				const refused = fields.find(([name]) =>
-					rejectedParam(error, name),
-				);
-
-				if (!refused) {
-					throw error;
-				}
-
-				this.refusedVendorFields.add(refused[0]);
-			}
-		}
+		return requestJson({
+			url: `${trimTrailingSlash(this.config.baseUrl)}/chat/completions`,
+			method: 'POST',
+			headers: authHeader('Authorization', this.config.apiKey, 'Bearer'),
+			contentType: 'application/json',
+			body: JSON.stringify({
+				model: this.config.model,
+				...generation,
+				messages: [
+					{ role: 'system', content: prompt.system },
+					{ role: 'user', content: prompt.user },
+				],
+			}),
+			timeoutMs: LLM_REQUEST_TIMEOUT_MS,
+			signal,
+		});
 	}
 }
 
 /**
- * The optional request fields the Anthropic provider sends that a model may
- * refuse. A refusal is recognised by this name or by the body key the field
- * travels under, because the wording of a refusal is not documented.
+ * The reasoning effort every Claude request asks for, refused by Sonnet 4.5,
+ * Haiku 4.5 and older models. A refusal may name the effort or only the body
+ * key it travels under.
  */
-const AnthropicOptionalField = {
-	/** The caller's sampling temperature, refused by Opus 4.7 and later. */
-	Temperature: 'temperature',
-	/**
-	 * The reasoning effort under `output_config`, refused by Sonnet 4.5,
-	 * Haiku 4.5 and older models.
-	 */
-	Effort: 'effort',
-} as const;
-
-/** One optional Anthropic field (derived from {@link AnthropicOptionalField}). */
-type AnthropicOptionalField =
-	(typeof AnthropicOptionalField)[keyof typeof AnthropicOptionalField];
+const ANTHROPIC_EFFORT_FIELD: OptionalField = {
+	names: ['effort', 'output_config'],
+	fragment: { output_config: { effort: ANTHROPIC_LOW_EFFORT } },
+};
 
 /**
  * Anthropic Messages API provider (Claude). Uses `x-api-key` auth and the
  * direct-browser-access header so the request works from the renderer.
+ *
+ * Which models take each optional field runs in both directions - Claude Opus
+ * 4.7 and later refuse a non-default temperature, Haiku 4.5 and older refuse
+ * the effort - so both are sent and the endpoint's refusal decides.
  */
 export class AnthropicLlmProvider implements LlmProvider {
 	readonly id = LLM_PROVIDER_IDS.ANTHROPIC;
 	readonly label = EngineLabel.Anthropic;
 
-	/**
-	 * The optional fields this endpoint has refused, once it has answered.
-	 *
-	 * Which fields a model takes is a fact about the model rather than about
-	 * the call, so a refusal is remembered: the advanced two-pass mode drives
-	 * six sequential agent calls through one provider, and re-learning it on
-	 * each of them pays the refused request six times over.
-	 */
-	private readonly refusedFields = new Set<AnthropicOptionalField>();
+	/** Drops the optional fields this model refuses. */
+	private readonly optional = new OptionalFieldNegotiator();
 
 	constructor(private readonly config: LlmConfig) {}
 
@@ -384,12 +302,10 @@ export class AnthropicLlmProvider implements LlmProvider {
 		maxTokens: number,
 		options?: LlmCompleteOptions,
 	): Promise<LlmCompletion> {
-		// Each optional field can be refused at most once, so the last attempt
-		// is the one that carries none of the fields still in question.
-		for (;;) {
-			const fields = this.optionalFields(options?.temperature);
-			try {
-				const json = await requestJson({
+		const json = await this.optional.send(
+			[ANTHROPIC_EFFORT_FIELD, ...temperatureField(options)],
+			(optional) =>
+				requestJson({
 					url: `${trimTrailingSlash(this.config.baseUrl)}/messages`,
 					method: 'POST',
 					headers: {
@@ -401,69 +317,49 @@ export class AnthropicLlmProvider implements LlmProvider {
 					body: JSON.stringify({
 						model: this.config.model,
 						max_tokens: maxTokens,
-						...Object.assign({}, ...fields.values()),
+						...optional,
 						system: prompt.system,
 						messages: [{ role: 'user', content: prompt.user }],
 					}),
 					timeoutMs: LLM_REQUEST_TIMEOUT_MS,
 					signal: options?.signal,
-				});
-				assertAnthropicNotTruncated(json, {
-					label: this.label,
-					maxTokens,
-				});
-				return withUsage(
-					extractAnthropicText(json),
-					extractAnthropicUsage(json),
-				);
-			} catch (error) {
-				// A refusal may name the field or only the body key it travels
-				// under, such as `output_config` for the effort.
-				const refused = [...fields].find(([field, fragment]) =>
-					[field, ...Object.keys(fragment)].some((name) =>
-						rejectedParam(error, name),
-					),
-				)?.[0];
-				if (!refused) {
-					throw error;
-				}
-				this.refusedFields.add(refused);
-			}
-		}
-	}
+				}),
+		);
 
-	/**
-	 * The optional fields this request carries: the lowest reasoning effort and
-	 * the caller's temperature, less whatever the endpoint already refused.
-	 *
-	 * Which models take each field moves with every release and runs in both
-	 * directions - Claude Opus 4.7 and later refuse a non-default temperature,
-	 * Sonnet 4.5, Haiku 4.5 and older refuse the effort control - so the
-	 * endpoint is asked rather than a model list consulted, the same way the
-	 * OpenAI client settles its output-token parameter.
-	 * @param temperature - What the caller asked for, if anything
-	 * @returns Each field sent, with the fragment it adds to the request body
-	 */
-	private optionalFields(
-		temperature?: number,
-	): Map<AnthropicOptionalField, Record<string, unknown>> {
-		const fields = new Map<
-			AnthropicOptionalField,
-			Record<string, unknown>
-		>();
-		if (!this.refusedFields.has(AnthropicOptionalField.Effort)) {
-			fields.set(AnthropicOptionalField.Effort, {
-				output_config: { effort: ANTHROPIC_LOW_EFFORT },
-			});
-		}
-		if (
-			temperature !== undefined &&
-			!this.refusedFields.has(AnthropicOptionalField.Temperature)
-		) {
-			fields.set(AnthropicOptionalField.Temperature, { temperature });
-		}
-		return fields;
+		assertAnswerComplete(readAnthropicEnding(json), {
+			label: this.label,
+			maxTokens,
+		});
+
+		return withUsage(
+			extractAnthropicText(json),
+			extractAnthropicUsage(json),
+		);
 	}
+}
+
+/**
+ * The generation controls of a Gemini model as fields it may refuse. The
+ * reasoning control follows from the generation the id names, and an alias can
+ * be moved to a model that takes another.
+ * @param controls - The controls picked for the model
+ */
+function geminiOptionalFields(
+	controls: GeminiGenerationControls,
+): OptionalField[] {
+	const { thinkingConfig } = controls;
+	return [
+		...(thinkingConfig
+			? [
+					{
+						// A refusal may write the key either way, or in words.
+						names: ['thinking'] as const,
+						fragment: { thinkingConfig },
+					},
+				]
+			: []),
+		...temperatureField(controls),
+	];
 }
 
 /**
@@ -474,6 +370,9 @@ export class AnthropicLlmProvider implements LlmProvider {
 export class GeminiLlmProvider implements LlmProvider {
 	readonly id = LLM_PROVIDER_IDS.GEMINI;
 	readonly label = EngineLabel.Gemini;
+
+	/** Drops the generation controls this model refuses. */
+	private readonly optional = new OptionalFieldNegotiator();
 
 	constructor(private readonly config: LlmConfig) {}
 
@@ -486,6 +385,7 @@ export class GeminiLlmProvider implements LlmProvider {
 			this.config.baseUrl,
 			this.config.model,
 		);
+
 		// Cleanup/summary is deterministic; on models that support a thinking
 		// budget, thinking would otherwise consume maxOutputTokens and truncate
 		// or empty the answer. The temperature travels with that decision,
@@ -495,27 +395,38 @@ export class GeminiLlmProvider implements LlmProvider {
 			this.config.model,
 			options?.temperature,
 		);
-		const json = await requestJson({
-			url,
-			method: 'POST',
-			headers: authHeader(GEMINI_API_KEY_HEADER, this.config.apiKey),
-			contentType: 'application/json',
-			body: JSON.stringify({
-				systemInstruction: { parts: [{ text: prompt.system }] },
-				contents: [{ role: 'user', parts: [{ text: prompt.user }] }],
-				generationConfig: {
-					maxOutputTokens: maxTokens,
-					...controls,
-				},
-			}),
-			timeoutMs: LLM_REQUEST_TIMEOUT_MS,
-			signal: options?.signal,
+
+		const json = await this.optional.send(
+			geminiOptionalFields(controls),
+			(optional) =>
+				requestJson({
+					url,
+					method: 'POST',
+					headers: authHeader(
+						GEMINI_API_KEY_HEADER,
+						this.config.apiKey,
+					),
+					contentType: 'application/json',
+					body: JSON.stringify({
+						systemInstruction: { parts: [{ text: prompt.system }] },
+						contents: [
+							{ role: 'user', parts: [{ text: prompt.user }] },
+						],
+						generationConfig: {
+							maxOutputTokens: maxTokens,
+							...optional,
+						},
+					}),
+					timeoutMs: LLM_REQUEST_TIMEOUT_MS,
+					signal: options?.signal,
+				}),
+		);
+
+		assertAnswerComplete(readGeminiEnding(json), {
+			label: this.label,
+			maxTokens,
 		});
-		// A MAX_TOKENS stop yields a partial/empty answer; a safety/policy block
-		// yields no candidate. Fail loudly instead of silently replacing the
-		// transcript with a truncated or empty result.
-		assertGeminiAnswerNotTruncated(json, { label: this.label, maxTokens });
-		assertGeminiNotBlocked(json);
+
 		return withUsage(extractGeminiText(json), extractGeminiUsage(json));
 	}
 }

@@ -139,6 +139,7 @@ export interface RetryTranscriber {
 			sidecar?: TranscriptionSidecarAccess | undefined;
 			skipPostProcessing?: boolean | undefined;
 			token?: CancellationToken | undefined;
+			onCost?: ((cost: TranscribeRunCost) => void) | undefined;
 		},
 	): Promise<RetryRun>;
 }
@@ -156,12 +157,15 @@ export interface RetryTranscriber {
  * @param service - The transcription service
  * @param sidecar - The recording's sidecar, for speaker-name continuity
  * @param token - Ends the top-up, for the plugin's unload
+ * @param onCost - Told the cost so far as the engine bills it, because a
+ *   top-up that fails afterwards returns nothing to read it from
  * @returns The runner
  */
 export function serviceRunner(
 	service: RetryTranscriber,
 	sidecar?: TranscriptionSidecarAccess,
 	token?: CancellationToken,
+	onCost?: (cost: TranscribeRunCost) => void,
 ): RetryRunner {
 	return async (file, ranges) => {
 		const result = await service.run(file, {
@@ -169,6 +173,7 @@ export function serviceRunner(
 			onlyRanges: ranges,
 			...(sidecar ? { sidecar } : {}),
 			token,
+			onCost,
 			// The rendered document is discarded here, so paying an LLM to
 			// clean up or translate a handful of recovered segments buys
 			// nothing and bills the user for it.

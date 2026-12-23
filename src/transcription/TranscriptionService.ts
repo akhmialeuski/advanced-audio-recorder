@@ -56,7 +56,7 @@ import type {
 	TranscribeOptions,
 	TranscriptionProvider,
 } from './providers/TranscriptionProvider';
-import { TranscriptTruncatedError } from './transcriptionErrors';
+import { billedUsageOf, TranscriptTruncatedError } from './transcriptionErrors';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
 	buildTranscript,
@@ -83,6 +83,7 @@ import {
 	buildPostProcessPrompt,
 	LlmTask,
 	postProcessFailureNotice,
+	quickNoteFailureNotice,
 	type TextLlmTask,
 	writesTemplateNote,
 } from './llmPostProcess';
@@ -537,24 +538,27 @@ export interface DictationAudio {
 	readonly extension: string;
 }
 
+/** What a dictation was charged for, with what prices it. */
+export interface DictationCharge {
+	/** Cost of the transcription, from provider-reported usage. */
+	readonly cost: TranscribeRunCost;
+	/** Seconds of audio sent; see {@link sentSeconds}. */
+	readonly sentSeconds: number | null;
+	/** The settings the run used, for pricing what it recorded. */
+	readonly settings: AudioRecorderSettings;
+}
+
 /** Options for a dictation run. */
 export interface DictateOptions {
 	/** Progress callback: fraction 0..1 and a short stage label. */
 	onProgress?: ((fraction: number, label: string) => void) | undefined;
+	/**
+	 * Told the charge so far as the run is billed, the last one being the
+	 * whole of it, so a dictation that fails or is cancelled is counted too.
+	 */
+	onCharge?: ((charge: DictationCharge) => void) | undefined;
 	/** Cancellation token. */
 	token?: CancellationToken | undefined;
-}
-
-/** Result of a dictation run. */
-export interface DictationResult {
-	/** The text to insert: rewritten by the quick note profile, or as heard. */
-	text: string;
-	/** Cost of the transcription, from provider-reported usage. */
-	cost: TranscribeRunCost;
-	/** Seconds of audio sent; see {@link sentSeconds}. */
-	sentSeconds: number | null;
-	/** The settings the run used, for pricing what it recorded. */
-	settings: AudioRecorderSettings;
 }
 
 /** File name a dictation is uploaded under, before its extension. */
@@ -1182,26 +1186,29 @@ export class TranscriptionService {
 	 * the transcription request itself when the engine can rewrite there, and
 	 * as a second request to the quick note LLM otherwise.
 	 * @param audio - The dictated audio, held in memory
-	 * @param options - Progress and cancellation
-	 * @returns The text to insert and what producing it cost
+	 * @param options - Progress, cancellation, and where the charge is told
+	 * @returns The text to insert
 	 */
 	async dictate(
 		audio: DictationAudio,
 		options: DictateOptions,
-	): Promise<DictationResult> {
+	): Promise<string> {
 		const token = options.token ?? NEVER_CANCELLED;
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
 		this.throwIfCancelled(token);
+
 		const { settings: read, unread } = await readProfileNotes(
 			this.app,
 			this.getSettings(),
 		);
-		// One snapshot for the whole run, and the one the result hands back,
+
+		// One snapshot for the whole run, and the one its charge names,
 		// so the engine called, its limits and the price recorded for it all
 		// name the quick note transcription engine.
 		const settings = quickNoteTranscriptionSettings(read);
 		const provider = this.createProvider(settings);
+
 		// Plain text in the language it was spoken in: speakers, word timings
 		// and the translation into English all shape a transcript document.
 		const { transcribeOptions, dictionaryTerms } = this.requestOptions(
@@ -1213,7 +1220,9 @@ export class TranscriptionService {
 				translateToEnglish: false,
 			},
 		);
+
 		const instruction = resolveQuickNotePrompt(settings);
+
 		const lostSourceNotice = new ProfileTextSource(
 			this.app.vault,
 			unread,
@@ -1223,12 +1232,14 @@ export class TranscriptionService {
 				: []),
 			...(instruction ? ([ProfileKindId.QuickNote] as const) : []),
 		]);
+
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
 
 		options.onProgress?.(0, 'Preparing audio...');
 		const fileName = `${DICTATION_FILE_STEM}.${audio.extension}`;
+
 		const prepared = await this.prepareParts(
 			audio.bytes,
 			fileName,
@@ -1237,7 +1248,9 @@ export class TranscriptionService {
 			provider,
 			false,
 		);
+
 		this.throwIfCancelled(token);
+
 		// The rewrite rides in the transcription request when the engine can
 		// hear and rewrite at once, when the rewrite is configured on that same
 		// engine, so the model the settings name for it is the one that writes,
@@ -1251,13 +1264,23 @@ export class TranscriptionService {
 				jobVendorId(settings, LlmJobId.QuickNote),
 			) &&
 			prepared.payloads.length === 1;
+
+		const chargeOf = (cost: TranscribeRunCost): DictationCharge => ({
+			cost,
+			sentSeconds: sentSeconds(prepared.payloads),
+			settings,
+		});
+
 		const ledger = this.openLedger(
 			settings,
 			provider,
 			prepared.payloads,
 			prepared.payloads,
 			token,
-			{ onProgress: options.onProgress },
+			{
+				onProgress: options.onProgress,
+				onCost: (cost) => options.onCharge?.(chargeOf(cost)),
+			},
 			// A dictation is one plain pass with no speakers, whatever the
 			// transcription settings say about either.
 			billedRunFeatures(settings, {
@@ -1266,6 +1289,7 @@ export class TranscriptionService {
 				dictionaryTerms,
 			}),
 		);
+
 		await this.transcribePass(
 			ledger.context,
 			rewriteInRequest
@@ -1277,6 +1301,7 @@ export class TranscriptionService {
 			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 			rewriteInRequest ? 'Transcribing and rewriting' : 'Transcribing',
 		);
+
 		const transcript = this.stitchFirstPass(ledger, token, fileName);
 		const missing = missingPartsWarning(ledger.failedParts);
 		if (missing) {
@@ -1284,10 +1309,12 @@ export class TranscriptionService {
 		}
 
 		const heard = plainText(transcript);
+
 		// The last segment's end is how much speech the rewrite reads, which
 		// is what sizes its estimate. A dictation that heard nothing has
 		// nothing to rewrite and is not sent.
 		const lastSegment = transcript.segments.at(-1);
+
 		const text = rewriteInRequest
 			? // Several texts only when a truncated answer was retried in
 				// pieces, each rewritten on its own, kept in timeline order.
@@ -1302,13 +1329,10 @@ export class TranscriptionService {
 						onProgress: options.onProgress,
 					})
 				: heard;
+
 		options.onProgress?.(1, 'Done');
-		return {
-			text,
-			cost: ledger.context.runCost(),
-			sentSeconds: sentSeconds(prepared.payloads),
-			settings,
-		};
+
+		return text;
 	}
 
 	/**
@@ -1339,6 +1363,7 @@ export class TranscriptionService {
 			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 			'Rewriting with LLM...',
 		);
+
 		try {
 			const vendorId = jobVendorId(settings, LlmJobId.QuickNote);
 			const output = await runLlmStep({
@@ -1356,6 +1381,7 @@ export class TranscriptionService {
 				costSink: this.costSink,
 				signal: run.token.signal,
 			});
+
 			return output.trim() || text;
 		} catch (error) {
 			this.rethrowIfCancelled(error, run.token);
@@ -1363,9 +1389,7 @@ export class TranscriptionService {
 				`${PLUGIN_LOG_PREFIX} Quick note rewrite failed; keeping the dictated text.`,
 				error,
 			);
-			new Notice(
-				'Quick note rewrite failed; inserting the text as dictated.',
-			);
+			new Notice(quickNoteFailureNotice(error));
 			return text;
 		}
 	}
@@ -1701,6 +1725,7 @@ export class TranscriptionService {
 		// flight the one that started last says nothing about how far the
 		// pass has got.
 		let done = 0;
+
 		const pass: PassRun = {
 			options: passOptions,
 			results: passResults,
@@ -1708,15 +1733,32 @@ export class TranscriptionService {
 			verb,
 			progress: () => progressBase + (done / partCount) * progressSpan,
 		};
+
+		// A part that failed unbilled is recorded and ends no run, so a part
+		// having ended does not mean that anything was charged. A cost without
+		// usage is estimated over all the audio, so none is reported before
+		// something was answered or billed.
+		const reportCost = (): void => {
+			if (passResults.length > 0 || context.discardedUsage.length > 0) {
+				context.onCost?.(context.runCost());
+			}
+		};
+
 		await runBounded(
 			partCount,
 			provider.capabilities.maxParallelRequests,
 			async (index) => {
-				await this.sendPart(context, pass, index);
-				done++;
-				context.onCost?.(context.runCost());
+				try {
+					await this.sendPart(context, pass, index);
+					done++;
+				} finally {
+					// Also when the run ends here: a failed run has no result
+					// to carry what its answers were billed for.
+					reportCost();
+				}
 			},
 		);
+
 		// Parts answered out of order go back in timeline order, and parts
 		// sent with the end of the one before them are joined on it: their
 		// speakers renamed to match and the shared stretch kept once.
@@ -1906,14 +1948,17 @@ export class TranscriptionService {
 		const { prepared, token, label, results, failedParts, discardedUsage } =
 			part;
 		this.throwIfCancelled(token);
+
 		// Materialize this payload's bytes only now, so a multi-chunk job never
 		// holds more than one chunk's WAV in memory at a time.
 		const payload = payloadOf(prepared, await prepared.createData());
+
 		try {
 			let chunkResult = await this.transcribeWithRetries(part, payload);
 			const span = estimatedSpan(part);
 			const firstFault =
 				span && judgePartTimeline(chunkResult.segments, span);
+
 			if (span && firstFault) {
 				// The timecodes are the model's estimate and drift from one
 				// request to the next, so the same part sent once more usually
@@ -1926,8 +1971,10 @@ export class TranscriptionService {
 				if (chunkResult.usage) {
 					discardedUsage.push(chunkResult.usage);
 				}
+
 				const rejected = chunkResult;
 				let retryFailure: string | undefined;
+
 				try {
 					chunkResult = await this.transcribeWithRetries(
 						part,
@@ -1939,22 +1986,19 @@ export class TranscriptionService {
 					// kept rather than lost with the part. That includes an
 					// answer cut off at the output limit: splitting the part
 					// would send it twice more for an answer already in hand,
-					// so only the cut-off request's usage is counted. The first
+					// so only the failed request's usage is counted. The first
 					// answer's usage is already counted with the discarded
 					// requests, so it is not carried again.
 					this.rethrowIfCancelled(error, token);
-					if (
-						error instanceof TranscriptTruncatedError &&
-						error.usage
-					) {
-						discardedUsage.push(error.usage);
-					}
+
+					discardedUsage.push(...billedUsageOf(error));
 					retryFailure = errorMessage(error);
 					chunkResult = {
 						segments: rejected.segments,
 						language: rejected.language,
 					};
 				}
+
 				const fault = judgePartTimeline(chunkResult.segments, span);
 				if (fault) {
 					// What fits the part is kept, and the part is recorded as
@@ -1976,6 +2020,7 @@ export class TranscriptionService {
 					});
 				}
 			}
+
 			chunkResult = fittedToPart(chunkResult, span);
 			results.push({
 				offsetSeconds: payload.offsetSeconds,
@@ -1995,6 +2040,12 @@ export class TranscriptionService {
 			// of the in-flight request surfaces as a transport error, so map
 			// it back to the cancellation the user asked for.
 			this.rethrowIfCancelled(error, token);
+
+			// An answer cut short, refused or broken off was billed, so its
+			// reported usage is counted before it is discarded; otherwise the
+			// run total omits every such request.
+			discardedUsage.push(...billedUsageOf(error));
+
 			// The part overran the provider's output token budget. Retrying it as
 			// smaller pieces keeps each piece's output under the cap, so a dense
 			// stretch is recovered rather than discarded. Each retry is a real
@@ -2002,12 +2053,6 @@ export class TranscriptionService {
 			// the recursion is bounded only by the MIN_SUBDIVIDE_SECONDS floor, so
 			// a consistently dense part can fan out into several extra requests.
 			if (error instanceof TranscriptTruncatedError) {
-				// The truncated request was already billed, so account its
-				// reported usage before discarding the transcript and retrying;
-				// otherwise the run total omits every truncated ancestor.
-				if (error.usage) {
-					discardedUsage.push(error.usage);
-				}
 				const halves = prepared.subdivide?.() ?? [];
 				if (halves.length > 0) {
 					console.debug(
@@ -2033,6 +2078,7 @@ export class TranscriptionService {
 						'length; reporting it without subdividing further.',
 				);
 			}
+
 			const detail = errorMessage(error);
 			// A single indivisible job has nothing to keep, so fail as before. A
 			// labelled part (one of several, or a subdivision) records the failure
@@ -2042,6 +2088,7 @@ export class TranscriptionService {
 			if (!label) {
 				throw error;
 			}
+
 			// The bounds come from the payload rather than the label: a
 			// label is prose for the user, and asking for exactly this part
 			// again needs the numbers the plan produced.

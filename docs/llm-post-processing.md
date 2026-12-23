@@ -170,6 +170,7 @@ Return only the cleaned transcript, with no preamble and no code fence.
 
 - The **Model** row works as for transcription models ([Model picker](transcription.md#model-picker-and-language)). Its description links the provider's model list ([OpenAI](https://developers.openai.com/api/docs/models), [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview), [Gemini](https://ai.google.dev/gemini-api/docs/models), [Mistral](https://docs.mistral.ai/getting-started/models/models_overview), [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing)). Each provider keeps its own catalogue and selection.
 - **Base URL**: each provider keeps its own, so a gateway URL survives switching engines. Change it only for an OpenAI-compatible gateway or proxy.
+- **Reasoning effort:** where a model is known to reason, the plugin asks for a low effort, and for none where the model does not reason by default (OpenAI GPT-5.1, 5.2 and 5.4), because these tasks gain nothing from reasoning while it is billed and counts against **Max output tokens**. That covers Claude, Gemini 2.5 and later, OpenAI GPT-5 and GPT-6, DeepSeek and Mistral Large 4. The context agents of two-pass mode ask OpenAI and DeepSeek models for no reasoning at all where the model offers that, and leave room for reasoning above their short answers, up to the engine's **Max output tokens**. An unknown model or a compatible server that refuses the effort, or the agents' fixed temperature, is asked again without it, and the refusal is remembered for the run. There is no setting for it.
 - **Mistral** Large 4, which `mistral-large-latest` names, always reasons before it answers. The plugin asks it for the lowest effort and leaves the reasoning out of the result, but the reasoning still counts against **Max output tokens**.
 - **DeepSeek** speaks the OpenAI chat format: `deepseek-flash` for everyday work, `deepseek-v4-pro` for harder prompts at about four times the price. Retired ids (`deepseek-chat`, `deepseek-reasoner`, `deepseek-v4-flash`) are not seeded. The estimate uses the weekday peak rate (01:00-04:00 and 06:00-10:00 UTC). Off-peak costs about half, less with prompt-cache hits.
 
@@ -207,7 +208,7 @@ Guides: [Anthropic](use-cases/anthropic-api-key.md) · [OpenAI / Whisper](use-ca
 
 ### How large to set it
 
-A two-speaker, hour-long lesson written with timecode links and speaker names measured 36 626 tokens (November 27, 2026), about 600 tokens per minute. A reasoning model spends part of the same cap on reasoning: `deepseek-flash` used 17 552 of 50 000 in one run and nearly all in another, and both answers were cut. Allow at least double for such models, which is why DeepSeek starts at 64000 (DeepSeek's own thinking-mode default). From that one measurement:
+A two-speaker, hour-long lesson written with timecode links and speaker names measured 36 626 tokens (November 27, 2026), about 600 tokens per minute. A reasoning model spends part of the same cap on reasoning: `deepseek-flash` used 17 552 of 50 000 in one run and nearly all in another, and both answers were cut. The plugin has since started asking DeepSeek for a low effort, which should need less, but no new measurement exists. Allow at least double for such models, which is why DeepSeek starts at 64000 (DeepSeek's own thinking-mode default). From that one measurement:
 
 | Recording, min | Transcript alone, tokens | With a reasoning model, tokens |
 | -------------- | ------------------------ | ------------------------------ |
@@ -221,6 +222,21 @@ When an answer is cut, the notice names the engine, the cap, the reasoning share
 ```text
 LLM post-processing failed; saving the raw transcript. DeepSeek stopped at its output token limit of 50000, 17552 of them spent on reasoning, so the answer is incomplete. Raise Max output tokens on the DeepSeek page under Engines, or choose a model with a larger output limit. This task writes the whole transcript again, about 36626 tokens here, so the limit has to be at least 54178.
 ```
+
+### Other answers that are not used
+
+An answer that did not end on its own is never saved, not even in part: the transcript stays as it was, and the notice names the engine and the service's own reason.
+
+| What happened                                                             | What to do                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------- |
+| The prompt and the answer filled the model's context window               | Use a shorter recording or a model with a larger context |
+| Gemini reached the most it writes in one request, below your cap          | Use a shorter recording or choose another model          |
+| The model declined, or a content filter blocked the request or the answer | Change the prompt or choose another model                |
+| The service broke the answer off, for example when overloaded             | Try again or choose another model                        |
+
+A long translation goes in several calls, and there a declined or interrupted call costs only its own segments. It is asked once more, then those segments keep their original text and the rest of the translation is saved, without a notice. When no call gave a translation, the step fails with the service's reason as above.
+
+What the service billed for such an answer still counts into **Spent this session**.
 
 ## Worked examples
 

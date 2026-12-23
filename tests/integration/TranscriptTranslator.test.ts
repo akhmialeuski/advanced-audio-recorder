@@ -6,7 +6,9 @@
  */
 
 import { TranscriptTranslator } from 'src/transcription/llm/TranscriptTranslator';
+import { AnswerEnding } from 'src/transcription/answerEnding';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
+import { LlmIncompleteAnswerError } from 'src/transcription/llm/llmResponse';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type {
 	Transcript,
@@ -59,18 +61,19 @@ interface Sut {
  * which is what makes the recorded figures a readable proxy for the stretch of
  * audio each call was told it covers.
  * @param transcript - The transcript to translate
- * @param answers - One answer per call, in order
+ * @param answers - One answer per call, in order; an error rejects its call
  * @param maxTokens - Output ceiling, which decides the chunking
  * @returns The translator, the user prompts it sent, and what it was billed
  */
 function createSut(
 	transcript: Transcript,
-	answers: readonly string[],
+	answers: readonly (string | Error)[],
 	maxTokens = 32000,
 ): Sut {
 	const prompts: string[] = [];
 	const billedUsd: (number | null)[] = [];
 	let call = 0;
+
 	const llm: LlmProvider = {
 		id: LLM_PROVIDER_IDS.OPENAI_COMPATIBLE,
 		label: EngineLabel.OpenAi,
@@ -78,9 +81,12 @@ function createSut(
 			prompts.push(prompt.user);
 			const answer = answers[Math.min(call, answers.length - 1)] ?? '';
 			call++;
-			return Promise.resolve(completed(answer));
+			return answer instanceof Error
+				? Promise.reject(answer)
+				: Promise.resolve(completed(answer));
 		},
 	};
+
 	return {
 		translator: new TranscriptTranslator({
 			transcript,
@@ -289,6 +295,79 @@ describe('an answer that does not line up', () => {
 			at((await translator.translate()).transcript.segments, 0).text,
 		).toBe('Hello');
 		warn.mockRestore();
+	});
+});
+
+describe('an answer the model did not finish', () => {
+	/** An answer that ended before it was whole. */
+	const unfinished = (ending: AnswerEnding): LlmIncompleteAnswerError =>
+		new LlmIncompleteAnswerError(`ended: ${ending}`, {}, ending);
+
+	const GAPS = [
+		{ name: 'refused', ending: AnswerEnding.Refused },
+		{ name: 'broken off', ending: AnswerEnding.Interrupted },
+	];
+
+	beforeEach(() => {
+		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+	});
+
+	it.each(GAPS)(
+		'is asked for once more when it was $name',
+		async ({ ending }) => {
+			const { translator, prompts } = createSut(
+				transcriptOf(['One', 'Two']),
+				[unfinished(ending), '0||Uno\n1||Dos'],
+			);
+
+			const { transcript: result } = await translator.translate();
+
+			expect(prompts).toHaveLength(2);
+			expect(result.segments.map((segment) => segment.text)).toEqual([
+				'Uno',
+				'Dos',
+			]);
+		},
+	);
+
+	it.each(GAPS)(
+		'costs only its own chunk when it was $name twice',
+		async ({ ending }) => {
+			const long = 'word '.repeat(40).trim();
+			const { translator, prompts } = createSut(
+				transcriptOf([long, long]),
+				['0||Uno', unfinished(ending)],
+				120,
+			);
+
+			const { transcript: result } = await translator.translate();
+
+			expect(prompts).toHaveLength(3);
+			expect(result.segments.map((segment) => segment.text)).toEqual([
+				'Uno',
+				long,
+			]);
+			// No notice says why the stretch stayed as it was, so the log does.
+			expect(console.warn).toHaveBeenCalledWith(
+				expect.stringContaining('A translation call gave no lines.'),
+				expect.objectContaining({ message: `ended: ${ending}` }),
+			);
+		},
+	);
+
+	it('says why when the model declined all of it', async () => {
+		const declined = unfinished(AnswerEnding.Refused);
+		const { translator } = createSut(transcriptOf(['One']), [declined]);
+
+		await expect(translator.translate()).rejects.toBe(declined);
+	});
+
+	it('fails at once when it was cut at the output limit', async () => {
+		const cut = unfinished(AnswerEnding.OutputLimit);
+		const { translator, prompts } = createSut(transcriptOf(['One']), [cut]);
+
+		await expect(translator.translate()).rejects.toBe(cut);
+		expect(prompts).toHaveLength(1);
 	});
 });
 

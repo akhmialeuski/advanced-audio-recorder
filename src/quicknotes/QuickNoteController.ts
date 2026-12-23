@@ -35,7 +35,7 @@ import {
 import type {
 	DictateOptions,
 	DictationAudio,
-	DictationResult,
+	DictationCharge,
 } from '../transcription/TranscriptionService';
 import { TranscriptionCancelledError } from '../transcription/TranscriptionService';
 import type { RunCostSink } from '../transcription/SessionCostTracker';
@@ -52,7 +52,7 @@ export interface QuickNoteDeps {
 	readonly dictate: (
 		audio: DictationAudio,
 		options: DictateOptions,
-	) => Promise<DictationResult>;
+	) => Promise<string>;
 	/** Where the transcription's cost is recorded. */
 	readonly costs: RunCostSink;
 	/**
@@ -217,14 +217,17 @@ export class QuickNoteController {
 			percent: 0,
 			description: 'Quick note: stopping...',
 		});
+
 		// A press that lands while the microphone is still being opened stops
 		// the capture that open produces. An open that failed has already put
 		// the button back to idle, and there is nothing to stop.
 		if (!(await this.starting)) {
 			return;
 		}
+
 		const run = new CancellationSource();
 		this.run = run;
+
 		try {
 			const clip = await this.deps.recorder.stop();
 			if (clip.kind !== 'recorded') {
@@ -233,31 +236,15 @@ export class QuickNoteController {
 				}
 				return;
 			}
-			const result = await this.deps.dictate(
+
+			const text = await this.dictateCharged(
 				{
 					bytes: await clip.blob.arrayBuffer(),
 					extension: clip.recorderFormat,
 				},
-				{
-					token: run.token,
-					onProgress: (fraction, label) => {
-						// A cancelled run has handed the state back; a late
-						// stage of it must not take it again.
-						if (this.run === run) {
-							this.setStatus(RecordingStatus.Saving, {
-								percent: fraction * 100,
-								description: `Quick note: ${label}`,
-							});
-						}
-					},
-				},
+				run,
 			);
-			this.deps.costs.recordRun(
-				result.cost,
-				result.settings,
-				result.sentSeconds,
-			);
-			await this.deliver(result.text, run.token);
+			await this.deliver(text, run.token);
 		} catch (error) {
 			if (!(error instanceof TranscriptionCancelledError)) {
 				console.error(`${PLUGIN_LOG_PREFIX} Quick note failed:`, error);
@@ -268,6 +255,47 @@ export class QuickNoteController {
 				this.run = null;
 				this.releaseAnchor();
 				this.setStatus(RecordingStatus.Idle);
+			}
+		}
+	}
+
+	/**
+	 * Transcribes the dictation and adds what it was charged for to the session
+	 * total once, also when it was billed and then failed or was cancelled.
+	 * @param audio - The dictated audio
+	 * @param run - The run in flight, which may be cancelled meanwhile
+	 * @returns The text to insert
+	 */
+	private async dictateCharged(
+		audio: DictationAudio,
+		run: CancellationSource,
+	): Promise<string> {
+		const charges: DictationCharge[] = [];
+
+		try {
+			return await this.deps.dictate(audio, {
+				token: run.token,
+				onCharge: (charge) => charges.push(charge),
+				onProgress: (fraction, label) => {
+					// A cancelled run has handed the state back; a late
+					// stage of it must not take it again.
+					if (this.run === run) {
+						this.setStatus(RecordingStatus.Saving, {
+							percent: fraction * 100,
+							description: `Quick note: ${label}`,
+						});
+					}
+				},
+			});
+		} finally {
+			// Each charge is the whole run so far, so the last one is the total.
+			const charge = charges.at(-1);
+			if (charge) {
+				this.deps.costs.recordRun(
+					charge.cost,
+					charge.settings,
+					charge.sentSeconds,
+				);
 			}
 		}
 	}

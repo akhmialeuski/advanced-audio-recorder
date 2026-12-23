@@ -20,6 +20,9 @@ import {
 	setSelectedProfileId,
 } from 'src/settings/profiles';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
+import { LlmIncompleteAnswerError } from 'src/transcription/llm/llmResponse';
+import { TranscriptIncompleteError } from 'src/transcription/transcriptionErrors';
+import { AnswerEnding } from 'src/transcription/answerEnding';
 import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { RecordingStatus } from 'src/types';
 import { EngineLabel } from 'src/providers/providers';
@@ -385,6 +388,26 @@ describe('quick notes', () => {
 			'Quick note rewrite failed; inserting the text as dictated.',
 		);
 		expect(h.controller.getStatus()).toBe(RecordingStatus.Idle);
+	});
+
+	it('says why when the model declined to rewrite the dictation', async () => {
+		silenceConsole('warn');
+		const h = harness();
+		selectQuickNoteProfile(h.settings, LIST_INSTRUCTION);
+		h.llm.complete.mockRejectedValue(
+			new LlmIncompleteAnswerError(
+				'The model declined to answer.',
+				{},
+				AnswerEnding.Refused,
+			),
+		);
+
+		await dictate(h.controller);
+
+		expect(h.note.text()).toBe(noteWith(HEARD));
+		expect(noticeMessages()).toContain(
+			'Quick note rewrite failed; inserting the text as dictated. The model declined to answer.',
+		);
 	});
 
 	it('records what the dictation cost in the session total', async () => {
@@ -768,6 +791,31 @@ describe('quick notes that go wrong', () => {
 		);
 		expect(h.note.text()).toBe(NOTE);
 		expect(h.controller.getStatus()).toBe(RecordingStatus.Idle);
+	});
+
+	it('counts a dictation that was billed and then failed', async () => {
+		silenceConsole('error');
+		const h = harness();
+		h.provider.transcribe.mockRejectedValue(
+			new TranscriptIncompleteError('broken off', { inputTokens: 19200 }),
+		);
+
+		await dictate(h.controller);
+
+		expect(h.note.text()).toBe(NOTE);
+		expect(callsPerEngine(h.costs)).toEqual([
+			{ engineId: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API, calls: 1 },
+		]);
+	});
+
+	it('counts nothing for a dictation the engine refused unbilled', async () => {
+		silenceConsole('error');
+		const h = harness();
+		h.provider.transcribe.mockRejectedValue(new Error('401 bad key'));
+
+		await dictate(h.controller);
+
+		expect(callsPerEngine(h.costs)).toEqual([]);
 	});
 
 	it('says nothing was recognized rather than inserting an empty string', async () => {

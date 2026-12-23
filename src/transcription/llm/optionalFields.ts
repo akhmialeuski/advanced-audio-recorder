@@ -1,0 +1,133 @@
+/**
+ * The one rule for a request field an endpoint may refuse.
+ *
+ * Which model takes a sampling temperature or a reasoning effort moves with
+ * every release, an alias can be pointed at another model, and a Base URL can
+ * name any compatible server. So a field the plugin can do without is sent
+ * where it is expected to work, a refusal that names it drops it, and the
+ * refusal is remembered. Every LLM client goes through here rather than keeping a rule
+ * of its own: when each had one, a refused temperature was renegotiated on the
+ * Anthropic client and failed the call on the OpenAI one.
+ * @module transcription/llm/optionalFields
+ */
+
+import { HttpError } from '../httpClient';
+
+/** A part of a request body the request also works without. */
+export interface OptionalField {
+	/**
+	 * The names a refusal may call the field by. The first identifies it in
+	 * the memory of refusals. The wording of a refusal is not documented, so
+	 * the body key belongs here beside the name of the value under it.
+	 */
+	readonly names: readonly [string, ...string[]];
+	/** What the field adds to the request body. */
+	readonly fragment: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * The statuses an endpoint refuses a parameter with. OpenAI answers 400,
+ * DeepSeek and servers that check the body against a schema answer 422.
+ */
+const PARAM_REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
+
+/**
+ * Where a failure names a parameter as the reason for it, or -1 when it is no
+ * such refusal.
+ *
+ * Narrow on purpose: a 400 or a 422 naming the very field just sent. Anything else - a
+ * bad key, a rate limit, a model that does not exist - is the caller's answer
+ * and is raised as it came, rather than retried in a shape that would fail the
+ * same way.
+ * @param error - The failure the request threw
+ * @param names - The names the parameter goes by
+ */
+function refusalPosition(error: unknown, names: readonly string[]): number {
+	if (
+		!(error instanceof HttpError) ||
+		!PARAM_REFUSAL_STATUSES.has(error.status)
+	) {
+		return -1;
+	}
+
+	const message = error.message.toLowerCase();
+	const found = names
+		.map((name) => message.indexOf(name.toLowerCase()))
+		.filter((position) => position >= 0);
+	return found.length > 0 ? Math.min(...found) : -1;
+}
+
+/**
+ * Whether a failure is the endpoint saying it does not take this parameter.
+ * @param error - The failure the request threw
+ * @param name - The parameter name that request carried
+ */
+export function refusesParam(error: unknown, name: string): boolean {
+	return refusalPosition(error, [name]) >= 0;
+}
+
+/**
+ * The field a failure refuses. A refusal may mention a second field to explain
+ * itself, as in "temperature is not supported with this reasoning effort", so
+ * the one named first is taken as the one refused.
+ * @param error - The failure the request threw
+ * @param fields - The optional fields that request carried
+ */
+function refusedField(
+	error: unknown,
+	fields: readonly OptionalField[],
+): OptionalField | undefined {
+	return fields
+		.map((field) => ({
+			field,
+			position: refusalPosition(error, field.names),
+		}))
+		.filter(({ position }) => position >= 0)
+		.sort((a, b) => a.position - b.position)[0]?.field;
+}
+
+/**
+ * Sends requests with their optional fields, and remembers the refused ones.
+ *
+ * What an endpoint takes is a fact about the endpoint and not about the call,
+ * so a client keeps one of these for its lifetime: the advanced two-pass mode
+ * drives six agent calls through one client, and asking anew on each would pay
+ * the refused request six times over.
+ */
+export class OptionalFieldNegotiator {
+	private readonly refused = new Set<string>();
+
+	/**
+	 * Sends a request, again without a field each time one is refused.
+	 * @param fields - The optional fields this call would like to send
+	 * @param send - Sends the request with the given addition to its body
+	 * @returns What the request answered
+	 */
+	async send<T>(
+		fields: readonly OptionalField[],
+		send: (fragment: Record<string, unknown>) => Promise<T>,
+	): Promise<T> {
+		// Each field can be refused at most once, so the last attempt is the
+		// one that carries none of the fields still in question.
+		for (;;) {
+			const sent = fields.filter(
+				({ names }) => !this.refused.has(names[0]),
+			);
+
+			const fragment: Record<string, unknown> = {};
+			for (const field of sent) {
+				Object.assign(fragment, field.fragment);
+			}
+
+			try {
+				return await send(fragment);
+			} catch (error) {
+				const refused = refusedField(error, sent);
+				if (!refused) {
+					throw error;
+				}
+				this.refused.add(refused.names[0]);
+			}
+		}
+	}
+}

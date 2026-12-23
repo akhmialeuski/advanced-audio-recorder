@@ -16,7 +16,10 @@ import {
 	geminiUsage,
 	GEMINI_FINISH_MAX_TOKENS,
 } from 'src/transcription/providers/geminiShared';
-import { TranscriptTruncatedError } from 'src/transcription/transcriptionErrors';
+import {
+	billedUsageOf,
+	TranscriptTruncatedError,
+} from 'src/transcription/transcriptionErrors';
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_SUGGESTIONS } from 'src/constants';
 
 describe('geminiCandidateText', () => {
@@ -99,16 +102,20 @@ describe('assertGeminiNotTruncated', () => {
 		).toThrow(/output token limit/i);
 	});
 
-	it('throws a TranscriptTruncatedError so callers can subdivide on it', () => {
-		// The transcription orchestrator branches on this exact type to retry a
-		// part as smaller pieces, so the thrown class is part of the contract.
-		expect(() =>
-			assertGeminiNotTruncated(
-				{ candidates: [{ finishReason: GEMINI_FINISH_MAX_TOKENS }] },
-				REMEDY,
-			),
-		).toThrow(TranscriptTruncatedError);
-	});
+	it.each([GEMINI_FINISH_MAX_TOKENS, 'CONTINUATION'])(
+		'throws a TranscriptTruncatedError on %s so callers can subdivide on it',
+		(finishReason) => {
+			// The transcription orchestrator branches on this exact type to
+			// retry a part as smaller pieces, so the thrown class is part of
+			// the contract.
+			expect(() =>
+				assertGeminiNotTruncated(
+					{ candidates: [{ finishReason }] },
+					REMEDY,
+				),
+			).toThrow(TranscriptTruncatedError);
+		},
+	);
 
 	it('appends the caller-supplied remedy to the message', () => {
 		// The advice differs by task (transcription cannot raise a token limit),
@@ -208,6 +215,59 @@ describe('geminiUsage', () => {
 });
 
 describe('assertGeminiNotBlocked', () => {
+	// The transcription client reads the same table as the LLM client: a part
+	// broken off this way used to be saved as if it were the whole of it.
+	it.each([
+		{ finishReason: 'LANGUAGE', message: /without usable output/ },
+		{ finishReason: 'OTHER', message: /broke off .*Try again/ },
+		{ finishReason: 'MALFORMED_RESPONSE', message: /broke off/ },
+	])(
+		'throws on partial output that ended with $finishReason',
+		({ finishReason, message }) => {
+			expect(() =>
+				assertGeminiNotBlocked({
+					candidates: [
+						{
+							finishReason,
+							content: { parts: [{ text: 'Hello' }] },
+						},
+					],
+				}),
+			).toThrow(message);
+		},
+	);
+
+	// Google bills the prompt and what was generated before the end, so the
+	// run has to be able to count it.
+	it.each([
+		{ name: 'refused', finishReason: 'SAFETY' },
+		{ name: 'broken off', finishReason: 'OTHER' },
+	])('carries the usage of an answer that was $name', ({ finishReason }) => {
+		const body = {
+			candidates: [{ finishReason }],
+			usageMetadata: {
+				promptTokenCount: 19200,
+				candidatesTokenCount: 4000,
+				promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 19200 }],
+			},
+		};
+
+		let thrown: unknown;
+		try {
+			assertGeminiNotBlocked(body);
+		} catch (error) {
+			thrown = error;
+		}
+
+		expect(billedUsageOf(thrown)).toEqual([
+			{
+				inputTokens: 19200,
+				audioInputTokens: 19200,
+				outputTokens: 4000,
+			},
+		]);
+	});
+
 	it('throws on a prompt-level block reason', () => {
 		expect(() =>
 			assertGeminiNotBlocked({

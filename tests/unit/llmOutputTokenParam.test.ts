@@ -184,6 +184,21 @@ describe('the output-token parameter the OpenAI provider sends', () => {
 		expect(bodies[2]?.max_completion_tokens).toBe(512);
 	});
 
+	it('goes back to the original name when the endpoint stops taking the current one', async () => {
+		const sent = script([
+			{ status: 400, text: REFUSES_OLD_NAME },
+			{ status: 200, text: OK_BODY },
+			{ status: 400, text: REFUSES_NEW_NAME },
+			{ status: 200, text: OK_BODY },
+		]);
+		const llm = provider();
+
+		await llm.complete(PROMPT, 512);
+		await llm.complete(PROMPT, 512);
+
+		expect(sent.bodies()[3]?.max_tokens).toBe(512);
+	});
+
 	it('raises any other refusal instead of asking again under another name', async () => {
 		// A bad key, a missing model, a rate limit: re-sending under the other
 		// name would fail identically and cost a second request to learn it.

@@ -25,12 +25,13 @@
  * @module transcription/advanced/contextPipeline
  */
 
-import { PLUGIN_LOG_PREFIX } from '../../constants';
+import { DEFAULT_LLM_MAX_TOKENS, PLUGIN_LOG_PREFIX } from '../../constants';
 import { dedupeTerms } from '../dictionary';
 import { WHISPER_PROMPT_TOKEN_LIMIT, tokenUpperBound } from '../dictionaryBias';
 import type { LlmProvider } from '../llm/LlmProvider';
 import { runLlmStep, type LlmCostSink } from '../llm/llmStep';
-import { LlmJobId } from '../llm/vendors';
+import { jobVendorId, LlmJobId } from '../llm/vendors';
+import { vendorMaxTokens } from '../../providers/providers';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import type { Transcript } from '../TranscriptTypes';
 import type { CancellationToken } from '../../utils/cancellation';
@@ -59,14 +60,26 @@ export const JARGON_MATCH_THRESHOLD = 0.9;
  */
 export const CONTEXT_SAMPLE_MAX_CHARS = 12000;
 
-/** Output-token budget for the list-producing agents. */
-const CONTEXT_LIST_MAX_TOKENS = 512;
+/**
+ * Output tokens left to every agent for reasoning, on top of its answer.
+ *
+ * The agents ask for no reasoning, but some models only go down to a low
+ * effort and count it against the same limit, so a limit sized for the answer
+ * alone could end before the answer began. As large as the default limit of a
+ * whole post-processing pass; what is not used is not billed. The engine's own
+ * output limit bounds the sum, because it is where a server with a small
+ * context window is told how little room there is.
+ */
+const CONTEXT_REASONING_TOKENS = DEFAULT_LLM_MAX_TOKENS;
 
-/** Output-token budget for the one-sentence topic agent. */
-const CONTEXT_TOPIC_MAX_TOKENS = 128;
+/** Tokens the answer of a list-producing agent may take. */
+const CONTEXT_LIST_ANSWER_TOKENS = 512;
 
-/** Output-token budget for the sentence-builder agent. */
-const CONTEXT_SENTENCE_MAX_TOKENS = 300;
+/** Tokens the answer of the one-sentence topic agent may take. */
+const CONTEXT_TOPIC_ANSWER_TOKENS = 128;
+
+/** Tokens the answer of the sentence-builder agent may take. */
+const CONTEXT_SENTENCE_ANSWER_TOKENS = 300;
 
 /**
  * Cap on the terms kept per category after filtering. The prompt window and
@@ -84,6 +97,7 @@ const MAX_TERM_CHARS = 80;
 /**
  * Sampling temperature for every agent call: the same recording should
  * produce the same context (and therefore the same second pass) on every run.
+ * A model that takes no temperature is asked without one.
  */
 export const CONTEXT_AGENT_TEMPERATURE = 0;
 
@@ -537,20 +551,44 @@ async function buildBiasSentence(
 		// Nothing fits, or only the topic does (already a natural sentence).
 		return fit.prompt;
 	}
+
 	const builtRaw = await agent(
 		'sentence',
 		SENTENCE_SYSTEM_PREFIX +
 			languageClause(language) +
 			SENTENCE_SYSTEM_SUFFIX,
 		`Topic: ${topic || '(unknown)'}\n\nTerms in ascending order of importance:\n${fit.terms.join('\n')}`,
-		CONTEXT_SENTENCE_MAX_TOKENS,
+		CONTEXT_SENTENCE_ANSWER_TOKENS,
 	);
+
 	const built = firstLine(builtRaw ?? '');
 	const accepted =
 		Boolean(built) &&
 		withinPromptWindow(built) &&
 		sentenceRetainsTerms(built, fit.terms);
 	return accepted ? built : fit.prompt;
+}
+
+/**
+ * The output limit of one agent call: room for the answer and for reasoning
+ * before it, within what the engine is set to write. Never less than the
+ * answer itself, which is all an agent asked for before it was given that room.
+ * @param settings - The run's settings
+ * @param answerTokens - Tokens the answer may take
+ */
+function agentMaxTokens(
+	settings: AudioRecorderSettings,
+	answerTokens: number,
+): number {
+	const engineLimit = vendorMaxTokens(
+		settings,
+		jobVendorId(settings, LlmJobId.ContextAgents),
+	);
+
+	return Math.max(
+		answerTokens,
+		Math.min(answerTokens + CONTEXT_REASONING_TOKENS, engineLimit),
+	);
 }
 
 /**
@@ -582,11 +620,13 @@ export async function generateContext(
 	if (!sample.trim()) {
 		return null;
 	}
+
 	const throwIfCancelled = (): void => {
 		if (options.token?.isCancelled()) {
 			throw new ContextGenerationCancelledError();
 		}
 	};
+
 	/**
 	 * One best-effort agent call: null means the call itself failed (so the
 	 * stage can distinguish "errored" from "found nothing" and degrade
@@ -596,7 +636,7 @@ export async function generateContext(
 		label: string,
 		system: string,
 		user: string,
-		maxTokens: number,
+		answerTokens: number,
 	): Promise<string | null> => {
 		throwIfCancelled();
 		try {
@@ -606,8 +646,11 @@ export async function generateContext(
 				step: LlmJobId.ContextAgents,
 				llm,
 				prompt: { system, user },
-				maxTokens,
-				options: { temperature: CONTEXT_AGENT_TEMPERATURE },
+				maxTokens: agentMaxTokens(options.settings, answerTokens),
+				options: {
+					temperature: CONTEXT_AGENT_TEMPERATURE,
+					skipReasoning: true,
+				},
 				settings: options.settings,
 				durationSeconds: options.durationSeconds ?? null,
 				costSink: options.costSink,
@@ -636,22 +679,24 @@ export async function generateContext(
 		'names',
 		NAMES_SYSTEM,
 		sample,
-		CONTEXT_LIST_MAX_TOKENS,
+		CONTEXT_LIST_ANSWER_TOKENS,
 	);
 	const jargonRaw = await agent(
 		'jargon',
 		JARGON_SYSTEM,
 		sample,
-		CONTEXT_LIST_MAX_TOKENS,
+		CONTEXT_LIST_ANSWER_TOKENS,
 	);
+
 	if (namesRaw === null && jargonRaw === null) {
 		return null;
 	}
+
 	const acronymsRaw = await agent(
 		'acronyms',
 		ACRONYMS_SYSTEM,
 		sample,
-		CONTEXT_LIST_MAX_TOKENS,
+		CONTEXT_LIST_ANSWER_TOKENS,
 	);
 
 	// Verify against the same condensed sample the agents read, not the whole
@@ -679,12 +724,13 @@ export async function generateContext(
 		...(options.glossary ?? []),
 	]);
 	let vetted = unverified;
+
 	if (unverified.length > 0) {
 		const decidedRaw = await agent(
 			'decider',
 			DECIDER_SYSTEM,
 			`Transcript:\n${sample}\n\nCandidates:\n${unverified.join('\n')}`,
-			CONTEXT_LIST_MAX_TOKENS,
+			CONTEXT_LIST_ANSWER_TOKENS,
 		);
 		if (decidedRaw !== null) {
 			vetted = intersectTerms(unverified, parseTermList(decidedRaw));
@@ -693,6 +739,7 @@ export async function generateContext(
 		// mode's main payoff - costs more than the over-correction risk the
 		// length safeguard already bounds.
 	}
+
 	const acronymCandidates = new Set(
 		parseTermList(acronymsRaw ?? '').map((term) => term.toLowerCase()),
 	);
@@ -718,13 +765,15 @@ export async function generateContext(
 	// both agents rather than pay for output it would discard.
 	let topic = '';
 	let promptSentence = '';
+
 	if (buildPromptSentence) {
 		const topicRaw = await agent(
 			'topic',
 			TOPIC_SYSTEM + languageClause(options.language) + '.',
 			sample,
-			CONTEXT_TOPIC_MAX_TOKENS,
+			CONTEXT_TOPIC_ANSWER_TOKENS,
 		);
+
 		topic = firstLine(topicRaw ?? '');
 		promptSentence = await buildBiasSentence(
 			topic,
