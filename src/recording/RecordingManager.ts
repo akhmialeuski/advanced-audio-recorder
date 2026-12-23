@@ -292,13 +292,11 @@ export class RecordingManager {
 	 */
 	private startLevelMonitor(): void {
 		this.stopLevelMonitor();
-		if (!this.settings.showInputLevelMeter || this.streams.length === 0) {
+		const [primaryStream] = this.streams;
+		if (!this.settings.showInputLevelMeter || !primaryStream) {
 			return;
 		}
-		const primaryStream = this.streams[0];
-		if (!primaryStream) {
-			return;
-		}
+
 		this.levelMonitor = new InputLevelMonitor();
 		this.levelMonitor.start(primaryStream);
 	}
