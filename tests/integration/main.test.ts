@@ -1177,6 +1177,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			openSettingTab(tab);
 			const field = rowInput(settingRow(tab.containerEl, 'Model path'));
 			field.focus();
+
 			field.value = '/models/typed.bin';
 			field.dispatchEvent(new Event('input'));
 			loadData.mockResolvedValueOnce({

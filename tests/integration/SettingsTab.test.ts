@@ -2211,6 +2211,7 @@ describe('AudioRecorderSettingTab', () => {
 
 				it('moves the text of settings that arrived while the question was open', async () => {
 					await pickOverTyped('');
+
 					const arrived = {
 						...mockSettings,
 						profiles: mockSettings.profiles.map((stored) => ({
@@ -2221,6 +2222,7 @@ describe('AudioRecorderSettingTab', () => {
 									: stored.body,
 						})),
 					};
+
 					tab.plugin.settings = arrived;
 
 					await answer('Move text');
