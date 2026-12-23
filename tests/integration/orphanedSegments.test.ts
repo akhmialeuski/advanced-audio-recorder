@@ -262,11 +262,13 @@ describe('a crash while a finished part is still encoded', () => {
 
 		rig.at(180);
 		await rig.capture([5]);
+		rig.at(210);
+		await rig.capture([6]);
 		rig.files.text.set(JOURNAL_PATH, journal);
 
 		expect(await recoverNextLaunch(rig)).toEqual([
 			[1, 2, 3],
-			[4, 5],
+			[4, 5, 6],
 		]);
 	});
 });

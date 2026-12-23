@@ -3766,6 +3766,16 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		).toContain('aiff');
 	});
 
+	it('stores the format the user picks', async () => {
+		const { dropdown } = formatRow();
+
+		dropdown.value = 'ogg';
+		dropdown.dispatchEvent(new Event('change'));
+		await tick();
+
+		expect(mockSettings.recordingFormat).toBe('ogg');
+	});
+
 	it('offers only the bitrates the format and rate reach', () => {
 		// MP3 at 44.1 kHz is MPEG-1 Layer III, whose table starts at 32 kbps.
 		// A row offering 24 would promise a file LAME writes at 32 anyway.
