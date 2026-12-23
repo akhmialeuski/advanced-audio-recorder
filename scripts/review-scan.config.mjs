@@ -4,7 +4,7 @@
 import obsidianmd from 'eslint-plugin-obsidianmd';
 
 export default [
-	{ ignores: ['coverage/**', 'dist/**'] },
+	{ ignores: ['coverage/**', 'dist/**', '.stryker-tmp/**'] },
 	...obsidianmd.configs.recommended,
 	{
 		languageOptions: {

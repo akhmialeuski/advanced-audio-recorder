@@ -719,6 +719,7 @@ describe('AudioRecorderSettingTab', () => {
 			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
 			const desc = el(templateVariablesRow(), SETTING.description);
 			tab.hide();
+
 			jest.useFakeTimers();
 			void tab.setControlValue(
 				'profile.chapterPrompt.body#a',
