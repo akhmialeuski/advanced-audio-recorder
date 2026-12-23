@@ -103,6 +103,21 @@ describe('runBounded', () => {
 		expect(ran).toEqual([0, 1]);
 	});
 
+	it('lets a task under way end after another failed, and takes none after it', async () => {
+		const tasks = gate();
+
+		const run = runBounded(items(4), 2, (index) =>
+			index === 1
+				? Promise.reject(new Error('part failed'))
+				: tasks.task(index),
+		);
+		await expect(run).rejects.toThrow('part failed');
+		tasks.release(0);
+		await settle();
+
+		expect(tasks.started).toEqual([0]);
+	});
+
 	it('resolves at once when there is nothing to run', async () => {
 		const task = jest.fn(() => Promise.resolve());
 
