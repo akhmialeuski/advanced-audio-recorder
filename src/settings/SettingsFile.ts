@@ -305,10 +305,13 @@ export class SettingsFile {
 	 */
 	private async writeDataFile(): Promise<void> {
 		const settings = serializeSettings(this.deps.getSettings());
+		// Taken before the write: the copy shares its profiles with the live
+		// settings, which can change while the disk answers.
+		const written = JSON.stringify(settings);
 		await this.deps.saveData(settings);
 
 		const stored = await this.tryLoadData();
-		if (JSON.stringify(stored) !== JSON.stringify(settings)) {
+		if (JSON.stringify(stored) !== written) {
 			throw new Error(
 				'data.json does not hold the settings written to it',
 			);
