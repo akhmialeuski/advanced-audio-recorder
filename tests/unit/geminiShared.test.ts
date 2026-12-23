@@ -102,16 +102,20 @@ describe('assertGeminiNotTruncated', () => {
 		).toThrow(/output token limit/i);
 	});
 
-	it('throws a TranscriptTruncatedError so callers can subdivide on it', () => {
-		// The transcription orchestrator branches on this exact type to retry a
-		// part as smaller pieces, so the thrown class is part of the contract.
-		expect(() =>
-			assertGeminiNotTruncated(
-				{ candidates: [{ finishReason: GEMINI_FINISH_MAX_TOKENS }] },
-				REMEDY,
-			),
-		).toThrow(TranscriptTruncatedError);
-	});
+	it.each([GEMINI_FINISH_MAX_TOKENS, 'CONTINUATION'])(
+		'throws a TranscriptTruncatedError on %s so callers can subdivide on it',
+		(finishReason) => {
+			// The transcription orchestrator branches on this exact type to
+			// retry a part as smaller pieces, so the thrown class is part of
+			// the contract.
+			expect(() =>
+				assertGeminiNotTruncated(
+					{ candidates: [{ finishReason }] },
+					REMEDY,
+				),
+			).toThrow(TranscriptTruncatedError);
+		},
+	);
 
 	it('appends the caller-supplied remedy to the message', () => {
 		// The advice differs by task (transcription cannot raise a token limit),
