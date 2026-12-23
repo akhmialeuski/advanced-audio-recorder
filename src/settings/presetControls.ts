@@ -14,6 +14,8 @@ import type { AudioRecorderSettings } from './settingsSchema';
 import { type Profile, ProfileKindId } from './profiles';
 import { profileKind } from './profileKinds';
 import {
+	joinSentences,
+	modelShutdownNotice,
 	PresetControl,
 	presetControlOf,
 	presetFieldGroups,
@@ -140,7 +142,10 @@ function templateFileForm(
 		heading: group.heading,
 		fields: group.fields.map((field) => ({
 			...field,
-			desc: fileRowDesc(field.param, inFile, byTemplate),
+			desc: joinSentences(
+				fileRowDesc(field.param, inFile, byTemplate),
+				modelShutdownNotice(settings, field.param, values),
+			),
 			// The template it would name is the file's own text, which no
 			// row can show.
 			shown:

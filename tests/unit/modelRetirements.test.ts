@@ -13,7 +13,7 @@ import {
 	RETIREMENTS,
 	selectedModelRetirement,
 } from 'src/providers/modelRetirements';
-import { ENGINE_IDS } from 'src/providers/providers';
+import { ENGINE_IDS, type EngineId } from 'src/providers/providers';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { defined } from '../helpers/assertions';
 
@@ -82,6 +82,60 @@ describe('retirementOf', () => {
 		expect(
 			selectedModelRetirement(settings, ENGINE_IDS.VOXTRAL)?.date,
 		).toBe(date);
+	});
+
+	it.each<{
+		engine: EngineId;
+		field: 'llmOpenAiModel' | 'llmMistralModel' | 'geminiModel';
+		model: string;
+		date: string;
+	}>([
+		{
+			engine: ENGINE_IDS.OPENAI_LLM,
+			field: 'llmOpenAiModel',
+			model: 'gpt-4o-mini',
+			date: '2027-01-14',
+		},
+		{
+			engine: ENGINE_IDS.OPENAI_LLM,
+			field: 'llmOpenAiModel',
+			model: 'o4-mini',
+			date: '2026-10-23',
+		},
+		{
+			engine: ENGINE_IDS.MISTRAL_LLM,
+			field: 'llmMistralModel',
+			model: 'mistral-medium-latest',
+			date: '2027-04-30',
+		},
+		{
+			engine: ENGINE_IDS.GEMINI,
+			field: 'geminiModel',
+			model: 'gemini-2.0-flash',
+			date: '2026-06-01',
+		},
+	])(
+		'ends $model, which an earlier version offered',
+		({ engine, field, model, date }) => {
+			expect(
+				selectedModelRetirement(
+					mergeSettings({ [field]: model }),
+					engine,
+				)?.date,
+			).toBe(date);
+		},
+	);
+
+	it('sends nobody from a model that goes to one that goes too', () => {
+		const gone = RETIREMENTS.flatMap(({ retires }) =>
+			'model' in retires ? [retires.model] : [],
+		);
+
+		for (const { instead } of RETIREMENTS) {
+			expect(
+				gone.filter((id) => instead.split(/[ ,]/).includes(id)),
+			).toEqual([]);
+		}
 	});
 
 	it("ends voxtral-mini-latest on Mistral's European host too", () => {
