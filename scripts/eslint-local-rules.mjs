@@ -101,6 +101,12 @@ const OPTION_LABEL = '/^(optionLabel|runOptionName)$/';
 const YIELD =
 	'ExpressionStatement[expression.type="AwaitExpression"][expression.argument.callee.name=/^(tick|drainPromises)$/]';
 
+/**
+ * A loop whose number of turns is settled before it starts. A `while` waits for
+ * a condition instead.
+ */
+const COUNTED_LOOP = ':matches(ForStatement, ForOfStatement)';
+
 /** The elements Obsidian adds to the DOM that a suite once wrote by hand. */
 const DOM_EXTENSION = '/^(createEl|createDiv|setText)$/';
 
@@ -114,29 +120,39 @@ const WRAPPERS = new Set([
 
 /**
  * Whether a value came from a lookup of any vault item: the call itself, or a
- * variable it was put in.
+ * variable it was put in, by way of any others.
+ * @param node - The value
+ * @param sourceCode - The file it stands in
+ * @param seen - The variables followed so far, so that one written from itself
+ *   is not followed forever
  */
-function fromAbstractLookup(node, sourceCode) {
+function fromAbstractLookup(node, sourceCode, seen = new Set()) {
 	let value = node;
 	while (WRAPPERS.has(value.type)) {
 		value = value.expression ?? value.argument;
 	}
+
 	if (value.type === 'CallExpression') {
 		return value.callee.property?.name === 'getAbstractFileByPath';
 	}
 	if (value.type !== 'Identifier') {
 		return false;
 	}
+
 	let scope = sourceCode.getScope(value);
 	while (scope && !scope.set.has(value.name)) {
 		scope = scope.upper;
 	}
-	return (scope?.set.get(value.name).references ?? []).some(
+
+	const variable = scope?.set.get(value.name);
+	if (!variable || seen.has(variable)) {
+		return false;
+	}
+	seen.add(variable);
+
+	return variable.references.some(
 		({ writeExpr }) =>
-			writeExpr &&
-			writeExpr !== node &&
-			writeExpr.type !== 'Identifier' &&
-			fromAbstractLookup(writeExpr, sourceCode),
+			writeExpr && fromAbstractLookup(writeExpr, sourceCode, seen),
 	);
 }
 
@@ -180,6 +196,7 @@ export const localRules = {
 							NON_ASCII_TYPOGRAPHY.source,
 							'g',
 						);
+
 						for (const match of text.matchAll(pattern)) {
 							context.report({
 								loc: {
@@ -243,7 +260,7 @@ export const localRules = {
 				return {
 					Program() {
 						for (const match of sourceCode.text.matchAll(
-							// eslint-disable-next-line no-control-regex
+							// eslint-disable-next-line no-control-regex -- finding control characters is what this rule does
 							/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,
 						)) {
 							context.report({
@@ -266,7 +283,7 @@ export const localRules = {
 				type: 'problem',
 				docs: {
 					description:
-						'Disallow a doc comment directly above another one: a declaration put between a comment and what it documented leaves the first describing its new neighbour.',
+						'Disallow a doc comment above another one with nothing between them: a declaration put between a comment and what it documented leaves the first describing its new neighbour.',
 				},
 				schema: [],
 				messages: {
@@ -275,17 +292,25 @@ export const localRules = {
 				},
 			},
 			create(context) {
+				const { sourceCode } = context;
 				const isDoc = (comment) =>
 					comment?.type === 'Block' && comment.value.startsWith('*');
 				return {
 					Program() {
-						const comments = context.sourceCode.getAllComments();
+						const comments = sourceCode.getAllComments();
 						comments.forEach((comment, index) => {
 							const next = comments[index + 1];
 							if (
 								isDoc(comment) &&
 								isDoc(next) &&
-								next.loc.start.line === comment.loc.end.line + 1
+								// The first comment of a file documents the
+								// module when a blank line sets it apart.
+								(index > 0 ||
+									next.loc.start.line ===
+										comment.loc.end.line + 1) &&
+								sourceCode.text
+									.slice(comment.range[1], next.range[0])
+									.trim() === ''
 							) {
 								context.report({
 									loc: comment.loc,
@@ -427,12 +452,23 @@ export const localRules = {
 			selector: [
 				'ExpressionStatement > AwaitExpression > CallExpression[callee.object.name="Promise"][callee.property.name="resolve"][arguments.length=0]',
 				`${YIELD} + ${YIELD}`,
-				`ForStatement > BlockStatement > ${YIELD}`,
+				`${COUNTED_LOOP} > ${YIELD}`,
+				`${COUNTED_LOOP} > BlockStatement > ${YIELD}`,
 			].join(', '),
 			description:
 				'Disallow waiting for a number of awaits of the code under test.',
 			message:
 				'This waits for as many awaits as the code under test has today. Await its promise, waitFor() a condition, or call drainPromises() once (tests/helpers/async).',
+		}),
+		'no-untyped-require-mock': forbidSyntax({
+			// Without the type the module is `any`, and jest.mocked() around
+			// it takes a stub that answers what the real function never would.
+			selector:
+				'CallExpression[callee.object.name="jest"][callee.property.name="requireMock"]:not([typeArguments])',
+			description:
+				'Disallow jest.requireMock() without the type of the module.',
+			message:
+				"Name the module: jest.requireMock<typeof import('...')>('...').",
 		}),
 		'no-should-template-title': forbidSyntax({
 			// jest/valid-title reads a title only when nothing is put into it.

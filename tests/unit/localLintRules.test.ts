@@ -28,6 +28,48 @@ interface RuleSamples {
 
 const RULES: RuleSamples[] = [
 	{
+		rule: 'local/no-markdown-view-editor',
+		owner: 'src/utils/noteViews.ts',
+		refused: [
+			"import { MarkdownView } from 'obsidian';\nexport const editor = (view: MarkdownView) => view.editor;",
+			"import { MarkdownView } from 'obsidian';\nexport const editor = ({ editor }: MarkdownView) => editor;",
+		],
+		accepted: [
+			'export const editor = (row: { editor: string }) => row.editor;',
+		],
+	},
+	{
+		rule: 'local/no-direct-trash-file',
+		owner: 'src/obsidian/trash.ts',
+		refused: [
+			"import { App, TFile } from 'obsidian';\nexport const drop = (app: App, file: TFile) => app.fileManager.trashFile(file);",
+			"import { FileManager } from 'obsidian';\nexport const drop = ({ trashFile }: FileManager) => trashFile;",
+		],
+		accepted: [
+			'export const drop = (bin: { trashFile(): void }) => bin.trashFile();',
+		],
+	},
+	{
+		rule: 'local/no-non-ascii-typography',
+		refused: ["const range = '1\u20132';", '// a \u2192 b\n'],
+		accepted: ["const range = '1-2';", "const range = '1\\u20132';"],
+	},
+	{
+		rule: 'local/no-non-ascii-typography',
+		file: TEST,
+		refused: ["const range = '1\u20132';"],
+	},
+	{
+		rule: 'local/no-dashes-in-comments',
+		refused: ['// --- Section ---\nconst a = 1;', '/* ---- */'],
+		accepted: ["const rule = '---';", '// a -- b\n'],
+	},
+	{
+		rule: 'local/no-dashes-in-comments',
+		file: TEST,
+		refused: ['// -----\n// Helpers\n// -----\n'],
+	},
+	{
 		rule: 'local/no-control-characters',
 		refused: ["const separator = '\u0000';", '// a bell \u0007\n'],
 		accepted: ["const separator = '\\u0000';", 'const a = 1;\r\n\tf(a);'],
@@ -42,19 +84,25 @@ const RULES: RuleSamples[] = [
 		refused: [
 			'/**\n * Of b.\n */\n/** Of a. */\nconst a = 1;\nconst b = 2;',
 			'/** Of b. */\n/**\n * Of a.\n */\nconst a = 1;\nconst b = 2;',
+			'/** The module. */\n\n/** Of b. */\n\n/** Of a. */\nconst a = 1;\nconst b = 2;',
 		],
-		accepted: ['/**\n * The module.\n */\n\n/** Of a. */\nconst a = 1;'],
+		accepted: [
+			'/**\n * The module.\n */\n\n/** Of a. */\nconst a = 1;',
+			'/** Of a. */\nconst a = 1;\n\n/** Of b. */\nconst b = 2;',
+		],
 	},
 	{
 		rule: 'local/no-abstract-file-as-file',
 		refused: [
 			'const file = app.vault.getAbstractFileByPath(path);\nif (file instanceof TFile) { open(file); }',
 			'if (app.vault.getAbstractFileByPath(path) instanceof TFile) { open(); }',
+			'const found = vault.getAbstractFileByPath(path);\nconst file = found;\nif (file instanceof TFile) { open(file); }',
 			'let file;\nfile = this.app.vault?.getAbstractFileByPath(path)!;\nconst found = file instanceof TFile ? file : null;',
 		],
 		accepted: [
 			'const folder = app.vault.getAbstractFileByPath(path);\nif (folder instanceof TFolder) { open(folder); }',
 			'const file = read(path);\nif (file instanceof TFile) { open(file); }',
+			'let file = read(path);\nfile = file as A;\nfile = file as B;\nif (file instanceof TFile) { open(file); }',
 		],
 	},
 	{
@@ -167,8 +215,12 @@ const RULES: RuleSamples[] = [
 			'it("a", async () => { await Promise.resolve(); });',
 			'it("a", async () => { await tick(); await drainPromises(); });',
 			'it("a", async () => { for (let i = 0; i < 9; i++) { await tick(); } });',
+			'it("a", async () => { for (let i = 0; i < 9; i++) await tick(); });',
+			'it("a", async () => { for (const _ of Array(9)) { await tick(); } });',
+			'it("a", async () => { for (const _ of Array(9)) await drainPromises(); });',
 		],
 		accepted: [
+			'it("a", async () => { while (!done) { await tick(); } });',
 			'it("a", async () => { await drainPromises(); });',
 			'const read = () => Promise.resolve();',
 		],
@@ -239,6 +291,15 @@ const RULES: RuleSamples[] = [
 			'(read as unknown as jest.Mock).mockReturnValue(1);',
 		],
 		accepted: ['jest.mocked(read).mockReturnValue(1);'],
+	},
+	{
+		rule: 'local/no-untyped-require-mock',
+		file: TEST,
+		refused: [
+			"const { read } = jest.requireMock('src/a');",
+			"jest.mocked(jest.requireMock('src/a').read).mockReturnValue(1);",
+		],
+		accepted: ["jest.requireMock<typeof import('src/a')>('src/a');"],
 	},
 ];
 

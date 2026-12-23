@@ -1547,7 +1547,9 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 		await onloadWithTimers(plugin);
 
 		const { renderTranscriptionStatusBar, updateStatusBar } =
-			jest.requireMock('src/ui/StatusBar');
+			jest.requireMock<typeof import('src/ui/StatusBar')>(
+				'src/ui/StatusBar',
+			);
 		jest.mocked(renderTranscriptionStatusBar).mockClear();
 
 		const first = buildBackgroundProgress(plugin);
@@ -1585,7 +1587,9 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 		await onloadWithTimers(plugin);
 
 		const { renderTranscriptionStatusBar } =
-			jest.requireMock('src/ui/StatusBar');
+			jest.requireMock<typeof import('src/ui/StatusBar')>(
+				'src/ui/StatusBar',
+			);
 
 		const first = buildBackgroundProgress(plugin);
 		const second = buildBackgroundProgress(plugin);
@@ -1607,7 +1611,9 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 	it('prioritizes recording, then playback, then minimized transcription', async () => {
 		const { plugin, onPlayback } = await pluginWithPlayback();
 		const { renderPlaybackStatusBar, renderTranscriptionStatusBar } =
-			jest.requireMock('src/ui/StatusBar');
+			jest.requireMock<typeof import('src/ui/StatusBar')>(
+				'src/ui/StatusBar',
+			);
 		const playbackState = makePlaybackState();
 
 		onPlayback(playbackState);
@@ -1650,7 +1656,9 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 	it('does not rebuild recording controls when playback updates mid-recording', async () => {
 		const { plugin, onPlayback } = await pluginWithPlayback();
 		const { renderPlaybackStatusBar, updateStatusBar } =
-			jest.requireMock('src/ui/StatusBar');
+			jest.requireMock<typeof import('src/ui/StatusBar')>(
+				'src/ui/StatusBar',
+			);
 
 		const { surfaces } = internalsOf<PluginSurfaces>(plugin);
 		surfaces.showRecording(RecordingStatus.Recording);

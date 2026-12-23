@@ -10,9 +10,7 @@ import type { AudioFileInfo } from 'src/utils/AudioFileAnalyzer';
 import { App } from 'obsidian';
 import { el } from '../helpers/dom';
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function makeData(overrides: Partial<AudioFileInfo> = {}): AudioFileInfo {
 	return {
@@ -35,9 +33,7 @@ function makeModal(info: AudioFileInfo = makeData()) {
 	return modal;
 }
 
-// ---------------------------------------------------------------------------
 // onOpen
-// ---------------------------------------------------------------------------
 
 describe('AudioFileInfoModal.onOpen', () => {
 	it('renders a "Copy as Markdown" button', () => {
@@ -74,9 +70,7 @@ describe('AudioFileInfoModal.onOpen', () => {
 	});
 });
 
-// ---------------------------------------------------------------------------
 // Copy button behaviour
-// ---------------------------------------------------------------------------
 
 describe('AudioFileInfoModal copy button', () => {
 	beforeEach(() => {
@@ -144,9 +138,7 @@ describe('AudioFileInfoModal copy button', () => {
 	});
 });
 
-// ---------------------------------------------------------------------------
 // onClose
-// ---------------------------------------------------------------------------
 
 describe('AudioFileInfoModal.onClose', () => {
 	it('empties contentEl on close', () => {

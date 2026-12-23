@@ -183,8 +183,9 @@ describe('SplitModal', () => {
 		// that makes a format unencodable would otherwise leave every later
 		// test taking the WAV fallback. Re-seed the module default per test.
 		jest.mocked(
-			jest.requireMock('src/audio/AudioEncoder')
-				.isOfflineEncodingSupported,
+			jest.requireMock<typeof import('src/audio/AudioEncoder')>(
+				'src/audio/AudioEncoder',
+			).isOfflineEncodingSupported,
 		).mockReturnValue(true);
 		capturedSettings.length = 0;
 
@@ -339,6 +340,7 @@ describe('SplitModal', () => {
 			buildTestWav(1, 1000, 250000),
 		);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
+
 		// Pulled once the first part is on disk, from the notice the closed
 		// dialog left behind.
 		jest.mocked(mockApp.vault.createBinary).mockImplementation(
@@ -496,6 +498,7 @@ describe('SplitModal', () => {
 		);
 		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
 		modal.onOpen();
+
 		const split = defined(
 			allButtons().find((button) => button.label === 'Split'),
 		);
@@ -504,6 +507,7 @@ describe('SplitModal', () => {
 		);
 		const cancelEl = defined(cancel.buttonEl);
 		expect(cancelEl.style.display).toBe('none');
+
 		// Pressed once the first part is on disk
 		jest.mocked(mockApp.vault.createBinary).mockImplementation(
 			(path: string) => {
@@ -589,6 +593,7 @@ describe('SplitModal', () => {
 				]),
 				'replace',
 			);
+
 			const partFiles = at(
 				jest.mocked(updateLinksInVault).mock.calls,
 				0,
@@ -830,6 +835,7 @@ describe('SplitModal', () => {
 					'Parts were created, but updating links failed',
 				),
 			);
+
 			const totalFailures = jest
 				.mocked(Notice)
 				.mock.calls.filter((call: unknown[]) =>
@@ -865,6 +871,7 @@ describe('SplitModal', () => {
 			jest.mocked(mockApp.fileManager.trashFile).mockRejectedValueOnce(
 				'raw delete failure',
 			);
+
 			const second = new SplitModal(
 				mockApp,
 				mockFile,
@@ -872,6 +879,7 @@ describe('SplitModal', () => {
 			);
 			internals(second).deleteSource = true;
 			await internals(second).runSplit(progressEl);
+
 			expect(Notice).toHaveBeenCalledWith(
 				expect.stringContaining('raw delete failure'),
 			);
@@ -940,6 +948,7 @@ describe('SplitModal', () => {
 			jest.mocked(decodeAudioBlob).mockResolvedValue(
 				createMockAudioBuffer(1, 150 * 44100, 44100),
 			);
+
 			(global as Record<string, unknown>).AudioBuffer = class {
 				numberOfChannels: number;
 				length: number;
@@ -972,6 +981,7 @@ describe('SplitModal', () => {
 				// The dialog's cancellation, which stops a part mid-encode.
 				expect.objectContaining({ signal: expect.any(AbortSignal) }),
 			);
+
 			const paths = jest
 				.mocked(mockApp.vault.createBinary)
 				.mock.calls.map((call: unknown[]) => call[0]);
@@ -1023,6 +1033,7 @@ describe('SplitModal', () => {
 				undefined,
 				expect.objectContaining({ signal: expect.any(AbortSignal) }),
 			);
+
 			const paths = jest
 				.mocked(mockApp.vault.createBinary)
 				.mock.calls.map((call: unknown[]) => call[0]);

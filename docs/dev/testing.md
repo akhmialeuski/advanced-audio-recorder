@@ -133,7 +133,9 @@ mock instead (§9), or spread it and swap one export the way
 `jest.mocked(fn)`, never `fn as jest.Mock`: the cast erases the signature, and a
 stub answering what the function never would compiles. Vault doubles whose
 `createBinary` resolved to nothing had the split's cleanup tested on a branch
-the app hardly ever takes. `jest/prefer-jest-mocked` refuses the cast. When the
+the app hardly ever takes. `jest/prefer-jest-mocked` refuses the cast, and
+`local/no-untyped-require-mock` refuses `jest.requireMock()` without the type of
+the module, whose `any` checks no more than the cast did. When the
 type check then refuses a stub, the stub is what is wrong: build the answer with
 `createFile`, `createMarkdownView` or `noteReferences`
 (`tests/helpers/createApp.ts`), and take a menu handler from `menuHandler`
@@ -158,7 +160,7 @@ on the real clock or a fake one. Work that waits on a timer needs the clock
 moved: `jest.advanceTimersByTimeAsync(ms)`, or `tick()` for a real
 `setTimeout(0)`. A count of turns is right only for the awaits the code has
 today. ESLint refuses `await Promise.resolve()` as a wait, two yields in a row,
-and a yield in a `for` loop.
+and a yield in a `for` or `for...of` loop.
 
 ## 6. Tables for three or more cases of the same shape
 

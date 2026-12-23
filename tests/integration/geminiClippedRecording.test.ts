@@ -144,7 +144,7 @@ interface Wire {
  * @param refuseEveryPart - Answers every stretch with a refusal that is not
  *   tried again, so the run has nothing to return
  * @param refusedAfter - Stretches refused the same way, by where each starts,
- *   with how many further turns its refusal takes to arrive
+ *   with how many milliseconds later its refusal arrives
  * @returns What was asked
  */
 function scriptGemini(
@@ -195,9 +195,11 @@ function scriptGemini(
 		wire.mostAtOnce = Math.max(wire.mostAtOnce, inFlight);
 		await tick();
 		const wait = refusedAfter.get(stretch.from);
-		await new Promise((resolve) => {
-			setTimeout(resolve, wait ?? 0);
-		});
+		if (wait !== undefined) {
+			await new Promise((resolve) => {
+				setTimeout(resolve, wait);
+			});
+		}
 		inFlight--;
 		if (refuseEveryPart || wait !== undefined) {
 			return { ...ok, status: 400, text: '{"error":{"message":"bad"}}' };
