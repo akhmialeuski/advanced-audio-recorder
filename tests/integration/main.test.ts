@@ -47,7 +47,7 @@ import { ContextMenu } from 'src/actions/ContextMenu';
 import type { ActionServices } from 'src/actions/core/actionServices';
 import type { TFolder } from 'obsidian';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
-import { ProfileKindId } from 'src/settings/profiles';
+import { createProfile, ProfileKindId } from 'src/settings/profiles';
 import type { AudioRecorderSettingTab } from 'src/settings/SettingsTab';
 
 /**
@@ -617,6 +617,23 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		);
 	});
 
+	it('takes an edit made while a save is being checked for no failure of it', async () => {
+		const profile = createProfile(ProfileKindId.Dictionary, 'Terms');
+		const { plugin, loadData, saveData } = createPlugin([null]);
+		await onloadWithTimers(plugin);
+		plugin.settings.profiles.push(profile);
+		profile.body = 'one';
+
+		// The disk takes the text as it stands, and the user types on
+		saveData.mockImplementationOnce((data: unknown) => {
+			loadData.mockResolvedValue(JSON.parse(JSON.stringify(data)));
+			profile.body = 'one t';
+			return Promise.resolve();
+		});
+
+		await expect(plugin.saveSettings()).resolves.toBeUndefined();
+	});
+
 	it('blocks saving when data.json is missing and the backup cannot be read', async () => {
 		// With data.json missing, the backup is the only remaining
 		// copy of the settings: a transient read failure must block
@@ -752,8 +769,10 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				dir: undefined,
 			}),
 		);
+
 		const store = plugin as unknown as Record<string, unknown>;
 		Object.assign(store, createDataFile(undefined));
+
 		const adapterWrite = jest.fn().mockResolvedValue(undefined);
 		const adapterExists = jest.fn().mockResolvedValue(false);
 		plugin.app.vault.adapter.write = adapterWrite;
@@ -1225,6 +1244,16 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			await expect(plugin.saveSettings()).rejects.toThrow('ENOSPC');
 
 			expect(failures()).toEqual([]);
+		});
+
+		it('still redraws the rows the change moved', async () => {
+			const { tab, failures } = await createRefusedSut();
+			const update = jest.spyOn(tab, 'update');
+
+			await tab.setControlValue('transcriptionProvider', 'gemini');
+
+			expect(update).toHaveBeenCalledTimes(1);
+			expect(failures()).toHaveLength(1);
 		});
 
 		it('still puts the change into effect for this session', async () => {
