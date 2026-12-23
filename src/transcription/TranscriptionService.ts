@@ -1206,6 +1206,7 @@ export class TranscriptionService {
 		// name the quick note transcription engine.
 		const settings = quickNoteTranscriptionSettings(read);
 		const provider = this.createProvider(settings);
+
 		// Plain text in the language it was spoken in: speakers, word timings
 		// and the translation into English all shape a transcript document.
 		const { transcribeOptions, dictionaryTerms } = this.requestOptions(
@@ -1217,7 +1218,9 @@ export class TranscriptionService {
 				translateToEnglish: false,
 			},
 		);
+
 		const instruction = resolveQuickNotePrompt(settings);
+
 		const lostSourceNotice = new ProfileTextSource(
 			this.app.vault,
 			unread,
@@ -1227,6 +1230,7 @@ export class TranscriptionService {
 				: []),
 			...(instruction ? ([ProfileKindId.QuickNote] as const) : []),
 		]);
+
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
