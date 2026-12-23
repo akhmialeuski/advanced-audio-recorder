@@ -88,6 +88,14 @@ describe('sending a refused request again', () => {
 
 	it.each([
 		{ name: 'a timeout', error: new HttpError(0, 'timed out') },
+		{
+			name: 'a gateway timeout',
+			error: new HttpError(504, 'gateway timeout', true),
+		},
+		{
+			name: "Cloudflare's timeout of the origin",
+			error: new HttpError(524, 'origin timeout', true),
+		},
 		{ name: 'a bad key', error: new HttpError(401, 'bad key') },
 		{ name: 'an error of the plugin', error: new Error('defect') },
 		{ name: 'a wait over a minute', error: refused(60_001) },
@@ -121,6 +129,7 @@ describe('a cancel during the pause', () => {
 				}),
 			),
 		);
+
 		await jest.advanceTimersByTimeAsync(10);
 		controller.abort(reason);
 
