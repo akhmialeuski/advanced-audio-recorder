@@ -973,6 +973,24 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * Draws the tab again, unless a redraw is waiting for the text field in
+	 * use. Obsidian calls this itself once the plugin has reloaded settings
+	 * that arrived, and would take the field away under the caret; leaving the
+	 * field draws the tab.
+	 */
+	override update(): void {
+		const { activeElement } = this.containerEl.ownerDocument;
+		if (
+			this.redrawWaitsFor !== null &&
+			this.redrawWaitsFor === activeElement
+		) {
+			return;
+		}
+
+		super.update();
+	}
+
+	/**
 	 * The preset a row of a preset's form edits, and which of its options.
 	 * @param key - The control key to resolve
 	 * @returns The option and the preset, undefined when it is gone; or
@@ -1166,6 +1184,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		const isPreset = kindId === ProfileKindId.RunPreset;
 		const ofKind = (): Profile[] =>
 			profilesOfKind(this.plugin.settings.profiles, kindId);
+
 		this.profileAccess.set(kind.bodyKey, kindId);
 		this.profileTextFields.set(kind.bodyKey, 'body');
 		if (kind.routes) {
@@ -1174,9 +1193,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.profileAccess.set(kind.routeFolderKey, kindId);
 			this.profileTextFields.set(kind.routeFolderKey, 'routeFolder');
 		}
+
 		this.profileNotes.set(kind.noteKey, kindId);
 		this.profileChoices.set(kind.choiceKey, kindId);
 		this.profileSelections.set(kind.selectionKey, kindId);
+
 		const rejection = (id: string, name: string): string | undefined =>
 			profileNameRejection(
 				this.plugin.settings.profiles,
@@ -1184,6 +1205,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				id,
 				name,
 			);
+
 		return {
 			section: kind.section,
 			heading: kind.heading,
