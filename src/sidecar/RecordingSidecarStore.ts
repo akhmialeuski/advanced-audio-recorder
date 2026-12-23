@@ -534,7 +534,7 @@ export class RecordingSidecarStore {
 
 	/**
 	 * Sends a recording's sidecar to the trash when the recording is deleted,
-	 * so no orphan sidecar is left behind. {@link moveToTrash} follows
+	 * so no orphan sidecar is left behind. {@link trashSidecar} follows
 	 * the user's "Deleted files" preference, exactly as the deletion of the
 	 * recording itself did, so a recording restored from the system or the
 	 * Obsidian trash can be restored together with its markers and
@@ -545,10 +545,7 @@ export class RecordingSidecarStore {
 	 * path would resurrect the dead document.
 	 *
 	 * Only a sidecar the vault index lists is trashed (see
-	 * {@link moveSidecarFile} for why one it does not list is left alone),
-	 * and only while the disk still has it. Sync and git delete a recording
-	 * and its sidecar together, and the vault learns of them one at a time, so
-	 * the index can list a sidecar that is already gone.
+	 * {@link moveSidecarFile} for why one it does not list is left alone).
 	 * @param path - Deleted recording path
 	 */
 	async handleDelete(path: string): Promise<void> {
@@ -559,11 +556,8 @@ export class RecordingSidecarStore {
 			);
 
 			try {
-				if (
-					sidecar &&
-					(await this.app.vault.adapter.exists(sidecar.path))
-				) {
-					await moveToTrash(this.app, sidecar);
+				if (sidecar) {
+					await this.trashSidecar(sidecar);
 				}
 			} catch (error) {
 				console.warn(
@@ -580,6 +574,20 @@ export class RecordingSidecarStore {
 			// the now-deleted path can have failed and re-flagged it).
 			this.forget(path);
 		});
+	}
+
+	/**
+	 * Sends a sidecar to the trash, unless the disk has lost it already: sync
+	 * and git delete files behind the vault, which learns of them one at a
+	 * time, so the index can list a sidecar that is gone. The trash answers
+	 * for such a file as for one it refused.
+	 * @param file - The sidecar the index lists
+	 * @throws When the file stayed where it is
+	 */
+	private async trashSidecar(file: TFile): Promise<void> {
+		if (await this.app.vault.adapter.exists(file.path)) {
+			await moveToTrash(this.app, file);
+		}
 	}
 
 	/**
@@ -803,7 +811,7 @@ export class RecordingSidecarStore {
 	private async clearOrphan(orphan: TFile): Promise<void> {
 		const { path, name, parent } = orphan;
 		try {
-			await moveToTrash(this.app, orphan);
+			await this.trashSidecar(orphan);
 		} catch (error) {
 			const aside = await resolveUniquePathInDirectory(
 				parent?.path ?? '',
@@ -1136,7 +1144,7 @@ export class RecordingSidecarStore {
 	/**
 	 * Removes the file of a document that became empty because the user
 	 * cleared the last thing in it. Like every other removal of a sidecar it
-	 * goes through {@link moveToTrash}, so it lands where the user's
+	 * goes through {@link trashSidecar}, so it lands where the user's
 	 * "Deleted files" preference sends deleted files and can be restored from
 	 * there. The vault still fires its delete event, which is what takes the
 	 * recording out of the marker search.
@@ -1182,7 +1190,7 @@ export class RecordingSidecarStore {
 		sidecar: RecordingSidecar,
 	): Promise<boolean> {
 		try {
-			await moveToTrash(this.app, file);
+			await this.trashSidecar(file);
 			this.reportedStuck.delete(file.path);
 			return true;
 		} catch (error) {

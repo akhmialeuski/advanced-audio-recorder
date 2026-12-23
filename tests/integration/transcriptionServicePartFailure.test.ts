@@ -212,16 +212,34 @@ function serviceOver(transcribe: jest.Mock): TranscriptionService {
 	);
 }
 
+/** Prepares a recording that goes in one part, which has no label. */
+function prepareOnlyPart(): void {
+	mockPrepareAudio.mockResolvedValue({
+		payloads: [
+			{
+				contentType: 'audio/wav',
+				filename: 'audio.wav',
+				offsetSeconds: 0,
+				createData: () => new ArrayBuffer(4),
+			},
+		],
+		diarizationSplitWarning: false,
+	});
+}
+
 /**
  * Runs a transcription that is never cancelled.
  * @param service - The service under test
+ * @param report - What the run reports to, when a test listens
  */
 function runToCompletion(
 	service: TranscriptionService,
+	report: Pick<Parameters<TranscriptionService['run']>[1], 'onCost'> = {},
 ): ReturnType<TranscriptionService['run']> {
 	return service.run(audioFile, {
 		notePathForLinks: 'note.md',
 		token: NEVER_CANCELLED,
+		...report,
 	});
 }
 
@@ -639,17 +657,7 @@ describe('a part that cannot be subdivided any further', () => {
 	// salvage: the run fails with the provider's own error rather than
 	// writing an empty note.
 	it('fails the run outright when the only part cannot be salvaged', async () => {
-		mockPrepareAudio.mockResolvedValue({
-			payloads: [
-				{
-					contentType: 'audio/wav',
-					filename: 'audio.wav',
-					offsetSeconds: 0,
-					createData: () => new ArrayBuffer(4),
-				},
-			],
-			diarizationSplitWarning: false,
-		});
+		prepareOnlyPart();
 		const transcribe = jest
 			.fn()
 			.mockRejectedValue(new Error('the key is invalid'));
@@ -658,6 +666,30 @@ describe('a part that cannot be subdivided any further', () => {
 		await expect(runToCompletion(service)).rejects.toThrow(
 			'the key is invalid',
 		);
+	});
+
+	it('reports what the only part was billed for before it fails the run', async () => {
+		prepareOnlyPart();
+		const usage = {
+			inputTokens: 19200,
+			audioInputTokens: 19200,
+			outputTokens: 4000,
+		};
+		const service = serviceOver(
+			jest
+				.fn()
+				.mockRejectedValue(
+					new TranscriptIncompleteError('Gemini broke off', usage),
+				),
+		);
+		const onCost = jest.fn();
+
+		await expect(runToCompletion(service, { onCost })).rejects.toThrow(
+			'Gemini broke off',
+		);
+
+		expect(onCost).toHaveBeenCalledTimes(1);
+		expect(onCost).toHaveBeenCalledWith(expect.objectContaining({ usage }));
 	});
 
 	it('names a failure that threw something other than an Error', async () => {
