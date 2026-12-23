@@ -334,11 +334,13 @@ describe('a crash while a saved part still leaves its segments', () => {
 		await waitFor(() => jest.mocked(remove).mock.calls.length === 2);
 		jest.mocked(remove).mockImplementation(removeNow);
 
-		for (const [index, byte] of [3, 4].entries()) {
-			rig.at((index + 3) * 30);
-			void rig.capture([byte]);
-			await tick();
-		}
+		rig.at(90);
+		void rig.capture([3]);
+		await tick();
+		rig.at(120);
+		void rig.capture([4]);
+		await tick();
+
 		slow.resolve(undefined);
 		await rig.settle();
 		rig.at(150);
