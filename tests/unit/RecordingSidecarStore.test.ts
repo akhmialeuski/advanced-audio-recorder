@@ -667,6 +667,8 @@ describe('RecordingSidecarStore', () => {
 			await expect(
 				new RecordingSidecarStore(app).getMarkers('rec.wav'),
 			).resolves.toEqual([]);
+			// Obsidian has said that the file stayed, see tests/smoke/trash.smoke.ts
+			expect(noticeMessages()).toEqual([]);
 		});
 
 		// The document taken for one with no file behind it would find the
@@ -691,13 +693,15 @@ describe('RecordingSidecarStore', () => {
 			const { app } = makeApp();
 			const store = new RecordingSidecarStore(app);
 			await store.setMarkers('rec.wav', [marker('a', 1)]);
-			refuseTrash(app);
+			jest.mocked(app.fileManager.trashFile).mockRejectedValue(
+				new Error('EBUSY'),
+			);
 
 			await store.setMarkers('rec.wav', []);
 			await store.setMarkers('rec.wav', []);
 
 			expect(noticeMessages()).toEqual([
-				'The emptied sidecar file stayed: rec.wav.markers.json could not be moved to the trash and is still in the vault.',
+				'The emptied sidecar file rec.wav.markers.json stayed: EBUSY',
 			]);
 		});
 	});
@@ -707,13 +711,15 @@ describe('RecordingSidecarStore', () => {
 		const { app } = makeApp();
 		const store = new RecordingSidecarStore(app);
 		await store.setMarkers('rec.wav', [marker('a', 1)]);
-		refuseTrash(app);
+		jest.mocked(app.fileManager.trashFile).mockRejectedValue(
+			new Error('EBUSY'),
+		);
 		jest.mocked(app.vault.modify).mockRejectedValue(new Error('EBUSY'));
 
 		await store.setMarkers('rec.wav', []);
 
 		expect(noticeMessages()).toEqual([
-			expect.stringContaining('rec.wav.markers.json could not be moved'),
+			expect.stringContaining('rec.wav.markers.json stayed'),
 		]);
 	});
 
