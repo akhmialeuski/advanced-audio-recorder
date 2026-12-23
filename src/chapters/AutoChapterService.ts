@@ -140,6 +140,7 @@ export class AutoChapterService {
 		deps: AutoChapterServiceDeps = {},
 	) {
 		this.createLlm = deps.createLlm ?? createLlmProvider;
+
 		// The shared media read, which resolves a length a streamed container
 		// never stamped: this plugin's own recordings are exactly those, and a
 		// chapter written past a length that read as unknown lands where the
@@ -150,6 +151,7 @@ export class AutoChapterService {
 				probeMediaDurationSeconds(
 					this.app.vault.getResourcePath(file),
 				));
+
 		this.costSink = deps.costSink;
 		this.unloadToken = deps.unloadToken;
 	}
@@ -194,8 +196,10 @@ export class AutoChapterService {
 			settings: given,
 		} = this.withDefaults(options);
 		const { notePath } = options;
+
 		try {
 			signal.throwIfAborted();
+
 			// The transcription check: without a transcript (given or found)
 			// there is nothing to derive chapters from, so stop with guidance
 			// instead of sending an empty prompt to a paid API.
@@ -332,6 +336,7 @@ export class AutoChapterService {
 					`${chapters.length > 1 ? 's' : ''} to ${file.name}. ` +
 					'They appear in the enhanced player.',
 			);
+
 			return true;
 		} catch (error) {
 			// A cancel is what the user asked for, so it is reported as one.
@@ -341,6 +346,7 @@ export class AutoChapterService {
 				notify('Chapter generation cancelled.');
 				return false;
 			}
+
 			const message = errorMessage(error);
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Chapter generation failed for ${file.path}:`,
