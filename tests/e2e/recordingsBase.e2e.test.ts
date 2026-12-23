@@ -36,9 +36,7 @@ async function createSut(): Promise<LoadedPlugin & { base: OpenBase }> {
 	seedFiles(app, [TAKE]);
 	const loaded = await loadPlugin({ saveFolder: 'Recordings' }, app);
 	const { factory } = defined(
-		asMockApp(app).internalPlugins.bases.getRegistration(
-			RECORDINGS_BASES_VIEW_TYPE,
-		),
+		asMockApp(app).bases.getRegistration(RECORDINGS_BASES_VIEW_TYPE),
 		'the view',
 	);
 	return { ...loaded, base: openBase(app, factory) };

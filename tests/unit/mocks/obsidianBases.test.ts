@@ -38,7 +38,7 @@ function createSut(basesEnabled: boolean): {
 			internalsOf<Parameters<typeof mockPluginHost>[0]>(new App()),
 		),
 	);
-	const { bases } = plugin.app.internalPlugins;
+	const { bases } = plugin.app;
 	bases.enabled = basesEnabled;
 
 	const registered = plugin.registerBasesView(

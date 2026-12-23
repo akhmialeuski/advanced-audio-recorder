@@ -14,7 +14,7 @@
  */
 export interface TestHooks {
 	AbstractTextComponent: 'value' | 'changeCallback';
-	App: 'localStorage';
+	App: 'bases' | 'localStorage';
 	ConfirmationButton: 'handler';
 	DropdownComponent: 'value' | 'changeCallback';
 	Events: 'countHandlers';
