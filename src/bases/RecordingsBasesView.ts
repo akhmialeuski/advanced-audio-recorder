@@ -512,9 +512,8 @@ export class RecordingsBasesView extends BasesView {
 			atOnce: number,
 			read: (row: Row) => Promise<void>,
 		): Promise<void> =>
-			runBounded(rows.length, atOnce, async (index) => {
-				const row = rows[index];
-				if (row && generation === this.generation) {
+			runBounded(rows, atOnce, async (row) => {
+				if (generation === this.generation) {
 					await read(row);
 				}
 			});
