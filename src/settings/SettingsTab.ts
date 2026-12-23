@@ -29,6 +29,7 @@ import {
 	CONTROL_WRITE_EFFECTS,
 	LAYOUT_TRACK_FIELDS,
 	buildSettingsDefinitions,
+	collectControlKeys,
 	collectDebouncedControlKeys,
 	controlValue,
 	parseProfileControlKey,
@@ -222,10 +223,10 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
-	 * Text typed and not on disk yet, by field: how to write it into the live
-	 * settings again. Settings that arrive from outside replace the object the
-	 * text was typed into, and with it the text. A save that failed leaves it
-	 * here.
+	 * Text and numbers typed and not on disk yet, by field: how to write each
+	 * into the live settings again. Settings that arrive from outside replace
+	 * the object they were typed into, and with it the edits. A save that
+	 * failed leaves them here.
 	 */
 	private readonly unsavedText = new Map<string, () => void>();
 
@@ -276,6 +277,16 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * keystroke, and each one would otherwise rewrite data.json.
 	 */
 	private debouncedControlKeys: ReadonlySet<string> = new Set();
+
+	/** Keys whose control is a number field, collected the same way. */
+	private numberControlKeys: ReadonlySet<string> = new Set();
+
+	/**
+	 * What each number field on screen shows. Obsidian writes a number field
+	 * whenever it is left, edited or not, and one still waiting for its redraw
+	 * shows a value of the settings that were replaced.
+	 */
+	private readonly shownNumbers = new Map<string, unknown>();
 
 	/**
 	 * Base control keys addressing the body of a profile. A profile is an entry
@@ -427,6 +438,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		});
 
 		this.debouncedControlKeys = collectDebouncedControlKeys(definitions);
+		this.numberControlKeys = collectControlKeys(
+			definitions,
+			new Set(['number']),
+		);
+
 		return definitions;
 	}
 
@@ -517,11 +533,25 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
 	/**
 	 * Reads a control's value. Obsidian calls this on every render of a control
-	 * definition.
+	 * definition, and at no other time, so the value is what the row shows.
 	 * @param key - The settings key the control is bound to
 	 * @returns The stored value
 	 */
 	override getControlValue(key: string): unknown {
+		const value = this.readControlValue(key);
+		if (this.numberControlKeys.has(key)) {
+			this.shownNumbers.set(key, value);
+		}
+
+		return value;
+	}
+
+	/**
+	 * Reads the setting a control is bound to.
+	 * @param key - The settings key the control is bound to
+	 * @returns The value for the control to show
+	 */
+	private readControlValue(key: string): unknown {
 		const profileValue = this.profileControlValue(key);
 		if (profileValue) {
 			return profileValue.value;
@@ -587,10 +617,41 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * recording manager and the player registrar have to be told that settings
 	 * changed. `saveSettingsInBackground()` is what does all three, so every write goes
 	 * through it.
+	 *
+	 * A number field left as it was drawn is no edit, and nothing is written:
+	 * the setting may hold a newer value that the field does not show yet. An
+	 * edited number is saved at once, and kept like typed text until it is on
+	 * disk.
 	 * @param key - The settings key the control is bound to
 	 * @param value - The value the control produced
 	 */
 	override setControlValue(
+		key: string,
+		value: unknown,
+	): void | Promise<void> {
+		if (this.numberControlKeys.has(key)) {
+			if (
+				value === this.shownNumbers.get(key) &&
+				!this.unsavedText.has(key)
+			) {
+				return;
+			}
+
+			this.shownNumbers.set(key, value);
+			this.unsavedText.set(key, () => {
+				void this.setControlValue(key, value);
+			});
+		}
+
+		return this.writeControlValue(key, value);
+	}
+
+	/**
+	 * Writes the setting a control is bound to, and saves it.
+	 * @param key - The settings key the control is bound to
+	 * @param value - The value the control produced
+	 */
+	private writeControlValue(
 		key: string,
 		value: unknown,
 	): void | Promise<void> {

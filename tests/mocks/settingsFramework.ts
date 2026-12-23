@@ -677,8 +677,8 @@ export class SettingsFramework {
 	}
 
 	/**
-	 * Renders a numeric control as a number input, committing on change and
-	 * rejecting values its declaration refuses.
+	 * Renders a numeric control as a number input, rejecting values its
+	 * declaration refuses.
 	 * @param setting - The row the input is added to
 	 * @param control - The number control being rendered
 	 * @param stored - The current stored value
@@ -716,7 +716,8 @@ export class SettingsFramework {
 				report: markingInput(input, hooks.report),
 				write: hooks.persist,
 			});
-			input.addEventListener('change', () => {
+			// Obsidian writes a number whenever its field is left, edited or not.
+			input.addEventListener('blur', () => {
 				commit(Number(input.value));
 			});
 			hook = (disabled): void => {
