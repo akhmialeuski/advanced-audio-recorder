@@ -116,6 +116,7 @@ import {
 } from './transcription/api';
 import type { MarkerKind } from './markers/markerModel';
 import type { PlaybackControlsState } from './player/playbackControls';
+import { CancellationSource } from './utils/cancellation';
 import { QueueCoordinator } from './transcription/QueueCoordinator';
 import { QueueRunner } from './transcription/QueueRunner';
 import {
@@ -273,11 +274,15 @@ export default class AudioRecorderPlugin extends Plugin {
 		isUnloaded: () => this.unloaded,
 	});
 
+	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
+	private readonly unloading = new CancellationSource();
+
 	/**
 	 * Called when the plugin is loaded.
 	 */
 	override async onload(): Promise<void> {
 		await this.loadSettings();
+
 		// Obsidian can unload a plugin whose load is still waiting for the disk.
 		// Its cleanups have run by then, so anything built or registered from
 		// here on would never be released. This is the only await of the load.
@@ -285,10 +290,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			return;
 		}
 		this.appliedSettings = this.settings;
+
 		// Each object below hands its release to releaseOnUnload where it is
 		// built, so a load that fails partway releases what it got to and
 		// nothing else. Obsidian runs the releases last registered first.
 		this.profileNotes.register(this);
+
 		// A key edited, linked, or deleted in Obsidian's keychain page changes
 		// what a run is sent with, without anything of this plugin being
 		// saved. The keys are resolved again, in place, so every reader of the
@@ -312,15 +319,23 @@ export default class AudioRecorderPlugin extends Plugin {
 					: null,
 			),
 		);
-		// Built first and so released last, once nothing can convert any more.
+		// Built first and so released last. A save still converting then falls
+		// back to the main thread.
 		this.releaseOnUnload(() => {
 			this.encodingWorker?.terminate();
 			this.encodingWorker = null;
 		});
+		// Every run that calls a paid engine or an LLM carries this token, a
+		// minimized one and one started from a dialog left open included.
+		this.releaseOnUnload(() => {
+			this.unloading.cancel();
+		});
+
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
 			this.app,
 		);
+
 		// One sidecar store owns every `<recording>.markers.json`: markers and
 		// transcript data live in the same document, so a single cache and
 		// serialized write chain keep the two sections from clobbering each
@@ -328,6 +343,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// stop), the player registrar (which reads/edits them), auto
 		// chapters, transcription, and the rename dialog.
 		this.sidecarStore = new RecordingSidecarStore(this.app);
+
 		// Auto chapters write into the same store; the player registrar is
 		// created later, so the refresh closure resolves it lazily.
 		this.autoChapterService = new AutoChapterService(
@@ -338,13 +354,18 @@ export default class AudioRecorderPlugin extends Plugin {
 			},
 			// Chapter generation bills the LLM provider, so its estimated cost
 			// joins the same session counter the transcription runs report to.
-			{ costSink: this.transcriptionCostTracker },
+			{
+				costSink: this.transcriptionCostTracker,
+				unloadToken: this.unloading.token,
+			},
 		);
+
 		this.recordingTranscriber = new RecordingTranscriber({
 			app: this.app,
 			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
 			costs: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 			generateChapters: async (
 				file,
 				transcript,
@@ -359,6 +380,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				});
 			},
 		});
+
 		this.recordingBanner = new RecordingBanner({
 			onStop: () => {
 				void this.recordingManager.stopRecording();
@@ -371,6 +393,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.releaseOnUnload(() => {
 			this.recordingBanner.hide();
 		});
+
 		this.recordingManager = new RecordingManager(
 			this.app,
 			this.settings,
@@ -403,6 +426,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// Every Markdown editor carries the field a dictation anchors its text
 		// in, so the anchor follows the edits made while it is transcribed.
 		this.registerEditorExtension(dictationAnchorField);
+
 		this.quickNotes = new QuickNoteController({
 			app: this.app,
 			getSettings: () => this.settings,
@@ -419,6 +443,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.handleQuickNoteStatus(status, progress);
 			},
 		});
+
 		this.releaseOnUnload(() => {
 			this.hideQuickNoteNotice();
 		});
@@ -489,8 +514,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		// The queue is losable but not worth losing a change to: whatever the
 		// last state change was, it goes to disk before the plugin does.
 		this.releaseOnUnload(() => {
-			void queue.flush();
+			void queue.close();
 		});
+
 		this.transcriptionQueue = new QueueCoordinator({
 			app: this.app,
 			queue,
@@ -507,6 +533,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			getSettings: () => this.settings,
 			assumedSecondsPerRecording: QUEUE_ASSUMED_RECORDING_SECONDS,
 		});
+
 		// Held as a local, since the coordinator these closures stop and resume
 		// is the one built right here.
 		const coordinator = this.transcriptionQueue;
@@ -517,6 +544,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.releaseOnUnload(() => {
 			coordinator.stop();
 		});
+
 		// Offered once the workspace is up, so the prompt lands on a window
 		// the user can see rather than during load.
 		onLayoutReadyWhileLoaded(this, this.app, () => {
@@ -529,6 +557,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.app,
 			this.getPluginFilePath(MEDIA_KIND_STORE_FILE),
 		);
+
 		this.playerRegistrar = new EnhancedPlayerRegistrar(
 			this,
 			this.app,
@@ -541,6 +570,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.releaseOnUnload(() => {
 			this.playerRegistrar.dispose();
 		});
+
 		this.playerRegistrar.subscribePlayback((state) => {
 			this.playbackState = state;
 			// Recording and saving own the status bar and repaint their live
@@ -552,6 +582,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.renderStatusBar();
 			}
 		});
+
 		this.playerRegistrar.register();
 
 		// Recovery runs after the workspace is ready so plugin load is
@@ -638,11 +669,13 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.journal,
 				this.app,
 			);
+
 			// The journal keeps the sessions for the next launch, so a check that
 			// ends after the plugin is gone has nothing to offer.
 			if (this.unloaded || sessions.length === 0) {
 				return;
 			}
+
 			new RecoveryModal(this.app, sessions, {
 				onRecover: async () => {
 					const recovered: string[] = [];
@@ -831,16 +864,25 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Writes the settings and puts them into effect.
-	 * @returns Whether they were written; false while saving is blocked
+	 * Writes the settings and puts them into effect. A dialog left open can
+	 * still ask for it after the plugin was unloaded, and is refused: another
+	 * instance may own the files by then. A save already under way finishes
+	 * its write.
+	 * @returns False while saving is blocked, which the user has to be told
 	 */
 	private async persistSettings(): Promise<boolean> {
+		if (this.unloaded) {
+			return true;
+		}
+
 		// First, because the change being saved may be a newly linked secret:
 		// the key it names is what every subsystem told below has to see.
 		resolveApiKeys(this.settings, this.app.secretStorage);
+
 		// A note just picked for a profile is read before anything is written
 		// or redrawn, so the save carries its text and the tab shows it.
 		await this.profileNotes.reconcile();
+
 		try {
 			const written = await this.settingsFile.write();
 			if (written) {
@@ -904,10 +946,12 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.settingTab?.restoreTextEdits();
 			}
 		}
+
 		// The bodies that arrived were cached on another device and may be
 		// older than the notes here. Read again, and not written back: writing
 		// would send data.json straight back to the device it came from.
 		await this.profileNotes.reconcile();
+
 		this.applySettings();
 	}
 
@@ -989,6 +1033,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			recordingSidecar: this.sidecarStore,
 			transcriber: this.recordingTranscriber,
 			transcriptionCosts: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 		};
 	}
 
@@ -1340,6 +1385,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		) {
 			return;
 		}
+
 		const perTrackPaths = result.trackFiles
 			?.map((group) => group.files[0])
 			.filter((path): path is string => Boolean(path));
@@ -1350,6 +1396,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					: result.audioPaths.slice(0, 1),
 			),
 		);
+
 		const suggestions: SilentChannelSuggestion[] = [];
 		for (const path of candidates) {
 			if (generation !== this.silentChannelSuggestionGeneration) {
@@ -1371,6 +1418,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				});
 			}
 		}
+
 		if (
 			generation !== this.silentChannelSuggestionGeneration ||
 			!this.settings.detectSilentChannelOnSave ||
@@ -1378,6 +1426,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		) {
 			return;
 		}
+
 		this.showSilentChannelNotice(suggestions);
 	}
 
@@ -1572,7 +1621,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private renderStatusBar(): void {
 		// Releasing the player ends its playback, and a minimized transcription
-		// outlives the plugin. Both report here, for an item that is gone.
+		// ends with the plugin. Both report here, for an item that is gone.
 		if (this.unloaded) {
 			return;
 		}
@@ -1621,6 +1670,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			);
 			return true;
 		}
+
 		if (this.recordingSaves.status !== RecordingStatus.Idle) {
 			renderRecordingSaveStatusBar(
 				this.statusBarItem,
@@ -1628,10 +1678,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			);
 			return true;
 		}
+
 		if (this.playbackState) {
 			renderPlaybackStatusBar(this.statusBarItem, this.playbackState);
 			return true;
 		}
+
 		const active = this.activeBackgroundTranscription();
 		if (active) {
 			renderTranscriptionStatusBar(this.statusBarItem, active.progress, {
@@ -1640,6 +1692,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			});
 			return true;
 		}
+
 		return false;
 	}
 
@@ -1720,10 +1773,12 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (this.unloaded) {
 			return;
 		}
+
 		this.quickNoteStatus = status;
 		this.quickNoteProgress = progress;
 		updateRibbonIcon(this.quickNoteRibbonEl, status, QUICK_NOTE_GLYPHS);
 		this.renderStatusBar();
+
 		if (!isRecordingBannerSupported()) {
 			return;
 		}
@@ -1731,11 +1786,13 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.hideQuickNoteNotice();
 			return;
 		}
+
 		// A processing stage always arrives with its progress, and recording
 		// is the one state that carries none.
 		const message = progress
 			? progress.description
 			: 'Quick note: recording. Run the command again to stop.';
+
 		if (this.quickNoteNotice) {
 			this.quickNoteNotice.setMessage(message);
 		} else {
