@@ -190,8 +190,10 @@ describe('TrackWriteQueue', () => {
 				expect.stringMatching(/-pcm-part1\.tmp$/),
 				expect.any(ArrayBuffer),
 			);
+
 			const written = new Uint8Array(at(writeBinary.mock.calls, 0)[1]);
 			expect(Array.from(written)).toEqual([1, 2, 3, 4]);
+
 			expect(target.pcmBuffers).toEqual([]);
 			expect(target.pcmBufferedBytes).toBe(0);
 			expect(target.segmentIndex).toBe(1);

@@ -136,6 +136,7 @@ describe('runStreamingConversion', () => {
 				ChannelMode.Source,
 				source.token,
 			);
+
 			await waitFor(() => execute.mock.calls.length > 0);
 			source.cancel();
 			await outcomeOf(conversion);
