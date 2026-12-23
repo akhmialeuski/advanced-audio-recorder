@@ -157,28 +157,30 @@ describe('resolveEnginePricing', () => {
 			model: 'voxtral-mini-latest',
 			expected: { kind: 'perMinute', usdPerMinute: 0.003 },
 		},
+		// Every id Mistral lists for its transcription models. The longest
+		// matching fragment wins, or a realtime id would be priced at the
+		// batch rate its name contains.
 		...[
+			['voxtral-mini-2602', 0.003],
+			['voxtral-mini-transcribe-26-02', 0.003],
 			['voxtral-mini-transcribe-latest', 0.0035],
 			['voxtral-mini-transcribe-3-0', 0.0035],
 			['voxtral-mini-transcribe-3-1', 0.0035],
 			['voxtral-small-transcribe-latest', 0.004],
+			['voxtral-small-transcribe-3-0', 0.004],
 			['voxtral-small-transcribe-3-1', 0.004],
-			['voxtral-mini-transcribe-realtime-3-1', 0.008],
+			['voxtral-mini-realtime-latest', 0.006],
+			['voxtral-mini-transcribe-realtime-2602', 0.006],
+			['voxtral-mini-transcribe-realtime-26-02', 0.006],
 			['voxtral-mini-transcribe-realtime-latest', 0.008],
+			['voxtral-mini-transcribe-realtime-3-0', 0.008],
+			['voxtral-mini-transcribe-realtime-3-1', 0.008],
 		].map(([model, usdPerMinute]) => ({
-			name: `${String(model)}, at the Transcribe 3 rate`,
+			name: `${String(model)} at its own rate`,
 			engine: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
 			model: String(model),
 			expected: { kind: 'perMinute', usdPerMinute },
 		})),
-		{
-			// The longest matching fragment wins, or the realtime model would
-			// be priced at the cheaper batch rate its name contains.
-			name: 'the Voxtral realtime model, not the batch rate its name contains',
-			engine: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
-			model: 'voxtral-mini-transcribe-realtime-2602',
-			expected: { kind: 'perMinute', usdPerMinute: 0.006 },
-		},
 	])('prices $name', ({ engine, model, expected }) => {
 		expect(resolveEnginePricing(engine, model)).toEqual(expected);
 	});

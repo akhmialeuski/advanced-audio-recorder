@@ -223,8 +223,10 @@ const DEEPGRAM_MULTILINGUAL_USD_PER_MINUTE = 0.0052;
  */
 const VOXTRAL_RATES: readonly [string, number][] = [
 	['voxtral-mini-transcribe-realtime', 0.008],
-	// Transcribe 2, the only realtime id at the older rate.
-	['voxtral-mini-transcribe-realtime-2602', 0.006],
+	// Realtime 2: both spellings of its date, and an alias with no
+	// "transcribe" in it, which the batch rate below would match.
+	['voxtral-mini-transcribe-realtime-26', 0.006],
+	['voxtral-mini-realtime-latest', 0.006],
 	// Voxtral Transcribe 3 and 3.1, whose "latest" aliases name the family.
 	['voxtral-mini-transcribe-latest', 0.0035],
 	['voxtral-mini-transcribe-3', 0.0035],
