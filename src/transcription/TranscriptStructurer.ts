@@ -239,6 +239,7 @@ export class TranscriptStructurer {
 	private async run(request: StructureRequest): Promise<StructureOutcome> {
 		try {
 			request.signal?.throwIfAborted();
+
 			const prepared = await this.prepare(request);
 			if (!prepared) {
 				return {
@@ -246,6 +247,7 @@ export class TranscriptStructurer {
 					message: 'That note template no longer exists.',
 				};
 			}
+
 			const outcome = await this.apply(prepared);
 			// Every outcome of a run that read the notes names the lost ones,
 			// since a lost note may be why the template came out as it did.
@@ -253,6 +255,7 @@ export class TranscriptStructurer {
 				prepared.settings,
 				prepared.unread,
 			);
+
 			return lost
 				? { ...outcome, message: `${lost} ${outcome.message}` }
 				: outcome;
