@@ -21,11 +21,13 @@ function createSut(
 	const { app } = createMockApp({
 		vault: { readBinary: jest.fn(async () => new ArrayBuffer(4)) },
 	});
+
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
 		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 		...overrides,
 	});
+
 	return new TranscriptionService(app, () => settings, {
 		createProvider: () =>
 			fakeProvider({

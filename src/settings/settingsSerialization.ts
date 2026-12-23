@@ -329,6 +329,7 @@ export function mergeSettings(
 	const userSettings = stored ?? {};
 	const perPlatform = normalizePerPlatformSettings(userSettings);
 	const active = perPlatform[platformKind];
+
 	const merged: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
 		...(stored && {
@@ -354,6 +355,7 @@ export function mergeSettings(
 			userSettings.mobileRecordingBannerPosition,
 		),
 	};
+
 	// Before the migrations, not after: the endpoint rule below asks which
 	// account transcription is reached through, and an id no engine claims
 	// answers "none", which reads as "nothing transcribes anywhere" and lets a
@@ -361,19 +363,23 @@ export function mergeSettings(
 	// transcription back at. A field a migration resolves through a registry has
 	// to name something by the time the migration asks.
 	reconcileTranscriptionEngines(merged, userSettings);
+
 	// Before the legacy key is carried over: whether an account already links a
 	// secret is asked of the ID field, which disk data may hold as anything.
 	normalizeApiKeySecretIds(merged);
 	migrateLegacyLlmSettings(merged, userSettings);
 	migrateModelCatalogues(merged, userSettings);
+
 	// The same rule that holds after an edit on an engine's page, applied to a
 	// config that has just been read: every catalogue offers the id in use.
 	reconcileEngineSettings(merged);
+
 	// After the migration rather than before it: an unclaimed vendor id is what
 	// tells the migration it does not know which engine the legacy key and model
 	// belonged to, and answering it first would turn that into a guess that
 	// writes one vendor's token into another vendor's field.
 	reconcileLlmJobEngines(merged);
+
 	// The profiles first, so everything downstream asks the unified list: the
 	// flat dictionary migration below asks whether the config already has
 	// glossaries, and the advanced gate asks the same question again.
@@ -383,10 +389,12 @@ export function mergeSettings(
 	giveShippedProfiles(merged, userSettings);
 	migrateLegacyTranscriptionDictionary(merged, userSettings);
 	migrateAdvancedDictionaryGate(merged, userSettings);
+
 	// Last, over the settings as every migration left them: a preset states
 	// its whole run, so one stored before an option existed is given that
 	// option as the run it makes today has it.
 	completeStoredPresets(merged);
+
 	return merged;
 }
 
@@ -424,14 +432,14 @@ function isShippedDefault(
  * @param registry - The entries that field may name
  * @param fallback - The entry an unclaimed id becomes
  */
-function reconcileRegistryId(
+function reconcileRegistryId<K extends PrimitiveSettingKey>(
 	merged: AudioRecorderSettings,
-	key: PrimitiveSettingKey,
+	key: K,
 	registry: Readonly<Record<string, unknown>>,
-	fallback: unknown = DEFAULT_SETTINGS[key],
+	fallback: AudioRecorderSettings[K] = DEFAULT_SETTINGS[key],
 ): void {
-	if (!((merged[key] as string) in registry)) {
-		(merged as unknown as Record<string, unknown>)[key] = fallback;
+	if (!(String(merged[key]) in registry)) {
+		merged[key] = fallback;
 	}
 }
 
@@ -461,12 +469,14 @@ function reconcileTranscriptionEngines(
 		TRANSCRIPTION_ENGINES,
 		LEGACY_TRANSCRIPTION_PROVIDER,
 	);
+
 	// Quick notes used to be transcribed by the recordings' engine. A stored
 	// config holds a key for that one and may hold none for the shipped
 	// default, so dictation starts where it was.
 	if (raw.quickNoteTranscriptionProvider === undefined) {
 		merged.quickNoteTranscriptionProvider = merged.transcriptionProvider;
 	}
+
 	reconcileRegistryId(
 		merged,
 		'quickNoteTranscriptionProvider',

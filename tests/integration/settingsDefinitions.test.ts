@@ -2081,6 +2081,7 @@ describe('settings definitions', () => {
 				EngineLabel.AssemblyAi,
 				EngineLabel.LocalWhisper,
 			]);
+
 			// A provider that both transcribes and answers prompts keeps one
 			// key and one endpoint, with a catalogue per capability.
 			// One catalogue for both jobs, because the ids are the same family.
@@ -2093,6 +2094,7 @@ describe('settings definitions', () => {
 				'Model catalogue',
 				'Max output tokens',
 			]);
+
 			// Two catalogues over one account, because the voxtral-* ids
 			// transcribe and the mistral-* ids write: each engine gets its own
 			// page, and both pages carry the same endpoint and key.
@@ -2104,6 +2106,7 @@ describe('settings definitions', () => {
 				'Shutdown notice: voxtral-mini-2602',
 				'Model catalogue',
 			]);
+
 			expect(pageEntryNames(EngineLabel.Mistral)).toEqual([
 				'Base URL',
 				'Mistral API key',
@@ -2111,6 +2114,7 @@ describe('settings definitions', () => {
 				'Model catalogue',
 				'Max output tokens',
 			]);
+
 			// A vendor that only writes gets one page with its own key, so
 			// pointing post-processing at it never touches the transcription
 			// account.
@@ -2255,6 +2259,7 @@ describe('settings definitions', () => {
 
 			settings.transcriptionEnabled = true;
 			settings.deepgramApiKey = 'sk-test';
+
 			expect(entryValueOf(page())).toBe('On');
 			expect(entryStatusOf(page())).toBeNull();
 			expect(visible(row('Transcription is off'))).toBe(false);

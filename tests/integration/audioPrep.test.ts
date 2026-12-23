@@ -26,6 +26,7 @@ jest.mock('src/platform/capabilities', () => ({
 import {
 	audioContainerFromExtension,
 	audioPrepOptions,
+	needsKnownDuration,
 	prepareAudio,
 	sendsWholeFile,
 	shouldWarnDiarizationSplit,
@@ -35,8 +36,11 @@ import { at, defined } from '../helpers/assertions';
 import { decodeToMono16k } from 'src/transcription/audioChunks';
 import { isDecodableSize } from 'src/platform/capabilities';
 import { useMobilePlatform } from '../helpers/platform';
+import { VoxtralProvider } from 'src/transcription/providers/VoxtralProvider';
+import { partial } from '../helpers/doubles';
 import {
 	MIN_SUBDIVIDE_SECONDS,
+	PART_LEAD_IN_SECONDS,
 	TRANSCRIBE_BYTES_PER_SEC,
 	TRANSCRIBE_SAMPLE_RATE,
 } from 'src/constants';
@@ -302,6 +306,20 @@ describe('sendsWholeFile', () => {
 			whole: false,
 		},
 		{
+			name: 'the same file when its container states a length at the cap',
+			bytes: 900_001,
+			extension: 'mp3',
+			options: { ...roomy, knownDurationSeconds: 900 },
+			whole: true,
+		},
+		{
+			name: 'the same file when its container states a length past the cap',
+			bytes: 900_001,
+			extension: 'mp3',
+			options: { ...roomy, knownDurationSeconds: 901 },
+			whole: false,
+		},
+		{
 			name: 'the same file when the endpoint holds the cap',
 			bytes: 900_001,
 			extension: 'mp3',
@@ -357,6 +375,106 @@ function prepareFile(
 		options,
 	);
 }
+
+describe('needsKnownDuration', () => {
+	it.each([
+		{ name: 'a cap the file has to prove', change: {}, needed: true },
+		{
+			name: 'no cap at all',
+			change: { maxRequestSeconds: Number.POSITIVE_INFINITY },
+			needed: false,
+		},
+		{
+			name: 'a cap the endpoint holds',
+			change: { durationCapCheck: DurationCapCheck.LeftToEndpoint },
+			needed: false,
+		},
+		{
+			name: 'parts cut out of one upload',
+			change: {
+				durationCapCheck: DurationCapCheck.LeftToEndpoint,
+				clipsUploadedFile: true,
+			},
+			needed: true,
+		},
+	])('answers $needed for $name', ({ change, needed }) => {
+		expect(
+			needsKnownDuration({
+				maxRequestSeconds: 900,
+				durationCapCheck: DurationCapCheck.ProvenByBytes,
+				clipsUploadedFile: false,
+				...change,
+			}),
+		).toBe(needed);
+	});
+});
+
+describe('prepareAudio (the models of Voxtral)', () => {
+	const HOUR = 60 * 60;
+
+	/** Prepares a 20 MB m4a of the given length for one Voxtral model. */
+	function prepareFor(
+		model: string,
+		seconds: number,
+	): ReturnType<typeof prepareAudio> {
+		const { capabilities, label, requiresNetwork } = new VoxtralProvider({
+			baseUrl: 'https://mistral.example/v1',
+			apiKey: 'key',
+			model,
+		});
+
+		// Planning reads only how many samples there are, and two hours of
+		// them would be half a gigabyte.
+		decodeMock.mockResolvedValue(
+			partial<Float32Array<ArrayBuffer>>({
+				length: seconds * TRANSCRIBE_SAMPLE_RATE,
+			}),
+		);
+
+		return prepareFile('m4a', 20_000_000, {
+			...audioPrepOptions(
+				capabilities,
+				label,
+				requiresNetwork,
+				24_000_000,
+				true,
+			),
+			knownDurationSeconds: seconds,
+		});
+	}
+
+	it.each([
+		{ model: 'voxtral-mini-latest', seconds: 2 * HOUR },
+		{ model: 'voxtral-mini-transcribe-latest', seconds: HOUR },
+	])('sends $seconds s whole to $model', async ({ model, seconds }) => {
+		const result = await prepareFor(model, seconds);
+
+		expect(decodeMock).not.toHaveBeenCalled();
+		expect(result.payloads.map((part) => part.contentType)).toEqual([
+			'audio/mp4',
+		]);
+	});
+
+	// Two hours are past the context window of Transcribe 3, and a request
+	// past it fails the whole run.
+	it('splits two hours for Transcribe 3, sharing a stretch to match speakers on', async () => {
+		const { payloads, diarizationSplitWarning } = await prepareFor(
+			'voxtral-mini-transcribe-latest',
+			2 * HOUR,
+		);
+
+		expect(
+			payloads.map(({ offsetSeconds, endSeconds }) => [
+				offsetSeconds,
+				endSeconds,
+			]),
+		).toEqual([
+			[0, HOUR],
+			[HOUR - PART_LEAD_IN_SECONDS, 2 * HOUR],
+		]);
+		expect(diarizationSplitWarning).toBe(false);
+	});
+});
 
 describe('prepareAudio (a container the engine does not read)', () => {
 	const options = {
