@@ -49,6 +49,7 @@ function build(
 		llmMaxTokens: 32000,
 		...overrides,
 	});
+
 	const saveSettings = jest.fn<Promise<void>, []>().mockResolvedValue();
 	const generate = jest.fn<Promise<boolean>, unknown[]>();
 	const hasExistingChapters = jest.fn<Promise<boolean>, [TFile]>();
@@ -57,6 +58,7 @@ function build(
 		generate,
 		hasExistingChapters,
 	} as unknown as AutoChapterService;
+
 	const modal = new ChapterGenerationModal(app, file, {
 		getSettings: () => settings,
 		startSettings: { ...settings, ...start },
@@ -64,6 +66,7 @@ function build(
 		autoChapters,
 		sidecar: { getTranscript: jest.fn() },
 	});
+
 	return { modal, settings, saveSettings, generate, hasExistingChapters };
 }
 

@@ -94,7 +94,9 @@ export interface AudioPrepOptions {
 	leadInSeconds: number;
 	/**
 	 * The recording's length as its container states it, when the caller
-	 * read it. What lets a provider that clips plan its parts with no decode.
+	 * read it (see {@link needsKnownDuration}). What lets a provider that
+	 * clips plan its parts with no decode, and a file within a proven cap go
+	 * whole.
 	 */
 	knownDurationSeconds?: number | undefined;
 }
@@ -187,6 +189,26 @@ export function shouldWarnDiarizationSplit(
 }
 
 /**
+ * Whether preparation has a use for the length a recording's container states:
+ * to plan the parts of a provider that clips, or to prove a file within a cap
+ * its size cannot prove.
+ * @param capabilities - The provider's declared capabilities
+ * @returns True when the length is worth reading before {@link prepareAudio}
+ */
+export function needsKnownDuration(
+	capabilities: Pick<
+		ProviderCapabilities,
+		'clipsUploadedFile' | 'durationCapCheck' | 'maxRequestSeconds'
+	>,
+): boolean {
+	return (
+		capabilities.clipsUploadedFile ||
+		(capabilities.durationCapCheck === DurationCapCheck.ProvenByBytes &&
+			Number.isFinite(capabilities.maxRequestSeconds))
+	);
+}
+
+/**
  * Whether a file's byte size alone proves it is within a provider's per-request
  * duration cap, so it can be sent whole without first decoding it to measure
  * its true length. Uses a conservative minimum bitrate ({@link
@@ -210,10 +232,28 @@ export function withinDurationCap(
 }
 
 /**
+ * Whether the length the container states is within the provider's cap. A
+ * container that states none, or a length of zero, proves nothing.
+ * @param options - Provider-derived preparation options
+ * @returns True when the stated length is within the cap
+ */
+function statedWithinCap({
+	knownDurationSeconds = 0,
+	maxRequestSeconds,
+}: Pick<
+	AudioPrepOptions,
+	'knownDurationSeconds' | 'maxRequestSeconds'
+>): boolean {
+	return (
+		knownDurationSeconds > 0 && knownDurationSeconds <= maxRequestSeconds
+	);
+}
+
+/**
  * Whether a file goes to the provider as it stands, in one request: its
  * container is one the provider reads, its bytes fit one request, and its
- * length is either proven within the duration cap by its size or left to the
- * endpoint to enforce. Pure, so the decision is unit tested without audio.
+ * length is proven within the duration cap by its size, stated within it by its
+ * container, or left to the endpoint to enforce. Pure, so the decision is unit tested without audio.
  * @param byteLength - Encoded file size in bytes
  * @param container - The file's container
  * @param options - Provider-derived preparation options
@@ -225,6 +265,7 @@ export function sendsWholeFile(
 	options: Pick<
 		AudioPrepOptions,
 		| 'durationCapCheck'
+		| 'knownDurationSeconds'
 		| 'maxRequestBytes'
 		| 'maxRequestSeconds'
 		| 'originalContainers'
@@ -234,7 +275,8 @@ export function sendsWholeFile(
 		options.originalContainers.accepts(container) &&
 		byteLength <= options.maxRequestBytes &&
 		(options.durationCapCheck === DurationCapCheck.LeftToEndpoint ||
-			withinDurationCap(byteLength, options.maxRequestSeconds))
+			withinDurationCap(byteLength, options.maxRequestSeconds) ||
+			statedWithinCap(options))
 	);
 }
 
