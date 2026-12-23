@@ -249,19 +249,26 @@ function modelShape(
 }
 
 /**
- * What a row says under its label: its placement's sentence, and on a model
- * its vendor is shutting down, when that is and what to pick instead.
+ * What a row says, from the sentences that apply to it.
+ * @param sentences - The sentences, empty or undefined where one does not
+ */
+export function joinSentences(...sentences: (string | undefined)[]): string {
+	return sentences.filter(Boolean).join(' ');
+}
+
+/**
+ * When the vendor shuts down the model a row names and what to pick instead,
+ * or '' for a model that stays and for any other row.
  * @param settings - The plugin's settings
- * @param row - Where the option stands in the form
+ * @param param - The row's option
  * @param values - What the preset has for each option
  */
-function fieldDesc(
+export function modelShutdownNotice(
 	settings: AudioRecorderSettings,
-	row: Placement,
+	param: string,
 	values: Readonly<Record<string, string>>,
 ): string {
-	const desc = row.desc ?? '';
-	const option = MODELS.find(({ param }) => param === row.param);
+	const option = MODELS.find((model) => model.param === param);
 	const named = option ? statedEngine(option, settings, values) : undefined;
 	const engine = !named || isRefusal(named) ? undefined : named.value.engine;
 
@@ -269,13 +276,11 @@ function fieldDesc(
 		engine &&
 		retirementOf(settings, {
 			engine: engine.id,
-			model: values[row.param] ?? '',
+			model: values[param] ?? '',
 			translatesSpeech: false,
 		});
 
-	return retirement
-		? `${desc} ${retirementMessage(retirement)}`.trim()
-		: desc;
+	return retirement ? retirementMessage(retirement) : '';
 }
 
 /**
@@ -396,7 +401,10 @@ export function presetFieldGroups(
 		fields: group.rows.map((row) => ({
 			param: row.param,
 			name: runOptionName(row.param),
-			desc: fieldDesc(settings, row, values),
+			desc: joinSentences(
+				row.desc,
+				modelShutdownNotice(settings, row.param, values),
+			),
 			...fieldShape(settings, row.param, values),
 		})),
 	}));
