@@ -273,9 +273,9 @@ export class PcmStreamRecorder {
 			);
 			// MediaStreamAudioSourceNode.channelCount is an input-mixing
 			// attribute and stays at its default (commonly 2) even when
-			// the source track is mono. Prefer the negotiated track
-			// setting so the AudioWorklet width and WAV header describe
-			// the samples the source actually delivers.
+			// the source track is mono, so the negotiated track setting
+			// decides the width of the file. The source may still deliver
+			// another width, which the explicit mode below mixes to this one.
 			const trackChannels = this.stream
 				.getAudioTracks()[0]
 				?.getSettings().channelCount;

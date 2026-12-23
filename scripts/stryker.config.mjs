@@ -63,7 +63,7 @@ export default {
 		},
 	},
 	coverageAnalysis: 'perTest',
-	ignorePatterns: ['coverage', 'dist'],
+	ignorePatterns: ['coverage', 'dist', '.obsidian-cache', 'smoke-failures'],
 	reporters: ['clear-text'],
 	clearTextReporter: { logTests: false },
 	// Under every module's score, since each keeps a few changes that alter

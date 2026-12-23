@@ -164,6 +164,7 @@ describe('PcmStreamRecorder', () => {
 			expect(
 				mockAudioContext.createMediaStreamSource,
 			).toHaveBeenCalledWith(stream);
+
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock global constructor
 			expect((global as any).AudioWorkletNode).toHaveBeenCalledWith(
 				mockAudioContext,
@@ -179,6 +180,7 @@ describe('PcmStreamRecorder', () => {
 					},
 				},
 			);
+
 			expect(mockAudioContext.createGain).toHaveBeenCalled();
 			expect(mockGainNode.gain.value).toBe(0);
 		});
