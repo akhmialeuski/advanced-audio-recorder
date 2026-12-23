@@ -345,10 +345,10 @@ export class PartRotationController {
 	/**
 	 * Rotates MediaRecorder-based recording at a part boundary (the
 	 * auto-split time boundary, or the platform size boundary):
-	 * stops the recorders to obtain a complete container, detaches the
-	 * buffered data of each track as a snapshot of plain segment files,
-	 * restarts the recorders on the same streams, and only then
-	 * transcodes the snapshots into part files. Restarting before the
+	 * stops the recorders to obtain a complete container, sets the
+	 * finished stream of each track aside as plain segment files,
+	 * restarts the recorders on the same microphones, and only then
+	 * transcodes what was set aside into part files. Restarting before the
 	 * potentially slow transcoding keeps the capture gap limited to
 	 * recorder stop plus raw buffer flush time. The recording status
 	 * stays Recording the whole time. Errors are contained so the
@@ -356,34 +356,15 @@ export class PartRotationController {
 	 */
 	private async rotate(): Promise<void> {
 		const targets = this.hooks.getTargets();
-		const snapshots: {
-			target: RecordingTarget;
-			segmentPaths: string[];
-		}[] = [];
+		const written: RecordingTarget[] = [];
+
 		try {
-			await this.hooks.stopRecorders();
+			await this.stopRecorders();
 			await this.writeQueue.drain(targets);
 
 			for (const target of targets) {
-				let segmentPaths: string[];
-				try {
-					// Plain file write of already-captured bytes; the
-					// expensive transcoding happens after the restart
-					segmentPaths = await this.detachSegments(target);
-				} catch (error) {
-					// Chunks stay buffered in capture order and land in
-					// the next part
-					console.error(
-						`${PLUGIN_LOG_PREFIX} Failed to flush buffers at part boundary:`,
-						error,
-					);
-					new Notice(
-						'Failed to save recording part. Recording continues; data is kept for the next part.',
-					);
-					continue;
-				}
-				if (segmentPaths.length > 0) {
-					snapshots.push({ target, segmentPaths });
+				if (await this.finishStream(target)) {
+					written.push(target);
 				}
 			}
 		} catch (error) {
@@ -412,96 +393,113 @@ export class PartRotationController {
 			this.activeAnchor = Date.now();
 		}
 
-		// Transcode and write the part files while the next part is
-		// already being captured by the restarted recorders. The session
-		// clock is read here rather than inside the loop: the finalization
-		// awaits, and a pause landing in that window folds time recorded
-		// after the boundary into a counter that must name the boundary.
-		const boundaryActiveMs = this.sessionActiveMs;
-		for (const snapshot of snapshots) {
-			await this.finalizeMediaPartSnapshot(
-				snapshot.target,
-				snapshot.segmentPaths,
-				boundaryActiveMs,
+		// Transcode and write the part files while the next part is already
+		// being captured by the restarted recorders
+		for (const target of written) {
+			await this.saveFinishedStreams(target);
+		}
+	}
+
+	/**
+	 * Stops the recorders at a part boundary. A stop that fails is reported
+	 * and the rotation goes on: the restart below replaces the recorders either
+	 * way, so what they delivered is still a stream that has ended.
+	 */
+	private async stopRecorders(): Promise<void> {
+		try {
+			await this.hooks.stopRecorders();
+		} catch (error) {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Failed to stop the recorders at a part boundary:`,
+				error,
 			);
 		}
 	}
 
 	/**
-	 * Writes out a track's buffer and takes its segments for the part that
-	 * just ended, as one step of the track's write chain: a flush queued by a
-	 * pause at the same moment then finds the buffer empty instead of writing
-	 * the same audio again.
+	 * Closes the recorder stream of the part that just ended: writes its
+	 * buffer out and moves it behind the parts still to be saved, as one step
+	 * of the track's write chain. A flush queued by a pause at the same moment
+	 * then finds the buffer empty instead of writing the same audio again.
+	 *
+	 * The stream moves even when its buffer could not be written, chunks and
+	 * all. The recorder starts a new stream after this, with a header of its
+	 * own, and a file that joined the two would stop playing where the second
+	 * begins.
 	 * @param target - Recording target whose part ended
-	 * @returns The part's segment files in capture order
+	 * @returns Whether every finished part of the target is on disk
 	 */
-	private detachSegments(target: RecordingTarget): Promise<string[]> {
+	private finishStream(target: RecordingTarget): Promise<boolean> {
 		return this.writeQueue.runInChain(target, async () => {
-			await this.writeQueue.flushChunkBuffer(target);
-			const segmentPaths = target.segmentPaths;
-			target.segmentPaths = [];
+			let written = true;
+			try {
+				// Plain file write of already-captured bytes; the expensive
+				// transcoding happens after the restart
+				await this.writeQueue.flushChunkBuffer(target);
+			} catch (error) {
+				written = false;
+				this.reportUnsavedPart(
+					'Failed to flush buffers at part boundary:',
+					error,
+				);
+			}
+
+			const {
+				bufferedChunks,
+				bufferedBytes,
+				segmentIndex,
+				segmentPaths,
+			} = target;
+			if (segmentPaths.length > 0 || bufferedChunks.length > 0) {
+				target.unsavedStreams.push({
+					bufferedChunks,
+					bufferedBytes,
+					segmentIndex,
+					segmentPaths,
+					endedAtMs:
+						this.sessionActiveMs + (Date.now() - this.activeAnchor),
+				});
+			}
+
+			target.bufferedChunks = [];
+			target.bufferedBytes = 0;
 			target.segmentIndex = 0;
-			return segmentPaths;
+			target.segmentPaths = [];
+			return written;
 		});
 	}
 
 	/**
-	 * Transcodes one detached rotation snapshot into a part file and
-	 * records it on the target. On failure the snapshot segments are
-	 * re-attached in front of the data captured since the restart, so
-	 * the audio lands in the next part instead of being lost.
-	 * @param target - Recording target the snapshot belongs to
-	 * @param segmentPaths - Detached segment files in capture order
-	 * @param boundaryActiveMs - Session active time at the rotation
-	 *   boundary, captured before this ran
+	 * Transcodes the finished parts of a track into part files, oldest first.
+	 * The first that fails ends it, and is tried again at the next boundary or
+	 * at the stop.
+	 * @param target - Recording target whose finished parts are on disk
 	 */
-	private async finalizeMediaPartSnapshot(
-		target: RecordingTarget,
-		segmentPaths: string[],
-		boundaryActiveMs: number,
-	): Promise<void> {
-		const session = this.session;
-		if (!session) {
-			return;
-		}
-		target.partIndex += 1;
+	private async saveFinishedStreams(target: RecordingTarget): Promise<void> {
 		try {
-			const fileName = buildPartFileName(
-				target.fileBaseName,
-				session.partSuffix,
-				target.partIndex,
-				session.outputFormat,
-			);
-			const filePath = await this.finalizer.finalizeSegmentsToFile(
-				segmentPaths,
-				fileName,
-			);
-			if (filePath) {
-				target.partPaths.push(filePath);
-				// The part's active span was folded into the session clock
-				// before this ran, so the journal learns exactly how much
-				// audio is now safe on disk
-				this.journal.addPart(
-					session.sessionId,
-					target.fileBaseName,
-					filePath,
-					boundaryActiveMs,
-				);
-				this.debugLogger.log('Auto-split part saved', { filePath });
-				new Notice(`Recording part ${String(target.partIndex)} saved`);
-			} else {
-				target.partIndex -= 1;
+			while (target.unsavedStreams.length > 0) {
+				const filePath = await this.finalizer.saveNextStream(target);
+				if (filePath) {
+					this.debugLogger.log('Auto-split part saved', { filePath });
+					new Notice(
+						`Recording part ${String(target.partIndex)} saved`,
+					);
+				}
 			}
 		} catch (error) {
-			target.partIndex -= 1;
-			target.segmentPaths = [...segmentPaths, ...target.segmentPaths];
-			console.error(
-				`${PLUGIN_LOG_PREFIX} Failed to finalize recording part:`,
-				error,
-			);
-			new Notice(
-				'Failed to save recording part. Recording continues; data is kept for the next part.',
-			);
+			this.reportUnsavedPart('Failed to finalize recording part:', error);
 		}
+	}
+
+	/**
+	 * Reports a part that could not be saved at its boundary.
+	 * @param what - What failed, for the log
+	 * @param error - The failure
+	 */
+	private reportUnsavedPart(what: string, error: unknown): void {
+		console.error(`${PLUGIN_LOG_PREFIX} ${what}`, error);
+		new Notice(
+			'Failed to save recording part. Recording continues; the part is kept and saved at the next attempt.',
+		);
 	}
 }

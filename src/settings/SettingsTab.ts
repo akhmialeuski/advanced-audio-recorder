@@ -1883,6 +1883,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		this.inputDevices.stop();
 		this.formatAvailabilityGeneration++;
 		void this.saveTextNow();
+
 		// A switch to a note that was never picked stored nothing, so the
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();

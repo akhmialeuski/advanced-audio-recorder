@@ -474,6 +474,7 @@ export class TranscriptionQueue {
 		if (!this.queuePath || !this.loaded) {
 			return;
 		}
+
 		const upTo = this.changes;
 		try {
 			await this.app.vault.adapter.write(

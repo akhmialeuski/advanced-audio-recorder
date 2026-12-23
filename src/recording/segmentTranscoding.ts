@@ -12,12 +12,18 @@ import type { App } from 'obsidian';
 import {
 	convertBlobToFormatBuffer,
 	convertBlobToWavBuffer,
+	isOfflineOnlyFormat,
 } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { audioMimeForExtension } from '../audio/formatRegistry';
 import { assembleWavFromPcmSegmentFiles } from '../audio/WavEncoder';
 import { FORMAT_WAV } from '../constants';
 import type { RecordingSessionConfig, RecordingTarget } from '../types';
+import {
+	segmentPieces,
+	writeAssembledFile,
+	type AssemblyTarget,
+} from './assembledFile';
 
 /**
  * Reads segment files sequentially and accumulates them into one
@@ -72,7 +78,7 @@ export async function pcmSegmentsAsWavBlob(
  * @param report - Reports save progress
  * @returns The bytes of the finished file
  */
-export async function transcodeRecording(
+async function transcodeRecording(
 	blob: Blob,
 	session: Pick<RecordingSessionConfig, 'outputFormat' | 'bitrate'>,
 	workerClient: EncodingWorkerClient | null,
@@ -98,4 +104,65 @@ export async function transcodeRecording(
 		{ allowRemux: true, workerClient },
 	);
 	return data;
+}
+
+/** Where a recorder stream is written, and how. */
+export interface SegmentFileOptions {
+	/** The final file and the device writing it. */
+	readonly target: AssemblyTarget;
+	/** Session configuration snapshot. */
+	readonly session: RecordingSessionConfig;
+	/** Worker to encode in, or null to encode here. */
+	readonly workerClient: EncodingWorkerClient | null;
+	/** Receives save progress. */
+	readonly report: (percent: number, description: string) => void;
+}
+
+/**
+ * Writes the segments of a recorder stream into one file in the output format
+ * of the session.
+ * @param app - The Obsidian App instance
+ * @param segmentPaths - Segment files in capture order
+ * @param options - Target file, session, worker and progress sink
+ * @returns False, with no file written, when the segments hold no data
+ */
+export async function writeSegmentsToFile(
+	app: App,
+	segmentPaths: readonly string[],
+	{ target, session, workerClient, report }: SegmentFileOptions,
+): Promise<boolean> {
+	const { outputFormat, recorderFormat } = session;
+
+	if (
+		outputFormat !== FORMAT_WAV &&
+		!isOfflineOnlyFormat(outputFormat, recorderFormat)
+	) {
+		// Recorded in the format it is saved in, so its bytes go to the file
+		// as they are and never have to be in memory together
+		report(60, 'Writing file...');
+		return writeAssembledFile(
+			app,
+			target,
+			segmentPieces(segmentPaths, app),
+		);
+	}
+
+	const blob = await readSegmentsAsBlob(
+		segmentPaths,
+		session.recorderMimeType,
+		app,
+	);
+	if (blob.size === 0) {
+		return false;
+	}
+
+	const output = await transcodeRecording(
+		blob,
+		session,
+		workerClient,
+		report,
+	);
+	report(60, 'Writing file...');
+	await app.vault.createBinary(target.path, output);
+	return true;
 }

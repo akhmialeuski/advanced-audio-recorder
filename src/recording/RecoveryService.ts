@@ -263,6 +263,7 @@ async function pruneTrack(
 	app: App,
 ): Promise<JournalTrack | null> {
 	const segmentPaths = await survivingPaths(track.segmentPaths, app);
+
 	// Part files are pruned on every session, so an entry pointing
 	// at a file the user has since deleted never survives. They
 	// keep a track alive only where recovery acts on them: on the
@@ -270,9 +271,11 @@ async function pruneTrack(
 	// and never assembles, moves, or removes, so a track holding
 	// nothing else has no answer to give the dialog's buttons.
 	const partPaths = await survivingPaths(track.partPaths, app);
+
 	if (segmentPaths.length === 0 && !(ownsParts && partPaths.length > 0)) {
 		return null;
 	}
+
 	// A MediaRecorder stream is only playable from its first
 	// segment (it carries the container header); losing it makes
 	// the segments discard-only. Once lost it stays lost: the pruned
@@ -283,6 +286,7 @@ async function pruneTrack(
 		segmentPaths.length > 0 &&
 		(track.headerLost === true ||
 			segmentPaths[0] !== track.segmentPaths[0]);
+
 	return { ...track, segmentPaths, partPaths, headerLost };
 }
 
@@ -305,6 +309,7 @@ async function pruneSessions(
 				tracks.push(kept);
 			}
 		}
+
 		if (tracks.length > 0) {
 			pruned.push({ ...session, tracks });
 		}
@@ -325,21 +330,25 @@ async function readableSessions(
 	journal: SessionJournal,
 ): Promise<JournalSession[] | null> {
 	const { data, corrupt, unreadable } = await journal.readJournal();
+
 	if (unreadable) {
 		return null;
 	}
+
 	if (corrupt) {
 		console.warn(
 			`${PLUGIN_LOG_PREFIX} Recording journal is corrupt; removing it`,
 		);
 		await journal.discardJournalFile();
 	}
+
 	if (data && data.version > JOURNAL_VERSION) {
 		console.warn(
 			`${PLUGIN_LOG_PREFIX} Recording journal was written by a newer plugin version; leaving it untouched`,
 		);
 		return null;
 	}
+
 	return data?.sessions ?? [];
 }
 
@@ -369,15 +378,18 @@ export async function collectRecoverableSessions(
 	if (!sessions) {
 		return [];
 	}
+
 	const { offered, orphaned, withheld } = sessionsOnDisk(
 		journal,
 		sessions,
 		app,
 	);
+
 	const pruned = await pruneSessions(offered, app);
 	if (sessions.length > 0) {
 		await journal.replaceSessions([...withheld, ...pruned]);
 	}
+
 	// Not journaled: the next launch finds them again as long as they exist
 	return [...pruned, ...(await pruneSessions(orphaned, app))];
 }
