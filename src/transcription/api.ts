@@ -6,7 +6,11 @@
  * @module transcription/api
  */
 
-export { RecordingTranscriber, runOutcomeNotice } from './RecordingTranscriber';
+export {
+	endedByUnload,
+	RecordingTranscriber,
+	runOutcomeNotice,
+} from './RecordingTranscriber';
 export type {
 	RecordingTranscriptionRequest,
 	TranscriptionRunOutcome,
