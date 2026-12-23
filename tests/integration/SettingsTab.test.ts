@@ -49,7 +49,7 @@ import {
 	useDesktopPlatform,
 	useMobilePlatform,
 } from '../helpers/platform';
-import { tick, tickTimes } from '../helpers/async';
+import { deferred, tick, tickTimes } from '../helpers/async';
 import { allEls, el, maybeEl, textsOf } from '../helpers/dom';
 import { SETTING } from '../helpers/selectors';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
@@ -2116,6 +2116,96 @@ describe('AudioRecorderSettingTab', () => {
 				expect(tab.getControlValue(sourceKey(profile.id))).toBe('');
 			});
 
+			/** A glossary, and its note held back while it is being read. */
+			const readingNote = async (): Promise<{
+				profile: StoredProfile;
+				note: ReturnType<typeof deferred<string>>;
+			}> => {
+				const profile = await glossaryAndNote();
+				const note = deferred<string>();
+				asMockVault(tab.app.vault).read.mockReturnValueOnce(
+					note.promise,
+				);
+				return { profile, note };
+			};
+
+			/**
+			 * Replaces the settings by a copy, the way a reload does.
+			 * @param change - What the copy says differently of each profile
+			 */
+			const arrive = (
+				change: Partial<StoredProfile> = {},
+			): AudioRecorderSettings => {
+				const arrived = {
+					...mockSettings,
+					profiles: mockSettings.profiles.map((stored) => ({
+						...stored,
+						...change,
+					})),
+				};
+				tab.plugin.settings = arrived;
+				return arrived;
+			};
+
+			it('points the profile of settings that arrived while the note was read', async () => {
+				const { profile, note } = await readingNote();
+
+				const picking = tab.setControlValue(
+					sourceKey(profile.id),
+					NOTE,
+				);
+				const arrived = arrive();
+				note.resolve('- Kubernetes');
+				await picking;
+
+				expect(at(glossaries(arrived), 0).sourcePath).toBe(NOTE);
+				expect(profile.sourcePath).toBeUndefined();
+			});
+
+			it('detaches the profile of settings that arrived while the note was read', async () => {
+				const { profile, note } = await readingNote();
+				profile.sourcePath = NOTE;
+
+				const choosing = tab.setControlValue(
+					`profile.dictionary.choice#${profile.id}`,
+					'typed',
+				);
+				const arrived = arrive();
+				note.resolve('- Helm');
+				await choosing;
+
+				expect(at(glossaries(arrived), 0)).toMatchObject({
+					body: '- Helm',
+				});
+				expect(at(glossaries(arrived), 0).sourcePath).toBeUndefined();
+				expect(profile.sourcePath).toBe(NOTE);
+			});
+
+			it.each([
+				{ row: 'note', value: NOTE, from: undefined },
+				{ row: 'choice', value: 'typed', from: NOTE },
+			])(
+				'saves nothing when the profile is gone once its $row row has read the note',
+				async ({ row, value, from }) => {
+					const { profile, note } = await readingNote();
+					if (from) {
+						profile.sourcePath = from;
+					}
+					saveSettingsMock.mockClear();
+
+					const change = tab.setControlValue(
+						`profile.dictionary.${row}#${profile.id}`,
+						value,
+					);
+					tab.plugin.settings = { ...mockSettings, profiles: [] };
+					note.resolve('- Helm');
+					await change;
+
+					expect(profile.sourcePath).toBe(from);
+					expect(saveSettingsMock).not.toHaveBeenCalled();
+				},
+			);
+
 			it('picks no note it cannot read, and says so', async () => {
 				// Unread, the note cannot be weighed against the typed text.
 				const profile = await glossaryAndNote();
@@ -2207,6 +2297,26 @@ describe('AudioRecorderSettingTab', () => {
 					await answer('Use the note');
 
 					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
+				});
+
+				it('asks about the text of settings that arrived while the note was read', async () => {
+					const { profile, note } = await readingNote();
+
+					const picking = tab.setControlValue(
+						sourceKey(profile.id),
+						NOTE,
+					);
+					const arrived = arrive({ body: TYPED_TERMS });
+					note.resolve('- Kubernetes');
+					await picking;
+
+					expect(
+						at(glossaries(arrived), 0).sourcePath,
+					).toBeUndefined();
+
+					await answer('Use the note');
+
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(NOTE);
 				});
 
 				it('moves the text of settings that arrived while the question was open', async () => {

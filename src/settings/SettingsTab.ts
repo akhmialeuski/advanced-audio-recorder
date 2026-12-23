@@ -1454,12 +1454,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			return;
 		}
 
+		// Settings that arrived during the read hold a profile object of their
+		// own, which is the one to point at the note and to ask about.
+		const live = this.liveProfile(profile.id);
+		if (!live) {
+			this.update();
+			return;
+		}
+
 		const question =
 			note === null
 				? null
-				: this.profileText.typedTextQuestion(profile, path, noteText);
+				: this.profileText.typedTextQuestion(live, path, noteText);
 		if (note === null || question === null) {
-			this.profileText.bindNote(profile, path);
+			this.profileText.bindNote(live, path);
 			return this.commit();
 		}
 
@@ -1495,7 +1503,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		note: TFile,
 		moveText: boolean,
 	): Promise<void> {
-		const typed = findProfile(this.plugin.settings.profiles, id);
+		const typed = this.liveProfile(id);
 		if (typed && moveText && !isNoteBacked(typed)) {
 			try {
 				await appendTextToNote(this.app.vault, note, typed.body);
@@ -1509,7 +1517,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			}
 		}
 
-		const profile = findProfile(this.plugin.settings.profiles, id);
+		const profile = this.liveProfile(id);
 		if (profile) {
 			this.profileText.bindNote(profile, note.path);
 			await this.commit();
@@ -1534,13 +1542,31 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			note,
 			'so the typed text is the text last read from it',
 		);
+
+		// Settings that arrived during the read hold a profile of their own.
+		const live = this.liveProfile(profile.id);
+		if (!live) {
+			this.update();
+			return;
+		}
+
 		if (text !== null) {
 			// A template file's options become the typed options; its note
 			// template stays in the file, which the preset no longer reads.
-			profile.body = text;
+			live.body = text;
 		}
-		this.profileText.choose(profile, ProfileTextChoice.Typed);
+		this.profileText.choose(live, ProfileTextChoice.Typed);
 		return this.commit();
+	}
+
+	/**
+	 * A profile of the settings in use now. Whatever a row awaited may have
+	 * outlasted the settings it was drawn over, and a change made to a profile
+	 * of those would be saved nowhere.
+	 * @param id - The profile
+	 */
+	private liveProfile(id: string): Profile | undefined {
+		return findProfile(this.plugin.settings.profiles, id);
 	}
 
 	/**

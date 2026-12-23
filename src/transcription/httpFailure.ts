@@ -178,7 +178,8 @@ export function classifyHttpFailure(response: FailedResponse): HttpFailure {
 		hint,
 		retryable:
 			retryable &&
-			header(response.headers, SHOULD_RETRY_HEADER)?.trim() !== 'false',
+			readHeader(response.headers, SHOULD_RETRY_HEADER)?.trim() !==
+				'false',
 		retryAfterMs:
 			headerWaitMs(response.headers) ?? googleRetryDelayMs(details),
 	};
@@ -366,14 +367,15 @@ function googleRetryDelayMs(
 /**
  * Reads a header whatever case the server sent its name in.
  * @param headers - The response headers as they arrived
- * @param name - The header's name in lower case
+ * @param name - The header's name, in any case
  */
-function header(
+export function readHeader(
 	headers: Record<string, string>,
 	name: string,
 ): string | undefined {
+	const lower = name.toLowerCase();
 	return Object.entries(headers).find(
-		([key]) => key.toLowerCase() === name,
+		([key]) => key.toLowerCase() === lower,
 	)?.[1];
 }
 
@@ -387,7 +389,7 @@ function header(
  * @returns The requested pause, or undefined when none was named
  */
 function headerWaitMs(headers: Record<string, string>): number | undefined {
-	const raw = header(headers, RETRY_AFTER_HEADER);
+	const raw = readHeader(headers, RETRY_AFTER_HEADER);
 	if (!raw) {
 		return undefined;
 	}

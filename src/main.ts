@@ -258,12 +258,6 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private settingTab: AudioRecorderSettingTab | null = null;
 	/**
-	 * The settings object the subsystems and the settings tab work from. A
-	 * reload replaces the live one, and the difference between the two is how
-	 * {@link AudioRecorderPlugin.applySettings} knows that it did.
-	 */
-	private appliedSettings: AudioRecorderSettings | null = null;
-	/**
 	 * data.json and its backup: what may be read from them, and when they may
 	 * be written. Kept for the life of the plugin, because it remembers a
 	 * failed read and which keychain secrets this instance wrote.
@@ -298,7 +292,6 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (this.unloaded) {
 			return;
 		}
-		this.appliedSettings = this.settings;
 
 		// Each object below hands its release to releaseOnUnload where it is
 		// built, so a load that fails partway releases what it got to and
@@ -966,14 +959,6 @@ export default class AudioRecorderPlugin extends Plugin {
 		// to open embeds immediately, without re-opening the note
 		this.playerRegistrar.refresh();
 		this.refreshRecordingPanels();
-
-		// A tab that saved an edit shows it already, and drawing it again
-		// would move the focus. A reload is different: the rows on screen were
-		// built over settings that are no longer the live ones.
-		if (this.appliedSettings !== this.settings) {
-			this.appliedSettings = this.settings;
-			this.redrawSettings();
-		}
 	}
 
 	/**
@@ -995,6 +980,14 @@ export default class AudioRecorderPlugin extends Plugin {
 		await this.profileNotes.reconcile();
 
 		this.applySettings();
+
+		// The rows on screen were built over the settings that were replaced.
+		// Obsidian draws the tab too once this hook has ended, also when the
+		// file could not be read. Asked for here first, the redraw waits for
+		// a text field in use.
+		if (!this.unloaded) {
+			this.redrawSettings();
+		}
 	}
 
 	/**
