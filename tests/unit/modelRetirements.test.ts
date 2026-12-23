@@ -84,6 +84,17 @@ describe('retirementOf', () => {
 		).toBe(date);
 	});
 
+	it("ends voxtral-mini-latest on Mistral's European host too", () => {
+		const settings = mergeSettings({
+			voxtralModel: 'voxtral-mini-latest',
+			mistralBaseUrl: 'https://api.eu.mistral.ai/v1',
+		});
+
+		expect(
+			selectedModelRetirement(settings, ENGINE_IDS.VOXTRAL)?.date,
+		).toBe('2027-04-30');
+	});
+
 	it('has nothing to say about the engine that is reached over no account', () => {
 		expect(
 			selectedModelRetirement(

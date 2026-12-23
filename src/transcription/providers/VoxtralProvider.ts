@@ -20,7 +20,10 @@ import {
 } from '../../constants';
 import { EngineLabel } from '../../providers/providers';
 import { dedupeTerms } from '../dictionary';
-import { voxtralContextBiasTerms } from '../dictionaryBias';
+import {
+	isVoxtralTranscribe3,
+	voxtralContextBiasTerms,
+} from '../dictionaryBias';
 import {
 	authHeader,
 	buildMultipart,
@@ -29,7 +32,7 @@ import {
 	trimTrailingSlash,
 	type MultipartField,
 } from '../httpClient';
-import { VOXTRAL_CAPABILITIES } from './capabilities';
+import { VOXTRAL_3_CAPABILITIES, VOXTRAL_CAPABILITIES } from './capabilities';
 import { mapWhisperResponse, type WhisperResult } from './whisperResponse';
 import type {
 	AudioPayload,
@@ -74,16 +77,21 @@ export interface VoxtralConfig {
  * Mistral Voxtral transcription provider. Uploads the payload it is lent as it
  * stands: a recording in a container the endpoint does not read - notably the
  * `audio/webm` this plugin records by default - arrives already decoded to
- * 16 kHz mono WAV and split at the three-hour cap by the service, which does
+ * 16 kHz mono WAV and split at the cap of its model by the service, which does
  * that once per run for every engine.
  */
 export class VoxtralProvider implements TranscriptionProvider {
 	readonly id = TRANSCRIPTION_PROVIDER_IDS.VOXTRAL;
 	readonly label = EngineLabel.Voxtral;
 	readonly requiresNetwork = true;
-	readonly capabilities: ProviderCapabilities = VOXTRAL_CAPABILITIES;
+	/** One request carries less audio on Transcribe 3 than on Transcribe 2. */
+	readonly capabilities: ProviderCapabilities;
 
-	constructor(private readonly config: VoxtralConfig) {}
+	constructor(private readonly config: VoxtralConfig) {
+		this.capabilities = isVoxtralTranscribe3(config.model)
+			? VOXTRAL_3_CAPABILITIES
+			: VOXTRAL_CAPABILITIES;
+	}
 
 	async transcribe(
 		payload: AudioPayload,

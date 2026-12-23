@@ -292,6 +292,16 @@ export function termsWithinDeepgramKeyterm(terms: string[]): string[] {
 const VOXTRAL_TRANSCRIBE_3 = /-transcribe-(?:latest|3)(?:-|$)/;
 
 /**
+ * Whether a Voxtral model id names Transcribe 3 or later, which takes phrases
+ * in `context_bias` and less audio in one request than Transcribe 2.
+ * @param model - The selected Voxtral model id
+ * @returns True for the Transcribe 3 family
+ */
+export function isVoxtralTranscribe3(model: string): boolean {
+	return VOXTRAL_TRANSCRIBE_3.test(model.trim().toLowerCase());
+}
+
+/**
  * One dictionary term as `context_bias` takes it, or '' when it carries nothing
  * the endpoint could bias toward.
  *
@@ -315,7 +325,7 @@ function contextBiasEntry(model: string, term: string): string {
 	if (!encoded || ONLY_UNDERSCORES.test(encoded)) {
 		return '';
 	}
-	return VOXTRAL_TRANSCRIBE_3.test(model.trim().toLowerCase())
+	return isVoxtralTranscribe3(model)
 		? term.trim().replace(/\s+/g, ' ')
 		: encoded;
 }
@@ -368,6 +378,7 @@ export function termsWithinVoxtralContextBias(
 ): string[] {
 	const entries = new Set<string>();
 	const applied: string[] = [];
+
 	for (const term of terms) {
 		const entry = contextBiasEntry(model, term).toLowerCase();
 		if (entry && !entries.has(entry)) {
@@ -378,6 +389,7 @@ export function termsWithinVoxtralContextBias(
 		}
 		applied.push(term);
 	}
+
 	return applied;
 }
 
