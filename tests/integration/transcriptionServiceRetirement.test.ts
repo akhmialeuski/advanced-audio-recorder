@@ -112,6 +112,19 @@ describe('a run on something being shut down', () => {
 		expect(await noticesOfRun(overrides)).toEqual([]);
 	});
 
+	it('names on a dictation the model of the quick note engine', async () => {
+		await createSut({
+			transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			quickNoteTranscriptionProvider: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
+		}).dictate({ bytes: new ArrayBuffer(4), extension: 'webm' }, {});
+
+		expect(noticeMessages()).toEqual([
+			expect.stringContaining(
+				'Mistral shuts down voxtral-mini-latest on April 30, 2027.',
+			),
+		]);
+	});
+
 	it('says nothing of the translation on a dictation, which never asks for one', async () => {
 		await createSut({
 			whisperApiModel: 'custom-whisper',
