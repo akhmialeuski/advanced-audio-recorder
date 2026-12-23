@@ -45,7 +45,7 @@ The following features are **desktop-only** and do not run in the mobile app. Th
 
 An operating system that needs memory closes a backgrounded app without warning and without giving the app anything to catch, which is exactly what a long recording in the background invites. The plugin answers that by journaling the session: every part it rotates is recorded in `recording-journal.json` next to `data.json` as soon as the file is written.
 
-When the vault opens again, an interrupted session is offered in a dialog naming its start time, the length already on disk, and the part files that hold it. **Recover audio** keeps those files where they are, because a rotated part already carries the name a finished recording would have given it. **Discard** deletes them, since on mobile they are the recording you turned down rather than extra output. **Decide later** leaves everything alone and asks again next time.
+When the vault opens again, an interrupted session is offered in a dialog naming its start time, the length already on disk, and the part files that hold it. **Recover audio** keeps those files where they are, because a rotated part already carries the name a finished recording would have given it. **Discard** deletes them, since on mobile they are the recording you turned down rather than extra output. Each session is answered on its own, and **Decide later** leaves the rest alone and asks again next time.
 
 Only what reached disk can be offered. Audio still buffered in memory at the moment the app is closed goes with the process, so a session killed before its first rotation leaves nothing and clears itself silently. See [Crash recovery](recording.md#crash-recovery) for the full behaviour on both platforms.
 

@@ -255,9 +255,10 @@ export class RecordingSaveQueue {
 					);
 				}
 			}
-			// The session finalized cleanly: leftovers already produced their
-			// own Notices, and keeping them journaled would raise misleading
-			// recovery prompts for audio that is in the final files
+			// The session finalized cleanly, so the journal has nothing more
+			// to say about it. A segment that could not be removed had its own
+			// Notice, and the next launch finds it by name and offers it with
+			// a note that its recording may be saved already
 			journal.endSession(snapshot.session.sessionId);
 			await journal.flush();
 			finalizer.reportProgress(100, 'Saved');
