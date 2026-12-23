@@ -455,6 +455,19 @@ describe('RecordingManager', () => {
 			});
 		}
 
+		/** Records past the first boundary, where a new part begins. */
+		async function recordPastTheMinute(): Promise<void> {
+			await manager.startRecording();
+
+			jest.setSystemTime(61_000);
+			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
+				type: 'audio/webm',
+			});
+			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
+			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
+			await drainPromises();
+		}
+
 		beforeEach(() => {
 			useDesktopPlatform();
 
@@ -840,19 +853,11 @@ describe('RecordingManager', () => {
 						: Promise.resolve(),
 			);
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await drainPromises();
+			await recordPastTheMinute();
 			await getInternals(manager).rotationPromise;
 
 			expect(Notice).toHaveBeenCalledWith(
-				'Failed to save recording part. Recording continues; data is kept for the next part.',
+				'Failed to save recording part. Recording continues; the part is kept and saved at the next attempt.',
 			);
 			const target = at(getInternals(manager).chunkTargets, 0);
 			expect(target.partIndex).toBe(0);
@@ -935,15 +940,7 @@ describe('RecordingManager', () => {
 				},
 			);
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await drainPromises();
+			await recordPastTheMinute();
 			await getInternals(manager).rotationPromise;
 
 			// Restart (2nd construction) precedes the part file write so
@@ -988,15 +985,7 @@ describe('RecordingManager', () => {
 		it('restores the paused state across a rotation', async () => {
 			startOneMinuteSplitClock();
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await drainPromises();
+			await recordPastTheMinute();
 
 			// Paused inside the rotation window, where the recorders are
 			// momentarily gone: the restart is what has to re-apply it
@@ -1027,15 +1016,7 @@ describe('RecordingManager', () => {
 				return mockMediaRecorder;
 			});
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await drainPromises();
+			await recordPastTheMinute();
 			await getInternals(manager).rotationPromise;
 
 			// The internally fired stopRecording is not awaitable from the
@@ -1128,15 +1109,7 @@ describe('RecordingManager', () => {
 					path.endsWith('.tmp') ? flushGate : Promise.resolve(),
 			);
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await drainPromises();
+			await recordPastTheMinute();
 			expect(getInternals(manager).rotationPromise).not.toBeNull();
 
 			// The rotation already stopped the recorders; the stop call

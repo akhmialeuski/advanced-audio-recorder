@@ -12,7 +12,10 @@
 import AudioRecorderPlugin from 'src/main';
 import { at } from '../helpers/assertions';
 import { noticeInstances, noticeMessages } from '../mocks/obsidian';
-import { RecoveryModal } from 'src/ui/RecoveryModal';
+import {
+	RecoveryModal,
+	type RecoveryModalCallbacks,
+} from 'src/ui/RecoveryModal';
 import {
 	collectRecoverableSessions,
 	discardSession,
@@ -44,12 +47,16 @@ async function loadWithSessions(
 	return (await loadPlugin()).plugin;
 }
 
-/** The choices the recovery dialog was opened with. */
-function recoveryChoices(): {
-	onRecover: () => Promise<void>;
-	onDiscard: () => Promise<void>;
-} {
-	return at(jest.mocked(RecoveryModal).mock.calls, 0)[2];
+/** Answers the recovery dialog for one of the sessions it lists. */
+async function answer(
+	choice: keyof RecoveryModalCallbacks,
+	index = 0,
+): Promise<void> {
+	const [, sessions, callbacks] = at(
+		jest.mocked(RecoveryModal).mock.calls,
+		0,
+	);
+	await callbacks[choice](at(sessions, index));
 }
 
 describe('starting up after a clean shutdown', () => {
@@ -98,7 +105,7 @@ describe('recovering the interrupted session', () => {
 			mergeFailed: false,
 		});
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		expect(
 			noticeMessages().some((message) =>
@@ -107,15 +114,19 @@ describe('recovering the interrupted session', () => {
 		).toBe(true);
 	});
 
-	it('recovers every interrupted session, not only the first', async () => {
+	it('recovers the session it was asked about and no other', async () => {
 		await loadWithSessions([
 			interruptedSession('a'),
 			interruptedSession('b'),
 		]);
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover', 1);
 
-		expect(recoverSession).toHaveBeenCalledTimes(2);
+		expect(
+			jest
+				.mocked(recoverSession)
+				.mock.calls.map(([session]) => session.sessionId),
+		).toEqual(['b']);
 	});
 
 	it('says which tracks it could not bring back, and that they were kept', async () => {
@@ -126,7 +137,7 @@ describe('recovering the interrupted session', () => {
 			mergeFailed: false,
 		});
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		// Keeping the temporary files is the point: a failed recovery must
 		// leave something to try again with.
@@ -145,7 +156,7 @@ describe('recovering the interrupted session', () => {
 			mergeFailed: true,
 		});
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		// Without the merged file each recording holds only one side of the
 		// conversation, which nothing else on screen tells the user
@@ -172,10 +183,10 @@ describe('recovering the interrupted session', () => {
 			});
 		});
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		// The merge decodes and encodes the whole session while the dialog
-		// shows nothing but its three buttons
+		// shows nothing but its buttons
 		expect(shownDuringRecovery).toEqual([
 			'Recovering audio and mixing the tracks into one file. A long recording can take a few minutes.',
 		]);
@@ -191,7 +202,7 @@ describe('recovering the interrupted session', () => {
 			mergeFailed: false,
 		});
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		expect(noticeMessages()).toHaveLength(0);
 	});
@@ -202,22 +213,26 @@ describe('discarding the interrupted session', () => {
 		await loadWithSessions([interruptedSession('a')]);
 		jest.mocked(discardSession).mockResolvedValue([] as never);
 
-		await recoveryChoices().onDiscard();
+		await answer('onDiscard');
 
 		expect(noticeMessages()).toContain(
 			'Temporary recording files were discarded.',
 		);
 	});
 
-	it('discards every interrupted session', async () => {
+	it('discards the session it was asked about and no other', async () => {
 		await loadWithSessions([
 			interruptedSession('a'),
 			interruptedSession('b'),
 		]);
 
-		await recoveryChoices().onDiscard();
+		await answer('onDiscard', 1);
 
-		expect(discardSession).toHaveBeenCalledTimes(2);
+		expect(
+			jest
+				.mocked(discardSession)
+				.mock.calls.map(([session]) => session.sessionId),
+		).toEqual(['b']);
 	});
 
 	it('names the files it could not remove rather than claiming success', async () => {
@@ -226,7 +241,7 @@ describe('discarding the interrupted session', () => {
 			'tmp/take.part1',
 		] as never);
 
-		await recoveryChoices().onDiscard();
+		await answer('onDiscard');
 
 		expect(
 			noticeMessages().some((message) =>
@@ -236,58 +251,11 @@ describe('discarding the interrupted session', () => {
 	});
 });
 
-describe('a recovery that fails part-way through', () => {
+describe('a recovery that fails', () => {
 	beforeEach(() => {
 		// Every test here is about an error path, so the console noise the
 		// plugin makes on purpose is silenced rather than printed.
 		jest.spyOn(console, 'error').mockImplementation(() => undefined);
-	});
-
-	it('recovers the sessions after the one that failed', async () => {
-		// recoverSession writes the journal back when it finishes, and that
-		// write fails on a read-only or full vault. Before, one throw ended
-		// the loop and every later session was silently left interrupted -
-		// with no dialog offering them again until the next launch.
-		await loadWithSessions([
-			interruptedSession('a'),
-			interruptedSession('b'),
-			interruptedSession('c'),
-		]);
-		jest.mocked(recoverSession)
-			.mockRejectedValueOnce(new Error('journal is read-only'))
-			.mockResolvedValue({
-				recoveredPaths: ['Recordings/take.webm'],
-				failedTracks: [],
-				mergeFailed: false,
-			});
-
-		await recoveryChoices().onRecover();
-
-		expect(recoverSession).toHaveBeenCalledTimes(3);
-	});
-
-	it('still reports the files the surviving sessions brought back', async () => {
-		// A partial success is still a success the user has to be told about,
-		// or they delete audio the plugin just restored for them.
-		await loadWithSessions([
-			interruptedSession('a'),
-			interruptedSession('b'),
-		]);
-		jest.mocked(recoverSession)
-			.mockRejectedValueOnce(new Error('journal is read-only'))
-			.mockResolvedValue({
-				recoveredPaths: ['Recordings/take.webm'],
-				failedTracks: [],
-				mergeFailed: false,
-			});
-
-		await recoveryChoices().onRecover();
-
-		expect(
-			noticeMessages().some((message) =>
-				message.includes('Recovered 1 audio file(s)'),
-			),
-		).toBe(true);
 	});
 
 	it('counts the failed session tracks as unrecovered rather than dropping them', async () => {
@@ -304,7 +272,7 @@ describe('a recovery that fails part-way through', () => {
 			new Error('journal is read-only'),
 		);
 
-		await recoveryChoices().onRecover();
+		await answer('onRecover');
 
 		expect(
 			noticeMessages().some((message) =>
@@ -320,27 +288,13 @@ describe('a recovery that fails part-way through', () => {
 		await loadWithSessions([interruptedSession('a')]);
 		jest.mocked(recoverSession).mockRejectedValue(new Error('disk full'));
 
-		await expect(recoveryChoices().onRecover()).resolves.toBeUndefined();
+		await expect(answer('onRecover')).resolves.toBeUndefined();
 	});
 });
 
-describe('a discard that fails part-way through', () => {
+describe('a discard that fails', () => {
 	beforeEach(() => {
 		jest.spyOn(console, 'error').mockImplementation(() => undefined);
-	});
-
-	it('discards the sessions after the one that failed', async () => {
-		await loadWithSessions([
-			interruptedSession('a'),
-			interruptedSession('b'),
-		]);
-		jest.mocked(discardSession)
-			.mockRejectedValueOnce(new Error('journal is read-only'))
-			.mockResolvedValue([] as never);
-
-		await recoveryChoices().onDiscard();
-
-		expect(discardSession).toHaveBeenCalledTimes(2);
 	});
 
 	it('names the files of the session it could not discard', async () => {
@@ -353,7 +307,7 @@ describe('a discard that fails part-way through', () => {
 		]);
 		jest.mocked(discardSession).mockRejectedValue(new Error('disk full'));
 
-		await recoveryChoices().onDiscard();
+		await answer('onDiscard');
 
 		expect(
 			noticeMessages().some((message) => message.includes('tmp/a.part1')),

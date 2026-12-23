@@ -672,6 +672,7 @@ export class RecordingManager {
 			bufferedBytes: 0,
 			segmentIndex: 0,
 			segmentPaths: [],
+			unsavedStreams: [],
 			pendingWrite: Promise.resolve(),
 			pcmBuffers: [],
 			pcmBufferedBytes: 0,
@@ -1002,9 +1003,11 @@ export class RecordingManager {
 			this.captureTracks.forEach((track) => {
 				track.pause();
 			});
+
 			// Freeze active-time accounting used by auto-split rotation
 			this.rotation.markPaused();
 			this.setStatus(RecordingStatus.Paused);
+
 			// What the recorders still hand over arrives as one more chunk,
 			// which is written out as it comes
 			this.flushDueBuffers();
@@ -1050,12 +1053,15 @@ export class RecordingManager {
 		const endsHere = this.rotation.requestStop();
 		const targets = this.chunkTargets;
 		this.captureLoss.release();
+
 		// A track that fails to stop must not cost the others their audio
 		await Promise.allSettled(
 			this.captureTracks.map((track) => track.stop()),
 		);
+
 		await this.flushRemainingBuffers(targets);
 		await this.journal.flush();
+
 		if (endsHere) {
 			this.releaseSessionResources();
 			this.setStatus(RecordingStatus.Idle);

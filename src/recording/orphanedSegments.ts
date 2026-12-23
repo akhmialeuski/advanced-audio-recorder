@@ -91,52 +91,54 @@ function findSegments(app: App): FoundSegment[] {
 	});
 }
 
+/** Orders segments by their numbers. */
+function byNumber(a: FoundSegment, b: FoundSegment): number {
+	return a.name.index - b.name.index;
+}
+
 /**
- * Puts the segments of one track in capture order.
+ * Puts segments in the order they were written, and those of one moment in the
+ * order of their numbers.
+ * @param segments - Segments of one track, in any order
+ * @returns Their paths
+ */
+function inWritingOrder(segments: readonly FoundSegment[]): string[] {
+	return [...segments]
+		.sort((a, b) => a.modifiedAt - b.modifiedAt || byNumber(a, b))
+		.map(({ path }) => path);
+}
+
+/**
+ * Puts the segments of a track no journal entry names in capture order.
  *
  * Their numbers give it, and start over only where auto-split finished a part.
  * A number found twice therefore means that segments of a finished part were
  * left behind, and joining two parts byte by byte would give a file that stops
- * playing where the second begins. Only then is the time of writing asked, and
- * each start over begins a run of its own.
+ * playing where the second begins. Only then is the time of writing asked.
  * @param segments - The track's segments, in any order
  * @returns One run per recorder stream, each in capture order
  */
 function captureRuns(segments: readonly FoundSegment[]): string[][] {
-	const byNumber = (a: FoundSegment, b: FoundSegment): number =>
-		a.name.index - b.name.index;
 	const numbers = new Set(segments.map(({ name }) => name.index));
 	if (numbers.size === segments.length) {
 		return [[...segments].sort(byNumber).map(({ path }) => path)];
 	}
-	const runs: string[][] = [];
-	let run: string[] = [];
-	let last = Number.POSITIVE_INFINITY;
-	for (const segment of [...segments].sort(
-		(a, b) => a.modifiedAt - b.modifiedAt || byNumber(a, b),
-	)) {
-		if (segment.name.index <= last) {
-			run = [];
-			runs.push(run);
-		}
-		run.push(segment.path);
-		last = segment.name.index;
-	}
-	return runs;
+
+	return streamRuns(inWritingOrder(segments));
 }
 
 /**
- * Cuts the segments a journaled track lists where a new recorder stream
- * begins. Their numbers start over there, and the journal has them in capture
- * order. A part still being encoded at the crash leaves its stream in the list
- * in front of the next one.
+ * Cuts the segments of a track where a new recorder stream begins, which is
+ * where their numbers start over. A part still being encoded at the crash
+ * leaves its stream in the list in front of the next one.
  * @param paths - The segment paths, in capture order
  * @returns One list per recorder stream
  */
-function journaledRuns(paths: readonly string[]): string[][] {
+function streamRuns(paths: readonly string[]): string[][] {
 	const runs: string[][] = [];
 	let run: string[] = [];
 	let last = 0;
+
 	for (const path of paths) {
 		// A name of an older version says no number, and stays where it is
 		const index = parseSegmentFileName(fileNameOf(path))?.index ?? last + 1;
@@ -147,6 +149,7 @@ function journaledRuns(paths: readonly string[]): string[][] {
 		run.push(path);
 		last = index;
 	}
+
 	return runs;
 }
 
@@ -216,24 +219,27 @@ function withUnlistedSegments(
 	const listed = new Set(
 		session.tracks.flatMap((track) => track.segmentPaths),
 	);
+
 	const unlisted = groupBy(
 		segments.filter(({ path }) => !listed.has(path)),
 		({ name }) => name.fileBaseName,
 	);
+
 	const tracks = session.tracks.flatMap((track) => {
-		const found = unlisted.get(track.fileBaseName);
-		if (!found) {
-			const runs = journaledRuns(track.segmentPaths);
-			return runs.length > 1 ? splitTrack(track, runs) : [track];
-		}
+		const found = unlisted.get(track.fileBaseName) ?? [];
 		// Once each: two tracks may share a name after an earlier launch
 		// split one into the streams it was made of
 		unlisted.delete(track.fileBaseName);
-		const known = segments.filter(({ path }) =>
-			track.segmentPaths.includes(path),
-		);
-		return splitTrack(track, captureRuns([...known, ...found]));
+
+		// The journal names a segment once it is written, so the ones it
+		// misses were written after its last entry
+		const runs = streamRuns([
+			...track.segmentPaths,
+			...inWritingOrder(found),
+		]);
+		return runs.length > 0 ? splitTrack(track, runs) : [track];
 	});
+
 	return {
 		...session,
 		// A track the journal no longer lists, because it had no file yet
@@ -253,7 +259,9 @@ function sessionFromNames(
 	if (!first) {
 		return null;
 	}
+
 	const { sessionId, startedAt, device, container } = first.name;
+
 	return {
 		sessionId,
 		startedAt,
@@ -307,8 +315,10 @@ export function sessionsOnDisk(
 	const found = groupBy(findSegments(app), ({ name }) =>
 		sessionKey(name.device, name.sessionId),
 	);
+
 	const offered: JournalSession[] = [];
 	const withheld: JournalSession[] = [];
+
 	for (const session of sessions) {
 		// Journals written before the field existed name no device
 		const key = sessionKey(
@@ -323,9 +333,11 @@ export function sessionsOnDisk(
 			withheld.push(session);
 		}
 	}
+
 	const orphaned = [...found.values()].flatMap((segments) => {
 		const session = sessionFromNames(segments);
 		return session && mayOffer(journal, session, segments) ? [session] : [];
 	});
+
 	return { offered, orphaned, withheld };
 }
