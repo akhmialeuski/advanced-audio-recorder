@@ -111,7 +111,8 @@ export class LlmIncompleteAnswerError extends Error {
 		return (
 			this.usage !== undefined ||
 			this.ending === AnswerEnding.OutputLimit ||
-			this.ending === AnswerEnding.ContextWindow
+			this.ending === AnswerEnding.ContextWindow ||
+			this.ending === AnswerEnding.RequestLimit
 		);
 	}
 }
@@ -184,6 +185,14 @@ export function assertAnswerComplete(
 				`${limit.label} filled the model's context window before it ` +
 					'finished, so the answer is incomplete. Use a shorter ' +
 					'recording, or choose a model with a larger context window.',
+				usage,
+				ending,
+			);
+		case AnswerEnding.RequestLimit:
+			throw new LlmIncompleteAnswerError(
+				`${limit.label} reached the most it writes in one request, ` +
+					'so the answer is incomplete. Use a shorter recording, ' +
+					'or choose another model.',
 				usage,
 				ending,
 			);
