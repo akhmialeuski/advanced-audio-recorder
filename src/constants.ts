@@ -486,8 +486,8 @@ export const MODEL_SEED_GENERATION = 6;
  * OpenAI's other transcription models are omitted because none is documented
  * to return segment timestamps: the speech-to-text guide still names
  * `whisper-1` as the model to use for them, the `gpt-4o-transcribe` family
- * returns no `verbose_json`, and `gpt-transcribe` (July 2026) documents no
- * timestamps either, while `gpt-live-transcribe` is realtime only. OpenAI
+ * returns no `verbose_json`, and neither does `gpt-transcribe` (July 2026) by
+ * the API reference, while `gpt-live-transcribe` is realtime only. OpenAI
  * shuts `whisper-1` down (see `RETIREMENTS` in providers/modelRetirements),
  * and after that this engine serves the other hosts.
  */
