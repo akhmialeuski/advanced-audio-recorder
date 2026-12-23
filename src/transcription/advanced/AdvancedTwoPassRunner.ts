@@ -22,9 +22,11 @@ import type {
 	AudioRecorderSettings,
 	LlmProviderId,
 } from '../../settings/settingsSchema';
+import { selectedEngineModel } from '../costs';
 import type { LlmProvider } from '../llm/LlmProvider';
 import type { LlmCostSink } from '../llm/llmStep';
 import { jobVendorId, LlmJobId } from '../llm/vendors';
+import { switchesBetweenLanguages } from '../providers/capabilities';
 import type { TranscribeOptions } from '../providers/TranscriptionProvider';
 import { plainText, stitchChunks } from '../transcriptModel';
 import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
@@ -264,7 +266,7 @@ export class AdvancedTwoPassRunner {
 		// answered is checked below rather than assumed here.
 		const secondPassOptions: TranscribeOptions = {
 			...transcribeOptions,
-			language: transcribeOptions.language ?? baseline.language,
+			...this.secondPassLanguage(),
 			...bias,
 		};
 
@@ -311,7 +313,7 @@ export class AdvancedTwoPassRunner {
 			!keepsLanguageInEveryPart(
 				this.input.baselineResults,
 				this.input.secondPassResults,
-				transcribeOptions.languages,
+				secondPassOptions.languages,
 			)
 		) {
 			return { status: 'skipped', reason: 'language-drift' };
@@ -321,6 +323,32 @@ export class AdvancedTwoPassRunner {
 		// every part, including any the first pass lost, and the
 		// incomplete-transcription warning follows it away.
 		return { status: 'improved', transcript: secondPass };
+	}
+
+	/**
+	 * What the second pass is told of the language. An engine that settles on
+	 * one of several listed languages is held to the one it settled on:
+	 * choosing again, it could write the whole recording in another of them.
+	 */
+	private secondPassLanguage(): Pick<
+		TranscribeOptions,
+		'language' | 'languages'
+	> {
+		const { settings, baseline, transcribeOptions } = this.input;
+		const { language, languages } = transcribeOptions;
+		const engineId = settings.transcriptionProvider;
+
+		const settled =
+			languages !== undefined &&
+			baseline.language !== undefined &&
+			!switchesBetweenLanguages(
+				engineId,
+				selectedEngineModel(settings, engineId),
+				languages,
+			);
+		return settled
+			? { language: baseline.language, languages: undefined }
+			: { language: language ?? baseline.language, languages };
 	}
 }
 

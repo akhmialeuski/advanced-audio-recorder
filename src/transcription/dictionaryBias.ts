@@ -418,6 +418,7 @@ export function termsWithinAssemblyAiKeyterms(
 		: ASSEMBLYAI_KEYTERM_WORD_LIMIT;
 	const applied: string[] = [];
 	let words = 0;
+
 	for (const term of terms) {
 		const length = term.trim().split(/\s+/).length;
 		if (length > ASSEMBLYAI_KEYTERM_PHRASE_WORDS) {
@@ -429,6 +430,7 @@ export function termsWithinAssemblyAiKeyterms(
 		words += length;
 		applied.push(term);
 	}
+
 	return applied;
 }
 

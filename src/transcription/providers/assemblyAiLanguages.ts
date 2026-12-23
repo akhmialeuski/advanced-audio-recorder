@@ -40,13 +40,22 @@ function assemblyAiCode(code: string): string {
 	);
 }
 
+/** The languages of a list of codes, each once and without its region. */
+function withoutRegions(codes: readonly string[]): string[] {
+	return [...new Set(codes.map(primaryLanguage))];
+}
+
 /**
  * Whether the model can switch between these languages. Universal-2 does so
  * only between English and one other.
  * @param model - The model the settings select
- * @param languages - The languages, without their regions
+ * @param codes - The languages of the recording
  */
-function switchesBetween(model: string, languages: readonly string[]): boolean {
+export function assemblyAiSwitchesBetween(
+	model: string,
+	codes: readonly string[],
+): boolean {
+	const languages = withoutRegions(codes);
 	return isAssemblyAiUniversal2(model)
 		? languages.length === 2 && languages.includes('en')
 		: languages.every((language) => FLAGSHIP_LANGUAGES.has(language));
@@ -65,9 +74,9 @@ export function assemblyAiLanguageFields(
 	language: string | undefined,
 	languages: readonly string[] | undefined,
 ): Record<string, unknown> {
-	const expected = [...new Set((languages ?? []).map(primaryLanguage))];
+	const expected = withoutRegions(languages ?? []);
 	if (expected.length > 1) {
-		return switchesBetween(model, expected)
+		return assemblyAiSwitchesBetween(model, expected)
 			? { language_codes: expected }
 			: {
 					language_detection: true,

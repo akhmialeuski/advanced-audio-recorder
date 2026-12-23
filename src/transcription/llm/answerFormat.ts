@@ -17,8 +17,7 @@ import type { OptionalField } from './optionalFields';
 
 /**
  * What a refusal may call the field, over all the servers that speak one of
- * these formats. The last two are how Groq reports an answer it generated and
- * then rejected against the schema, which the call survives without it.
+ * these formats.
  */
 const ANSWER_FORMAT_NAMES = [
 	'response_format',
@@ -32,6 +31,10 @@ const ANSWER_FORMAT_NAMES = [
 	'json_object',
 	'json mode',
 	'structured output',
+] as const;
+
+/** How Groq reports an answer it generated and rejected against the schema. */
+const FAILED_ANSWER_NAMES = [
 	'failed to generate json',
 	'failed to validate json',
 ] as const;
@@ -51,7 +54,13 @@ function answerField(
 	names: OptionalField['names'] = ANSWER_FORMAT_NAMES,
 ): OptionalField[] {
 	return options?.answer
-		? [{ names, fragment: fragment(options.answer) }]
+		? [
+				{
+					names,
+					failedAnswerNames: FAILED_ANSWER_NAMES,
+					fragment: fragment(options.answer),
+				},
+			]
 		: [];
 }
 
@@ -112,7 +121,7 @@ const ITEM_END_KEY = '_end_of_item';
  * after 5.5 may stop a list at its first item when the item ends in free text,
  * and Anthropic's remedy is a short required key after it. The readers take
  * the keys they know, so this one is dropped with any other.
- * See https://platform.claude.com/docs/en/build-with-claude/structured-outputs/later-models
+ * See https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting#an-array-stops-after-its-first-item
  * @param schema - The schema a caller asked for
  */
 function closedItems(schema: AnswerSchema): AnswerSchema {

@@ -37,7 +37,9 @@ import {
 	type ProviderCapabilities,
 	WordTimestampSupport,
 } from './TranscriptionProvider';
+import { assemblyAiSwitchesBetween } from './assemblyAiLanguages';
 import { deepgramReadsLanguageList } from './deepgramLanguages';
+import { languageCount } from './languageCodes';
 
 /**
  * An engine that reads any common audio container, so nothing is decoded
@@ -312,6 +314,7 @@ export const ASSEMBLYAI_CAPABILITIES: ProviderCapabilities = {
 	readsLanguageHint: true,
 	// `language_codes`, or the languages detection should expect.
 	languageList: () => LanguageListSupport.WhereCovered,
+	coversLanguages: assemblyAiSwitchesBetween,
 	rewritesInRequest: false,
 	// Start and end are measured on the audio, in milliseconds.
 	estimatesTimecodes: false,
@@ -643,8 +646,9 @@ export function effectiveLanguage(
 
 /**
  * Every language a run tells the engine the recording switches between: the
- * configured codes when the field names more than one and the engine reads a
- * list, so a single code keeps the request it always produced.
+ * configured codes when they name more than one language and the engine reads
+ * a list, so a single language, in whatever regions, keeps the request and the
+ * price of one.
  * @param id - Selected transcription engine id
  * @param model - The model selected for that engine
  * @param language - The configured language field
@@ -656,10 +660,30 @@ export function effectiveLanguages(
 	language: string,
 ): string[] | undefined {
 	const codes = configuredLanguages(language);
-	return codes.length > 1 &&
+	return languageCount(codes) > 1 &&
 		languageListSupport(id, model) !== LanguageListSupport.None
 		? codes
 		: undefined;
+}
+
+/**
+ * Whether a run writes each of its languages as spoken. An engine that does
+ * not settles on one of them for the whole recording.
+ * @param id - Selected transcription engine id
+ * @param model - The model selected for that engine
+ * @param languages - The languages of the recording
+ */
+export function switchesBetweenLanguages(
+	id: TranscriptionProviderId,
+	model: string,
+	languages: readonly string[],
+): boolean {
+	const { coversLanguages } = TRANSCRIPTION_PROVIDER_CAPABILITIES[id];
+
+	return (
+		coversLanguages?.(model, languages) ??
+		languageListSupport(id, model) === LanguageListSupport.PerSegment
+	);
 }
 
 /** What the language row says of a list, by what the engine does with it. */
