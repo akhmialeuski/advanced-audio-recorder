@@ -631,6 +631,7 @@ export class RecordingManager {
 				systemAudio: trackInfo?.kind === TrackSourceKind.SystemAudio,
 			};
 		});
+
 		const sourceNames = await Promise.all(
 			trackInfos.map(({ trackNumber, deviceId, systemAudio }) => {
 				if (!this.settings.useSourceNamesForTracks) {
@@ -647,15 +648,18 @@ export class RecordingManager {
 					: Promise.resolve(`Track${String(trackNumber)}`);
 			}),
 		);
+
 		const nameCounts = new Map<string, number>();
 		for (const name of sourceNames) {
 			nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
 		}
+
 		const uniqueNames = sourceNames.map((name, index) =>
 			(nameCounts.get(name) ?? 0) > 1
 				? `${name}-${String(trackInfos[index]?.trackNumber ?? index + 1)}`
 				: name,
 		);
+
 		// A template without {{source}} or {{track}} names every track alike,
 		// and targets with one base name overwrite each other's audio.
 		const takenBaseNames = new Set<string>();

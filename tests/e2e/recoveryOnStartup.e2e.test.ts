@@ -21,7 +21,10 @@ import {
 	discardSession,
 	recoverSession,
 } from 'src/recording/RecoveryService';
+import { drainPromises } from '../helpers/async';
+import { allEls, el } from '../helpers/dom';
 import { loadPlugin } from '../helpers/pluginHarness';
+import { MODAL } from '../helpers/selectors';
 
 jest.mock('src/ui/RecoveryModal', () => ({
 	RecoveryModal: jest.fn().mockImplementation(() => ({ open: jest.fn() })),
@@ -30,8 +33,16 @@ jest.mock('src/ui/RecoveryModal', () => ({
 /** A journal entry describing a session that never finished. */
 function interruptedSession(
 	id: string,
-	tracks: { fileBaseName: string; segmentPaths: string[] }[] = [
-		{ fileBaseName: `${id}-Track1`, segmentPaths: [`tmp/${id}.part1`] },
+	tracks: {
+		fileBaseName: string;
+		segmentPaths: string[];
+		partPaths?: string[];
+	}[] = [
+		{
+			fileBaseName: `${id}-Track1`,
+			segmentPaths: [`tmp/${id}.part1`],
+			partPaths: [],
+		},
 	],
 ): { id: string; sessionId: string; tracks: typeof tracks } {
 	return { id, sessionId: id, tracks };
@@ -51,12 +62,12 @@ async function loadWithSessions(
 async function answer(
 	choice: keyof RecoveryModalCallbacks,
 	index = 0,
-): Promise<void> {
+): ReturnType<RecoveryModalCallbacks['onRecover']> {
 	const [, sessions, callbacks] = at(
 		jest.mocked(RecoveryModal).mock.calls,
 		0,
 	);
-	await callbacks[choice](at(sessions, index));
+	return callbacks[choice](at(sessions, index));
 }
 
 describe('starting up after a clean shutdown', () => {
@@ -103,6 +114,7 @@ describe('recovering the interrupted session', () => {
 			recoveredPaths: ['Recordings/take.webm'],
 			failedTracks: [],
 			mergeFailed: false,
+			remaining: null,
 		});
 
 		await answer('onRecover');
@@ -135,6 +147,7 @@ describe('recovering the interrupted session', () => {
 			recoveredPaths: [],
 			failedTracks: ['track 2'],
 			mergeFailed: false,
+			remaining: null,
 		});
 
 		await answer('onRecover');
@@ -154,6 +167,7 @@ describe('recovering the interrupted session', () => {
 			recoveredPaths: ['Recordings/mic.webm', 'Recordings/line.webm'],
 			failedTracks: [],
 			mergeFailed: true,
+			remaining: null,
 		});
 
 		await answer('onRecover');
@@ -180,6 +194,7 @@ describe('recovering the interrupted session', () => {
 				recoveredPaths: [],
 				failedTracks: [],
 				mergeFailed: false,
+				remaining: null,
 			});
 		});
 
@@ -200,6 +215,7 @@ describe('recovering the interrupted session', () => {
 			recoveredPaths: [],
 			failedTracks: [],
 			mergeFailed: false,
+			remaining: null,
 		});
 
 		await answer('onRecover');
@@ -211,7 +227,10 @@ describe('recovering the interrupted session', () => {
 describe('discarding the interrupted session', () => {
 	it('confirms the temporary files are gone', async () => {
 		await loadWithSessions([interruptedSession('a')]);
-		jest.mocked(discardSession).mockResolvedValue([] as never);
+		jest.mocked(discardSession).mockResolvedValue({
+			failedPaths: [],
+			remaining: null,
+		});
 
 		await answer('onDiscard');
 
@@ -237,9 +256,10 @@ describe('discarding the interrupted session', () => {
 
 	it('names the files it could not remove rather than claiming success', async () => {
 		await loadWithSessions([interruptedSession('a')]);
-		jest.mocked(discardSession).mockResolvedValue([
-			'tmp/take.part1',
-		] as never);
+		jest.mocked(discardSession).mockResolvedValue({
+			failedPaths: ['tmp/take.part1'],
+			remaining: null,
+		});
 
 		await answer('onDiscard');
 
@@ -281,14 +301,15 @@ describe('a recovery that fails', () => {
 		).toBe(true);
 	});
 
-	it('does not let the failure escape the dialog callback', async () => {
+	it('does not let the failure escape the dialog callback, and keeps the session', async () => {
 		// Obsidian calls the modal's button handler without awaiting it, so a
 		// rejection here is an unhandled promise rejection rather than
 		// anything the user can act on.
-		await loadWithSessions([interruptedSession('a')]);
+		const session = interruptedSession('a');
+		await loadWithSessions([session]);
 		jest.mocked(recoverSession).mockRejectedValue(new Error('disk full'));
 
-		await expect(answer('onRecover')).resolves.toBeUndefined();
+		await expect(answer('onRecover')).resolves.toBe(session);
 	});
 });
 
@@ -313,4 +334,58 @@ describe('a discard that fails', () => {
 			noticeMessages().some((message) => message.includes('tmp/a.part1')),
 		).toBe(true);
 	});
+});
+
+describe('the dialog after an answer that failed', () => {
+	/** The dialog itself, over the answers the plugin gives it. */
+	const openDialog = async (
+		session: ReturnType<typeof interruptedSession>,
+	): Promise<HTMLElement> => {
+		const { RecoveryModal: RealModal } = jest.requireActual<
+			typeof import('src/ui/RecoveryModal')
+		>('src/ui/RecoveryModal');
+
+		const { app } = await loadWithSessions([session]);
+		const [, sessions, callbacks] = at(
+			jest.mocked(RecoveryModal).mock.calls,
+			0,
+		);
+
+		const modal = new RealModal(app, sessions, callbacks);
+		modal.onOpen();
+		return modal.contentEl;
+	};
+
+	/** Presses a button of the one session listed. */
+	const press = async (dialog: HTMLElement, index: number): Promise<void> => {
+		const row = el(dialog, MODAL.recoverySession);
+		at(allEls<HTMLButtonElement>(row, 'button'), index).click();
+		await drainPromises();
+	};
+
+	it.each([
+		['recover', recoverSession, 0],
+		['discard', discardSession, 1],
+	] as const)(
+		'keeps the session listed after a failed %s, and takes another try',
+		async (_name, action, button) => {
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+			const dialog = await openDialog(interruptedSession('a'));
+
+			const outcome = jest.mocked(action);
+			outcome.mockRejectedValue(new Error('disk full'));
+			await press(dialog, button);
+			expect(allEls(dialog, MODAL.recoverySession)).toHaveLength(1);
+
+			outcome.mockResolvedValue({
+				recoveredPaths: [],
+				failedTracks: [],
+				failedPaths: [],
+				remaining: null,
+			});
+			await press(dialog, button);
+			expect(action).toHaveBeenCalledTimes(2);
+			expect(allEls(dialog, MODAL.recoverySession)).toHaveLength(0);
+		},
+	);
 });

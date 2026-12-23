@@ -13,8 +13,13 @@ import { MS_PER_SECOND, PLUGIN_LOG_PREFIX } from '../constants';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { JournalSession } from '../recording/api';
 
-/** What the dialog does with one interrupted session. */
-type SessionAction = (session: JournalSession) => Promise<void>;
+/**
+ * What the dialog does with one interrupted session. It answers with what is
+ * left of the session to act on, or null when the session is settled.
+ */
+type SessionAction = (
+	session: JournalSession,
+) => Promise<JournalSession | null>;
 
 /**
  * Actions the user can take on an interrupted session. Each answers for one
@@ -138,7 +143,7 @@ export class RecoveryModal extends PluginModal {
 	/**
 	 * Renders one session with the two answers it can get.
 	 * @param session - The interrupted session
-	 * @returns The row, to remove once the session is answered
+	 * @returns The row, to remove once the session is settled
 	 */
 	private renderSession(session: JournalSession): Setting {
 		const row = new Setting(this.contentEl).setDesc(
@@ -174,9 +179,11 @@ export class RecoveryModal extends PluginModal {
 
 	/**
 	 * Runs an action on a session and takes its row away, closing the dialog
-	 * after the last one. A failing action is contained here: the call sites
+	 * after the last one. A session the action could not settle keeps a row
+	 * that says what is left of it, so the user can try again or give the
+	 * other answer. A failing action is contained here: the call sites
 	 * are fire-and-forget click handlers, where a rejection would surface as
-	 * an unhandled rejection. Its row stays, so the user can try again.
+	 * an unhandled rejection. Its row stays as it was.
 	 * @param session - The interrupted session
 	 * @param action - Recover or discard callback
 	 */
@@ -186,10 +193,18 @@ export class RecoveryModal extends PluginModal {
 	): Promise<void> {
 		this.setButtonsDisabled(true);
 		try {
-			await action(session);
+			const left = await action(session);
 
-			this.rows.get(session)?.settingEl.remove();
+			const row = this.rows.get(session);
 			this.rows.delete(session);
+			if (left) {
+				const next = this.renderSession(left);
+				row?.settingEl.replaceWith(next.settingEl);
+				this.rows.set(left, next);
+			} else {
+				row?.settingEl.remove();
+			}
+
 			if (this.rows.size === 0) {
 				this.close();
 			}

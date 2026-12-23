@@ -24,8 +24,24 @@ const HTTP_FORBIDDEN = 403;
 /** Too many requests (rate limited). */
 const HTTP_TOO_MANY_REQUESTS = 429;
 
+/** Refused for legal reasons, such as the caller's country. */
+const HTTP_LEGAL_REASONS = 451;
+
 /** Lowest 5xx server-error status. */
 const HTTP_SERVER_ERROR_MIN = 500;
+
+/**
+ * Statuses whose body says why the account or the request was refused. On any
+ * other one the words come from somewhere else: the page of a gateway links to
+ * its billing, and a 422 can echo the transcript it was sent.
+ */
+const WORDED_REFUSALS: ReadonlySet<number> = new Set([
+	HTTP_BAD_REQUEST,
+	HTTP_UNAUTHORIZED,
+	HTTP_FORBIDDEN,
+	HTTP_TOO_MANY_REQUESTS,
+	HTTP_LEGAL_REASONS,
+]);
 
 /** Header the pause before the next attempt travels in, by RFC 9110. */
 const RETRY_AFTER_HEADER = 'retry-after';
@@ -97,6 +113,12 @@ const RATE_LIMIT_MARKERS = [
 ];
 
 /**
+ * How a provider words one request larger than the whole limit per minute.
+ * OpenAI sends it as a 429, Groq as a 413.
+ */
+const OVERSIZED_REQUEST = 'request too large';
+
+/**
  * Body substrings that signal the service does not serve the caller's country.
  *
  * A refusal no key, no model, and no retry can fix, and one the provider states
@@ -165,15 +187,16 @@ export function classifyHttpFailure(response: FailedResponse): HttpFailure {
 /**
  * Whether the refusal is a rate limit, which passes.
  *
- * The wording decides on a plain bad request alone. A 413 names the limit per
- * minute when one request is larger than all of it, and a 422 can echo the
- * transcript, so neither passes however long the run waits.
+ * One request larger than the whole limit per minute never passes, however long
+ * the run waits, whether it is refused with a 413 or a 429. On a bad request
+ * the wording alone tells a rate limit.
  * @param status - The response status
- * @param lower - The whole body, lowercased
+ * @param lower - The body of a {@link WORDED_REFUSALS} status, lowercased
  */
 function isRateLimit(status: number, lower: string): boolean {
 	return (
-		status === HTTP_TOO_MANY_REQUESTS ||
+		(status === HTTP_TOO_MANY_REQUESTS &&
+			!lower.includes(OVERSIZED_REQUEST)) ||
 		(status === HTTP_BAD_REQUEST && includesAny(lower, RATE_LIMIT_MARKERS))
 	);
 }
@@ -191,7 +214,7 @@ function failureKind(
 	{ status, text }: FailedResponse,
 	details: readonly Record<string, unknown>[],
 ): FailureKind {
-	const lower = text.toLowerCase();
+	const lower = WORDED_REFUSALS.has(status) ? text.toLowerCase() : '';
 
 	// Before the billing and auth branches: a region refusal arrives on a
 	// status those branches would otherwise claim, and it is neither.
@@ -250,7 +273,7 @@ function failureKind(
  * Whether the credit or the quota behind the key is used up for longer than a
  * run can wait.
  * @param status - HTTP status code
- * @param lower - The body, lowercased
+ * @param lower - The body of a {@link WORDED_REFUSALS} status, lowercased
  * @param details - The Google error details of the body, if any
  */
 function isSpent(
