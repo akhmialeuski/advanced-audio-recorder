@@ -67,24 +67,33 @@ export interface DictationAudio {
 	readonly extension: string;
 }
 
+/** What a dictation was charged for, with what prices it. */
+export interface DictationCharge {
+	/** Cost of the transcription, from provider-reported usage. */
+	readonly cost: TranscribeRunCost;
+	/** Seconds of audio sent; see {@link sentSeconds}. */
+	readonly sentSeconds: number | null;
+	/** The settings the run used, for pricing what it recorded. */
+	readonly settings: AudioRecorderSettings;
+}
+
 /** Options for a dictation run. */
 export interface DictateOptions {
 	/** Progress callback: fraction 0..1 and a short stage label. */
 	onProgress?: RunProgress | undefined;
+	/**
+	 * Told the charge so far as the run is billed, so a dictation that fails
+	 * or is cancelled afterwards is still counted.
+	 */
+	onCharge?: ((charge: DictationCharge) => void) | undefined;
 	/** Cancellation token. */
 	token?: CancellationToken | undefined;
 }
 
 /** Result of a dictation run. */
-export interface DictationResult {
+export interface DictationResult extends DictationCharge {
 	/** The text to insert: rewritten by the quick note profile, or as heard. */
-	text: string;
-	/** Cost of the transcription, from provider-reported usage. */
-	cost: TranscribeRunCost;
-	/** Seconds of audio sent; see {@link sentSeconds}. */
-	sentSeconds: number | null;
-	/** The settings the run used, for pricing what it recorded. */
-	settings: AudioRecorderSettings;
+	readonly text: string;
 }
 
 /** File name a dictation is uploaded under, before its extension. */
@@ -108,10 +117,29 @@ interface DictationPlan {
 	readonly provider: TranscriptionProvider;
 	readonly token: CancellationToken;
 	readonly onProgress: RunProgress | undefined;
+	readonly onCharge: DictateOptions['onCharge'];
 	readonly transcribeOptions: TranscribeOptions;
 	readonly dictionaryTerms: string[];
 	/** The quick note profile's instruction; '' for none. */
 	readonly instruction: string;
+}
+
+/**
+ * What a dictation was charged for so far, or in the end.
+ * @param plan - The dictation
+ * @param payloads - Its parts
+ * @param cost - What the engine billed for them
+ */
+function chargeOf(
+	plan: DictationPlan,
+	payloads: readonly PreparedPayload[],
+	cost: TranscribeRunCost,
+): DictationCharge {
+	return {
+		cost,
+		sentSeconds: sentSeconds(payloads),
+		settings: plan.settings,
+	};
 }
 
 /** Runs dictations; see the module comment. */
@@ -165,9 +193,7 @@ export class DictationRunner {
 		plan.onProgress?.(1, 'Done');
 		return {
 			text,
-			cost: ledger.context.runCost(),
-			sentSeconds: sentSeconds(payloads),
-			settings: plan.settings,
+			...chargeOf(plan, payloads, ledger.context.runCost()),
 		};
 	}
 
@@ -217,6 +243,7 @@ export class DictationRunner {
 			provider,
 			token,
 			onProgress: options.onProgress,
+			onCharge: options.onCharge,
 			transcribeOptions,
 			dictionaryTerms,
 			instruction,
@@ -264,6 +291,8 @@ export class DictationRunner {
 				provider: plan.provider,
 				token: plan.token,
 				onProgress: plan.onProgress,
+				onCost: (cost) =>
+					plan.onCharge?.(chargeOf(plan, payloads, cost)),
 			},
 			payloads,
 			payloads,

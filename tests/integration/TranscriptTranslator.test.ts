@@ -73,6 +73,7 @@ function createSut(
 	const prompts: string[] = [];
 	const billedUsd: (number | null)[] = [];
 	let call = 0;
+
 	const llm: LlmProvider = {
 		id: LLM_PROVIDER_IDS.OPENAI_COMPATIBLE,
 		label: EngineLabel.OpenAi,
@@ -85,6 +86,7 @@ function createSut(
 				: Promise.resolve(completed(answer));
 		},
 	};
+
 	return {
 		translator: new TranscriptTranslator({
 			transcript,
@@ -345,6 +347,11 @@ describe('an answer the model did not finish', () => {
 				'Uno',
 				long,
 			]);
+			// No notice says why the stretch stayed as it was, so the log does.
+			expect(console.warn).toHaveBeenCalledWith(
+				expect.stringContaining('A translation call gave no lines.'),
+				expect.objectContaining({ message: `ended: ${ending}` }),
+			);
 		},
 	);
 

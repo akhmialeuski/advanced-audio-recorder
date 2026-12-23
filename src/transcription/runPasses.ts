@@ -244,7 +244,17 @@ export async function transcribePass(
 		partCount,
 		provider.capabilities.maxParallelRequests,
 		async (index) => {
-			await sendPart(context, pass, index);
+			try {
+				await sendPart(context, pass, index);
+			} catch (error) {
+				// The run ends here, and what its answers were billed for is
+				// reported first: a failed run has no result to carry it.
+				if (context.discardedUsage.length > 0) {
+					context.onCost?.(context.runCost());
+				}
+				throw error;
+			}
+
 			done++;
 			context.onCost?.(context.runCost());
 		},
