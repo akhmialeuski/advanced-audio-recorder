@@ -670,11 +670,13 @@ describe('a part that cannot be subdivided any further', () => {
 
 	it('reports what the only part was billed for before it fails the run', async () => {
 		prepareOnlyPart();
+
 		const usage = {
 			inputTokens: 19200,
 			audioInputTokens: 19200,
 			outputTokens: 4000,
 		};
+
 		const service = serviceOver(
 			jest
 				.fn()
@@ -682,6 +684,7 @@ describe('a part that cannot be subdivided any further', () => {
 					new TranscriptIncompleteError('Gemini broke off', usage),
 				),
 		);
+
 		const onCost = jest.fn();
 
 		await expect(runToCompletion(service, { onCost })).rejects.toThrow(

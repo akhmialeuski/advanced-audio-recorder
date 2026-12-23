@@ -1239,6 +1239,7 @@ export class TranscriptionService {
 
 		options.onProgress?.(0, 'Preparing audio...');
 		const fileName = `${DICTATION_FILE_STEM}.${audio.extension}`;
+
 		const prepared = await this.prepareParts(
 			audio.bytes,
 			fileName,
@@ -1247,7 +1248,9 @@ export class TranscriptionService {
 			provider,
 			false,
 		);
+
 		this.throwIfCancelled(token);
+
 		// The rewrite rides in the transcription request when the engine can
 		// hear and rewrite at once, when the rewrite is configured on that same
 		// engine, so the model the settings name for it is the one that writes,
@@ -1261,11 +1264,13 @@ export class TranscriptionService {
 				jobVendorId(settings, LlmJobId.QuickNote),
 			) &&
 			prepared.payloads.length === 1;
+
 		const chargeOf = (cost: TranscribeRunCost): DictationCharge => ({
 			cost,
 			sentSeconds: sentSeconds(prepared.payloads),
 			settings,
 		});
+
 		const ledger = this.openLedger(
 			settings,
 			provider,
@@ -1284,6 +1289,7 @@ export class TranscriptionService {
 				dictionaryTerms,
 			}),
 		);
+
 		await this.transcribePass(
 			ledger.context,
 			rewriteInRequest
@@ -1295,6 +1301,7 @@ export class TranscriptionService {
 			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 			rewriteInRequest ? 'Transcribing and rewriting' : 'Transcribing',
 		);
+
 		const transcript = this.stitchFirstPass(ledger, token, fileName);
 		const missing = missingPartsWarning(ledger.failedParts);
 		if (missing) {
@@ -1306,6 +1313,7 @@ export class TranscriptionService {
 		// is what sizes its estimate. A dictation that heard nothing has
 		// nothing to rewrite and is not sent.
 		const lastSegment = transcript.segments.at(-1);
+
 		const text = rewriteInRequest
 			? // Several texts only when a truncated answer was retried in
 				// pieces, each rewritten on its own, kept in timeline order.
@@ -1320,6 +1328,7 @@ export class TranscriptionService {
 						onProgress: options.onProgress,
 					})
 				: heard;
+
 		options.onProgress?.(1, 'Done');
 		return {
 			text,
@@ -1717,6 +1726,7 @@ export class TranscriptionService {
 		// flight the one that started last says nothing about how far the
 		// pass has got.
 		let done = 0;
+
 		const pass: PassRun = {
 			options: passOptions,
 			results: passResults,
@@ -1724,6 +1734,7 @@ export class TranscriptionService {
 			verb,
 			progress: () => progressBase + (done / partCount) * progressSpan,
 		};
+
 		await runBounded(
 			partCount,
 			provider.capabilities.maxParallelRequests,
@@ -1743,6 +1754,7 @@ export class TranscriptionService {
 				context.onCost?.(context.runCost());
 			},
 		);
+
 		// Parts answered out of order go back in timeline order, and parts
 		// sent with the end of the one before them are joined on it: their
 		// speakers renamed to match and the shared stretch kept once.
@@ -2062,6 +2074,7 @@ export class TranscriptionService {
 						'length; reporting it without subdividing further.',
 				);
 			}
+
 			const detail = errorMessage(error);
 			// A single indivisible job has nothing to keep, so fail as before. A
 			// labelled part (one of several, or a subdivision) records the failure
@@ -2071,6 +2084,7 @@ export class TranscriptionService {
 			if (!label) {
 				throw error;
 			}
+
 			// The bounds come from the payload rather than the label: a
 			// label is prose for the user, and asking for exactly this part
 			// again needs the numbers the plan produced.
