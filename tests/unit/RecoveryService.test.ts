@@ -1019,6 +1019,7 @@ describe('RecoveryService', () => {
 			async (name) => {
 				jest.spyOn(console, 'warn').mockImplementation();
 				seedFiles([...TWO_PARTS, 'Audio/other-part1.webm.tmp']);
+
 				const other = createJournalSession({
 					sessionId: 'session-2',
 					tracks: [
@@ -1027,11 +1028,13 @@ describe('RecoveryService', () => {
 						}),
 					],
 				});
+
 				storeJournal([rotationSession(), other]);
 				const offered = await collectRecoverableSessions(
 					journal,
 					mockApp,
 				);
+
 				expect(offered).toHaveLength(2);
 				const read = jest.mocked(mockApp.vault.adapter.read);
 				const readDisk = read.getMockImplementation();

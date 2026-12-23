@@ -226,6 +226,7 @@ export class QuickNoteController {
 		}
 		const run = new CancellationSource();
 		this.run = run;
+
 		try {
 			const clip = await this.deps.recorder.stop();
 			if (clip.kind !== 'recorded') {
