@@ -40,10 +40,16 @@ async function settle(): Promise<void> {
 	}
 }
 
+/**
+ * A list to run over, each item its own position.
+ * @param count - How many items it has
+ */
+const items = (count: number): number[] => [...Array(count).keys()];
+
 describe('runBounded', () => {
 	it('starts no more tasks than the limit until one of them ends', async () => {
 		const tasks = gate();
-		const run = runBounded(5, 2, tasks.task);
+		const run = runBounded(items(5), 2, tasks.task);
 		await settle();
 
 		expect(tasks.started).toEqual([0, 1]);
@@ -62,7 +68,7 @@ describe('runBounded', () => {
 	it('runs every task once, in order, when the limit is one', async () => {
 		const ran: number[] = [];
 
-		await runBounded(4, 1, (index) => {
+		await runBounded(items(4), 1, (index) => {
 			ran.push(index);
 			return Promise.resolve();
 		});
@@ -72,7 +78,7 @@ describe('runBounded', () => {
 
 	it('runs one at a time when the limit is not a positive number', async () => {
 		const tasks = gate();
-		const run = runBounded(2, 0, tasks.task);
+		const run = runBounded(items(2), 0, tasks.task);
 		await settle();
 
 		expect(tasks.started).toEqual([0]);
@@ -87,7 +93,7 @@ describe('runBounded', () => {
 		const ran: number[] = [];
 
 		await expect(
-			runBounded(5, 1, (index) => {
+			runBounded(items(5), 1, (index) => {
 				ran.push(index);
 				return index === 1
 					? Promise.reject(new Error('part failed'))
@@ -97,10 +103,25 @@ describe('runBounded', () => {
 		expect(ran).toEqual([0, 1]);
 	});
 
+	it('lets a task under way end after another failed, and takes none after it', async () => {
+		const tasks = gate();
+
+		const run = runBounded(items(4), 2, (index) =>
+			index === 1
+				? Promise.reject(new Error('part failed'))
+				: tasks.task(index),
+		);
+		await expect(run).rejects.toThrow('part failed');
+		tasks.release(0);
+		await settle();
+
+		expect(tasks.started).toEqual([0]);
+	});
+
 	it('resolves at once when there is nothing to run', async () => {
 		const task = jest.fn(() => Promise.resolve());
 
-		await runBounded(0, 4, task);
+		await runBounded(items(0), 4, task);
 
 		expect(task).not.toHaveBeenCalled();
 	});
