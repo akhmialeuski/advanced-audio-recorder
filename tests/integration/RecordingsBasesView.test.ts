@@ -54,7 +54,9 @@ async function createSut(
 	seedFiles(app, [...files, 'Note.md', 'Other.md']);
 	app.metadataCache.resolvedLinks = options.links ?? {};
 	const store = new RecordingSidecarStore(app);
+
 	const durations = options.readDuration ?? jest.fn().mockResolvedValue(75);
+
 	const host: RecordingsViewHost = {
 		sidecar: options.sidecar
 			? partial<RecordingsViewHost['sidecar']>({
@@ -65,6 +67,7 @@ async function createSut(
 			: store,
 		readDuration: durations,
 	};
+
 	open = openBase(
 		app,
 		(controller, parent) =>
@@ -74,6 +77,7 @@ async function createSut(
 				host,
 			),
 	);
+
 	if (!options.unshown) {
 		await open.update({ groups: [{ paths: files }] });
 	}

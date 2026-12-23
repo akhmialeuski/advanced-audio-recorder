@@ -510,6 +510,7 @@ async function loadByDiscovery(
 	let best: TranscriptLinesSource | null = null;
 
 	const notes = notesLinking(app, new Set([audioFile.path]));
+
 	for (const note of notes.get(audioFile.path) ?? []) {
 		try {
 			const lines = await linesFromNote(app, note, audioFile.path);
@@ -524,5 +525,6 @@ async function loadByDiscovery(
 			);
 		}
 	}
+
 	return best;
 }

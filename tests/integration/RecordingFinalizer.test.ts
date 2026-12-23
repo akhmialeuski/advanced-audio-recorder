@@ -671,6 +671,7 @@ describe('RecordingFinalizer', () => {
 
 		it('falls back to the Web Audio mix when streaming is not possible', async () => {
 			jest.mocked(canStreamMix).mockReturnValueOnce(false);
+
 			buildFinalizer(
 				createSession({
 					isWavPcm: true,
@@ -678,6 +679,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			const targets = [
 				createTarget({ segmentPaths: ['a-pcm.tmp'] }),
 				createTarget({ segmentPaths: ['b-pcm.tmp'] }),

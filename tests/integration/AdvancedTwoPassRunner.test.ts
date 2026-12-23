@@ -140,6 +140,7 @@ function createSut(
 	const baseline =
 		overrides.baseline ??
 		transcriptOf('a first pass of comparable length here now');
+
 	const runner = new AdvancedTwoPassRunner({
 		settings: mergeSettings({ transcriptionAdvancedSettingsEnabled: true }),
 		baseline,
@@ -160,6 +161,7 @@ function createSut(
 		unsupportedReason: null,
 		...overrides,
 	});
+
 	return { runner, secondPassResults };
 }
 
@@ -272,6 +274,7 @@ describe('a second pass that is declined', () => {
 		// recording in one language. Another listed one is a wrong transcript.
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const transcribePass = jest.fn(secondPassIn('en_us'));
+
 		const { runner } = createSut(
 			{
 				settings: mergeSettings({
@@ -463,6 +466,7 @@ describe('a second pass that is adopted', () => {
 
 	it('pins the second pass to the language the first pass detected', async () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
+
 		const transcribePass = jest.fn<Promise<void>, [PassPlan]>(
 			async ({ results }) => {
 				results.push({
@@ -473,6 +477,7 @@ describe('a second pass that is adopted', () => {
 				});
 			},
 		);
+
 		const { runner } = createSut({}, transcribePass);
 
 		await runner.run();
