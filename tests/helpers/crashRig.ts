@@ -11,7 +11,10 @@
 
 import type { App } from 'obsidian';
 import type { RecordingManager } from 'src/recording/RecordingManager';
-import { collectRecoverableSessions } from 'src/recording/RecoveryService';
+import {
+	collectRecoverableSessions,
+	recoverSession,
+} from 'src/recording/RecoveryService';
 import {
 	SessionJournal,
 	type JournalSession,
@@ -100,6 +103,7 @@ export async function startCrashRig(
 	const app = createVaultApp(files);
 	const now = jest.spyOn(performance, 'now').mockReturnValue(0);
 	const recorders = installMultiTrackRecorders(options.tracks ?? 1);
+
 	const settings: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
 		recordingFormat: 'webm',
@@ -107,11 +111,13 @@ export async function startCrashRig(
 		showInputLevelMeter: false,
 		...options.settings,
 	};
+
 	const { journal, manager } = await startJournaledRecording(
 		app,
 		settings,
 		JOURNAL_PATH,
 	);
+
 	const internals = internalsOf<ManagerInternals>(manager);
 	const settle = async (): Promise<void> => {
 		// A write that ends may queue the next one, so the tails are waited
@@ -173,14 +179,31 @@ export async function startCrashRig(
 }
 
 /**
+ * Loses the app, starts the next one and recovers the one session it offers.
+ * @param rig - The recording that is lost
+ * @returns The bytes of each recovered file
+ */
+export async function recoverNextLaunch(rig: CrashRig): Promise<number[][]> {
+	const { offered, journal } = await rig.relaunch();
+	expect(offered).toHaveLength(1);
+
+	const result = await recoverSession(at(offered, 0), journal, rig.app);
+	expect(result.failedTracks).toEqual([]);
+
+	return result.recoveredPaths.map((path) => [
+		...new Uint8Array(rig.files.binary.get(path) ?? new ArrayBuffer(0)),
+	]);
+}
+
+/**
  * Starts a recording that auto-split has just cut, and whose first part is
  * still being written: it stays so for the rest of the test, while the next
  * part records.
- * @param byte - What the first part captured
+ * @param bytes - The segments of the first part, one flushed per half minute
  * @returns The rig
  */
 export async function startCrashRigWhilePartEncodes(
-	byte: number,
+	...bytes: number[]
 ): Promise<CrashRig> {
 	const startedAt = Date.now();
 	const rig = await startCrashRig({
@@ -196,8 +219,14 @@ export async function startCrashRigWhilePartEncodes(
 		started = true;
 		return deferred<void>().promise;
 	});
+
+	for (const [index, byte] of bytes.slice(0, -1).entries()) {
+		rig.at((index + 1) * 30);
+		await rig.capture([byte]);
+	}
+
 	jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
-	await rig.capture([byte]);
+	await rig.capture(bytes.slice(-1));
 	await waitFor(() => started);
 	return rig;
 }

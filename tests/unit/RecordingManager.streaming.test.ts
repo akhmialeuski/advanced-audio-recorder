@@ -852,7 +852,7 @@ describe('RecordingManager', () => {
 			await getInternals(manager).rotationPromise;
 
 			expect(Notice).toHaveBeenCalledWith(
-				'Failed to save recording part. Recording continues; data is kept for the next part.',
+				'Failed to save recording part. Recording continues; the part is kept and saved at the next attempt.',
 			);
 			const target = at(getInternals(manager).chunkTargets, 0);
 			expect(target.partIndex).toBe(0);
