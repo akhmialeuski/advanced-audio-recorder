@@ -177,16 +177,24 @@ describe('writeAssembledFile', () => {
 		expect(files.size).toBe(0);
 	});
 
-	it('names the failure of the write when the cleanup fails too', async () => {
-		jest.spyOn(console, 'warn').mockImplementation();
-		const { app, adapter } = createSut();
-		adapter.rename.mockRejectedValue(new Error('disk full'));
-		adapter.remove.mockRejectedValue(new Error('locked'));
+	it.each([
+		['find', 'exists'],
+		['remove', 'remove'],
+	] as const)(
+		'names the failure of the write when the cleanup cannot %s the file',
+		async (_case, call) => {
+			jest.spyOn(console, 'warn').mockImplementation();
+			const { app, adapter } = createSut();
+			adapter.rename.mockImplementation(() => {
+				adapter[call].mockRejectedValue(new Error('locked'));
+				return Promise.reject(new Error('disk full'));
+			});
 
-		await expect(
-			writeAssembledFile(app, TARGET, piecesOf([[1]])),
-		).rejects.toThrow(/disk full/);
-	});
+			await expect(
+				writeAssembledFile(app, TARGET, piecesOf([[1]])),
+			).rejects.toThrow(/disk full/);
+		},
+	);
 
 	it('waits out a program that holds the new file for a moment', async () => {
 		const { app, adapter, files } = createSut();

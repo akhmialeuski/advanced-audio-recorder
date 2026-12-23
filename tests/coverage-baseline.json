@@ -171,7 +171,7 @@
 			},
 			"src/audio/WavEncoder.ts": {
 				"statements": 100,
-				"branches": 97.29,
+				"branches": 97.43,
 				"functions": 100,
 				"lines": 100
 			},
@@ -789,7 +789,7 @@
 			},
 			"src/recording/assembledFile.ts": {
 				"statements": 100,
-				"branches": 96.42,
+				"branches": 96.66,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2339,8 +2339,8 @@
 	},
 	"suite": {
 		"suites": 436,
-		"tests": 10411,
-		"passed": 10411,
+		"tests": 10416,
+		"passed": 10416,
 		"failed": 0,
 		"todo": 0
 	}
