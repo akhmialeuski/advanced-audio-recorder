@@ -31,7 +31,7 @@ import {
 } from '../helpers/recordingManagerTestKit';
 import { useDesktopPlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks, waitFor } from '../helpers/async';
+import { deferred, flushMicrotasks, waitFor } from '../helpers/async';
 import { noticeMessages } from '../mocks/obsidian';
 import {
 	getAudioStreams,
@@ -474,6 +474,65 @@ describe('RecordingManager', () => {
 
 			expect(recorder.stop).not.toHaveBeenCalled();
 			expect(consoleErrorSpy).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			['access is granted', true],
+			['access is refused', false],
+		])(
+			'gives back a start still waiting for the microphone once %s',
+			async (_case, granted) => {
+				const recorder = makeMediaRecorderDouble();
+				const streams = stubAudioStreams();
+				const opened = await getAudioStreams(mockSettings);
+				const answer = deferred<typeof opened>();
+
+				jest.mocked(getAudioStreams).mockReturnValue(
+					granted
+						? answer.promise
+						: answer.promise.then(() =>
+								Promise.reject(new Error('Permission denied')),
+							),
+				);
+
+				const started = manager.startRecording();
+				await flushMicrotasks();
+
+				manager.cleanup();
+				jest.mocked(stopAllStreams).mockClear();
+				answer.resolve(opened);
+
+				await expect(started).resolves.toContain('turned off');
+				expect(jest.mocked(stopAllStreams)).toHaveBeenCalledWith(
+					granted ? streams : [],
+				);
+				expect(recorder.start).not.toHaveBeenCalled();
+				expect(manager.getStatus()).toBe(RecordingStatus.Idle);
+				expect(noticeMessages()).toEqual([]);
+			},
+		);
+
+		it('gives back a start that was building its recorders', async () => {
+			const recorder = makeMediaRecorderDouble();
+			stubAudioStreams();
+			recorder.start.mockImplementation(() => {
+				manager.cleanup();
+			});
+
+			await expect(manager.startRecording()).resolves.toContain(
+				'turned off',
+			);
+
+			expect(manager.getStatus()).toBe(RecordingStatus.Idle);
+			expect(noticeMessages()).toEqual([]);
+		});
+
+		it('opens no microphone for a start asked for after it', async () => {
+			manager.cleanup();
+
+			await manager.startRecording();
+
+			expect(jest.mocked(getAudioStreams)).not.toHaveBeenCalled();
 		});
 
 		it('reports a PCM recorder that would not release on unload', async () => {
