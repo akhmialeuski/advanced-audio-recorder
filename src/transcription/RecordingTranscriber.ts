@@ -17,6 +17,7 @@ import {
 	autoChaptersAfterTranscribe,
 	type AudioRecorderSettings,
 } from '../settings/settingsSchema';
+import { joinCancellations } from '../utils/cancellation';
 import type { LlmCostSink } from './llm/llmStep';
 import { unavailableEngineRefusal } from './providers/capabilities';
 import {
@@ -60,6 +61,12 @@ export interface RecordingTranscriberServices {
 	readonly costs: RunCostSink &
 		LlmCostSink &
 		Pick<SessionCostTracker, 'totalUsd'>;
+	/**
+	 * Cancelled when the plugin unloads. It ends every run in flight and
+	 * refuses later ones: a minimized run has no dialog to be cancelled from,
+	 * and a dialog left open can still start one.
+	 */
+	readonly unloadToken?: CancellationToken | undefined;
 	/**
 	 * Generates chapters from a finished run's transcript under the run's own
 	 * settings, which hold the guidance the run picked, ending the paid call
@@ -136,6 +143,8 @@ export type TranscriptionRunOutcome =
 	| {
 			/** The run was cancelled. */
 			readonly status: 'cancelled';
+			/** Set when the plugin's unload ended it rather than the user. */
+			readonly unloaded?: true;
 	  }
 	| {
 			/** The run could not start or failed. */
@@ -161,6 +170,38 @@ export class RecordingTranscriber {
 	 */
 	async transcribe(
 		request: RecordingTranscriptionRequest,
+	): Promise<TranscriptionRunOutcome> {
+		if (this.services.unloadToken?.isCancelled()) {
+			return this.cancelled();
+		}
+
+		const { token, detach } = joinCancellations(
+			request.token,
+			this.services.unloadToken,
+		);
+		try {
+			return await this.run(request, token);
+		} finally {
+			detach();
+		}
+	}
+
+	/** A cancelled run's outcome, telling the unload from the user. */
+	private cancelled(): TranscriptionRunOutcome {
+		return this.services.unloadToken?.isCancelled()
+			? { status: 'cancelled', unloaded: true }
+			: { status: 'cancelled' };
+	}
+
+	/**
+	 * Transcribes one recording under the run's joined cancellation.
+	 * @param request - The run
+	 * @param token - Cancelled by the surface that started it or the unload
+	 * @returns How it ended
+	 */
+	private async run(
+		request: RecordingTranscriptionRequest,
+		token: CancellationToken,
 	): Promise<TranscriptionRunOutcome> {
 		const { file } = request;
 		// With no note to insert into, the note alone can only fall back to a
@@ -194,7 +235,7 @@ export class RecordingTranscriber {
 				file,
 				{
 					notePathForLinks: request.notePath,
-					token: request.token,
+					token,
 					sidecar: this.services.sidecar,
 					termsAction: this.services.termsAction,
 					audioBytes: request.audioBytes,
@@ -214,7 +255,7 @@ export class RecordingTranscriber {
 				this.record(lastCost, request);
 			}
 			if (error instanceof TranscriptionCancelledError) {
-				return { status: 'cancelled' };
+				return this.cancelled();
 			}
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Transcription of ${file.path} failed:`,
@@ -233,9 +274,8 @@ export class RecordingTranscriber {
 		}
 		// Started on the fresh in-memory transcript and handed back rather
 		// than awaited: the chapters report their own progress and errors
-		// through notices, and the run's cancellation still reaches the paid
-		// call, because a surface cancels it only while the run is in flight
-		// or when the plugin unloads.
+		// through notices. The surface's cancellation still reaches the paid
+		// call, and the chapter service answers to the unload itself.
 		const chapters = autoChaptersAfterTranscribe(settings)
 			? this.services.generateChapters(
 					file,
@@ -290,6 +330,14 @@ export class RecordingTranscriber {
 			request.durationSeconds(),
 		);
 	}
+}
+
+/**
+ * Whether the plugin's unload ended a run, rather than the user or a failure.
+ * @param outcome - How the run ended
+ */
+export function endedByUnload(outcome: TranscriptionRunOutcome): boolean {
+	return outcome.status === 'cancelled' && outcome.unloaded === true;
 }
 
 /**

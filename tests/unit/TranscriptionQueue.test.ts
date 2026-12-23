@@ -399,6 +399,29 @@ describe('surviving a restart', () => {
 		);
 	});
 
+	it('erases nothing when it was never read', async () => {
+		const { queue, adapter } = createSut();
+
+		await queue.close();
+
+		expect(adapter.write).not.toHaveBeenCalled();
+	});
+
+	it('writes no change made after it was closed', async () => {
+		jest.useFakeTimers();
+		try {
+			const { queue, files } = await queued();
+			await queue.close();
+
+			queue.add(['b.webm']);
+			await jest.advanceTimersByTimeAsync(500);
+
+			expect(onDisk(files).entries).toEqual(ONE_WAITING);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	it('writes on unload without waiting the debounce out', async () => {
 		jest.useFakeTimers();
 		try {
