@@ -63,6 +63,7 @@ function namedInRefusal(
 	if (!(error instanceof HttpError) || !REFUSAL_STATUSES.has(error.status)) {
 		return undefined;
 	}
+
 	const message = error.message.toLowerCase();
 	return names
 		.map((name) => ({

@@ -17,6 +17,7 @@ import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import {
 	TranscriptionCancelledError,
 	TranscriptionService,
+	type TranscribeRunCost,
 } from '../../transcription/TranscriptionService';
 import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
@@ -115,18 +116,33 @@ export async function retryFailedParts(
 }
 
 /**
- * Transcribes the parts that failed on the settings given.
+ * Asks the engine for the parts that failed and counts what it charged in the
+ * session total, also when the top-up was billed and then failed. A top-up
+ * calls the same paid engine a full run does, so it is counted by the same
+ * rule, priced against the stretches it sent rather than the whole recording.
  * @param file - The recording
  * @param services - The action services
- * @param settings - The settings, read once: the service, the retry, the
- *   cost and the chapters see one copy
- * @returns What happened, in one sentence; never throws
+ * @param settings - The settings of the top-up
+ * @returns What the retry reports
  */
-async function retryOnSettings(
+async function retryCounted(
 	file: TFile,
 	services: ActionServices,
 	settings: AudioRecorderSettings,
-): Promise<string> {
+): Promise<RetryOutcome> {
+	const count = (
+		cost: TranscribeRunCost | undefined,
+		sentSeconds: number | null,
+	): void => {
+		if (cost) {
+			services.transcriptionCosts?.recordRun(cost, settings, sentSeconds);
+		}
+	};
+
+	// The last cumulative cost the engine reported, for a top-up that fails:
+	// it has no outcome to read the cost from.
+	let lastCost: TranscribeRunCost | undefined;
+
 	const retry = new FailedPartRetry(
 		services.app,
 		file,
@@ -140,21 +156,39 @@ async function retryOnSettings(
 			// assigned rather than the engine's own labels.
 			services.recordingSidecar,
 			services.unloadToken,
+			(cost) => {
+				lastCost = cost;
+			},
 		),
 		settings,
 	);
+
 	try {
 		const outcome = await retry.retry();
-		if (outcome.cost) {
-			// A top-up calls the same paid engine a full run does, so it goes
-			// into the session total by the same rule, priced against the
-			// stretches it actually sent rather than the whole recording.
-			services.transcriptionCosts?.recordRun(
-				outcome.cost,
-				settings,
-				outcome.sentSeconds,
-			);
-		}
+		count(outcome.cost, outcome.sentSeconds);
+		return outcome;
+	} catch (error) {
+		count(lastCost, null);
+		throw error;
+	}
+}
+
+/**
+ * Transcribes the parts that failed on the settings given.
+ * @param file - The recording
+ * @param services - The action services
+ * @param settings - The settings, read once: the service, the retry, the
+ *   cost and the chapters see one copy
+ * @returns What happened, in one sentence; never throws
+ */
+async function retryOnSettings(
+	file: TFile,
+	services: ActionServices,
+	settings: AudioRecorderSettings,
+): Promise<string> {
+	try {
+		const outcome = await retryCounted(file, services, settings);
+
 		// Generated chapters were cut from the transcript with the gap, so a
 		// top-up that filled any of it generates them again. Whether the run
 		// made chapters is read from the recording rather than the stored
