@@ -24,6 +24,8 @@ import {
 	trimTrailingSlash,
 	uploadTimeoutMs,
 } from '../httpClient';
+import { readHeader } from '../httpFailure';
+import { readStatus } from '../retryPolicy';
 import { delay } from '../../utils/TimeUtils';
 import { isRecord } from '../../utils/objects';
 
@@ -55,20 +57,6 @@ export interface GeminiFile {
 const FILE_STATE_ACTIVE = 'ACTIVE';
 const FILE_STATE_PROCESSING = 'PROCESSING';
 const FILE_STATE_FAILED = 'FAILED';
-
-/** Reads a header case-insensitively from a `requestUrl` response. */
-function readHeader(
-	headers: Record<string, string>,
-	name: string,
-): string | undefined {
-	const lower = name.toLowerCase();
-	for (const key of Object.keys(headers)) {
-		if (key.toLowerCase() === lower) {
-			return headers[key];
-		}
-	}
-	return undefined;
-}
 
 /**
  * Narrows a parsed file payload to a {@link GeminiFile}. The upload-finalize
@@ -185,7 +173,8 @@ async function discardLateUpload(
 
 /**
  * Polls a file's status until it is ACTIVE, throwing on FAILED or when the
- * overall wait budget is exhausted.
+ * overall wait budget is exhausted. A status read that fails for a while is
+ * repeated: nothing is billed yet, and giving up would lose the upload.
  * @param baseUrl - Gemini base URL (no version segment)
  * @param apiKey - Gemini API key
  * @param fileName - File resource name (e.g. "files/abc-123")
@@ -208,13 +197,18 @@ export async function waitUntilActive(
 	const deadline = Date.now() + maxWaitMs;
 	for (;;) {
 		const file = parseFile(
-			await requestJson<unknown>({
-				url: `${base}/v1beta/${fileName}`,
-				method: 'GET',
-				headers: authHeader(GEMINI_API_KEY_HEADER, apiKey),
-				signal,
-			}),
+			await readStatus(
+				() =>
+					requestJson<unknown>({
+						url: `${base}/v1beta/${fileName}`,
+						method: 'GET',
+						headers: authHeader(GEMINI_API_KEY_HEADER, apiKey),
+						signal,
+					}),
+				{ deadline, intervalMs: GEMINI_FILE_POLL_INTERVAL_MS, signal },
+			),
 		);
+
 		if (file.state === FILE_STATE_ACTIVE) {
 			return;
 		}
