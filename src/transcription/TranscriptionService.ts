@@ -1481,6 +1481,7 @@ export class TranscriptionService {
 				knownDurationSeconds,
 			},
 		);
+
 		if (prepared.diarizationSplitWarning) {
 			// The recording was too long (or too large) for one request and had
 			// to be split. Every engine numbers speakers per request, so labels
@@ -1492,6 +1493,7 @@ export class TranscriptionService {
 					'that takes a longer recording whole.',
 			);
 		}
+
 		return prepared;
 	}
 

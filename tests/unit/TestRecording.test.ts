@@ -29,6 +29,7 @@ function createSut(result: MemoryRecordingResult | Error): {
 		),
 		cancel: jest.fn(),
 	};
+
 	const report = jest.fn();
 	const test = new TestRecording(recorder);
 	const settings = { ...defaultSettings(), recordingFormat: 'aiff' };
