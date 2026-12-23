@@ -276,6 +276,49 @@ describe('waitUntilActive', () => {
 			expect(sent).toHaveLength(3);
 		});
 
+		// Nothing is billed yet, so even a gateway's timeout is safe to read
+		// past, and giving up would lose the upload.
+		it.each([503, 504, 524])(
+			'reads the status again after a %i',
+			async (status) => {
+				const sent = queueResponses([
+					{ status, text: 'upstream' },
+					statusResponse('ACTIVE'),
+				]);
+
+				const pending = waitUntilActive(BASE_URL, API_KEY, 'files/x');
+				await jest.advanceTimersByTimeAsync(
+					GEMINI_FILE_POLL_INTERVAL_MS,
+				);
+
+				await expect(pending).resolves.toBeUndefined();
+				expect(sent).toHaveLength(2);
+			},
+		);
+
+		it('gives up on a status that never comes once the budget is spent, as nothing to send again', async () => {
+			withRequestUrl(() => ({ status: 503, headers: {}, text: 'down' }));
+
+			const settled = outcomeOf(
+				waitUntilActive(
+					BASE_URL,
+					API_KEY,
+					'files/x',
+					GEMINI_FILE_POLL_INTERVAL_MS,
+				),
+			);
+			await jest.advanceTimersByTimeAsync(
+				GEMINI_FILE_POLL_INTERVAL_MS * 2,
+			);
+
+			expect(await settled).toEqual({
+				error: expect.objectContaining({
+					status: 503,
+					retryable: false,
+				}) as Error,
+			});
+		});
+
 		it('waits the poll interval between attempts rather than spinning', async () => {
 			const sent = queueResponses([
 				statusResponse('PROCESSING'),
@@ -339,8 +382,10 @@ describe('waitUntilActive', () => {
 		// Not only between polls: the poll request carries the cancel too, so
 		// a poll the endpoint has not answered yet is not waited out either.
 		it('ends the wait when the run is cancelled during a poll', async () => {
-			withRequestUrl(() => new Promise(() => undefined));
+			const answer = jest.fn(() => new Promise<never>(() => undefined));
+			withRequestUrl(answer);
 			const controller = new AbortController();
+			const reason = new Error('Transcription cancelled');
 
 			const settled = outcomeOf(
 				waitUntilActive(
@@ -351,13 +396,10 @@ describe('waitUntilActive', () => {
 					controller.signal,
 				),
 			);
-			controller.abort();
+			controller.abort(reason);
 
-			expect(await settled).toEqual({
-				error: expect.objectContaining({
-					message: expect.stringContaining('was cancelled'),
-				}),
-			});
+			expect(await settled).toEqual({ error: reason });
+			expect(answer).toHaveBeenCalledTimes(1);
 		});
 	});
 
