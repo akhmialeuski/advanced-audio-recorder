@@ -590,6 +590,25 @@ describe('SplitService', () => {
 			]);
 		});
 
+		// The part that stayed holds the first name a second run would write.
+		it('does not decode the whole file for parts it could not write', async () => {
+			jest.spyOn(console, 'error').mockImplementation();
+			const { nextPart } = streamingSource(25);
+			nextPart
+				.mockResolvedValueOnce(new ArrayBuffer(8))
+				.mockRejectedValueOnce(new StreamedSplitError('decoder lost'));
+			refuseTrash(mockApp);
+
+			const result = await service.split(createRequest(), jest.fn());
+
+			expect(result).toEqual({ status: 'aborted' });
+			expect(decode()).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([
+				'The split did not finish, and 1 part(s) it wrote could not be removed: Audio/recording-part1.mp3',
+				'Split failed: decoder lost',
+			]);
+		});
+
 		// A part can fail as a streamed split failure while the cancel is
 		// already pending, such as an encoder that produced nothing because
 		// the user stopped it. The cancel decides, not the shape of the
