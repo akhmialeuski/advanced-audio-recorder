@@ -162,10 +162,14 @@ jest.mock('src/ui/DeviceSelectionModal', () => ({
 
 jest.mock('src/recording/RecoveryService', () => ({
 	collectRecoverableSessions: jest.fn().mockResolvedValue([]),
-	recoverSession: jest
+	recoverSession: jest.fn().mockResolvedValue({
+		recoveredPaths: [],
+		failedTracks: [],
+		remaining: null,
+	}),
+	discardSession: jest
 		.fn()
-		.mockResolvedValue({ recoveredPaths: [], failedTracks: [] }),
-	discardSession: jest.fn().mockResolvedValue([]),
+		.mockResolvedValue({ failedPaths: [], remaining: null }),
 }));
 
 jest.mock('src/ui/RecoveryModal', () => ({

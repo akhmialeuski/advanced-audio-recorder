@@ -56,6 +56,18 @@ export interface RecoveryResult {
 	 * tracks failed. Each track is still recovered as its own file.
 	 */
 	mergeFailed: boolean;
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
+}
+
+/**
+ * Outcome of discarding one session.
+ */
+export interface DiscardResult {
+	/** Paths that could not be removed. */
+	failedPaths: string[];
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
 }
 
 /** One track recovered from its segments, as the merge takes it. */
@@ -401,22 +413,21 @@ export async function collectRecoverableSessions(
 }
 
 /**
- * Persists a session update after recovery or discard: the session is
- * replaced (or dropped when it has no tracks left) among the journaled
- * sessions.
+ * Ends an answer to one session: what is left of it goes to the journal, and
+ * back to the caller to be answered again.
  * @param journal - Session journal
- * @param session - Updated session
+ * @param session - The answered session
+ * @param tracks - The tracks that still have files to act on
+ * @returns What is left of the session, or null when it is settled
  */
-async function persistSessionUpdate(
+async function settleAnswer(
 	journal: SessionJournal,
 	session: JournalSession,
-): Promise<void> {
-	const { data } = await journal.readJournal();
-	const others = (data?.sessions ?? []).filter(
-		(entry) => entry.sessionId !== session.sessionId,
-	);
-	const remaining = session.tracks.length > 0 ? [...others, session] : others;
-	await journal.replaceSessions(remaining);
+	tracks: JournalTrack[],
+): Promise<JournalSession | null> {
+	const rest = { ...session, tracks };
+	await journal.settleSession(rest);
+	return tracks.length > 0 ? rest : null;
 }
 
 /**
@@ -477,7 +488,7 @@ async function recoverTrackFile(
  * @param session - Session to recover (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Recovered file paths and unrecoverable track names
+ * @returns Recovered file paths, unrecoverable track names and what is left
  */
 export async function recoverSession(
 	session: JournalSession,
@@ -488,6 +499,7 @@ export async function recoverSession(
 		recoveredPaths: [],
 		failedTracks: [],
 		mergeFailed: false,
+		remaining: null,
 	};
 	const remainingTracks: JournalTrack[] = [];
 	const adoptsParts = ownsPartFiles(session);
@@ -549,10 +561,7 @@ export async function recoverSession(
 		app,
 	);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
+	result.remaining = await settleAnswer(journal, session, remainingTracks);
 	return result;
 }
 
@@ -566,13 +575,13 @@ export async function recoverSession(
  * @param session - Session to discard (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Paths that could not be removed
+ * @returns Paths that could not be removed, and what is left of the session
  */
 export async function discardSession(
 	session: JournalSession,
 	journal: SessionJournal,
 	app: App,
-): Promise<string[]> {
+): Promise<DiscardResult> {
 	const discardsParts = ownsPartFiles(session);
 	const doomed = session.tracks.flatMap((track) => [
 		...track.segmentPaths,
@@ -599,9 +608,8 @@ export async function discardSession(
 				(discardsParts && track.partPaths.length > 0),
 		);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
-	return failedPaths;
+	return {
+		failedPaths,
+		remaining: await settleAnswer(journal, session, remainingTracks),
+	};
 }
