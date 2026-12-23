@@ -84,12 +84,6 @@ export class QuickNoteController {
 	private anchor: DictationAnchor | null = null;
 	/** Cancels the run in flight when the plugin unloads. */
 	private run: CancellationSource | null = null;
-	/**
-	 * Counts the microphone opens, and every cancel. A start still waiting on
-	 * the microphone when a cancel, or a newer start, has moved on no longer
-	 * owns the state the button shows, and must not reset it.
-	 */
-	private attempt = 0;
 
 	constructor(private readonly deps: QuickNoteDeps) {}
 
@@ -139,7 +133,6 @@ export class QuickNoteController {
 		if (this.status === RecordingStatus.Idle) {
 			return;
 		}
-		this.attempt++;
 		this.releaseAnchor();
 		this.deps.recorder.cancel();
 		this.run?.cancel();
@@ -154,7 +147,6 @@ export class QuickNoteController {
 	 * @returns Whether the capture is running
 	 */
 	private async start(): Promise<boolean> {
-		const attempt = ++this.attempt;
 		const settings = this.deps.getSettings();
 		const refusal = quickNoteRefusal(settings);
 		if (refusal !== null) {
@@ -174,9 +166,12 @@ export class QuickNoteController {
 			const started = await this.deps.recorder.start(settings, {
 				meter: settings.showInputLevelMeter,
 			});
-			if (attempt !== this.attempt) {
+			// A cancel, or a newer start, has moved on: this one no longer owns
+			// the state the button shows, and must not reset it.
+			if (started === CaptureStart.Cancelled) {
 				return false;
 			}
+
 			if (started === CaptureStart.Unsupported) {
 				new Notice(
 					`Format "${settings.recordingFormat}" cannot be recorded here. Pick another output format.`,
@@ -187,15 +182,13 @@ export class QuickNoteController {
 				this.setStatus(RecordingStatus.Idle);
 				return false;
 			}
+
 			return true;
 		} catch (error) {
 			console.error(
 				`${PLUGIN_LOG_PREFIX} Quick note could not open the microphone:`,
 				error,
 			);
-			if (attempt !== this.attempt) {
-				return false;
-			}
 			new Notice(
 				`Quick note could not open the microphone: ${errorMessage(error)}`,
 			);

@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.39,
-			"branches": 97.02,
-			"functions": 99.51,
-			"lines": 99.39
+			"statements": 99.43,
+			"branches": 97.11,
+			"functions": 99.55,
+			"lines": 99.43
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -230,10 +230,10 @@
 				"lines": 99.03
 			},
 			"src/chapters/AutoChapterService.ts": {
-				"statements": 98.76,
+				"statements": 98.83,
 				"branches": 91.11,
 				"functions": 90.9,
-				"lines": 98.75
+				"lines": 98.82
 			},
 			"src/chapters/chapterExport.ts": {
 				"statements": 100,
@@ -315,7 +315,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.18,
+				"branches": 98.21,
 				"functions": 100,
 				"lines": 100
 			},
@@ -687,7 +687,7 @@
 			},
 			"src/recording/MemoryRecorder.ts": {
 				"statements": 100,
-				"branches": 93.93,
+				"branches": 94.28,
 				"functions": 100,
 				"lines": 100
 			},
@@ -704,10 +704,10 @@
 				"lines": 100
 			},
 			"src/recording/PartRotationController.ts": {
-				"statements": 97.18,
-				"branches": 87.75,
-				"functions": 95,
-				"lines": 97.18
+				"statements": 98.56,
+				"branches": 92.15,
+				"functions": 95.45,
+				"lines": 98.56
 			},
 			"src/recording/PcmStreamRecorder.ts": {
 				"statements": 97.72,
@@ -722,10 +722,10 @@
 				"lines": 100
 			},
 			"src/recording/RecordingFinalizer.ts": {
-				"statements": 96.58,
-				"branches": 90,
-				"functions": 96.87,
-				"lines": 96.58
+				"statements": 97.54,
+				"branches": 92.4,
+				"functions": 96.96,
+				"lines": 97.54
 			},
 			"src/recording/RecordingManager.ts": {
 				"statements": 99.13,
@@ -765,7 +765,7 @@
 			},
 			"src/recording/SplitService.ts": {
 				"statements": 99.45,
-				"branches": 97.61,
+				"branches": 97.72,
 				"functions": 100,
 				"lines": 99.44
 			},
@@ -800,10 +800,10 @@
 				"lines": 100
 			},
 			"src/recording/orphanedSegments.ts": {
-				"statements": 98.94,
-				"branches": 94.73,
+				"statements": 100,
+				"branches": 97.95,
 				"functions": 100,
-				"lines": 98.88
+				"lines": 100
 			},
 			"src/recording/recordingErrors.ts": {
 				"statements": 100,
@@ -822,6 +822,12 @@
 				"branches": 85.71,
 				"functions": 100,
 				"lines": 94.28
+			},
+			"src/recording/segmentEncoding.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/recording/segmentFiles.ts": {
 				"statements": 100,
@@ -872,10 +878,10 @@
 				"lines": 100
 			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 98.58,
-				"branches": 97.42,
-				"functions": 97.45,
-				"lines": 98.57
+				"statements": 98.99,
+				"branches": 97.81,
+				"functions": 98.29,
+				"lines": 98.99
 			},
 			"src/settings/TestRecording.ts": {
 				"statements": 100,
@@ -1136,10 +1142,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.01,
-				"branches": 97.74,
-				"functions": 98.78,
-				"lines": 98.99
+				"statements": 99.04,
+				"branches": 97.81,
+				"functions": 98.79,
+				"lines": 99.01
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -1358,10 +1364,10 @@
 				"lines": 100
 			},
 			"src/transcription/QueueCoordinator.ts": {
-				"statements": 98.21,
+				"statements": 100,
 				"branches": 90,
-				"functions": 94.11,
-				"lines": 98.21
+				"functions": 100,
+				"lines": 100
 			},
 			"src/transcription/QueueRunner.ts": {
 				"statements": 100,
@@ -1412,10 +1418,10 @@
 				"lines": 100
 			},
 			"src/transcription/TranscriptionQueue.ts": {
-				"statements": 99.16,
+				"statements": 99.18,
 				"branches": 100,
-				"functions": 97.36,
-				"lines": 99.13
+				"functions": 97.43,
+				"lines": 99.15
 			},
 			"src/transcription/TranscriptionService.ts": {
 				"statements": 99.69,
@@ -1425,7 +1431,7 @@
 			},
 			"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
 				"statements": 100,
-				"branches": 97.05,
+				"branches": 97.43,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1515,7 +1521,7 @@
 			},
 			"src/transcription/llm/TranscriptTranslator.ts": {
 				"statements": 100,
-				"branches": 94.28,
+				"branches": 95.45,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1677,7 +1683,7 @@
 			},
 			"src/transcription/providers/capabilities.ts": {
 				"statements": 100,
-				"branches": 97.87,
+				"branches": 97.95,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2079,7 +2085,7 @@
 			},
 			"src/ui/TranscriptionModal.ts": {
 				"statements": 98.51,
-				"branches": 94.84,
+				"branches": 94.94,
 				"functions": 100,
 				"lines": 98.5
 			},
@@ -2290,9 +2296,9 @@
 		}
 	},
 	"suite": {
-		"suites": 430,
-		"tests": 10274,
-		"passed": 10274,
+		"suites": 432,
+		"tests": 10373,
+		"passed": 10373,
 		"failed": 0,
 		"todo": 0
 	}
