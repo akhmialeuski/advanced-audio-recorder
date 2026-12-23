@@ -352,7 +352,8 @@ export default class AudioRecorderPlugin extends Plugin {
 					: null,
 			),
 		);
-		// Built first and so released last, once nothing can convert any more.
+		// Built first and so released last. A save still converting then falls
+		// back to the main thread.
 		this.releaseOnUnload(() => {
 			this.encodingWorker?.terminate();
 			this.encodingWorker = null;
@@ -551,7 +552,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// The queue is losable but not worth losing a change to: whatever the
 		// last state change was, it goes to disk before the plugin does.
 		this.releaseOnUnload(() => {
-			void queue.flush();
+			void queue.close();
 		});
 
 		this.transcriptionQueue = new QueueCoordinator({
@@ -1119,11 +1120,17 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Saves plugin settings to storage.
+	 * Saves plugin settings to storage. A dialog left open can still ask for
+	 * it after the plugin was unloaded, and is refused: another instance may
+	 * own the files by then. A save already under way finishes its write.
 	 * @throws When data.json could not be written; the subsystems are told
 	 *   about the settings all the same, because the session runs on them
 	 */
 	async saveSettings(): Promise<void> {
+		if (this.unloaded) {
+			return;
+		}
+
 		// First, because the change being saved may be a newly linked secret:
 		// the key it names is what every subsystem told below has to see.
 		resolveApiKeys(this.settings, this.app.secretStorage);

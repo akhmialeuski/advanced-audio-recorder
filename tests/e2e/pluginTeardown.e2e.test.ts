@@ -438,6 +438,34 @@ describe('work the plugin put off that comes due after the unload', () => {
 		expect(collectRecoverableSessions).not.toHaveBeenCalled();
 	});
 
+	it('keeps the stored queue when it was never read', async () => {
+		const app = new App();
+		holdLayout(app);
+		const path = `${String(MANIFEST.dir)}/transcription-queue.json`;
+		const stored = JSON.stringify({
+			version: 1,
+			paused: false,
+			entries: [{ path: 'a.webm', state: 'waiting' }],
+		});
+		await app.vault.adapter.write(path, stored);
+		const { plugin } = await loadPlugin(null, app);
+
+		plugin.unload();
+		await flushMicrotasks(20);
+
+		expect(await app.vault.adapter.read(path)).toBe(stored);
+	});
+
+	it('writes no settings a dialog saves afterwards', async () => {
+		const { plugin, saveData } = await loadPlugin();
+		plugin.unload();
+		saveData.mockClear();
+
+		await plugin.saveSettings();
+
+		expect(saveData).not.toHaveBeenCalled();
+	});
+
 	it('offers no recovery when the check ends afterwards', async () => {
 		const check = deferred<JournalSession[]>();
 		jest.mocked(collectRecoverableSessions).mockReturnValueOnce(
