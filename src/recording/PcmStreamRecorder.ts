@@ -283,6 +283,7 @@ export class PcmStreamRecorder {
 				typeof trackChannels === 'number' && trackChannels > 0
 					? trackChannels
 					: this.sourceNode.channelCount;
+
 			this.channelCount = isMonoChannelMode(this.channelMode)
 				? 1
 				: sourceChannels;
