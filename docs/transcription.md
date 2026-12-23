@@ -307,7 +307,7 @@ The dialog shows a progress bar, elapsed time and the current stage.
 
 - **Cancel** stops the run. Nothing is saved. Requests go through Obsidian's own channel (no CORS refusals, no duplicate bodies) which cannot be aborted mid-flight, so a request already sent finishes in the background, its answer is dropped, and the provider may bill it. No further request is sent. Cancel also ends post-processing, context agents and retry pauses.
 - **Minimize** moves the job to the status bar. Click it (or focus it and press Enter/Space, screen readers announce **Restore transcription window**) to reopen. **Closing** the dialog cancels the job. A live recording's status takes precedence in the status bar.
-- **Disabling or updating the plugin cancels** a transcription in progress, a minimized one included, and chapters or a note template still being generated. The provider may bill the requests already sent. A recording from the queue goes back to waiting.
+- **Disabling or updating the plugin cancels** a transcription in progress, a minimized one included, and chapters or a note template still being generated. The provider may bill the requests already sent. A recording from the queue goes back to waiting if its transcript was not written yet. One whose transcript was written stays done, and **Generate chapters from transcript** creates the chapters it lost.
 - **Request timeout** (default 10 minutes, 1-60) bounds each request. A whole-file upload scales its own timeout with size up to that ceiling.
 - **Partial failures:** when a long recording is split, failed parts are reported in a `> [!warning]` callout and a notice while the rest is kept. Only if every part fails does the run fail.
 - A part that overruns the model's output-token limit (dense speech on Gemini) is split in halves and retried, down to one minute. Each retry is billed.
@@ -318,7 +318,7 @@ Right-click a folder and choose **Transcribe every recording in this folder** (s
 
 - The queue runs **one recording at a time** (paid, rate-limited engines refuse bursts). Each entry shows waiting, transcribing, done, or failed with the engine's reason. A failure does not stop the rest.
 - **Pause** (the current recording finishes), **resume**, or **drop** an entry. Closing the dialog keeps the queue running. **Show the transcription queue** brings it back.
-- The queue is saved in the plugin folder. On the next start it is **offered back**, not resumed silently. A recording interrupted mid-run goes back to waiting.
+- The queue is saved in the plugin folder. On the next start it is **offered back**, not resumed silently. A recording interrupted before its transcript was written goes back to waiting.
 - Costs count into **Spent this session** like single runs. The up-front estimate prices a typical recording rather than reading each file.
 - With **Generate chapters after transcription** on, each recording gets chapters before the next one starts (included in the estimate).
 
