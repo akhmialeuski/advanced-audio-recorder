@@ -211,17 +211,17 @@ describe('which endpoints actually need a key', () => {
 		);
 	});
 
-	// OpenAI serves its data-residency regions on subdomains of the same host.
-	it("requires one at a region of the vendor's own service", () => {
+	// OpenAI names the region in front of `api`, the other vendors behind it.
+	it.each([
+		{ id: ACCOUNT_IDS.OPENAI, url: 'https://eu.api.openai.com/v1' },
+		{ id: ACCOUNT_IDS.DEEPGRAM, url: 'https://api.eu.deepgram.com/v1' },
+		{ id: ACCOUNT_IDS.ASSEMBLYAI, url: 'https://api.eu.assemblyai.com' },
+		{ id: ACCOUNT_IDS.MISTRAL, url: 'https://api.eu.mistral.ai/v1' },
+	])("requires one at the vendor's own region $url", ({ id, url }) => {
 		const settings = mergeSettings({});
-		ACCOUNTS[ACCOUNT_IDS.OPENAI].setBaseUrl(
-			settings,
-			'https://eu.api.openai.com/v1',
-		);
+		ACCOUNTS[id].setBaseUrl(settings, url);
 
-		expect(accountRequiresKey(ACCOUNTS[ACCOUNT_IDS.OPENAI], settings)).toBe(
-			true,
-		);
+		expect(accountRequiresKey(ACCOUNTS[id], settings)).toBe(true);
 	});
 
 	// Another vendor's cloud host does want a key, but saying so here would be

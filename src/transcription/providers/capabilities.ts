@@ -19,6 +19,7 @@ import {
 	PART_LEAD_IN_SECONDS,
 	TRANSCRIPTION_PROVIDER_IDS,
 	VOXTRAL_AUDIO_EXTENSIONS,
+	VOXTRAL_3_MAX_REQUEST_SECONDS,
 	VOXTRAL_MAX_REQUEST_BYTES,
 	VOXTRAL_MAX_REQUEST_SECONDS,
 	WHISPER_API_MAX_REQUEST_BYTES,
@@ -198,9 +199,9 @@ export const GEMINI_CAPABILITIES: ProviderCapabilities = {
 };
 
 /**
- * Mistral Voxtral, held to what Voxtral Mini Transcribe 2 documents, since
- * Transcribe 3 documents no lower limit: one request carries about three hours of
- * audio, so a recording is sent whole and speaker numbering stays consistent.
+ * Mistral Voxtral Transcribe 2, the default model: one request carries about
+ * three hours of audio, so a recording is sent whole and speaker numbering
+ * stays consistent. Transcribe 3 takes less, see {@link VOXTRAL_3_CAPABILITIES}.
  *
  * The three-hour cap is the endpoint's own, and it is not proven through the
  * byte size of a container the endpoint reads. That proof reads bytes rather
@@ -261,6 +262,21 @@ export const VOXTRAL_CAPABILITIES: ProviderCapabilities = {
 	clipsUploadedFile: false,
 	maxParallelRequests: 1,
 	partLeadInSeconds: 0,
+};
+
+/**
+ * Mistral Voxtral Transcribe 3, which takes an hour of audio in one request.
+ *
+ * A request past its context window fails the whole run, so here the length is
+ * proven before anything is sent, by the size of the file or by the length its
+ * container states. A longer recording is split, and each later part carries
+ * the end of the one before it for its speakers to be matched on.
+ */
+export const VOXTRAL_3_CAPABILITIES: ProviderCapabilities = {
+	...VOXTRAL_CAPABILITIES,
+	maxRequestSeconds: VOXTRAL_3_MAX_REQUEST_SECONDS,
+	durationCapCheck: DurationCapCheck.ProvenByBytes,
+	partLeadInSeconds: PART_LEAD_IN_SECONDS,
 };
 
 /**
