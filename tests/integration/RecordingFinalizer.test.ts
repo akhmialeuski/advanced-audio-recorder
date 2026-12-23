@@ -203,6 +203,26 @@ describe('RecordingFinalizer', () => {
 			expect(jest.mocked(convertBlobToWavBuffer)).toHaveBeenCalled();
 		});
 
+		it.each(['webm', 'wav'])(
+			'writes no %s file from segments that hold no data',
+			async (outputFormat) => {
+				buildFinalizer(createSession({ outputFormat }));
+				jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
+					new ArrayBuffer(0),
+				);
+
+				expect(
+					await finalizer.finalizeSegmentsToFile(
+						['seg1.tmp'],
+						`final.${outputFormat}`,
+					),
+				).toBeNull();
+
+				expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+				expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
+			},
+		);
+
 		it('tags the concatenated segments with the container the recorder wrote', async () => {
 			// An M4A file is an MP4 container, and the recorder only accepts
 			// it as audio/mp4, so the session carries that type. Rebuilding it
