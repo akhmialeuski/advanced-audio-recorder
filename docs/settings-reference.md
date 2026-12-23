@@ -352,6 +352,7 @@ The snapshot lists the Obsidian, Electron and Chromium versions, platform and OS
 
 - `data.json.bak` next to `data.json` is refreshed on every successful load and save. If `data.json` goes missing, settings are restored from it and a new `data.json` is written at once.
 - If `data.json` exists but cannot be read at startup (e.g. locked during an update), it is left untouched, the session runs on the backup (or defaults), saving is disabled, and a notice asks you to restart Obsidian.
+- If a change cannot be written, one notice says so and why. The change applies until Obsidian closes and is saved with the next one that can be.
 - API keys are never in `data.json`, its backup or diagnostics. `data.json` holds only secret IDs, safe to sync.
 
 For the internals, see [Architecture: Settings](architecture/settings.md).

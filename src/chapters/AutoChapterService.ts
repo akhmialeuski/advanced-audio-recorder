@@ -139,6 +139,7 @@ export class AutoChapterService {
 		deps: AutoChapterServiceDeps = {},
 	) {
 		this.createLlm = deps.createLlm ?? createLlmProvider;
+
 		// The shared media read, which resolves a length a streamed container
 		// never stamped: this plugin's own recordings are exactly those, and a
 		// chapter written past a length that read as unknown lands where the
@@ -149,6 +150,7 @@ export class AutoChapterService {
 				probeMediaDurationSeconds(
 					this.app.vault.getResourcePath(file),
 				));
+
 		this.costSink = deps.costSink;
 		this.unloadToken = deps.unloadToken;
 	}
@@ -193,8 +195,10 @@ export class AutoChapterService {
 			settings: given,
 		} = this.withDefaults(options);
 		const { notePath } = options;
+
 		try {
 			signal.throwIfAborted();
+
 			// The transcription check: without a transcript (given or found)
 			// there is nothing to derive chapters from, so stop with guidance
 			// instead of sending an empty prompt to a paid API.
@@ -210,6 +214,7 @@ export class AutoChapterService {
 				);
 				return false;
 			}
+
 			const { lines } = resolved;
 			notify(`Generating chapters for ${file.name}...`);
 			// Guidance kept in a note is read now, so the note applies as it
@@ -218,11 +223,13 @@ export class AutoChapterService {
 				this.app,
 				given,
 			);
+
 			// The engine this job names, not the one post-processing points at:
 			// chapters are configured on a row of their own.
 			const vendorId = jobVendorId(settings, LlmJobId.AutoChapters);
 			const llm = this.createLlm(settings, vendorId);
 			const lastSegment = transcript?.segments.at(-1);
+
 			// Bound everything by the recording's REAL length. Prefer the
 			// in-memory transcript's own end; otherwise probe the audio's
 			// duration; only as a last resort use the last transcript line,
@@ -233,6 +240,7 @@ export class AutoChapterService {
 				(await this.probeDuration(file)) ??
 				lines[lines.length - 1]?.time ??
 				null;
+
 			// Keep chapters spread out and long enough: the prompt states this
 			// minimum and parseChapterResponse drops anything bunched closer.
 			const minGap = minChapterSecondsFor(durationSeconds);
@@ -245,6 +253,7 @@ export class AutoChapterService {
 					: lines
 							.map((line) => line.time)
 							.filter((time) => time <= durationSeconds);
+
 			// The prompt's language is the transcript's own when known (the
 			// in-memory run's detected language, else the JSON sidecar's).
 			// When neither carries one (note-derived lines, or a subtitle/text
@@ -257,6 +266,7 @@ export class AutoChapterService {
 			const language =
 				resolved.language ??
 				configuredLanguageHint(settings.transcriptionLanguage);
+
 			// The selected chapter profile steers how the recording is split;
 			// an empty selection appends no guidance and keeps the base prompt.
 			// It may name facts of the recording, filled in from what this
@@ -271,6 +281,7 @@ export class AutoChapterService {
 				durationSeconds,
 				language,
 			})(resolveChapterGuidance(settings));
+
 			// Guidance kept in a note that went missing or could not be read is
 			// the text last read from it, and the run says so instead of passing
 			// it off as current.
@@ -281,6 +292,7 @@ export class AutoChapterService {
 			if (lostSourceNotice) {
 				notify(lostSourceNotice);
 			}
+
 			const prompt = buildChapterPrompt(lines, {
 				...(language ? { language } : {}),
 				...(guidance ? { guidance } : {}),
@@ -296,6 +308,7 @@ export class AutoChapterService {
 				costSink: this.costSink,
 				signal,
 			});
+
 			const chapters = parseChapterResponse(
 				output,
 				durationSeconds,
@@ -308,6 +321,7 @@ export class AutoChapterService {
 				);
 				return false;
 			}
+
 			// Atomic read-modify-write: a bookmark added while the LLM was
 			// generating is merged into the result, not clobbered by it.
 			await this.markerStore.updateMarkers(file.path, (existing) =>
@@ -319,6 +333,7 @@ export class AutoChapterService {
 					`${chapters.length > 1 ? 's' : ''} to ${file.name}. ` +
 					'They appear in the enhanced player.',
 			);
+
 			return true;
 		} catch (error) {
 			// A cancel is what the user asked for, so it is reported as one.
@@ -328,6 +343,7 @@ export class AutoChapterService {
 				notify('Chapter generation cancelled.');
 				return false;
 			}
+
 			const message = errorMessage(error);
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Chapter generation failed for ${file.path}:`,

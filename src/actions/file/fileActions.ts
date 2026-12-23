@@ -239,6 +239,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			new SpeakerRenameModal(services.app, file, {
 				getSettings: services.getSettings,
 				saveSettings: services.saveSettings,
+				saveSettingsInBackground: services.saveSettingsInBackground,
 				redrawSettings: services.redrawSettings,
 				sidecar: services.recordingSidecar,
 			}).open();
@@ -273,7 +274,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			new ChapterGenerationModal(services.app, file, {
 				getSettings: services.getSettings,
 				startSettings: settings,
-				saveSettings: services.saveSettings,
+				saveSettingsInBackground: services.saveSettingsInBackground,
 				autoChapters: services.autoChapters,
 				sidecar: services.recordingSidecar,
 			}).open();
