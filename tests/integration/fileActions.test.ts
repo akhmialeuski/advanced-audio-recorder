@@ -132,8 +132,10 @@ function createServices(
 				Promise.resolve(files[target.path] ?? ''),
 		},
 	});
+
 	const primeForEnhancement = jest.fn();
 	const recordRun = jest.fn().mockReturnValue(0.02);
+
 	return {
 		primeForEnhancement,
 		recordRun,

@@ -596,17 +596,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (option) {
 			return this.writePresetOption(option, value);
 		}
+
 		const field = this.profileTextFieldFor(key);
 		if (field) {
 			this.writeProfileText(field, String(value));
 			return;
 		}
+
 		const source = this.profileFieldFor(key, this.profileNotes);
 		if (source) {
 			return source.profile
 				? this.bindProfileNote(source.profile, String(value))
 				: this.commit();
 		}
+
 		const choice = this.profileFieldFor(key, this.profileChoices);
 		if (choice) {
 			const chosen = profileTextChoiceOf(value);
@@ -630,6 +633,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				this.update();
 			});
 		}
+
 		const selection = this.profileSelectionFor(key);
 		if (selection) {
 			const settings = this.plugin.settings;
@@ -647,6 +651,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// so the tree is read again rather than re-evaluated in place.
 			return this.commit();
 		}
+
 		const picker = this.profileSelections.get(key);
 		if (picker) {
 			// The dropdown picks among the kind's profiles, so it writes the
@@ -654,6 +659,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			setSelectedProfileId(this.plugin.settings, picker, String(value));
 			return this.commit();
 		}
+
 		const track = parseTrackControlKey(key);
 		if (track) {
 			this.writeTrackSource(track.track, track.field, value);
@@ -666,12 +672,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				? this.commit()
 				: this.plugin.saveSettingsInBackground();
 		}
+
 		const effect = CONTROL_WRITE_EFFECTS[key];
 		const settings = this.plugin.settings as unknown as Record<
 			string,
 			unknown
 		>;
 		const stored = controlValue.write(key, value, settings[key]);
+
 		// A field an engine owns is written by that engine rather than into the
 		// settings object behind its back, so a row on an engine's page and an
 		// edit from a dialog go through the same writer and the same rules -
@@ -682,12 +690,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		} else {
 			settings[key] = stored;
 		}
+
 		if (this.debouncedControlKeys.has(key)) {
 			// A text field changes on every keystroke. The value is live in
 			// memory either way; only the write to disk waits.
 			this.saveTextSettingDebounced();
 			return;
 		}
+
 		const saved = this.plugin.saveSettingsInBackground();
 		if (!effect?.reshapesTree) {
 			return saved;
