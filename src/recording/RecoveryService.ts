@@ -307,6 +307,7 @@ async function pruneSessions(
 	app: App,
 ): Promise<JournalSession[]> {
 	const pruned: JournalSession[] = [];
+
 	for (const session of sessions) {
 		const tracks: JournalTrack[] = [];
 		for (const track of session.tracks) {
@@ -320,6 +321,7 @@ async function pruneSessions(
 			pruned.push({ ...session, tracks });
 		}
 	}
+
 	return pruned;
 }
 
@@ -453,6 +455,7 @@ export async function recoverSession(
 		// An adopted part is settled whatever happens to the segments of
 		// the same track, so a track kept for a retry keeps only those
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
+
 		try {
 			const [firstSegmentPath] = track.segmentPaths;
 			if (firstSegmentPath === undefined) {

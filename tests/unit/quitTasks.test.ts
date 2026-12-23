@@ -86,6 +86,7 @@ describe('finishBeforeQuit', () => {
 	it('lets the app close when the disk never answers', async () => {
 		const error = watchErrors();
 		jest.useFakeTimers();
+
 		try {
 			const { closed } = quitWith(() => deferred<void>().promise);
 
