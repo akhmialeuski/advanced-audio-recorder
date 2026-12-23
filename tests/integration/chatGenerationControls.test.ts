@@ -192,18 +192,36 @@ describe('a control the endpoint refuses', () => {
 		]);
 	});
 
-	it('drops the effort on a server that does not know it', async () => {
+	// DeepSeek and servers that check the body against a schema answer 422.
+	it.each([
+		{ status: 400, text: 'Unknown argument: reasoning_effort' },
+		{
+			status: 422,
+			text: '{"detail":[{"type":"extra_forbidden","loc":["body","reasoning_effort"]}]}',
+		},
+	])(
+		'drops the effort on a server that refuses it with $status',
+		async (refusal) => {
+			const sent = queueResponses([refusal, OK]);
+
+			await clientFor('gpt-6.1-terra').complete(PROMPT, 4096, AGENT);
+
+			expect(controlsOf(sent)).toEqual([
+				{ effort: 'none', temperature: 0 },
+				{ effort: undefined, temperature: 0 },
+			]);
+		},
+	);
+
+	it('raises a refusal that names nothing it sent', async () => {
 		const sent = queueResponses([
-			{ status: 400, text: 'Unknown argument: reasoning_effort' },
-			OK,
+			{ status: 422, text: 'messages: field required' },
 		]);
 
-		await clientFor('gpt-6.1-terra').complete(PROMPT, 4096, AGENT);
-
-		expect(controlsOf(sent)).toEqual([
-			{ effort: 'none', temperature: 0 },
-			{ effort: undefined, temperature: 0 },
-		]);
+		await expect(
+			clientFor('gpt-6.1-terra').complete(PROMPT, 4096, AGENT),
+		).rejects.toThrow('422');
+		expect(sent).toHaveLength(1);
 	});
 
 	// The message explains the refusal by the other field, which must stay.

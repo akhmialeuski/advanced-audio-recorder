@@ -4,8 +4,8 @@
  * Which model takes a sampling temperature or a reasoning effort moves with
  * every release, an alias can be pointed at another model, and a Base URL can
  * name any compatible server. So a field the plugin can do without is sent
- * where it is expected to work, a 400 that names it drops it, and the refusal
- * is remembered. Every LLM client goes through here rather than keeping a rule
+ * where it is expected to work, a refusal that names it drops it, and the
+ * refusal is remembered. Every LLM client goes through here rather than keeping a rule
  * of its own: when each had one, a refused temperature was renegotiated on the
  * Anthropic client and failed the call on the OpenAI one.
  * @module transcription/llm/optionalFields
@@ -25,14 +25,17 @@ export interface OptionalField {
 	readonly fragment: Readonly<Record<string, unknown>>;
 }
 
-/** The status an endpoint refuses an unknown parameter with. */
-const HTTP_BAD_REQUEST = 400;
+/**
+ * The statuses an endpoint refuses a parameter with. OpenAI answers 400,
+ * DeepSeek and servers that check the body against a schema answer 422.
+ */
+const PARAM_REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 422]);
 
 /**
  * Where a failure names a parameter as the reason for it, or -1 when it is no
  * such refusal.
  *
- * Narrow on purpose: a 400 naming the very field just sent. Anything else - a
+ * Narrow on purpose: a 400 or a 422 naming the very field just sent. Anything else - a
  * bad key, a rate limit, a model that does not exist - is the caller's answer
  * and is raised as it came, rather than retried in a shape that would fail the
  * same way.
@@ -40,9 +43,13 @@ const HTTP_BAD_REQUEST = 400;
  * @param names - The names the parameter goes by
  */
 function refusalPosition(error: unknown, names: readonly string[]): number {
-	if (!(error instanceof HttpError) || error.status !== HTTP_BAD_REQUEST) {
+	if (
+		!(error instanceof HttpError) ||
+		!PARAM_REFUSAL_STATUSES.has(error.status)
+	) {
 		return -1;
 	}
+
 	const message = error.message.toLowerCase();
 	const found = names
 		.map((name) => message.indexOf(name.toLowerCase()))
