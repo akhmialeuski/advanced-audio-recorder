@@ -158,10 +158,12 @@ describe('waiting for Obsidian to populate the embed', () => {
 		jest.useFakeTimers();
 		const container = makeContainer();
 		const player = makePlayer(container, makeRegistry(makeFakeAudio()));
+
 		let loaded = false;
 		jest.spyOn(internals(player), 'isEmbedLoaded').mockImplementation(
 			() => loaded,
 		);
+
 		const run = jest.fn();
 		internals(player).whenEmbedReady(run);
 		expect(run).not.toHaveBeenCalled();

@@ -432,11 +432,12 @@ with an explanation attached.
 **Mutation testing** asks what coverage cannot: whether a wrong answer would be
 noticed. Every line of `seamDrift.ts` was covered while its median could lose its
 sort and no test failed. Stryker changes a module one operator at a time and runs the
-suite named after it against each change:
+suite named after it against each change, in a run of its own for every module, so
+that the threshold holds for each and no other suite helps it:
 
 ```bash
 npm run test:mutation
-npm run test:mutation -- --mutate src/transcription/seamDrift.ts
+npm run test:mutation -- src/transcription/seamDrift.ts
 ```
 
 A change listed as `Survived` is either a case no test states, which gets one, or

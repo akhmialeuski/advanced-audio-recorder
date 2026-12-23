@@ -87,13 +87,16 @@ export class TranscriptionJob {
 		if (this.active) {
 			throw new Error('A transcription is already running.');
 		}
+
 		const settings = { ...request.settings };
 		this.active = true;
 		this.cancellation = new CancellationSource();
+
 		this.startTimer();
 		this.events.onRunningChange(true);
 		this.report(0, DEFAULT_TRANSCRIBE_LABEL);
 		this.events.onCostSoFar('');
+
 		try {
 			return await this.transcriber.transcribe({
 				...request,

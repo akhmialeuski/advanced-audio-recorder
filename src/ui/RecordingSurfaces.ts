@@ -103,6 +103,7 @@ export type StatusBarSubject =
  */
 export function statusBarSubject(state: StatusBarState): StatusBarSubject {
 	const { recording, quickNote, saves, playback, transcriptions } = state;
+
 	if (recording !== RecordingStatus.Idle) {
 		return { kind: 'recording', status: recording };
 	}
@@ -115,6 +116,7 @@ export function statusBarSubject(state: StatusBarState): StatusBarSubject {
 	if (playback) {
 		return { kind: 'playback', playback };
 	}
+
 	const transcription = transcriptions.at(-1);
 	return transcription
 		? { kind: 'transcription', transcription }
@@ -400,6 +402,7 @@ export class RecordingSurfaces {
 		if (this.host.isUnloaded()) {
 			return;
 		}
+
 		const bar = this.statusBarItem;
 		const subject = statusBarSubject({
 			recording: this.recording,
@@ -408,6 +411,7 @@ export class RecordingSurfaces {
 			playback: this.playback,
 			transcriptions: [...this.transcriptions.values()],
 		});
+
 		switch (subject.kind) {
 			case 'quickNote':
 				renderQuickNoteStatusBar(
@@ -486,11 +490,13 @@ export class RecordingSurfaces {
 			this.hideQuickNoteNotice();
 			return;
 		}
+
 		// A processing stage always arrives with its progress, and recording
 		// is the one state that carries none.
 		const message = progress
 			? progress.description
 			: 'Quick note: recording. Run the command again to stop.';
+
 		if (this.quickNoteNotice) {
 			this.quickNoteNotice.setMessage(message);
 		} else {
@@ -519,6 +525,7 @@ export class RecordingSurfaces {
 			}
 			return;
 		}
+
 		const elapsedMs = recorder.getElapsedMs();
 		updateRecordingLiveStats(this.statusBarItem, {
 			elapsedMs,

@@ -290,6 +290,7 @@ export default tseslint.config(
         ignores: [
             'dist/**',
             'coverage/**',
+            '.stryker-tmp/**',
             'node_modules/**',
             '**/*.config.mjs',
             '.agent/**',

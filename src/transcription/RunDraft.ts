@@ -81,12 +81,14 @@ export class RunDraft {
 		);
 		this.problem = problem;
 		this.pickedBody = presetBodyOf(settings);
+
 		Object.assign(this.settings, settings);
 		this.settings.transcriptDestination = effectiveTranscriptDestination(
 			this.settings.transcriptDestination,
 			this.notePath() !== '',
 			writesTemplateNote(this.settings),
 		);
+
 		this.route = this.routeTemplate();
 		this.picked = { ...this.settings };
 	}
@@ -157,6 +159,7 @@ export class RunDraft {
 		if (this.route !== undefined) {
 			return;
 		}
+
 		this.route = this.routeTemplate();
 		// The note's template is fitted by the draft, not changed by the
 		// user, so it is no difference from the preset picked.
@@ -186,6 +189,7 @@ export class RunDraft {
 		if (!writesTemplateNote(this.settings)) {
 			return undefined;
 		}
+
 		const route = routeTemplate(
 			this.settings,
 			routedNoteOf(this.app, this.notePath()),
@@ -195,6 +199,7 @@ export class RunDraft {
 			ProfileKindId.LlmTemplate,
 			route.templateId,
 		);
+
 		return route;
 	}
 }

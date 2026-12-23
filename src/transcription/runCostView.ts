@@ -82,6 +82,7 @@ export function runCostView(
 function pricedView(estimate: CostEstimate): PricedRunView {
 	const { totalUsd, lines } = estimate;
 	const suffix = estimate.hasUnpriced ? ' (excludes unpriced parts)' : '';
+
 	return {
 		status: 'priced',
 		lines: lines.map(costLineText),

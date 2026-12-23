@@ -110,6 +110,7 @@ describe('AssemblyAiProvider', () => {
 			['GET', `${BASE_URL}/v2/transcript/job-1`],
 			['GET', `${BASE_URL}/v2/transcript/job-1/sentences`],
 		]);
+
 		// The bytes go up as they were lent, and the key travels bare
 		const upload = at(sent, 0);
 		expect(upload.body).toBe(PAYLOAD.data);
@@ -117,6 +118,7 @@ describe('AssemblyAiProvider', () => {
 		for (const request of sent) {
 			expect(request.headers).toEqual({ Authorization: 'aai-key' });
 		}
+
 		expect(jsonBody<JobRequest>(at(sent, 1))).toEqual({
 			audio_url: UPLOAD_URL,
 			speech_models: [MODEL, 'universal-2'],
@@ -124,6 +126,7 @@ describe('AssemblyAiProvider', () => {
 			disfluencies: false,
 			language_detection: true,
 		});
+
 		expect(result).toEqual({
 			language: 'en',
 			segments: [
