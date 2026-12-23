@@ -59,7 +59,7 @@ describe('DictationRunner', () => {
 		const { runner } = createSut();
 		const labels: string[] = [];
 
-		const { text } = await runner.run(CLIP, {
+		const text = await runner.run(CLIP, {
 			onProgress: (_, label) => labels.push(label),
 		});
 
