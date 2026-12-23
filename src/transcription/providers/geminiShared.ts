@@ -99,9 +99,10 @@ function geminiVersion(model: string): GeminiVersion | null {
  */
 const GEMINI_ENDINGS: ReadonlyMap<string, AnswerEnding> = new Map([
 	[GEMINI_FINISH_MAX_TOKENS, AnswerEnding.OutputLimit],
-	// The limit was reached and the rest waits behind a continuation token,
-	// which the plugin does not ask for.
-	['CONTINUATION', AnswerEnding.OutputLimit],
+	// The limit of one request was reached, not the one the request carried,
+	// and the rest waits behind a continuation token the plugin does not ask
+	// for.
+	['CONTINUATION', AnswerEnding.RequestLimit],
 	['SAFETY', AnswerEnding.Refused],
 	['RECITATION', AnswerEnding.Refused],
 	['LANGUAGE', AnswerEnding.Refused],
@@ -433,7 +434,8 @@ function geminiUsageDetail(body: unknown): string {
 
 /**
  * Throws a clear, actionable error when a Gemini response was cut off because
- * it reached the output token limit. Gemini 2.5 models also spend part of the
+ * it reached the output token limit, its own or the one of a single request:
+ * a shorter part helps against both. Gemini 2.5 models also spend part of the
  * output budget on internal "thinking", so a low limit can truncate or empty
  * the usable text; surfacing this beats silently returning a partial transcript
  * or an empty post-processing result. The message embeds the reported token
@@ -446,7 +448,12 @@ function geminiUsageDetail(body: unknown): string {
  * @param remedy - Task-specific sentence appended to the error
  */
 export function assertGeminiNotTruncated(body: unknown, remedy: string): void {
-	if (geminiEnding(body) === AnswerEnding.OutputLimit) {
+	const ending = geminiEnding(body);
+
+	if (
+		ending === AnswerEnding.OutputLimit ||
+		ending === AnswerEnding.RequestLimit
+	) {
 		// The truncated response was still billed for its prompt (audio) and
 		// the output tokens it produced, so carry that usage on the error:
 		// the run subdivides and retries, and the discarded parent request

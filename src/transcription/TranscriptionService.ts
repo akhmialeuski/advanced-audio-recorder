@@ -1197,10 +1197,12 @@ export class TranscriptionService {
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
 		this.throwIfCancelled(token);
+
 		const { settings: read, unread } = await readProfileNotes(
 			this.app,
 			this.getSettings(),
 		);
+
 		// One snapshot for the whole run, and the one its charge names,
 		// so the engine called, its limits and the price recorded for it all
 		// name the quick note transcription engine.
