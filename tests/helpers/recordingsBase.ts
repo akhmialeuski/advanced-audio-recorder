@@ -68,10 +68,12 @@ export function openBase(
 ): OpenBase {
 	const el = addObsidianDomExtensions(document.createElement('div'));
 	document.body.append(el);
+
 	const controller = new QueryController(asMockApp(app));
 	const built = factory(controller, el) as ReturnType<BasesViewFactory>;
 	void controller.load();
 	controller.addChild(built);
+
 	return {
 		view: internalsOf<RecordingsBasesView>(built),
 		el,
@@ -80,6 +82,7 @@ export function openBase(
 				'file.name': 'Name',
 				'file.ctime': 'Date',
 			});
+
 			built.data = new BasesQueryResult(
 				groups.map(
 					({ key, paths }) =>
@@ -89,6 +92,7 @@ export function openBase(
 						),
 				),
 			);
+
 			built.onDataUpdated();
 			await drainPromises();
 		},

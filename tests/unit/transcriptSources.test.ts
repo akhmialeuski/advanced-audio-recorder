@@ -248,6 +248,24 @@ describe('loadTranscriptLines', () => {
 		]);
 	});
 
+	it('takes no canvas that links the audio for a note', async () => {
+		const line = '[[rec.wav#t=0|0:00]] welcome\n';
+		const app = makeApp(
+			new Map([
+				['rec.wav', ''],
+				['Board.canvas', line],
+			]),
+			{
+				resolvedLinks: { 'Board.canvas': { 'rec.wav': 1 } },
+				caches: { 'Board.canvas': noteReferences(line) },
+			},
+		);
+
+		const found = await loadTranscriptLines(app, createFile('rec.wav'));
+
+		expect(found).toBeNull();
+	});
+
 	// TimedLine.text is the line without its time, which travels apart in
 	// TimedLine.time: a consumer that writes the time again (the chapter
 	// prompt, a structured note) would otherwise write it twice. The same

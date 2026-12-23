@@ -13,6 +13,7 @@
 
 import { type App, TFile, TFolder } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { notesLinking } from '../obsidian/noteRecordings';
 import {
 	type AudioTimecodeRef,
 	audioTimecodeRefs,
@@ -35,27 +36,6 @@ import { isRecord } from '../utils/objects';
 interface TranscriptSidecar {
 	file: TFile;
 	format: TranscriptFileFormat;
-}
-
-/**
- * Finds the notes that reference a recording (through the metadata cache, so
- * closed notes are covered too).
- * @param app - Obsidian App
- * @param audioPath - Vault path of the audio file
- */
-function findReferencingNotes(app: App, audioPath: string): TFile[] {
-	const notes: TFile[] = [];
-	for (const [notePath, links] of Object.entries(
-		app.metadataCache.resolvedLinks,
-	)) {
-		if (audioPath in links) {
-			const note = app.vault.getFileByPath(notePath);
-			if (note) {
-				notes.push(note);
-			}
-		}
-	}
-	return notes;
 }
 
 /**
@@ -528,7 +508,9 @@ async function loadByDiscovery(
 		}
 	}
 	let best: TranscriptLinesSource | null = null;
-	for (const note of findReferencingNotes(app, audioFile.path)) {
+
+	const notes = notesLinking(app, new Set([audioFile.path]));
+	for (const note of notes.get(audioFile.path) ?? []) {
 		try {
 			const lines = await linesFromNote(app, note, audioFile.path);
 			if (lines.length > (best?.lines.length ?? 0)) {
