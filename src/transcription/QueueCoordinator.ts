@@ -150,6 +150,7 @@ export class QueueCoordinator {
 		// Priced on the settings each recording runs on: the default preset
 		// over the plugin's, as the runner reads them.
 		const { settings } = settingsWithDefaultPreset(this.deps.getSettings());
+
 		// Priced per recording and multiplied by the dialog, which reads how
 		// many are still to run from the live queue: a queue reopened after it
 		// drained has nothing left to bill for, and one edited while it is
@@ -158,6 +159,7 @@ export class QueueCoordinator {
 			settings,
 			this.deps.assumedSecondsPerRecording,
 		);
+
 		new TranscriptionQueueModal(this.deps.app, {
 			queue: this.deps.queue,
 			usdPerRecording: one.totalUsd,
@@ -179,13 +181,16 @@ export class QueueCoordinator {
 		if (this.stopped) {
 			return;
 		}
+
 		this.deps.queue.requeueInterrupted();
 		if (!this.deps.queue.hasWork()) {
 			return;
 		}
+
 		const waiting = this.deps.queue
 			.entries()
 			.filter((entry) => entry.state === QueueEntryState.Waiting).length;
+
 		new ConfirmModal(this.deps.app, {
 			title: 'Continue the transcription queue',
 			message:

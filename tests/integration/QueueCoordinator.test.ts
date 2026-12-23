@@ -20,6 +20,7 @@ import { at } from '../helpers/assertions';
 import { FINISHED_RUN } from '../helpers/doubles';
 import { el } from '../helpers/dom';
 import { QUEUE } from '../helpers/selectors';
+import { rowButton } from '../helpers/settingRows';
 import {
 	RunCostStepId,
 	estimateStepCost,
@@ -334,11 +335,22 @@ describe('after the plugin unloaded', () => {
 		const offer = at(modalInstances, modalInstances.length - 1);
 
 		coordinator.stop();
-		Array.from(offer.modalEl.querySelectorAll('button'))
-			.find((button) => button.textContent === 'Continue')
-			?.click();
-		await Promise.resolve();
-		await Promise.resolve();
+		rowButton(offer.modalEl, 'Continue').click();
+		await flushMicrotasks(20);
+
+		expect(transcribed).toEqual([]);
+	});
+
+	it('starts nothing from the queue dialog left open', async () => {
+		const { coordinator, transcribed } = createSut([
+			{ path: 'a.webm', state: 'waiting' },
+		]);
+		coordinator.open();
+		const dialog = at(modalInstances, modalInstances.length - 1);
+
+		coordinator.stop();
+		rowButton(dialog.modalEl, 'Start').click();
+		await flushMicrotasks(20);
 
 		expect(transcribed).toEqual([]);
 	});

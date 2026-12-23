@@ -1392,6 +1392,15 @@ describe('TranscriptionModal running the job', () => {
 			expect(internals.minimized).toBe(false);
 			expect(modal.contentEl.childElementCount).toBe(0);
 		});
+
+		it('stays out of sight when the unload of the plugin ended the run', async () => {
+			const { modal, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
+
+			await end({ status: 'cancelled', unloaded: true });
+
+			expect(reopened).not.toHaveBeenCalled();
+		});
 	});
 
 	// A save that finishes while the next meeting records starts its
