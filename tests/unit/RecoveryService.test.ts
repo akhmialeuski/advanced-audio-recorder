@@ -975,6 +975,7 @@ describe('RecoveryService', () => {
 			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
+
 			const session = createJournalSession({
 				tracks: [
 					createTrack({
@@ -982,6 +983,7 @@ describe('RecoveryService', () => {
 					}),
 				],
 			});
+
 			storeJournal([session]);
 
 			const { failedPaths, remaining } = await discardSession(

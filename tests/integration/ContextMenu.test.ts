@@ -1172,6 +1172,7 @@ describe('ContextMenu', () => {
 			// Resolves the recording by its path alone, as Obsidian does: a
 			// name still carrying the subpath names no file.
 			const file = makeAudioFile();
+
 			jest.mocked(
 				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((link: string) =>

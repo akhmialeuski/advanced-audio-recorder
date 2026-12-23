@@ -446,6 +446,7 @@ describe('a generation the user can stop', () => {
 		generate.mockImplementation(running);
 		await open(modal);
 		at(buttons(modal), 0).click();
+
 		await drainPromises();
 		return { modal, running };
 	}
