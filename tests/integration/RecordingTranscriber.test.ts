@@ -179,14 +179,17 @@ describe('what a finished run reports', () => {
 			pipeline.mock.calls,
 			0,
 		);
+
 		expect(passedApp).toBe(app);
 		expect(getSettings()).toEqual(run.settings);
 		expect(file).toBe(run.file);
+
 		expect(options).toMatchObject({
 			notePathForLinks: NOTE,
 			audioBytes: bytes,
 			sidecar,
 		});
+
 		// The run's LLM steps report to the same session total as it goes.
 		expect(deps).toEqual({ costSink: tracker });
 	});

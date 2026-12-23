@@ -34,12 +34,14 @@ async function run(options: {
 	const trashFile = options.trash ?? jest.fn().mockResolvedValue(true);
 	const { app } = createMockApp({ fileManager: { trashFile } });
 	const file = createFile('Recordings/take.webm');
+
 	const result = await cleanUpRecording(
 		app,
 		file,
 		resolveAudioDspConfig(DEFAULT_SETTINGS),
 		options,
 	);
+
 	return { result, trashFile, file };
 }
 

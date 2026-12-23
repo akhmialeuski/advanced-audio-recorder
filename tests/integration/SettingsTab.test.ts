@@ -2886,6 +2886,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			...DEFAULT_SETTINGS.selectedProfileIds,
 			dictionary: 'a',
 		};
+
 		saveSettings = jest.fn().mockResolvedValue(undefined);
 		tab = new AudioRecorderSettingTab(
 			new App(),
@@ -4043,6 +4044,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 	} {
 		const settings = { ...defaultSettings(), ...fields };
 		const saveSettings = jest.fn().mockResolvedValue(undefined);
+
 		const tab = new AudioRecorderSettingTab(
 			new App(),
 			partial<AudioRecorderPluginInterface>({
@@ -4054,6 +4056,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 				},
 			}),
 		);
+
 		tab.getSettingDefinitions();
 		const update = jest.spyOn(tab, 'update');
 		return { tab, settings, saveSettings, update };
