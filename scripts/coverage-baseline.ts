@@ -82,10 +82,12 @@ export function shapeRun(
 	if (!total) {
 		throw new Error('The coverage summary has no total.');
 	}
+
 	const entries = Object.entries(files).map(
 		([absolute, entry]) => [toKey(absolute), percentages(entry)] as const,
 	);
 	entries.sort(([a], [b]) => (a < b ? -1 : 1));
+
 	return {
 		coverage: {
 			total: percentages(total),
@@ -113,12 +115,14 @@ function shortfalls(baseline: Baseline, run: Baseline): string[] {
 			return after ? drops(file, before, after) : [];
 		},
 	);
+
 	const sizes = (['tests', 'suites'] as const)
 		.filter((size) => run.suite[size] < baseline.suite[size])
 		.map(
 			(size) =>
 				`number of ${size}: ${String(run.suite[size])} < baseline ${String(baseline.suite[size])}`,
 		);
+
 	return [
 		...drops('total', baseline.coverage.total, run.coverage.total),
 		...files,
@@ -140,6 +144,7 @@ export function compareWithBaseline(
 ): Comparison {
 	const present = new Set(sources);
 	const recorded = baseline.coverage.files;
+
 	return {
 		regressions: shortfalls(baseline, run),
 		mismatches: [

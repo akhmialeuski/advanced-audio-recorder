@@ -89,6 +89,7 @@ function vaultWithATranscribedRecording(): { app: App; audio: TFile } {
 	if (!audio || !note) {
 		throw new Error('the vault did not seed');
 	}
+
 	// The embed is what scopes the rewrite to this recording's own lines,
 	// so a note holding two transcripts only has one of them renamed.
 	seedFileCaches(app, (file) =>
@@ -106,8 +107,10 @@ function vaultWithATranscribedRecording(): { app: App; audio: TFile } {
 				}
 			: null,
 	);
+
 	mock.metadataCache.getFirstLinkpathDest.mockReturnValue(audio);
 	mock.workspace.seedActiveFile(audio);
+
 	return { app, audio };
 }
 
