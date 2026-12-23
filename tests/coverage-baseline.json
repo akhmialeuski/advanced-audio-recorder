@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.45,
+			"statements": 99.46,
 			"branches": 97.16,
-			"functions": 99.58,
-			"lines": 99.45
+			"functions": 99.6,
+			"lines": 99.46
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -278,10 +278,10 @@
 				"lines": 100
 			},
 			"src/chapters/transcriptSources.ts": {
-				"statements": 91.44,
+				"statements": 92.85,
 				"branches": 84.95,
-				"functions": 95.65,
-				"lines": 91.8
+				"functions": 100,
+				"lines": 92.69
 			},
 			"src/cleanup/AudioProcessingModal.ts": {
 				"statements": 100,
@@ -2369,8 +2369,8 @@
 	},
 	"suite": {
 		"suites": 449,
-		"tests": 10695,
-		"passed": 10695,
+		"tests": 10698,
+		"passed": 10698,
 		"failed": 0,
 		"todo": 0
 	}
