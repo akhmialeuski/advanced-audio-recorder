@@ -4,6 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
+import { deferred } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
@@ -991,29 +992,36 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			]);
 		});
 
-		// The merge looks for the default microphone, which waits on a prompt
-		// for as long as the user leaves it open.
-		it('are not overwritten by text typed while they are being read', async () => {
-			const { plugin, loadData, saveData } = createPlugin([
-				{ filePrefix: 'before', saveFolder: 'Old' },
-			]);
-			await onloadWithTimers(plugin);
+		/**
+		 * A loaded plugin whose reload is still reading data.json, as it is
+		 * while the merge waits on a microphone prompt.
+		 */
+		const createReloadingSut = async (): Promise<
+			PluginHarness & {
+				reload: Promise<void>;
+				arrived: ReturnType<typeof deferred<unknown>>;
+			}
+		> => {
+			const harness = createPlugin([{ saveFolder: 'Old' }]);
+			await onloadWithTimers(harness.plugin);
 			await jest.advanceTimersByTimeAsync(0);
-			saveData.mockClear();
+			harness.saveData.mockClear();
 
-			let deliver: (data: unknown) => void = () => undefined;
-			loadData.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
-						deliver = resolve;
-					}),
-			);
-			const reload = plugin.onExternalSettingsChange();
+			const arrived = deferred<unknown>();
+			harness.loadData.mockReturnValueOnce(arrived.promise);
+			const reload = harness.plugin.onExternalSettingsChange();
+
+			return { ...harness, reload, arrived };
+		};
+
+		it('are not overwritten by text typed while they are being read', async () => {
+			const { plugin, saveData, reload, arrived } =
+				await createReloadingSut();
 
 			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 			const whileReading = saveData.mock.calls.length;
-			deliver({ filePrefix: 'synced', saveFolder: 'New' });
+			arrived.resolve({ filePrefix: 'synced', saveFolder: 'New' });
 			await reload;
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 
@@ -1026,23 +1034,13 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		});
 
 		it('are not overwritten when the plugin is unloaded while they are read', async () => {
-			const { plugin, loadData, saveData } = createPlugin([{}]);
-			await onloadWithTimers(plugin);
-			await jest.advanceTimersByTimeAsync(0);
-			saveData.mockClear();
-			let deliver: (data: unknown) => void = () => undefined;
-			loadData.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
-						deliver = resolve;
-					}),
-			);
+			const { plugin, saveData, reload, arrived } =
+				await createReloadingSut();
 
-			const reload = plugin.onExternalSettingsChange();
 			const save = plugin.saveSettings();
 			await jest.advanceTimersByTimeAsync(0);
 			plugin.onunload();
-			deliver({ saveFolder: 'New' });
+			arrived.resolve({ saveFolder: 'New' });
 			await Promise.all([reload, save]);
 
 			expect(saveData).not.toHaveBeenCalled();
@@ -1135,21 +1133,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			expect(failures()).toHaveLength(2);
 		});
 
-		it('is shown when Obsidian swallowed the failure', async () => {
-			jest.spyOn(console, 'error').mockImplementation(() => undefined);
-			const harness = createPlugin([{}]);
-			await onloadWithTimers(harness.plugin);
-			await jest.advanceTimersByTimeAsync(0);
-			fillDisk(harness);
-
-			await harness.plugin.saveSettingsInBackground();
-
-			expect(noticeMessages()).toContainEqual(
-				expect.stringContaining('could not be saved'),
-			);
-		});
-
-		it('gives its reason in one sentence', async () => {
+		it('is shown in whole sentences when Obsidian swallowed the failure', async () => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
 			const harness = createPlugin([{}]);
 			await onloadWithTimers(harness.plugin);

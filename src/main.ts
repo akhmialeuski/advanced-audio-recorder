@@ -886,12 +886,12 @@ export default class AudioRecorderPlugin extends Plugin {
 		// or redrawn, so the save carries its text and the tab shows it.
 		await this.profileNotes.reconcile();
 
-		const typed = this.settingTab?.pendingTextEdits() ?? [];
+		const typedTextSaved = this.settingTab?.startTextSave();
 		try {
 			const written = await this.settingsFile.write();
 			if (written) {
 				this.backgroundSave.saved();
-				this.settingTab?.forgetTextEdits(typed);
+				typedTextSaved?.();
 			}
 
 			// A write refused because the plugin was unloaded while it waited

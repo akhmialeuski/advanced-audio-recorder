@@ -198,9 +198,6 @@ function checkedTemplate(
 		: null;
 }
 
-/** Text typed into a field: the field's name, and how to write it again. */
-export type TextEdit = readonly [field: string, write: () => void];
-
 /**
  * Settings tab for the Audio Recorder plugin.
  */
@@ -253,9 +250,10 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
-	 * Text typed and not on disk yet, by field. Settings that arrive from
-	 * outside replace the object the text was typed into, and with it the text.
-	 * A save that failed leaves it here.
+	 * Text typed and not on disk yet, by field: how to write it into the live
+	 * settings again. Settings that arrive from outside replace the object the
+	 * text was typed into, and with it the text. A save that failed leaves it
+	 * here.
 	 */
 	private readonly unsavedText = new Map<string, () => void>();
 
@@ -905,22 +903,22 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		}
 	}
 
-	/** The text not on disk yet, for a save that is about to write it. */
-	pendingTextEdits(): readonly TextEdit[] {
-		return [...this.unsavedText];
-	}
-
 	/**
-	 * Drops text that reached the disk. A field typed into since then holds
-	 * another edit, which stays.
-	 * @param saved - The text that was pending when the save started
+	 * Takes note of the text a save is about to write. The text counts as
+	 * unsaved until the save says that it reached the disk, and a field typed
+	 * into meanwhile holds another edit, which stays unsaved.
+	 * @returns To be called once the text is on disk
 	 */
-	forgetTextEdits(saved: readonly TextEdit[]): void {
-		for (const [field, write] of saved) {
-			if (this.unsavedText.get(field) === write) {
-				this.unsavedText.delete(field);
+	startTextSave(): () => void {
+		const saving = [...this.unsavedText];
+
+		return () => {
+			for (const [field, write] of saving) {
+				if (this.unsavedText.get(field) === write) {
+					this.unsavedText.delete(field);
+				}
 			}
-		}
+		};
 	}
 
 	/**
@@ -928,7 +926,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * after the usual pause. Called once a load replaced them.
 	 */
 	restoreTextEdits(): void {
-		const edits = this.pendingTextEdits();
+		const edits = [...this.unsavedText];
 		for (const [field, write] of edits) {
 			write();
 			// Writing registers the text as a new edit. It is the same one, and

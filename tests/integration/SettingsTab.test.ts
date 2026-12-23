@@ -4260,9 +4260,9 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 	it('stays unsaved when it was typed during an earlier save', async () => {
 		const tab = createSut(defaultSettings());
 		await tab.setControlValue('filePrefix', 'first');
-		const saved = tab.pendingTextEdits();
+		const textSaved = tab.startTextSave();
 		await tab.setControlValue('filePrefix', 'second');
-		tab.forgetTextEdits(saved);
+		textSaved();
 		const arrived = defaultSettings();
 
 		tab.plugin.settings = arrived;
@@ -4274,7 +4274,7 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 	it('is not written again once it is on disk', async () => {
 		const tab = createSut(defaultSettings());
 		await tab.setControlValue('filePrefix', 'typed');
-		tab.forgetTextEdits(tab.pendingTextEdits());
+		tab.startTextSave()();
 		const arrived = { ...defaultSettings(), filePrefix: 'synced' };
 
 		tab.plugin.settings = arrived;
@@ -4288,12 +4288,13 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 	it('counts as saved when the save was asked for before they arrived', async () => {
 		const tab = createSut(defaultSettings());
 		await tab.setControlValue('filePrefix', 'typed');
-		const saving = tab.pendingTextEdits();
+		const textSaved = tab.startTextSave();
 
 		tab.plugin.settings = defaultSettings();
 		tab.restoreTextEdits();
-		tab.forgetTextEdits(saving);
+		textSaved();
+		tab.hide();
 
-		expect(tab.pendingTextEdits()).toEqual([]);
+		expect(tab.plugin.saveSettingsInBackground).not.toHaveBeenCalled();
 	});
 });
