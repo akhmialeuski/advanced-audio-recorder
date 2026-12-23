@@ -763,6 +763,7 @@ export class TranscriptionService {
 		// them, so the mode can never lose a completed (and paid) transcription.
 		let working = stitched;
 		let missingParts = failedParts;
+
 		if (advancedRequested) {
 			const outcome = await new AdvancedTwoPassRunner({
 				settings,
@@ -1027,6 +1028,7 @@ export class TranscriptionService {
 
 		options.onProgress?.(0, 'Preparing audio...');
 		const fileName = `${DICTATION_FILE_STEM}.${audio.extension}`;
+
 		const prepared = await this.prepareParts(
 			audio.bytes,
 			fileName,
@@ -1035,6 +1037,7 @@ export class TranscriptionService {
 			provider,
 			false,
 		);
+
 		throwIfRunCancelled(token);
 
 		// The rewrite rides in the transcription request when the engine can
@@ -1056,6 +1059,7 @@ export class TranscriptionService {
 			sentSeconds: sentSeconds(prepared.payloads),
 			settings,
 		});
+
 		const ledger = this.openLedger(
 			settings,
 			provider,
@@ -1098,6 +1102,7 @@ export class TranscriptionService {
 		// is what sizes its estimate. A dictation that heard nothing has
 		// nothing to rewrite and is not sent.
 		const lastSegment = transcript.segments.at(-1);
+
 		const text = rewriteInRequest
 			? // Several texts only when a truncated answer was retried in
 				// pieces, each rewritten on its own, kept in timeline order.
@@ -1112,6 +1117,7 @@ export class TranscriptionService {
 						onProgress: options.onProgress,
 					})
 				: heard;
+
 		options.onProgress?.(1, 'Done');
 		return {
 			text,
@@ -1534,6 +1540,7 @@ export class TranscriptionService {
 		// flight the one that started last says nothing about how far the
 		// pass has got.
 		let done = 0;
+
 		const pass: PassRun = {
 			options: passOptions,
 			results: passResults,
@@ -1541,6 +1548,7 @@ export class TranscriptionService {
 			verb,
 			progress: () => progressBase + (done / partCount) * progressSpan,
 		};
+
 		await runBounded(
 			partCount,
 			provider.capabilities.maxParallelRequests,
@@ -1560,6 +1568,7 @@ export class TranscriptionService {
 				context.onCost?.(context.runCost());
 			},
 		);
+
 		// Parts answered out of order go back in timeline order, and parts
 		// sent with the end of the one before them are joined on it: their
 		// speakers renamed to match and the shared stretch kept once.

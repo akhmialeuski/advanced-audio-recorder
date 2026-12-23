@@ -13,6 +13,7 @@ import { Notice } from 'obsidian';
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { ACCOUNTS, type AccountId } from '../providers/providers';
+import { isJson } from '../utils/json';
 import { delay } from '../utils/TimeUtils';
 import {
 	ApiKeyMigration,
@@ -198,13 +199,9 @@ export class SettingsFile {
 	private async recreateDataFile(): Promise<boolean> {
 		new Notice('Settings were restored from the backup file.');
 
-		const recreated = await this.tryWriteLoadedSettings(
+		return this.tryWriteLoadedSettings(
 			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
 		);
-		if (!recreated) {
-			await this.removeUnreadableDataFile();
-		}
-		return recreated;
 	}
 
 	/**
@@ -312,6 +309,7 @@ export class SettingsFile {
 
 		const stored = await this.tryLoadData();
 		if (JSON.stringify(stored) !== written) {
+			await this.removeCutOffDataFile();
 			throw new Error(
 				'data.json does not hold the settings written to it',
 			);
@@ -319,20 +317,21 @@ export class SettingsFile {
 	}
 
 	/**
-	 * Removes what a refused write left of a data.json that was missing before
-	 * it. The next load takes a data.json that exists and cannot be read for a
-	 * locked one, and blocks saving instead of restoring the backup again. A
-	 * file that reads is somebody else's, such as sync's, and stays.
+	 * Removes a data.json that a failed write cut off. The next load takes a
+	 * data.json that exists and cannot be read for a locked one, and blocks
+	 * saving instead of restoring the backup. Only text that was read and is no
+	 * JSON is removed, and only while the backup is whole: a locked file, and
+	 * one that somebody else wrote meanwhile, such as sync, stay.
 	 */
-	private async removeUnreadableDataFile(): Promise<void> {
+	private async removeCutOffDataFile(): Promise<void> {
 		const path = this.deps.resolvePath(SETTINGS_DATA_FILE);
-		if (!path || (await this.tryLoadData())) {
+		if (!path || !(await this.readSettingsBackup())) {
 			return;
 		}
 
 		const { adapter } = this.deps.app.vault;
 		try {
-			if (await adapter.exists(path)) {
+			if (!isJson(await adapter.read(path))) {
 				await adapter.remove(path);
 			}
 		} catch (error) {

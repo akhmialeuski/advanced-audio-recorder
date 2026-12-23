@@ -4144,6 +4144,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 	} {
 		const settings = { ...defaultSettings(), ...fields };
 		const saveSettings = jest.fn().mockResolvedValue(undefined);
+
 		const tab = new AudioRecorderSettingTab(
 			new App(),
 			partial<AudioRecorderPluginInterface>({
