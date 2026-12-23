@@ -155,25 +155,50 @@ describe('joinSeams', () => {
 		]);
 	});
 
-	it('gives a new number to a speaker whose label a matched speaker took', () => {
+	it.each([
+		{ engine: 'Gemini', prefix: 'Speaker ' },
+		{ engine: 'Voxtral', prefix: 'speaker_' },
+	])(
+		'gives a new number to a speaker whose $engine label a matched speaker took',
+		({ prefix }) => {
+			const joined = joinSeams([
+				part(0, [
+					[10, 20, `${prefix}1`, 'One.'],
+					[30, 40, `${prefix}2`, 'Two.'],
+					[50, 60, `${prefix}3`, 'Three.'],
+					[575, 598, `${prefix}1`, 'Still one.'],
+				]),
+				part(1, [
+					[575, 598, `${prefix}2`, 'Still one.'],
+					[610, 620, `${prefix}1`, 'Somebody.'],
+					[630, 640, `${prefix}3`, 'Three again.'],
+				]),
+			]);
+
+			expect(spoken(joined).slice(-3)).toEqual([
+				`${prefix}1: Still one.`,
+				`${prefix}4: Somebody.`,
+				`${prefix}3: Three again.`,
+			]);
+		},
+	);
+
+	it('numbers a speaker whose name a matched speaker took', () => {
 		const joined = joinSeams([
 			part(0, [
-				[10, 20, 'Speaker 1', 'One.'],
-				[30, 40, 'Speaker 2', 'Two.'],
-				[50, 60, 'Speaker 3', 'Three.'],
-				[575, 598, 'Speaker 1', 'Still one.'],
+				[10, 20, 'Ben', 'Two.'],
+				[30, 40, 'Cara', 'Three.'],
+				[575, 598, 'Anna', 'One.'],
 			]),
 			part(1, [
-				[575, 598, 'Speaker 2', 'Still one.'],
-				[610, 620, 'Speaker 1', 'Somebody.'],
-				[630, 640, 'Speaker 3', 'Three again.'],
+				[575, 598, 'Ben', 'One.'],
+				[610, 620, 'Anna', 'Somebody.'],
 			]),
 		]);
 
-		expect(spoken(joined).slice(-3)).toEqual([
-			'Speaker 1: Still one.',
-			'Speaker 4: Somebody.',
-			'Speaker 3: Three again.',
+		expect(spoken(joined).slice(-2)).toEqual([
+			'Anna: One.',
+			'Speaker 1: Somebody.',
 		]);
 	});
 
