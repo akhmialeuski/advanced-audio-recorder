@@ -56,7 +56,7 @@ import type {
 	TranscribeOptions,
 	TranscriptionProvider,
 } from './providers/TranscriptionProvider';
-import { TranscriptTruncatedError } from './transcriptionErrors';
+import { billedUsageOf, TranscriptTruncatedError } from './transcriptionErrors';
 import { formatTimecode } from '../utils/TimeUtils';
 import {
 	buildTranscript,
@@ -1340,6 +1340,7 @@ export class TranscriptionService {
 			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 			'Rewriting with LLM...',
 		);
+
 		try {
 			const vendorId = jobVendorId(settings, LlmJobId.QuickNote);
 			const output = await runLlmStep({
@@ -1357,6 +1358,7 @@ export class TranscriptionService {
 				costSink: this.costSink,
 				signal: run.token.signal,
 			});
+
 			return output.trim() || text;
 		} catch (error) {
 			this.rethrowIfCancelled(error, run.token);
@@ -1938,16 +1940,11 @@ export class TranscriptionService {
 					// kept rather than lost with the part. That includes an
 					// answer cut off at the output limit: splitting the part
 					// would send it twice more for an answer already in hand,
-					// so only the cut-off request's usage is counted. The first
+					// so only the failed request's usage is counted. The first
 					// answer's usage is already counted with the discarded
 					// requests, so it is not carried again.
 					this.rethrowIfCancelled(error, token);
-					if (
-						error instanceof TranscriptTruncatedError &&
-						error.usage
-					) {
-						discardedUsage.push(error.usage);
-					}
+					discardedUsage.push(...billedUsageOf(error));
 					retryFailure = errorMessage(error);
 					chunkResult = {
 						segments: rejected.segments,
@@ -1994,6 +1991,12 @@ export class TranscriptionService {
 			// of the in-flight request surfaces as a transport error, so map
 			// it back to the cancellation the user asked for.
 			this.rethrowIfCancelled(error, token);
+
+			// An answer cut short, refused or broken off was billed, so its
+			// reported usage is counted before it is discarded; otherwise the
+			// run total omits every such request.
+			discardedUsage.push(...billedUsageOf(error));
+
 			// The part overran the provider's output token budget. Retrying it as
 			// smaller pieces keeps each piece's output under the cap, so a dense
 			// stretch is recovered rather than discarded. Each retry is a real
@@ -2001,12 +2004,6 @@ export class TranscriptionService {
 			// the recursion is bounded only by the MIN_SUBDIVIDE_SECONDS floor, so
 			// a consistently dense part can fan out into several extra requests.
 			if (error instanceof TranscriptTruncatedError) {
-				// The truncated request was already billed, so account its
-				// reported usage before discarding the transcript and retrying;
-				// otherwise the run total omits every truncated ancestor.
-				if (error.usage) {
-					discardedUsage.push(error.usage);
-				}
 				const halves = prepared.subdivide?.() ?? [];
 				if (halves.length > 0) {
 					console.debug(

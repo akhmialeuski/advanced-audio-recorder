@@ -108,6 +108,7 @@ export async function runLlmStep(request: LlmStepRequest): Promise<string> {
 	// A run cancelled between two calls must not pay for the next one, so the
 	// spend is refused before it starts rather than aborted mid-flight.
 	request.signal?.throwIfAborted();
+
 	let completion: LlmCompletion;
 	try {
 		completion = await request.llm.complete(
@@ -126,6 +127,7 @@ export async function runLlmStep(request: LlmStepRequest): Promise<string> {
 		}
 		throw error;
 	}
+
 	recordCall(request, completion.usage);
 	return completion.text;
 }
