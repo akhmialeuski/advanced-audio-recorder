@@ -147,6 +147,9 @@ export class TranscriptionQueue {
 	/** Whether the disk state has been read yet. */
 	private loaded = false;
 
+	/** Whether the plugin let go of the file, for whoever loads next. */
+	private closed = false;
+
 	/** The read in flight, so callers arriving during it share that one read. */
 	private loading: Promise<void> | null = null;
 
@@ -408,7 +411,17 @@ export class TranscriptionQueue {
 	}
 
 	/**
-	 * Writes any pending change now, for plugin unload.
+	 * Writes the queue a last time, for plugin unload, and writes nothing
+	 * after it. A queue dialog left open can still change this queue, and by
+	 * then another instance of the plugin may own the file.
+	 */
+	async close(): Promise<void> {
+		this.closed = true;
+		await this.flush();
+	}
+
+	/**
+	 * Writes any pending change now.
 	 *
 	 * The debounce is cancelled rather than waited out. This call is the write
 	 * that timer was going to make, and unload has no half-second to spare:
@@ -441,19 +454,24 @@ export class TranscriptionQueue {
 
 	/**
 	 * Queues one coalesced write (see {@link TranscriptionQueue.writeSoon}),
-	 * unless the queue is memory-only and there is nowhere to write it.
+	 * unless the queue is memory-only and there is nowhere to write it, or it
+	 * was closed.
 	 */
 	private scheduleWrite(): void {
-		if (!this.queuePath) {
+		if (!this.queuePath || this.closed) {
 			return;
 		}
 		this.changes += 1;
 		this.writeSoon();
 	}
 
-	/** Writes the queue, warning rather than throwing on failure. */
+	/**
+	 * Writes the queue, warning rather than throwing on failure. A queue the
+	 * disk has not answered for yet is empty in memory only, so writing it
+	 * would erase what a previous session left.
+	 */
 	private async write(): Promise<void> {
-		if (!this.queuePath) {
+		if (!this.queuePath || !this.loaded) {
 			return;
 		}
 		const upTo = this.changes;
