@@ -4,7 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
-import { drainPromises } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { at, defined } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
@@ -27,6 +27,7 @@ import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { ReleaseNotesModal } from 'src/ui/ReleaseNotesModal';
 import { ActionTargetModal } from 'src/ui/ActionTargetModal';
 import { makePlaybackState } from '../helpers/playbackHarness';
+import { createDataFile } from '../helpers/pluginHarness';
 import { COMMAND_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { RecordingManager } from 'src/recording/RecordingManager';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
@@ -248,11 +249,10 @@ function createPlugin(
 		partial<PluginManifest>({ ...MANIFEST, version }),
 	);
 
-	const loadData = jest.fn();
+	const { loadData, saveData } = createDataFile(undefined);
 	for (const result of loadDataResults) {
 		loadData.mockResolvedValueOnce(result);
 	}
-	const saveData = jest.fn().mockResolvedValue(undefined);
 	(plugin as unknown as Record<string, unknown>).loadData = loadData;
 	(plugin as unknown as Record<string, unknown>).saveData = saveData;
 
@@ -324,19 +324,47 @@ function settingsTabOf(plugin: AudioRecorderPlugin): AudioRecorderSettingTab {
 	return tab;
 }
 
+/**
+ * How many times data.json was read before anything was written to it, which
+ * leaves out the reading back that proves a write.
+ * @param harness - The plugin's persistence spies
+ */
+function readsBeforeWriting({
+	loadData,
+	saveData,
+}: Pick<PluginHarness, 'loadData' | 'saveData'>): number {
+	const firstWrite = saveData.mock.invocationCallOrder[0] ?? Infinity;
+	return loadData.mock.invocationCallOrder.filter(
+		(order) => order < firstWrite,
+	).length;
+}
+
+/**
+ * Obsidian's own answer to a full disk: the file is truncated and the promise
+ * of the write resolves all the same.
+ * @param harness - The plugin's persistence spies
+ */
+function fillDisk({ loadData, saveData }: PluginHarness): void {
+	saveData.mockImplementation(() => {
+		loadData.mockResolvedValue(undefined);
+		return Promise.resolve();
+	});
+}
+
 describe('AudioRecorderPlugin settings persistence', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
 	});
 
 	it('merges stored settings with defaults and writes a backup', async () => {
-		const { plugin, adapterWrite, loadData } = createPlugin([
+		const harness = createPlugin([
 			{ filePrefix: 'meeting', sampleRate: 22050 },
 		]);
+		const { plugin, adapterWrite } = harness;
 
 		await onloadWithTimers(plugin);
 
-		expect(loadData).toHaveBeenCalledTimes(1);
+		expect(readsBeforeWriting(harness)).toBe(1);
 		expect(plugin.settings.filePrefix).toBe('meeting');
 		expect(plugin.settings.sampleRate).toBe(22050);
 		expect(plugin.settings.recordingFormat).toBe(
@@ -420,15 +448,14 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		// non-ENOENT code, so loadData() returns undefined instead of
 		// null. The file's absence must still enable saving, otherwise
 		// data.json can never be created.
-		const { plugin, loadData, saveData, adapterExists } = createPlugin([
-			undefined,
-		]);
+		const harness = createPlugin([undefined]);
+		const { plugin, saveData, adapterExists } = harness;
 
 		await onloadWithTimers(plugin);
 
 		expect(adapterExists).toHaveBeenCalledWith(DATA_PATH);
 		// No retry for a file that does not exist
-		expect(loadData).toHaveBeenCalledTimes(1);
+		expect(readsBeforeWriting(harness)).toBe(1);
 		expect(plugin.settings.filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
 
 		expect(await writesDrivenBySave(plugin, saveData)).toBe(1);
@@ -486,6 +513,123 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		);
 	});
 
+	describe('on a disk that Obsidian finds full without saying so', () => {
+		/** A plugin whose data.json is missing while the backup is whole. */
+		function createRestoring(): PluginHarness {
+			const harness = createPlugin([null]);
+			harness.adapterRead.mockResolvedValue(
+				JSON.stringify({ filePrefix: 'from-backup' }),
+			);
+			harness.adapterExists.mockImplementation((path: string) =>
+				Promise.resolve(
+					path === BACKUP_PATH ||
+						harness.saveData.mock.calls.length > 0,
+				),
+			);
+			jest.spyOn(console, 'warn').mockImplementation();
+			return harness;
+		}
+
+		it('leaves the backup it restored from as it is', async () => {
+			const harness = createRestoring();
+			fillDisk(harness);
+
+			await harness.plugin.loadSettings();
+
+			expect(harness.plugin.settings.filePrefix).toBe('from-backup');
+			expect(harness.adapterWrite).not.toHaveBeenCalled();
+		});
+
+		it('removes the unfinished data.json, so the next load restores again', async () => {
+			const harness = createRestoring();
+			const remove = jest
+				.spyOn(harness.plugin.app.vault.adapter, 'remove')
+				.mockResolvedValue(undefined);
+			fillDisk(harness);
+
+			await harness.plugin.loadSettings();
+
+			expect(remove).toHaveBeenCalledWith(DATA_PATH);
+		});
+
+		it('keeps a data.json that somebody else wrote meanwhile', async () => {
+			const harness = createRestoring();
+			const remove = jest.spyOn(
+				harness.plugin.app.vault.adapter,
+				'remove',
+			);
+			harness.saveData.mockImplementation(() => {
+				harness.loadData.mockResolvedValue({ filePrefix: 'synced' });
+				return Promise.resolve();
+			});
+
+			await harness.plugin.loadSettings();
+
+			expect(remove).not.toHaveBeenCalled();
+		});
+
+		it('still loads when the unfinished data.json cannot be removed', async () => {
+			const harness = createRestoring();
+			const refused = new Error('EROFS');
+			jest.spyOn(
+				harness.plugin.app.vault.adapter,
+				'remove',
+			).mockRejectedValue(refused);
+			fillDisk(harness);
+
+			await harness.plugin.loadSettings();
+
+			expect(harness.plugin.settings.filePrefix).toBe('from-backup');
+			expect(console.warn).toHaveBeenCalledWith(
+				expect.stringContaining('could not be removed'),
+				refused,
+			);
+		});
+
+		it('fails a save and leaves the last good backup alone', async () => {
+			const harness = createPlugin([{ filePrefix: 'stored' }]);
+			await onloadWithTimers(harness.plugin);
+			harness.adapterWrite.mockClear();
+			fillDisk(harness);
+			harness.plugin.settings.filePrefix = 'changed';
+
+			await expect(harness.plugin.saveSettings()).rejects.toThrow(
+				'does not hold the settings',
+			);
+
+			expect(harness.adapterWrite).not.toHaveBeenCalled();
+			// The session runs on the change even though the disk refused it.
+			const manager = at(jest.mocked(RecordingManager).mock.results, 0)
+				.value as { updateSettings: jest.Mock };
+			expect(manager.updateSettings).toHaveBeenCalledWith(
+				harness.plugin.settings,
+			);
+		});
+	});
+
+	it('takes neither of two saves made at once for a failed one', async () => {
+		const { plugin, saveData } = createPlugin([null]);
+		await onloadWithTimers(plugin);
+		const persist = saveData.getMockImplementation() as (
+			data: unknown,
+		) => Promise<void>;
+		const writing = deferred<void>();
+		saveData.mockImplementationOnce((data: unknown) => {
+			writing.resolve();
+			return persist(data);
+		});
+
+		plugin.settings.filePrefix = 'first';
+		const first = plugin.saveSettings();
+		await writing.promise;
+		plugin.settings.filePrefix = 'second';
+		await Promise.all([first, plugin.saveSettings()]);
+
+		expect(saveData).toHaveBeenLastCalledWith(
+			expect.objectContaining({ filePrefix: 'second' }),
+		);
+	});
+
 	it('blocks saving when data.json is missing and the backup cannot be read', async () => {
 		// With data.json missing, the backup is the only remaining
 		// copy of the settings: a transient read failure must block
@@ -509,15 +653,13 @@ describe('AudioRecorderPlugin settings persistence', () => {
 	});
 
 	it('retries a failed read once and uses the second result', async () => {
-		const { plugin, loadData, saveData, adapterExists } = createPlugin([
-			undefined,
-			{ filePrefix: 'recovered' },
-		]);
+		const harness = createPlugin([undefined, { filePrefix: 'recovered' }]);
+		const { plugin, saveData, adapterExists } = harness;
 		adapterExists.mockResolvedValue(true);
 
 		await onloadWithTimers(plugin);
 
-		expect(loadData).toHaveBeenCalledTimes(2);
+		expect(readsBeforeWriting(harness)).toBe(2);
 		expect(plugin.settings.filePrefix).toBe('recovered');
 
 		expect(await writesDrivenBySave(plugin, saveData)).toBe(1);
@@ -624,8 +766,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			}),
 		);
 		const store = plugin as unknown as Record<string, unknown>;
-		store.loadData = jest.fn().mockResolvedValue(undefined);
-		store.saveData = jest.fn().mockResolvedValue(undefined);
+		Object.assign(store, createDataFile(undefined));
 		const adapterWrite = jest.fn().mockResolvedValue(undefined);
 		const adapterExists = jest.fn().mockResolvedValue(false);
 		plugin.app.vault.adapter.write = adapterWrite;
@@ -717,7 +858,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		// undocumented internal behavior; a rejection must degrade to
 		// the failed-read path instead of breaking onload
 		const { plugin, loadData, saveData } = createPlugin([]);
-		loadData.mockRejectedValue(new Error('read failure'));
+		loadData.mockRejectedValueOnce(new Error('read failure'));
 
 		await onloadWithTimers(plugin);
 
@@ -767,17 +908,14 @@ describe('AudioRecorderPlugin settings persistence', () => {
 	});
 
 	it('reloads settings on external settings change', async () => {
-		const { plugin, loadData } = createPlugin([
-			{ filePrefix: 'before' },
-			{ filePrefix: 'after-sync' },
-		]);
+		const { plugin, loadData } = createPlugin([{ filePrefix: 'before' }]);
 
 		await onloadWithTimers(plugin);
+		loadData.mockResolvedValueOnce({ filePrefix: 'after-sync' });
 		expect(plugin.settings.filePrefix).toBe('before');
 
 		await plugin.onExternalSettingsChange();
 
-		expect(loadData).toHaveBeenCalledTimes(2);
 		expect(plugin.settings.filePrefix).toBe('after-sync');
 	});
 
@@ -809,10 +947,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		])(
 			'reach the recorder and the open players after $name',
 			async ({ change }) => {
-				const { plugin } = createPlugin([
-					{ filePrefix: 'before' },
-					{ filePrefix: 'after' },
-				]);
+				const { plugin } = createPlugin([{ filePrefix: 'before' }]);
 				await onloadWithTimers(plugin);
 				await jest.advanceTimersByTimeAsync(0);
 				const refresh = built(
@@ -832,9 +967,10 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		);
 
 		it('redraw the settings tab when they arrived from outside', async () => {
-			const { plugin } = createPlugin([{}, { filePrefix: 'after' }]);
+			const { plugin, loadData } = createPlugin([{}]);
 			await onloadWithTimers(plugin);
 			const { update } = tabOf(plugin);
+			loadData.mockResolvedValueOnce({ filePrefix: 'after' });
 
 			await plugin.onExternalSettingsChange();
 
@@ -852,13 +988,16 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		});
 
 		it('keep text typed into the tab before they arrived', async () => {
-			const { plugin, saveData } = createPlugin([
+			const { plugin, loadData, saveData } = createPlugin([
 				{ filePrefix: 'before' },
-				{ filePrefix: 'synced', saveFolder: 'Synced' },
 			]);
 			await onloadWithTimers(plugin);
 			await jest.advanceTimersByTimeAsync(0);
 			saveData.mockClear();
+			loadData.mockResolvedValueOnce({
+				filePrefix: 'synced',
+				saveFolder: 'Synced',
+			});
 
 			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
 			await plugin.onExternalSettingsChange();
@@ -898,12 +1037,11 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		});
 
 		it('redraw the tab only once the text field in use is left', async () => {
-			const { plugin } = createPlugin([
-				{},
-				{ filePrefix: 'after' },
-				{ filePrefix: 'later' },
-			]);
+			const { plugin, loadData } = createPlugin([{}]);
 			await onloadWithTimers(plugin);
+			loadData
+				.mockResolvedValueOnce({ filePrefix: 'after' })
+				.mockResolvedValueOnce({ filePrefix: 'later' });
 			const { update } = tabOf(plugin);
 			const field = document.createElement('textarea');
 			document.body.appendChild(field);
@@ -928,13 +1066,17 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			PluginHarness & {
 				tab: AudioRecorderSettingTab;
 				failures: () => string[];
+				/** Lets one save through, to be read back afterwards. */
+				acceptOnce: () => void;
 			}
 		> => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
 			const harness = createPlugin([{}]);
 			await onloadWithTimers(harness.plugin);
 			await jest.advanceTimersByTimeAsync(0);
-			harness.saveData.mockRejectedValue(new Error('ENOSPC'));
+			const { saveData } = harness;
+			const accept = saveData.getMockImplementation();
+			saveData.mockRejectedValue(new Error('ENOSPC'));
 			const tab = settingsTabOf(harness.plugin);
 			return {
 				...harness,
@@ -943,6 +1085,9 @@ describe('AudioRecorderPlugin settings persistence', () => {
 					noticeMessages().filter((message) =>
 						message.includes('ENOSPC'),
 					),
+				acceptOnce: () => {
+					saveData.mockImplementationOnce(accept);
+				},
 			};
 		};
 
@@ -959,15 +1104,29 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		});
 
 		it('is shown again after a save somebody waited for went through', async () => {
-			const { plugin, tab, saveData, failures } =
+			const { plugin, tab, acceptOnce, failures } =
 				await createRefusedSut();
 			await tab.setControlValue('debug', true);
-			saveData.mockResolvedValueOnce(undefined);
+			acceptOnce();
 			await plugin.saveSettings();
 
 			await tab.setControlValue('debug', false);
 
 			expect(failures()).toHaveLength(2);
+		});
+
+		it('is shown when Obsidian swallowed the failure', async () => {
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+			const harness = createPlugin([{}]);
+			await onloadWithTimers(harness.plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			fillDisk(harness);
+
+			await harness.plugin.saveSettingsInBackground();
+
+			expect(noticeMessages()).toContainEqual(
+				expect.stringContaining('could not be saved'),
+			);
 		});
 
 		it('is left to a caller that waits for it', async () => {
@@ -1121,7 +1280,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		expect(saveData).not.toHaveBeenCalled();
 
 		// The file becomes readable again (lock released)
-		loadData.mockResolvedValue({ filePrefix: 'recovered' });
+		loadData.mockResolvedValueOnce({ filePrefix: 'recovered' });
 		await plugin.onExternalSettingsChange();
 
 		expect(plugin.settings.filePrefix).toBe('recovered');

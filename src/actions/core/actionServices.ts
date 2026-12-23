@@ -16,6 +16,7 @@ import type { RecordingSidecarStore } from '../../sidecar/RecordingSidecarStore'
 import type { LlmCostSink } from '../../transcription/llm/llmStep';
 import type { RecordingTranscriber } from '../../transcription/RecordingTranscriber';
 import type { RunCostSink } from '../../transcription/SessionCostTracker';
+import type { CancellationToken } from '../../utils/cancellation';
 
 /**
  * Primes freshly written files for the enhanced player: starts their
@@ -78,6 +79,11 @@ export interface ActionServices {
 	 * works and simply accounts nothing.
 	 */
 	readonly transcriptionCosts?: (LlmCostSink & RunCostSink) | undefined;
+	/**
+	 * Cancelled when the plugin unloads, for a paid run an action makes
+	 * without the transcriber, which has nothing on screen to cancel it from.
+	 */
+	readonly unloadToken?: CancellationToken | undefined;
 }
 
 /** One recording in the transcription queue, as the queue reports it. */

@@ -13,6 +13,11 @@
 
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import {
+	joinCancellations,
+	signalToken,
+	type CancellationToken,
+} from '../utils/cancellation';
 import { showNotice, type Notify } from '../utils/notify';
 import { ProfileKindId } from '../settings/profiles';
 import type {
@@ -63,6 +68,8 @@ export interface AutoChapterServiceDeps {
 	) => LlmProvider;
 	/** Probes a recording's real duration in seconds (null when unknown). */
 	probeDuration?: (file: TFile) => Promise<number | null>;
+	/** Cancelled when the plugin unloads, which ends every generation. */
+	unloadToken?: CancellationToken;
 }
 
 /** What a caller of {@link AutoChapterService.generate} may hand it. */
@@ -116,6 +123,8 @@ export class AutoChapterService {
 	private readonly probeDuration: (file: TFile) => Promise<number | null>;
 	/** Where LLM spending is reported; undefined when nothing accounts it. */
 	private readonly costSink: LlmCostSink | undefined;
+	/** Ends every generation when the plugin unloads. */
+	private readonly unloadToken: CancellationToken | undefined;
 
 	/**
 	 * @param app - Obsidian App
@@ -142,6 +151,7 @@ export class AutoChapterService {
 					this.app.vault.getResourcePath(file),
 				));
 		this.costSink = deps.costSink;
+		this.unloadToken = deps.unloadToken;
 	}
 
 	/**
@@ -179,11 +189,13 @@ export class AutoChapterService {
 		const {
 			preloaded,
 			signal,
+			detach,
 			notify,
 			settings: given,
 		} = this.withDefaults(options);
 		const { notePath } = options;
 		try {
+			signal.throwIfAborted();
 			// The transcription check: without a transcript (given or found)
 			// there is nothing to derive chapters from, so stop with guidance
 			// instead of sending an empty prompt to a paid API.
@@ -314,7 +326,7 @@ export class AutoChapterService {
 			// A cancel is what the user asked for, so it is reported as one.
 			// Calling it a failure would be the plugin telling them something
 			// went wrong with the thing they just did on purpose.
-			if (signal?.aborted) {
+			if (signal.aborted) {
 				notify('Chapter generation cancelled.');
 				return false;
 			}
@@ -325,25 +337,34 @@ export class AutoChapterService {
 			);
 			notify(`Chapter generation failed: ${message}`);
 			return false;
+		} finally {
+			detach();
 		}
 	}
 
 	/**
 	 * A caller's options with every default filled in: a notice for every
 	 * outcome when the caller named nowhere else, and the plugin's settings
-	 * as they stand when it handed no run's copy.
+	 * as they stand when it handed no run's copy. The cancel is the caller's
+	 * joined with the plugin's unload, let go of once the run is over.
 	 * @param options - What the caller handed over
 	 * @returns The options generation runs with
 	 */
 	private withDefaults(options: ChapterGenerationOptions): {
 		preloaded: TranscriptLinesSource | undefined;
-		signal: AbortSignal | undefined;
+		signal: AbortSignal;
+		detach: () => void;
 		notify: Notify;
 		settings: AudioRecorderSettings;
 	} {
+		const { signal, detach } = joinCancellations(
+			signalToken(options.signal),
+			this.unloadToken,
+		);
 		return {
 			preloaded: options.preloaded,
-			signal: options.signal,
+			signal,
+			detach,
 			notify: options.notify ?? showNotice,
 			settings: options.runSettings,
 		};
