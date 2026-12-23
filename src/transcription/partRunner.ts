@@ -13,7 +13,6 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import { errorMessage } from '../errors';
 import type { CancellationToken } from '../utils/cancellation';
 import { formatTimecode } from '../utils/TimeUtils';
-import type { PassResult } from './advanced/AdvancedTwoPassRunner';
 import { ownStartSeconds, type PreparedPayload } from './audioPrep';
 import type { PartFailure } from './partFailure';
 import {
@@ -32,9 +31,26 @@ import type {
 import type { WhisperResult } from './providers/whisperResponse';
 import { sendWithRetries } from './retryPolicy';
 import { rethrowIfRunCancelled, throwIfRunCancelled } from './runCancellation';
-import { TranscriptTruncatedError } from './transcriptionErrors';
+import { billedUsageOf, TranscriptTruncatedError } from './transcriptionErrors';
 import { buildTranscript } from './transcriptModel';
-import type { TranscriptSegment, TranscriptionUsage } from './TranscriptTypes';
+import type {
+	Transcript,
+	TranscriptSegment,
+	TranscriptionUsage,
+} from './TranscriptTypes';
+
+/** One transcribed part, as the run accumulates them. */
+export interface PassResult {
+	offsetSeconds: number;
+	/** How much of the part's start belongs to the part before it. */
+	leadInSeconds?: number;
+	/** Where the part ends on the recording, when it was measured. */
+	endSeconds?: number;
+	transcript: Transcript;
+	usage?: TranscriptionUsage;
+	/** The rewritten text, when the part was sent with a rewrite instruction. */
+	rewritten?: string;
+}
 
 /** One part of a run, and everywhere its outcome is recorded. */
 export interface PartRun {
@@ -131,6 +147,7 @@ function estimatedSpan(part: PartRun): PartSpan | null {
 	) {
 		return null;
 	}
+
 	return {
 		durationSeconds: prepared.endSeconds - prepared.offsetSeconds,
 		isLast:
@@ -212,6 +229,7 @@ export async function runPart(part: PartRun): Promise<void> {
 	// Materialize this payload's bytes only now, so a multi-chunk job never
 	// holds more than one chunk's WAV in memory at a time.
 	const payload = payloadOf(prepared, await prepared.createData());
+
 	try {
 		const answer = await answerWithinPart(part, payload);
 		part.results.push(passResult(prepared, answer));
@@ -220,9 +238,15 @@ export async function runPart(part: PartRun): Promise<void> {
 		// of the in-flight request surfaces as a transport error, so map
 		// it back to the cancellation the user asked for.
 		rethrowIfRunCancelled(error, token);
+
+		// An answer cut short, refused or broken off was billed, so its
+		// reported usage is counted before it is discarded; otherwise the
+		// run total omits every such request.
+		part.discardedUsage.push(...billedUsageOf(error));
+
 		if (
 			error instanceof TranscriptTruncatedError &&
-			(await runInPieces(part, error))
+			(await runInPieces(part))
 		) {
 			return;
 		}
@@ -250,6 +274,7 @@ async function answerWithinPart(
 	if (!span || !firstFault) {
 		return fittedToPart(first, span);
 	}
+
 	console.warn(
 		`${PLUGIN_LOG_PREFIX} ${part.label || 'The audio'} came back ` +
 			'with timecodes that do not fit the part; sending it again.',
@@ -257,6 +282,7 @@ async function answerWithinPart(
 	if (first.usage) {
 		part.discardedUsage.push(first.usage);
 	}
+
 	const { answer, retryFailure } = await askAgain(part, payload, first);
 	const fault = judgePartTimeline(answer.segments, span);
 	if (fault) {
@@ -264,6 +290,7 @@ async function answerWithinPart(
 			retryFailure === undefined ? { firstFault } : { retryFailure };
 		part.failedParts.push(timelineFailure(part, span, fault, attempt));
 	}
+
 	return fittedToPart(answer, span);
 }
 
@@ -298,7 +325,7 @@ function timelineFailure(
  * lines inside the part were billed and are kept rather than lost with the
  * part. That includes an answer cut off at the output limit: splitting the
  * part would send it twice more for an answer already in hand, so only the
- * cut-off request's usage is counted. The first answer's usage is already
+ * failed request's usage is counted. The first answer's usage is already
  * counted with the discarded requests, so it is not carried again.
  * @param part - The part being transcribed
  * @param payload - Its materialized bytes
@@ -314,9 +341,7 @@ async function askAgain(
 		return { answer: await sendPayload(part, payload) };
 	} catch (error) {
 		rethrowIfRunCancelled(error, part.token);
-		if (error instanceof TranscriptTruncatedError && error.usage) {
-			part.discardedUsage.push(error.usage);
-		}
+		part.discardedUsage.push(...billedUsageOf(error));
 		return {
 			answer: {
 				segments: rejected.segments,
@@ -359,21 +384,12 @@ function passResult(
  * only by the MIN_SUBDIVIDE_SECONDS floor, so a consistently dense part can
  * fan out into several extra requests.
  * @param part - The part whose answer was cut
- * @param error - The cut answer
  * @returns False when the part is too short to split
  */
-async function runInPieces(
-	part: PartRun,
-	error: TranscriptTruncatedError,
-): Promise<boolean> {
-	// The truncated request was already billed, so account its reported usage
-	// before discarding the transcript and retrying; otherwise the run total
-	// omits every truncated ancestor.
-	if (error.usage) {
-		part.discardedUsage.push(error.usage);
-	}
+async function runInPieces(part: PartRun): Promise<boolean> {
 	const name = part.label || 'The audio';
 	const pieces = part.prepared.subdivide?.() ?? [];
+
 	if (pieces.length === 0) {
 		// At the minimum subdividable length a further split would cost
 		// more requests than it saves, so stop here and let the part be
@@ -385,11 +401,13 @@ async function runInPieces(
 		);
 		return false;
 	}
+
 	console.debug(
 		`${PLUGIN_LOG_PREFIX} ${name} overran ` +
 			'the output token limit; retrying as ' +
 			`${String(pieces.length)} smaller pieces.`,
 	);
+
 	for (const piece of pieces) {
 		await runPart({
 			...part,
@@ -397,6 +415,7 @@ async function runInPieces(
 			label: partTimeLabel(piece),
 		});
 	}
+
 	return true;
 }
 
@@ -413,9 +432,11 @@ async function runInPieces(
 function recordFailure(part: PartRun, error: unknown): void {
 	const { label, prepared } = part;
 	const message = errorMessage(error);
+
 	if (!label) {
 		throw error;
 	}
+
 	// The bounds come from the payload rather than the label: a
 	// label is prose for the user, and asking for exactly this part
 	// again needs the numbers the plan produced.

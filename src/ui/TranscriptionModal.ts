@@ -49,6 +49,7 @@ import {
 	TranscriptionJob,
 	type LlmTask,
 	type RecordingTranscriber,
+	endedByUnload,
 	runOutcomeNotice,
 	selectedEngineModel,
 	type SessionCostTracker,
@@ -190,6 +191,7 @@ export class TranscriptionModal extends PluginModal {
 		private readonly options: TranscriptionModalOptions,
 	) {
 		super(app);
+
 		// Prefer an explicit note (transcribe-on-save passes the note the
 		// recording embed was inserted into); otherwise the active Markdown
 		// note. When neither exists (e.g. the audio file itself is the active
@@ -201,8 +203,10 @@ export class TranscriptionModal extends PluginModal {
 			app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ??
 			'';
 		this.note = app.vault.getFileByPath(this.openedNotePath);
+
 		this.draft = new RunDraft(app, getSettings, () => this.notePath);
 		this.runSettings = this.draft.settings;
+
 		this.probe = new RecordingProbe(app.vault, file, () => {
 			this.updateCostEstimate();
 		});
@@ -391,11 +395,13 @@ export class TranscriptionModal extends PluginModal {
 		// Whether speaker labels will actually be produced for this run; gates the
 		// Include speakers toggle below the same way it gates the toggle itself.
 		const diarizes = labelsSpeakers(s);
+
 		// A profile picked here applies to this run and is remembered as the
 		// next one's.
 		const onPicked: ProfilePicked = (kind, id) => {
 			void this.options.onProfileSelected?.(kind, id);
 		};
+
 		this.presetRow = renderPresetRow(container, {
 			app: this.app,
 			settings: s,
@@ -419,6 +425,7 @@ export class TranscriptionModal extends PluginModal {
 				void this.savePreset(name);
 			},
 		});
+
 		addText(ctx, {
 			name: LANGUAGE.label,
 			// The same sentence the settings tab shows, so one engine cannot be
@@ -435,6 +442,7 @@ export class TranscriptionModal extends PluginModal {
 			// engine for this run.
 			validate: LANGUAGE.reject,
 		});
+
 		if (diarizes) {
 			// Only meaningful with diarization: the roster this profile fills is
 			// written alongside the speakers the run detects, and there are none
@@ -449,6 +457,7 @@ export class TranscriptionModal extends PluginModal {
 				onPicked,
 			);
 		}
+
 		addDropdown(ctx, {
 			name: optionLabel('destination'),
 			options: TRANSCRIPT_DESTINATION_OPTIONS,
@@ -456,6 +465,7 @@ export class TranscriptionModal extends PluginModal {
 			set: (v) => (s.transcriptDestination = v as TranscriptDestination),
 			rerender: true,
 		});
+
 		// Everything past the three rows most runs touch sits in a collapsed
 		// native <details> block, so the dialog stays short enough to reach
 		// Transcribe without scrolling. Its open state survives the re-renders
@@ -466,19 +476,23 @@ export class TranscriptionModal extends PluginModal {
 		});
 		advancedEl.open =
 			this.advancedOpen || !this.isSelectedEngineAvailable();
+
 		advancedEl.createEl('summary', {
 			cls: 'aar-transcribe-advanced-summary',
 			// Not "Advanced": that word already names the Advanced settings
 			// switch this block holds, which in turn reveals the two-pass mode.
 			text: 'More options',
 		});
+
 		advancedEl.addEventListener('toggle', () => {
 			this.advancedOpen = advancedEl.open;
 		});
+
 		const advancedCtx: SettingsSectionContext = {
 			...ctx,
 			containerEl: advancedEl,
 		};
+
 		addDropdown(advancedCtx, {
 			name: optionLabel(ENGINE_PARAM),
 			// Explain the blocked run when the stored engine cannot execute
@@ -501,6 +515,7 @@ export class TranscriptionModal extends PluginModal {
 			// capabilities (enabled only when the engine can diarize).
 			rerender: true,
 		});
+
 		addToggle(advancedCtx, {
 			name: optionLabel('diarize'),
 			desc: optionHelp('diarize', s),
@@ -518,6 +533,7 @@ export class TranscriptionModal extends PluginModal {
 			// without diarization there are no speaker labels to include.
 			rerender: true,
 		});
+
 		addToggle(advancedCtx, {
 			name: optionLabel('words'),
 			desc: optionHelp('words', s),
@@ -613,6 +629,7 @@ export class TranscriptionModal extends PluginModal {
 			},
 			rerender: true,
 		});
+
 		if (s.llmPostProcessEnabled) {
 			// The dialog offers only the task. The LLM engine and model are
 			// per run as well, but a run takes them from its preset or from
@@ -637,6 +654,7 @@ export class TranscriptionModal extends PluginModal {
 				this.draft.route,
 			);
 		}
+
 		if (s.transcriptionAutoChaptersEnabled) {
 			addToggle(advancedCtx, {
 				name: optionLabel('chapters'),
@@ -660,6 +678,7 @@ export class TranscriptionModal extends PluginModal {
 				);
 			}
 		}
+
 		restoreFocus(container, focus);
 		// Re-evaluated on every rerender (the Engine dropdown triggers one),
 		// so the Transcribe button tracks the freshly selected engine.
@@ -679,6 +698,7 @@ export class TranscriptionModal extends PluginModal {
 		if (!el) {
 			return;
 		}
+
 		el.empty();
 		const view = runCostView(
 			this.runSettings,
@@ -688,6 +708,7 @@ export class TranscriptionModal extends PluginModal {
 		if (view.status === 'off') {
 			return;
 		}
+
 		if (view.status === 'measuring') {
 			this.probe.start();
 			el.createDiv({
@@ -697,6 +718,7 @@ export class TranscriptionModal extends PluginModal {
 		} else if (view.status === 'priced') {
 			this.renderCostEstimate(el, view);
 		}
+
 		this.renderSessionTotal(el);
 	}
 
@@ -710,6 +732,7 @@ export class TranscriptionModal extends PluginModal {
 		for (const text of view.lines) {
 			list.createEl('li', { text });
 		}
+
 		if (view.total !== null) {
 			el.createDiv({
 				cls: 'aar-transcribe-cost-total',
@@ -722,6 +745,7 @@ export class TranscriptionModal extends PluginModal {
 				text: 'The LLM steps above are billed by their own provider, which reports no usage, so their share of the session total is estimated.',
 			});
 		}
+
 		this.renderPricingLinks(el, view.pricing);
 	}
 
@@ -737,10 +761,12 @@ export class TranscriptionModal extends PluginModal {
 		if (links.length === 0) {
 			return;
 		}
+
 		const note = el.createDiv({ cls: 'aar-transcribe-cost-note' });
 		note.createSpan({
 			text: 'Built-in approximate rates. Check current pricing: ',
 		});
+
 		links.forEach((link, index) => {
 			if (index > 0) {
 				note.createSpan({ text: ', ' });
@@ -757,6 +783,7 @@ export class TranscriptionModal extends PluginModal {
 				},
 			});
 		});
+
 		note.createSpan({ text: '.' });
 	}
 
@@ -770,6 +797,7 @@ export class TranscriptionModal extends PluginModal {
 		if (text === null) {
 			return;
 		}
+
 		el.createDiv({
 			cls: 'aar-transcribe-cost-session-title',
 			text: 'Session spending',
@@ -813,6 +841,7 @@ export class TranscriptionModal extends PluginModal {
 		if (this.job.running) {
 			return;
 		}
+
 		// Guard the run itself, not just the option's disabled state: a
 		// stored engine that cannot execute here (local whisper.cpp on
 		// mobile) stays the selected value, so without this a click would
@@ -825,6 +854,7 @@ export class TranscriptionModal extends PluginModal {
 			});
 			return;
 		}
+
 		try {
 			const outcome = await this.job.run({
 				file: this.file,
@@ -837,6 +867,7 @@ export class TranscriptionModal extends PluginModal {
 				// which never measures).
 				audioBytes: this.probe.bytes ?? undefined,
 			});
+
 			// Whatever the run recorded, a failed one included, is in the
 			// session line before a follow-up run is priced.
 			this.updateCostEstimate();
@@ -853,7 +884,8 @@ export class TranscriptionModal extends PluginModal {
 	 * Tells the user how the run ended, and closes the dialog after one that
 	 * finished. A minimized run that did not finish comes back into view,
 	 * because a notice alone would leave it unexplained behind a status bar
-	 * the user has stopped watching.
+	 * the user has stopped watching. One the plugin's unload ended does not:
+	 * the dialog belongs to a plugin that is gone.
 	 * @param outcome - How the run ended
 	 */
 	private showOutcome(outcome: TranscriptionRunOutcome): void {
@@ -876,7 +908,7 @@ export class TranscriptionModal extends PluginModal {
 				? 'Cancelled.'
 				: `Failed: ${outcome.message}`,
 		);
-		if (this.minimized) {
+		if (this.minimized && !endedByUnload(outcome)) {
 			this.restore();
 		}
 	}

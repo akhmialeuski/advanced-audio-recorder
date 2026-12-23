@@ -43,13 +43,13 @@ import {
 	DEEPGRAM_KEYWORDS_LIMIT,
 	deepgramBiasMechanism,
 	DeepgramBiasMechanism,
-	isAssemblyAiUniversal2,
 	termsWithinAssemblyAiKeyterms,
 	termsWithinDeepgramKeyterm,
 	termsWithinVoxtralContextBias,
 	termsWithinWhisperPrompt,
 	type DictionaryBiasPlan,
 } from '../dictionaryBias';
+import { isAssemblyAiUniversal2 } from './assemblyAiLanguages';
 import { AssemblyAiProvider } from './AssemblyAiProvider';
 import { DeepgramProvider } from './DeepgramProvider';
 import { GeminiProvider } from './GeminiProvider';

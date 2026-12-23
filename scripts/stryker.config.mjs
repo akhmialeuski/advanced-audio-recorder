@@ -8,9 +8,10 @@
  * The list is short because each module costs a minute or so, and holds only
  * pure ones: over the DOM or the vault most changes that survive are noise.
  * Each module is judged by the suite named after it alone, so the score says
- * what that suite states rather than what other tests happen to touch.
+ * what that suite states rather than what other tests happen to touch. That
+ * takes a run per module, which mutation-test.mjs makes from this config.
  *
- * Usage: npm run test:mutation [-- --mutate src/transcription/seamDrift.ts]
+ * Usage: npm run test:mutation [-- src/transcription/seamDrift.ts]
  */
 
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import path from 'node:path';
 import jestConfig from '../jest.config.mjs';
 
 /** The modules, each with a suite of the same name in tests/unit. */
-const MODULES = [
+export const MODULES = [
 	'src/player/timecodeLinks.ts',
 	'src/transcription/partTimeline.ts',
 	'src/transcription/seamDrift.ts',
@@ -26,10 +27,16 @@ const MODULES = [
 	'src/utils/similarity.ts',
 ];
 
-const suites = MODULES.map(
-	(file) => `tests/unit/${path.basename(file, '.ts')}.test.ts`,
-);
-for (const file of [...MODULES, ...suites]) {
+/**
+ * The suite a module is judged by.
+ * @param file - Repo-relative path of the module
+ * @returns Repo-relative path of its suite
+ */
+export function suiteOf(file) {
+	return `tests/unit/${path.basename(file, '.ts')}.test.ts`;
+}
+
+for (const file of [...MODULES, ...MODULES.map(suiteOf)]) {
 	// Stryker only warns about a path that matches nothing, and a renamed
 	// module would leave the list without a word.
 	if (!fs.existsSync(file)) {
@@ -49,12 +56,13 @@ export default {
 		// handed over as the whole configuration.
 		config: {
 			...unit,
-			projects: undefined,
-			testMatch: suites.map((suite) => `<rootDir>/${suite}`),
+			// Empty rather than undefined: the options travel as JSON, which
+			// drops an undefined key, and the projects of jest.config.mjs
+			// come back to run every test once more each.
+			projects: [],
 		},
 	},
 	coverageAnalysis: 'perTest',
-	mutate: MODULES,
 	ignorePatterns: ['coverage', 'dist'],
 	reporters: ['clear-text'],
 	clearTextReporter: { logTests: false },

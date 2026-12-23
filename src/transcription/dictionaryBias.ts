@@ -17,6 +17,7 @@
  */
 
 import { dedupeTerms } from './dictionary';
+import { isAssemblyAiUniversal2 } from './providers/assemblyAiLanguages';
 
 /**
  * Deepgram accepts at most this many keyterms in a single pre-recorded request
@@ -58,18 +59,6 @@ export const ASSEMBLYAI_UNIVERSAL_2_KEYTERM_WORD_LIMIT = 200;
 
 /** The longest phrase `keyterms_prompt` takes, in words. */
 export const ASSEMBLYAI_KEYTERM_PHRASE_WORDS = 6;
-
-/** Model-id fragment naming the AssemblyAI model with the smaller budget. */
-export const ASSEMBLYAI_UNIVERSAL_2 = 'universal-2';
-
-/**
- * Whether an AssemblyAI model id names Universal-2, whose limits, languages
- * and prices differ from the flagship's.
- * @param model - An AssemblyAI model id
- */
-export function isAssemblyAiUniversal2(model: string): boolean {
-	return model.trim().toLowerCase().includes(ASSEMBLYAI_UNIVERSAL_2);
-}
 
 /** An encoded entry left with nothing but the separators it was made of. */
 const ONLY_UNDERSCORES = /^_+$/;
@@ -292,6 +281,16 @@ export function termsWithinDeepgramKeyterm(terms: string[]): string[] {
 const VOXTRAL_TRANSCRIBE_3 = /-transcribe-(?:latest|3)(?:-|$)/;
 
 /**
+ * Whether a Voxtral model id names Transcribe 3 or later, which takes phrases
+ * in `context_bias` and less audio in one request than Transcribe 2.
+ * @param model - The selected Voxtral model id
+ * @returns True for the Transcribe 3 family
+ */
+export function isVoxtralTranscribe3(model: string): boolean {
+	return VOXTRAL_TRANSCRIBE_3.test(model.trim().toLowerCase());
+}
+
+/**
  * One dictionary term as `context_bias` takes it, or '' when it carries nothing
  * the endpoint could bias toward.
  *
@@ -315,7 +314,7 @@ function contextBiasEntry(model: string, term: string): string {
 	if (!encoded || ONLY_UNDERSCORES.test(encoded)) {
 		return '';
 	}
-	return VOXTRAL_TRANSCRIBE_3.test(model.trim().toLowerCase())
+	return isVoxtralTranscribe3(model)
 		? term.trim().replace(/\s+/g, ' ')
 		: encoded;
 }
@@ -368,6 +367,7 @@ export function termsWithinVoxtralContextBias(
 ): string[] {
 	const entries = new Set<string>();
 	const applied: string[] = [];
+
 	for (const term of terms) {
 		const entry = contextBiasEntry(model, term).toLowerCase();
 		if (entry && !entries.has(entry)) {
@@ -378,6 +378,7 @@ export function termsWithinVoxtralContextBias(
 		}
 		applied.push(term);
 	}
+
 	return applied;
 }
 
@@ -406,6 +407,7 @@ export function termsWithinAssemblyAiKeyterms(
 		: ASSEMBLYAI_KEYTERM_WORD_LIMIT;
 	const applied: string[] = [];
 	let words = 0;
+
 	for (const term of terms) {
 		const length = term.trim().split(/\s+/).length;
 		if (length > ASSEMBLYAI_KEYTERM_PHRASE_WORDS) {
@@ -417,6 +419,7 @@ export function termsWithinAssemblyAiKeyterms(
 		words += length;
 		applied.push(term);
 	}
+
 	return applied;
 }
 

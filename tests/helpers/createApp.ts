@@ -391,6 +391,7 @@ export function fakeVaultFiles(
 	const trash = new Map<string, string>();
 	const unindexed = new Set<string>();
 	const handles = new Map<string, TFile>();
+
 	const readText = (path: string): Promise<string> => {
 		const content = files.get(path);
 		return content === undefined
@@ -410,6 +411,7 @@ export function fakeVaultFiles(
 		files.delete(path);
 		handles.delete(path);
 	};
+
 	const adapter: FakeAdapter = {
 		exists: jest.fn((path: string) => Promise.resolve(files.has(path))),
 		read: jest.fn(readText),
@@ -430,6 +432,7 @@ export function fakeVaultFiles(
 			return Promise.resolve();
 		}),
 	};
+
 	const vault: FakeVaultFiles['vault'] = {
 		adapter,
 		getFileByPath: jest.fn(fileAt),
@@ -476,6 +479,7 @@ export function fakeVaultFiles(
 			return Promise.resolve();
 		}),
 	};
+
 	const fileManager = {
 		trashFile: jest.fn((file: TFile) => {
 			const content = files.get(file.path);
@@ -486,6 +490,7 @@ export function fakeVaultFiles(
 			return Promise.resolve(true);
 		}),
 	};
+
 	return { files, trash, unindexed, adapter, vault, fileManager };
 }
 

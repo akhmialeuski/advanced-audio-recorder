@@ -543,7 +543,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.voxtralModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick a Voxtral model: voxtral-mini-latest, or one of the newer transcribe models (Voxtral 3 and 3.1, public previews). A recording of up to three hours is sent whole for consistent speaker labels.',
+				'Pick a Voxtral model: voxtral-mini-latest, or voxtral-mini-transcribe-latest for Voxtral Mini Transcribe 3 (a public preview). One request carries up to three hours with the first and up to an hour with the second.',
 			docLabel: 'Voxtral model list',
 			docUrl: VOXTRAL_MODELS_DOC_URL,
 		},
@@ -750,9 +750,11 @@ export function accountOf(
  * compatible server the user named.
  *
  * Compared by host, since the path and a trailing slash are the user's
- * business. A subdomain of the vendor's host is the vendor too: OpenAI serves
- * its data-residency regions as `eu.api.openai.com` and the like. An endpoint
- * that will not parse is treated as the user's own.
+ * business, and by the domain behind `api`, since a vendor's regional hosts
+ * are the vendor too and name the region on either side of it: OpenAI serves
+ * `eu.api.openai.com`, while Deepgram, AssemblyAI and Mistral serve
+ * `api.eu.deepgram.com` and the like. An endpoint that will not parse is
+ * treated as the user's own.
  * @param connection - The endpoint being asked about
  * @param settings - Plugin settings holding the configured endpoint
  */
@@ -766,8 +768,12 @@ export function reachesVendorEndpoint(
 		return true;
 	}
 	try {
-		const vendor = new URL(connection.defaultBaseUrl).host;
+		const vendor = new URL(connection.defaultBaseUrl).host.replace(
+			/^api\./,
+			'',
+		);
 		const { host } = new URL(configured);
+
 		return host === vendor || host.endsWith(`.${vendor}`);
 	} catch {
 		return false;

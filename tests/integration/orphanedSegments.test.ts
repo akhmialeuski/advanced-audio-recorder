@@ -9,7 +9,6 @@
 import {
 	collectRecoverableSessions,
 	discardSession,
-	recoverSession,
 } from 'src/recording/RecoveryService';
 import { ABANDONED_AFTER_MS } from 'src/recording/orphanedSegments';
 import { parseSegmentFileName } from 'src/recording/segmentFiles';
@@ -17,6 +16,7 @@ import { fileNameOf } from 'src/utils/paths';
 import { at } from '../helpers/assertions';
 import {
 	JOURNAL_PATH,
+	recoverNextLaunch,
 	startCrashRig,
 	startCrashRigWhilePartEncodes,
 	type CrashRig,
@@ -66,20 +66,6 @@ function loseJournal(rig: CrashRig): void {
 	rig.files.text.delete(`${JOURNAL_PATH}.bak`);
 }
 
-/**
- * Recovers the one session a launch offers.
- * @param rig - The recording that was lost
- * @returns The bytes of each recovered file
- */
-async function recoverAll(rig: CrashRig): Promise<number[][]> {
-	const { offered, journal } = await rig.relaunch();
-	expect(offered).toHaveLength(1);
-	const result = await recoverSession(at(offered, 0), journal, rig.app);
-	return result.recoveredPaths.map((path) => [
-		...new Uint8Array(rig.files.binary.get(path) ?? new ArrayBuffer(0)),
-	]);
-}
-
 describe('a file whose writing the crash cut short', () => {
 	/** Temporary name of a recording that a device was writing. */
 	const unfinished = (device: string): string =>
@@ -92,7 +78,7 @@ describe('a file whose writing the crash cut short', () => {
 			new Uint8Array([1]).buffer,
 		);
 
-		expect(await recoverAll(rig)).toEqual([[1, 2]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
 		expect(rig.segments()).toEqual([]);
 	});
 
@@ -139,7 +125,7 @@ describe('segments of a recording whose journal is lost', () => {
 		const rig = await recordSegments([[1], [2], [3]]);
 		loseJournal(rig);
 
-		expect(await recoverAll(rig)).toEqual([[1, 2, 3]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2, 3]]);
 		expect(rig.segments()).toEqual([]);
 	});
 
@@ -149,7 +135,27 @@ describe('segments of a recording whose journal is lost', () => {
 		loseJournal(rig);
 		rig.files.text.set(JOURNAL_PATH, '{"version":1,');
 
-		expect(await recoverAll(rig)).toEqual([[1, 2]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
+	});
+
+	it('wait for the next launch while the backup of a damaged journal cannot be read', async () => {
+		jest.spyOn(console, 'warn').mockImplementation();
+		const rig = await recordSegments([[1], [2]]);
+		const backup = String(rig.files.text.get(`${JOURNAL_PATH}.bak`));
+		rig.files.text.set(JOURNAL_PATH, '{"version":1,');
+
+		const { read } = rig.app.vault.adapter;
+		jest.mocked(read)
+			.mockResolvedValueOnce('{"version":1,')
+			.mockRejectedValueOnce(new Error('EBUSY'));
+
+		// The backup knows the session, so nothing may be made of its files
+		// by name, nor the backup thrown away, because it was busy once
+		expect((await rig.relaunch()).offered).toEqual([]);
+		expect(rig.files.text.get(`${JOURNAL_PATH}.bak`)).toBe(backup);
+
+		const { offered } = await rig.relaunch();
+		expect(at(offered, 0).orphaned).toBeUndefined();
 	});
 
 	it('come back as WAV at the rate they were captured at', async () => {
@@ -164,7 +170,7 @@ describe('segments of a recording whose journal is lost', () => {
 		);
 		loseJournal(rig);
 
-		const [wav] = await recoverAll(rig);
+		const [wav] = await recoverNextLaunch(rig);
 
 		const header = new DataView(new Uint8Array(wav ?? []).buffer);
 		expect(header.getUint16(22, true)).toBe(1);
@@ -179,7 +185,7 @@ describe('segments of a recording whose journal is lost', () => {
 		});
 		loseJournal(rig);
 
-		expect(await recoverAll(rig)).toEqual([
+		expect(await recoverNextLaunch(rig)).toEqual([
 			[1, 2],
 			[1, 2],
 		]);
@@ -221,16 +227,19 @@ describe('segments of a recording whose journal is lost', () => {
 			binary: new Map(),
 			modified: new Map(),
 		};
+
 		const rig = await recordSegments([[1], [2]], { files });
 		loseJournal(rig);
+
 		const [first, second] = rig.segments();
 		files.modified.set(first, 100).set(second, 200);
+
 		// The next part starts its numbers over, beside files still there
 		const again = String(first).replace(/\.tmp$/, '_1.tmp');
 		files.binary.set(again, new Uint8Array([9]).buffer);
 		files.modified.set(again, 300);
 
-		expect(await recoverAll(rig)).toEqual([[1, 2], [9]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2], [9]]);
 	});
 });
 
@@ -257,7 +266,7 @@ describe('a segment written just before the crash', () => {
 		await rig.capture([1]);
 		rig.files.text.set(JOURNAL_PATH, journal);
 
-		expect(await recoverAll(rig)).toEqual([[1]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
 	});
 });
 
@@ -272,7 +281,28 @@ describe('a crash while a finished part is still encoded', () => {
 			await rig.capture([byte]);
 		}
 
-		expect(await recoverAll(rig)).toEqual([[1], [2, 3]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1], [2, 3]]);
+	});
+
+	it('puts a segment no journal entry names with the part it followed', async () => {
+		// The finished part has written more segments than the next one, so
+		// by number alone the late segment would land inside it
+		useDesktopPlatform();
+		const rig = await startCrashRigWhilePartEncodes(1, 2, 3);
+		rig.at(150);
+		await rig.capture([4]);
+		const journal = String(rig.files.text.get(JOURNAL_PATH));
+
+		rig.at(180);
+		await rig.capture([5]);
+		rig.at(210);
+		await rig.capture([6]);
+		rig.files.text.set(JOURNAL_PATH, journal);
+
+		expect(await recoverNextLaunch(rig)).toEqual([
+			[1, 2, 3],
+			[4, 5, 6],
+		]);
 	});
 });
 
@@ -299,7 +329,7 @@ describe('a file recovery has to leave alone', () => {
 		);
 		rig.at(60);
 		await rig.capture([2]);
-		expect(await recoverAll(rig)).toEqual([[1, 2]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
 	});
 
 	it('is any of them while the journal cannot be read', async () => {
@@ -324,7 +354,7 @@ describe('a recording another device is making', () => {
 
 		expect((await rig.relaunch(OTHER_DEVICE)).offered).toEqual([]);
 		// Its own device still finds it, whatever this one wrote
-		expect(await recoverAll(rig)).toEqual([[1]]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
 	});
 
 	it.each([

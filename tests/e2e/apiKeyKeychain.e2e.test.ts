@@ -9,12 +9,12 @@
 
 import { App } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
-import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
+import { createDataFile, loadPlugin, MANIFEST } from '../helpers/pluginHarness';
 import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { drainPromises } from '../helpers/async';
+import { drainPromises, tick } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { noticeMessages, type SecretStorage } from '../mocks/obsidian';
 import { EngineLabel } from 'src/providers/providers';
@@ -249,16 +249,22 @@ describe('loading a data.json that holds API keys in plain text', () => {
 		const app = new App();
 		const plugin = new AudioRecorderPlugin(app, MANIFEST);
 		const persistence = internalsOf<Record<string, unknown>>(plugin);
-		persistence.loadData = jest.fn().mockResolvedValue({
-			...PLAIN_TEXT_KEYS,
-		});
-		const saveData = jest.fn().mockRejectedValue(new Error('EACCES'));
-		persistence.saveData = saveData;
+
+		const { loadData, saveData } = createDataFile({ ...PLAIN_TEXT_KEYS });
+		Object.assign(persistence, { loadData, saveData });
+
+		// Obsidian swallows a refused write: the promise resolves and the file
+		// holds what it held.
+		const accept = saveData.getMockImplementation();
+		saveData.mockResolvedValue(undefined);
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
+		jest.spyOn(console, 'error').mockImplementation(() => {});
+
 		await startPlugin(plugin);
+		await tick();
 		expect(keychainNotices()).toEqual([]);
 
-		saveData.mockResolvedValue(undefined);
+		saveData.mockImplementation(accept);
 		await plugin.loadSettings();
 
 		// The secrets the failed load created are linked, not copied.

@@ -140,8 +140,10 @@ export class DictationRunner {
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
 		throwIfRunCancelled(options.token ?? NEVER_CANCELLED);
+
 		const plan = await this.plan(options);
 		plan.onProgress?.(0, 'Preparing audio...');
+
 		const fileName = `${DICTATION_FILE_STEM}.${audio.extension}`;
 		const { payloads } = await prepareParts(
 			{ ...audio, fileName },
@@ -150,6 +152,7 @@ export class DictationRunner {
 			false,
 		);
 		throwIfRunCancelled(plan.token);
+
 		const rewriteInRequest = this.rewritesInRequest(plan, payloads.length);
 		const ledger = await this.transcribe(plan, payloads, rewriteInRequest);
 		const text = await this.textOf(
@@ -158,6 +161,7 @@ export class DictationRunner {
 			rewriteInRequest,
 			fileName,
 		);
+
 		plan.onProgress?.(1, 'Done');
 		return {
 			text,
@@ -178,8 +182,10 @@ export class DictationRunner {
 			this.app,
 			this.getSettings(),
 		);
+
 		const settings = quickNoteTranscriptionSettings(read);
 		const provider = this.deps.createProvider(settings);
+
 		// Plain text in the language it was spoken in: speakers, word timings
 		// and the translation into English all shape a transcript document.
 		const { transcribeOptions, dictionaryTerms } = requestOptions(
@@ -192,6 +198,7 @@ export class DictationRunner {
 			},
 		);
 		const instruction = resolveQuickNotePrompt(settings);
+
 		const lostSourceNotice = new ProfileTextSource(
 			this.app.vault,
 			unread,
@@ -204,6 +211,7 @@ export class DictationRunner {
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
+
 		return {
 			settings,
 			provider,
@@ -267,6 +275,7 @@ export class DictationRunner {
 				dictionaryTerms: plan.dictionaryTerms,
 			}),
 		);
+
 		await transcribePass(ledger.context, {
 			options: rewriteInRequest
 				? { ...transcribeOptions, rewrite: plan.instruction }
@@ -279,6 +288,7 @@ export class DictationRunner {
 				? 'Transcribing and rewriting'
 				: 'Transcribing',
 		});
+
 		return ledger;
 	}
 
@@ -301,6 +311,7 @@ export class DictationRunner {
 		if (missing) {
 			new Notice(missing.notice);
 		}
+
 		if (rewrittenInRequest) {
 			// Several texts only when a truncated answer was retried in pieces,
 			// each rewritten on its own, kept in timeline order.
@@ -309,6 +320,7 @@ export class DictationRunner {
 				.filter((part) => part !== '')
 				.join('\n\n');
 		}
+
 		const heard = plainText(transcript);
 		// The last segment's end is how much speech the rewrite reads, which is
 		// what sizes its estimate. A dictation that heard nothing has nothing
@@ -344,6 +356,7 @@ export class DictationRunner {
 			{ token, onProgress: plan.onProgress, engine: this.deps },
 			'Rewriting with LLM...',
 		);
+
 		try {
 			const vendorId = jobVendorId(settings, LlmJobId.QuickNote);
 			const output = await runLlmStep({
@@ -360,9 +373,11 @@ export class DictationRunner {
 				durationSeconds,
 				...calls,
 			});
+
 			return output.trim() || text;
 		} catch (error) {
 			rethrowIfRunCancelled(error, token);
+
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Quick note rewrite failed; keeping the dictated text.`,
 				error,

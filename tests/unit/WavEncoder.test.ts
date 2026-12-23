@@ -238,9 +238,11 @@ const buildApp = (
 				: Promise.reject(new Error(`Missing file: ${path}`));
 		}),
 	};
+
 	// The shared App double always carries a `stat`, so the
 	// no-stat-support path needs the key explicitly blanked out.
 	adapter.stat = undefined;
+
 	if (options.withStat ?? true) {
 		adapter.stat = jest.fn((path: string) => {
 			if (options.statSizes?.has(path)) {
@@ -251,6 +253,7 @@ const buildApp = (
 			return Promise.resolve(data ? { size: data.byteLength } : null);
 		});
 	}
+
 	return createMockApp({ vault: { adapter } }).app;
 };
 
@@ -379,11 +382,6 @@ describe('assembleWavFromPcmSegmentFiles', () => {
 	});
 });
 
-// A WAV states its size twice in 32-bit fields, so the format has a ceiling
-// no header can describe past. Before the check, both ways of hitting it lost
-// the recording at its last step: setUint32 wrapped the number round and wrote
-// a file players read as truncated, or the allocation threw after the capture
-// had already stopped.
 describe('wavPiecesFromPcmSegmentFiles', () => {
 	const LAYOUT = {
 		channels: 2,
@@ -422,6 +420,16 @@ describe('wavPiecesFromPcmSegmentFiles', () => {
 		]);
 	});
 
+	it('makes nothing of segments that hold no sample, not even a header', async () => {
+		const empty = new Map([['pcm1.tmp', new ArrayBuffer(0)]]);
+
+		const pieces = await joined(
+			wavPiecesFromPcmSegmentFiles(['pcm1.tmp'], LAYOUT, buildApp(empty)),
+		);
+
+		expect(pieces.byteLength).toBe(0);
+	});
+
 	it('refuses segments past the container ceiling before reading one', async () => {
 		const app = buildApp(SEGMENTS, {
 			statSizes: new Map([['pcm1.tmp', 0xffffffff]]),
@@ -448,6 +456,11 @@ describe('wavPiecesFromPcmSegmentFiles', () => {
 	});
 });
 
+// A WAV states its size twice in 32-bit fields, so the format has a ceiling
+// no header can describe past. Before the check, both ways of hitting it lost
+// the recording at its last step: setUint32 wrapped the number round and wrote
+// a file players read as truncated, or the allocation threw after the capture
+// had already stopped.
 describe('the WAV container ceiling', () => {
 	it('describes the largest payload the size fields can hold', () => {
 		const header = createWavHeader(2, 48000, WAV_MAX_PCM_BYTES);

@@ -232,6 +232,7 @@ export class ConversionService {
 			throwIfCancelled(token);
 			onProgress('Saving...');
 			createdFile = await this.app.vault.createBinary(newPath, data);
+
 			if (token.isCancelled()) {
 				try {
 					await moveToTrash(this.app, createdFile);
@@ -244,9 +245,11 @@ export class ConversionService {
 						`The conversion was cancelled, but "${newFileName}" was already written and could not be removed: ${errorMessage(cleanupError)}`,
 					);
 				}
+
 				onProgress('');
 				return { status: 'cancelled' };
 			}
+
 			// Said once the file exists, since the sentence is about it.
 			if (sampleRateChange) {
 				const { from, to } = sampleRateChange;

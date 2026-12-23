@@ -720,6 +720,7 @@ describe('AudioRecorderSettingTab', () => {
 			mockSettings.profiles = [chapterProfile('a', 'Standup', '')];
 			const desc = el(templateVariablesRow(), SETTING.description);
 			tab.hide();
+
 			jest.useFakeTimers();
 			void tab.setControlValue(
 				'profile.chapterPrompt.body#a',
@@ -2191,6 +2192,29 @@ describe('AudioRecorderSettingTab', () => {
 					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
 				});
 
+				it('moves the text of settings that arrived while the question was open', async () => {
+					await pickOverTyped('');
+					const arrived = {
+						...mockSettings,
+						profiles: mockSettings.profiles.map((stored) => ({
+							...stored,
+							body:
+								stored.body === TYPED_TERMS
+									? '- Synced'
+									: stored.body,
+						})),
+					};
+					tab.plugin.settings = arrived;
+
+					await answer('Move text');
+
+					const note = tab.app.vault.getFileByPath(PICKED);
+					expect(note && (await tab.app.vault.read(note))).toBe(
+						'- Synced\n',
+					);
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
+				});
+
 				it('points nothing at the note when the profile is gone by the answer', async () => {
 					const profile = await pickOverTyped('- Argo');
 					tab.plugin.settings = { ...mockSettings, profiles: [] };
@@ -2879,6 +2903,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 
 	beforeEach(() => {
 		mockProfileDialogs.length = 0;
+
 		mockSettings = defaultSettings();
 		mockSettings.profiles = [
 			dictionaryProfile('a', 'Legal', 'tort'),
@@ -2888,6 +2913,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			...DEFAULT_SETTINGS.selectedProfileIds,
 			dictionary: 'a',
 		};
+
 		saveSettings = jest.fn().mockResolvedValue(undefined);
 		tab = new AudioRecorderSettingTab(
 			new App(),
@@ -3733,6 +3759,16 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		).toContain('aiff');
 	});
 
+	it('stores the format the user picks', async () => {
+		const { dropdown } = formatRow();
+
+		dropdown.value = 'ogg';
+		dropdown.dispatchEvent(new Event('change'));
+		await tick();
+
+		expect(mockSettings.recordingFormat).toBe('ogg');
+	});
+
 	it('offers only the bitrates the format and rate reach', () => {
 		// MP3 at 44.1 kHz is MPEG-1 Layer III, whose table starts at 32 kbps.
 		// A row offering 24 would promise a file LAME writes at 32 anyway.
@@ -4101,8 +4137,10 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 				},
 			}),
 		);
+
 		tab.getSettingDefinitions();
 		const update = jest.spyOn(tab, 'update');
+
 		return { tab, settings, saveSettings, update };
 	}
 
@@ -4193,7 +4231,6 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 		input.dispatchEvent(new Event('input'));
 		const arrived = defaultSettings();
 
-		tab.holdTextEdits();
 		tab.plugin.settings = arrived;
 		tab.restoreTextEdits();
 		tab.hide();
@@ -4205,28 +4242,41 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 	it('stays unsaved when it was typed during an earlier save', async () => {
 		const tab = createSut(defaultSettings());
 		await tab.setControlValue('filePrefix', 'first');
-		tab.hide();
+		const textSaved = tab.startTextSave();
 		await tab.setControlValue('filePrefix', 'second');
-		await tick();
+		textSaved();
 		const arrived = defaultSettings();
 
-		tab.holdTextEdits();
 		tab.plugin.settings = arrived;
 		tab.restoreTextEdits();
 
 		expect(arrived.filePrefix).toBe('second');
 	});
 
-	it('is not written again once it is saved', async () => {
+	it('is not written again once it is on disk', async () => {
 		const tab = createSut(defaultSettings());
 		await tab.setControlValue('filePrefix', 'typed');
-		tab.hide();
-		await tick();
+		tab.startTextSave()();
 		const arrived = { ...defaultSettings(), filePrefix: 'synced' };
 
 		tab.plugin.settings = arrived;
 		tab.restoreTextEdits();
+		tab.hide();
 
 		expect(arrived.filePrefix).toBe('synced');
+		expect(tab.plugin.saveSettingsInBackground).not.toHaveBeenCalled();
+	});
+
+	it('counts as saved when the save was asked for before they arrived', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'typed');
+		const textSaved = tab.startTextSave();
+
+		tab.plugin.settings = defaultSettings();
+		tab.restoreTextEdits();
+		textSaved();
+		tab.hide();
+
+		expect(tab.plugin.saveSettingsInBackground).not.toHaveBeenCalled();
 	});
 });

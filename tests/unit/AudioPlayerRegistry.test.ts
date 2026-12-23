@@ -603,6 +603,7 @@ describe('AudioPlayerRegistry', () => {
 		const harness = installControlledAudio();
 		const registry = new AudioPlayerRegistry();
 		const key = playbackKey('rec.wav', null);
+
 		registry.acquireAudio(key, 'app://rec');
 		void harness.audio.play();
 		expect(harness.play).toHaveBeenCalledTimes(1);
@@ -678,6 +679,7 @@ describe('AudioPlayerRegistry', () => {
 			configurable: true,
 			get: () => 1,
 		});
+
 		const registry = new AudioPlayerRegistry();
 		const key = playbackKey('rec.wav', null);
 		registry.acquireAudio(key, 'app://rec');
@@ -702,6 +704,7 @@ describe('AudioPlayerRegistry', () => {
 			configurable: true,
 			get: () => 1,
 		});
+
 		const registry = new AudioPlayerRegistry();
 		const key = playbackKey('rec.wav', null);
 		registry.acquireAudio(key, 'app://rec');

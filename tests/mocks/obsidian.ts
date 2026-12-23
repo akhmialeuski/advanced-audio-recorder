@@ -521,12 +521,15 @@ export class Plugin extends Component {
 	/** Event handles passed to {@link registerEvent}, in order. */
 	readonly registeredEvents: EventRef[] = [];
 
+	/** What data.json holds: the last thing saved, as the real app keeps it. */
+	private dataFile = '{}';
+
 	async loadData(): Promise<unknown> {
-		return {};
+		return JSON.parse(this.dataFile) as unknown;
 	}
 
-	async saveData(_data: unknown): Promise<void> {
-		// Mock implementation
+	async saveData(data: unknown): Promise<void> {
+		this.dataFile = JSON.stringify(data);
 	}
 
 	/**
@@ -1165,6 +1168,7 @@ export class Vault extends Events {
 		const segments = folderPath.split('/').filter(Boolean);
 		let parent = this.root;
 		let prefix = '';
+
 		for (const segment of segments) {
 			prefix = prefix === '' ? segment : `${prefix}/${segment}`;
 			const known = this.folders.get(prefix);
@@ -1172,12 +1176,14 @@ export class Vault extends Events {
 				parent = known;
 				continue;
 			}
+
 			const folder = new TFolder(prefix);
 			folder.parent = parent;
 			parent.children.push(folder);
 			this.folders.set(prefix, folder);
 			parent = folder;
 		}
+
 		return parent;
 	}
 
@@ -3280,8 +3286,13 @@ export interface MockRequestUrlResponse {
 	text: string;
 }
 
-/** The response under the name the API gives it. */
-export type RequestUrlResponse = MockRequestUrlResponse;
+/** What {@link requestUrl} resolves with. */
+export interface MockRequestUrlAnswer extends MockRequestUrlResponse {
+	readonly json: unknown;
+}
+
+/** The answer under the name the API gives it. */
+export type RequestUrlResponse = MockRequestUrlAnswer;
 
 /** Handler a test installs to script {@link requestUrl} responses. */
 export type RequestUrlHandler = (
@@ -3304,19 +3315,28 @@ export function __setRequestUrlHandler(
 /**
  * Mock requestUrl. Delegates to the test-installed handler; rejects when none
  * is installed so an unmocked network call fails loudly instead of hanging.
+ *
+ * As in Obsidian, `json` is an enumerable getter that parses the body when it
+ * is read, so reading it (a spread does) throws for a body that is not JSON.
  */
-export function requestUrl(
+export async function requestUrl(
 	request: MockRequestUrlParam | string,
-): Promise<MockRequestUrlResponse> {
+): Promise<MockRequestUrlAnswer> {
 	const param = typeof request === 'string' ? { url: request } : request;
 	if (!requestUrlHandler) {
-		return Promise.reject(
-			new Error(
-				`requestUrl mock: no handler installed (called ${param.url})`,
-			),
+		throw new Error(
+			`requestUrl mock: no handler installed (called ${param.url})`,
 		);
 	}
-	return Promise.resolve(requestUrlHandler(param));
+
+	const response = await requestUrlHandler(param);
+
+	return {
+		...response,
+		get json(): unknown {
+			return JSON.parse(response.text);
+		},
+	};
 }
 
 export const Platform = {

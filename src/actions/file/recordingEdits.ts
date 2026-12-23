@@ -14,7 +14,10 @@ import type { CliData, CliFlags } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import { errorMessage } from '../../errors';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
-import { TranscriptionService } from '../../transcription/TranscriptionService';
+import {
+	TranscriptionCancelledError,
+	TranscriptionService,
+} from '../../transcription/TranscriptionService';
 import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
 	FailedPartRetry,
@@ -136,6 +139,7 @@ async function retryOnSettings(
 			// recovered segments come back under the speaker names the user
 			// assigned rather than the engine's own labels.
 			services.recordingSidecar,
+			services.unloadToken,
 		),
 		settings,
 	);
@@ -172,6 +176,9 @@ async function retryOnSettings(
 		}
 		return describeRetryOutcome(outcome);
 	} catch (error) {
+		if (error instanceof TranscriptionCancelledError) {
+			return 'Transcribing the missing parts was cancelled.';
+		}
 		console.error(
 			`${PLUGIN_LOG_PREFIX} Failed to transcribe the missing parts of ${file.path}:`,
 			error,
@@ -330,6 +337,7 @@ export async function deleteRecordingWithLink(
 	const { file, services } = context;
 	const { note, link } = context.origin;
 	const { app } = services;
+
 	// The link the menu or the cursor was on goes with the recording when it
 	// links the whole recording. A link into a part of it is not "the link"
 	// to the recording, so the note's whole-file links go instead.
@@ -342,15 +350,18 @@ export async function deleteRecordingWithLink(
 		);
 		return 'Recording and link deleted';
 	}
+
 	if (!note) {
 		await moveToTrash(app, file);
 		return 'Recording deleted';
 	}
+
 	// Found before the file goes: a link to a file that is gone resolves to
 	// nothing and could no longer be told from any other.
 	const found = wholeFileReferences(app, note, file);
 	await moveToTrash(app, file);
 	const removed = await removeReferences(app, note, found.references);
+
 	const left: string[] = [];
 	if (removed.skipped > 0) {
 		left.push(
@@ -362,6 +373,7 @@ export async function deleteRecordingWithLink(
 			`${String(found.frontmatter)} link(s) in the properties were left in place`,
 		);
 	}
+
 	return `Deleted ${file.path} and removed ${String(removed.removed)} link(s) to it from ${note.path}.${
 		left.length > 0 ? ` ${left.join('; ')}.` : ''
 	}`;

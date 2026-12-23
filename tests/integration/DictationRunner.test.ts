@@ -35,6 +35,7 @@ function createSut(): { runner: DictationRunner; createProvider: jest.Mock } {
 		],
 		diarizationSplitWarning: false,
 	});
+
 	const createProvider = jest.fn(() =>
 		fakeProvider({
 			transcribe: async () => ({
@@ -42,12 +43,14 @@ function createSut(): { runner: DictationRunner; createProvider: jest.Mock } {
 			}),
 		}),
 	);
+
 	const settings = mergeSettings({ whisperApiModel: 'whisper-large-v3' });
 	const runner = new DictationRunner(createMockApp().app, () => settings, {
 		createProvider,
 		createLlm: echoingLlm,
 		costSink: undefined,
 	});
+
 	return { runner, createProvider };
 }
 

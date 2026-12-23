@@ -90,7 +90,7 @@ OpenAI's speech-to-text API or any compatible host such as **Groq**. It was the 
 
 Keys: [OpenAI Whisper API key](use-cases/openai-whisper-api-key.md) · [Groq Whisper setup](use-cases/groq-whisper-setup.md).
 
-![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model and Upload chunk size rows](images/settings-engine-whisper-api.png)
+![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model, Shutdown notice, Model catalogue and Upload chunk size rows](images/settings-engine-whisper-api.png)
 
 ### Deepgram
 
@@ -126,7 +126,8 @@ Key: [Gemini API key](use-cases/gemini-api-key.md).
 Mistral's batch transcription (Voxtral Mini Transcribe). One Mistral account serves this engine and the [Mistral chat models](llm-post-processing.md), so endpoint and key are entered once. Base URL `https://api.mistral.ai/v1`, default model `voxtral-mini-latest`.
 
 - **Models.** `voxtral-mini-latest` (Voxtral Mini Transcribe 2, [retires on April 30, 2027](#models-that-shut-down)) and `voxtral-mini-transcribe-latest` (Voxtral Mini Transcribe 3, which Mistral calls a public preview). Voxtral 3.1, also a public preview, is offered as `voxtral-mini-transcribe-3-1` and `voxtral-small-transcribe-3-1`. All models but the first take multi-word dictionary terms as you write them.
-- **Up to three hours and 1 GB in one request**, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Up to three hours and 1 GB in one request** on `voxtral-mini-latest`, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Up to an hour in one request** on the Voxtral 3 and 3.1 models, because three hours of audio do not fit their context window. A longer recording is decoded and split, and each later part includes the last 30 seconds of the previous one, which speakers are matched on.
 - **Containers:** MP3, WAV, M4A, FLAC and OGG go untouched. Others, including the default `webm`, are decoded first, which costs time on long recordings. Recording in MP3 or M4A avoids it.
 - **Detects the language itself.** Mistral refuses a language hint together with the timestamp granularity, so **Language** is not sent (it stays editable because auto chapters fall back to it).
 - **Segment timing only**, so **Word-level timestamps** is disabled (word-only answers would turn the transcript into a column of single words).
@@ -217,7 +218,8 @@ On Gemini and Deepgram `nova-3`:
 - The JSON output stores each segment's `language`. Markdown, SRT and VTT show text only.
 - The recording's language is the one most text is in. The panel, auto chapters and post-processing use it.
 - On Gemini a language outside the list is tagged `other` and never becomes the recording's language. On Deepgram the list is a hint, so speech in another language is tagged with that language.
-- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear.
+- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear. Where AssemblyAI settled on one language, the second pass is told that one and has to come back in it.
+- Two regions of one language (`en-US, en-GB`) count as one language: the first code is sent, at the price of one.
 - Any combination works (`pl, uk, be`, `de, en`): the codes come only from the field.
 
 Such recordings usually also need Gemini and a matching cleanup profile. A [preset](transcription-presets.md) sets all three in one pick.
@@ -405,4 +407,4 @@ Related: [Recording](recording.md) · [Multi-track recording](multi-track-record
 - **A part of a long recording is missing**: see the callout and notice, then run [Transcribe the parts that failed](#transcribing-the-parts-that-failed) or check quota and key.
 - **Large file on Whisper**: files over 25 MB are chunked automatically. If a chunk still fails, lower **Upload chunk size**.
 - **401/403/quota errors**: check the key, base URL and billing. A key is required only while **Base URL** points at the vendor's own host, so a `401` from your own endpoint means it wants a key after all ([Engines reference](settings-reference.md#engines)).
-- **"Retrying"**: the provider refused for now (rate limit or fault). Each part is tried up to three times, honouring the wait the provider names (`Retry-After`, or the error itself on Gemini) or backing off from two seconds. Spent credit, a spend limit or a daily quota is not retried. A wait over a minute reports the part missing instead. **Cancel** ends a pause. Each refusal is logged in the developer console (**Ctrl+Shift+I** / **Cmd+Option+I**). Retries resend the same prepared audio. A recording is decoded at most once per run.
+- **"Retrying"**: the provider refused for now (rate limit or fault). Each part is tried up to three times, honouring the wait the provider names (`Retry-After`, or the error itself on Gemini) or backing off from two seconds. Spent credit, a spend limit, a daily quota, a request larger than the limit or a gateway timeout (504, 524) is not retried. A wait over a minute reports the part missing instead. **Cancel** ends a pause. Each refusal is logged in the developer console (**Ctrl+Shift+I** / **Cmd+Option+I**). Retries resend the same prepared audio. A recording is decoded at most once per run.

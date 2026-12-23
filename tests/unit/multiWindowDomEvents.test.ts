@@ -38,6 +38,7 @@ class FakePlugin extends Component {
 				getContainer: () => ({ doc }),
 			}),
 		);
+
 		this.app = createMockApp({
 			workspace: {
 				iterateAllLeaves: (cb: (leaf: WorkspaceLeaf) => void): void => {

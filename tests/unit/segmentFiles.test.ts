@@ -20,7 +20,13 @@ describe('the name of a segment', () => {
 			segmentIndex: 11,
 		});
 
-		const name = segmentFileName(target, createSession(), DEVICE, 'webm');
+		const name = segmentFileName(
+			target,
+			target,
+			createSession(),
+			DEVICE,
+			'webm',
+		);
 
 		expect(parseSegmentFileName(name)).toEqual({
 			fileBaseName: 'Stand-up part2-Mic',
@@ -40,7 +46,13 @@ describe('the name of a segment', () => {
 			pcmFormat: 'float32',
 		});
 
-		const name = segmentFileName(target, createSession(), DEVICE, null);
+		const name = segmentFileName(
+			target,
+			target,
+			createSession(),
+			DEVICE,
+			null,
+		);
 
 		expect(parseSegmentFileName(name)).toMatchObject({
 			fileBaseName: target.fileBaseName,

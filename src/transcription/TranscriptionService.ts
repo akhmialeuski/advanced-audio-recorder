@@ -41,7 +41,11 @@ import {
 	AdvancedTwoPassRunner,
 	reportAdvancedSkip,
 } from './advanced/AdvancedTwoPassRunner';
-import { audioContainerFromExtension, type PreparedPayload } from './audioPrep';
+import {
+	audioContainerFromExtension,
+	needsKnownDuration,
+	type PreparedPayload,
+} from './audioPrep';
 import {
 	type DictateOptions,
 	type DictationAudio,
@@ -281,6 +285,7 @@ function planRun(
 		settings.transcriptionDiarize,
 		settings,
 	);
+
 	return {
 		file,
 		options,
@@ -324,6 +329,7 @@ export class TranscriptionService {
 			createLlm: deps.createLlm ?? createLlmProvider,
 			costSink: deps.costSink,
 		};
+
 		this.dictations = new DictationRunner(app, getSettings, {
 			createProvider: this.createProvider,
 			...this.engine,
@@ -345,17 +351,21 @@ export class TranscriptionService {
 		// The glossary, the roster, and the prompt a profile keeps in a note are
 		// read now, so the run applies the note as it stands when it starts.
 		const read = await this.readRunProfiles();
+
 		// Whatever the provider kept for the run's parts, such as a recording
 		// uploaded once, goes with the run however it ended.
 		await using lent = releasedWithRun(this.createProvider(read.settings));
+
 		const run = planRun(file, options, read, lent.provider);
 		this.reportLostNotes(run);
+
 		const { payloads, ledger } = await this.prepareLedger(run);
 		const { working, missingParts } = await this.transcribeParts(
 			run,
 			ledger,
 		);
 		const transcript = await this.settleSpeakers(run, working);
+
 		const text = await new TranscriptTextPass({
 			app: this.app,
 			read,
@@ -504,17 +514,7 @@ export class TranscriptionService {
 			// The pass function and the ledger of the first pass, so the two
 			// passes cannot drift apart in how they label parts, salvage
 			// failures, or bill.
-			transcribePass: (
-				...[options, results, failed, progressBase, progressSpan, verb]
-			) =>
-				transcribePass(ledger.context, {
-					options,
-					results,
-					failed,
-					progressBase,
-					progressSpan,
-					verb,
-				}),
+			transcribePass: (plan) => transcribePass(ledger.context, plan),
 			...this.engine,
 			token: run.token,
 			unsupportedReason: plan.unsupportedReason,
@@ -545,15 +545,18 @@ export class TranscriptionService {
 		// the canonical transcript, keeps every consumer consistent rather than
 		// gating each renderer separately.
 		const canonical = diarize ? working : stripSpeakers(working);
+
 		reportUndeliveredDiarization(settings.transcriptionProvider, {
 			diarize,
 			translated: run.transcribeOptions.translateToEnglish === true,
 			speakers: canonical.speakers,
 			segmentCount: canonical.segments.length,
 		});
+
 		if (!diarize) {
 			return canonical;
 		}
+
 		// A diarized re-transcription re-applies the names the user assigned
 		// earlier (stored in the recording's sidecar) and refreshes the stored
 		// roster, so renamed speakers survive a re-run without user action.
@@ -591,10 +594,11 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * The recording's length, for an engine that plans its parts from it.
+	 * The recording's length, for an engine whose preparation starts from it.
 	 *
 	 * Read only when it will be used: the engine cuts its parts out of the
-	 * file it is sent once, and it reads the file's container as it stands.
+	 * file it is sent once, or takes a file whole only when it is known to be
+	 * within its cap, and it reads the file's container as it stands.
 	 * Any other run measures the recording by decoding it, or never needs its
 	 * length at all. The read is the cheap one, the container's headers and
 	 * then the browser, and never a decode. A read that fails leaves the
@@ -609,7 +613,7 @@ export class TranscriptionService {
 	): Promise<number | undefined> {
 		const { capabilities } = provider;
 		if (
-			!capabilities.clipsUploadedFile ||
+			!needsKnownDuration(capabilities) ||
 			!capabilities.originalContainers.accepts(
 				audioContainerFromExtension(file.extension),
 			)
@@ -635,6 +639,7 @@ export class TranscriptionService {
 	private reportLostNotes(run: RecordingRun): void {
 		const { settings, postProcessing } = run;
 		const kinds: ProfileKindId[] = [];
+
 		if (run.dictionaryTerms.length > 0) {
 			kinds.push(ProfileKindId.Dictionary);
 		}
@@ -644,6 +649,7 @@ export class TranscriptionService {
 		if (postProcessing) {
 			kinds.push(PROMPT_KIND_OF_TASK[settings.llmPostProcessTask]);
 		}
+
 		const notice = new ProfileTextSource(
 			this.app.vault,
 			run.unread,

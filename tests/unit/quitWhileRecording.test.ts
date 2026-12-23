@@ -2,16 +2,16 @@
  * Closing the app while it records, driven through the real RecordingManager,
  * journal and recovery over one in-memory vault. What the next launch offers
  * has to hold every byte that was captured, the last chunk included.
- * @module tests/integration/quitWhileRecording.test
+ * @module tests/unit/quitWhileRecording.test
  */
 
 import { App } from 'obsidian';
 import { finishBeforeQuit } from 'src/obsidian/quitTasks';
-import { recoverSession } from 'src/recording/RecoveryService';
 import { RecordingStatus } from 'src/types';
 import { at } from '../helpers/assertions';
 import { deferred, drainPromises } from '../helpers/async';
 import {
+	recoverNextLaunch,
 	startCrashRig,
 	startCrashRigWhilePartEncodes,
 	type CrashRig,
@@ -66,15 +66,6 @@ function leaveTail(rig: CrashRig, byte: number): void {
 			deliver(rig, byte, track);
 		});
 	});
-}
-
-/** The bytes the next launch brings back, one entry per file. */
-async function recoverNextLaunch(rig: CrashRig): Promise<number[][]> {
-	const { offered, journal } = await rig.relaunch();
-	const result = await recoverSession(at(offered, 0), journal, rig.app);
-	return result.recoveredPaths.map((path) => [
-		...new Uint8Array(rig.files.binary.get(path) ?? new ArrayBuffer(0)),
-	]);
 }
 
 describe('closing the app while it records', () => {
@@ -161,6 +152,7 @@ describe('closing the app while a recording stops', () => {
 	it('writes the last chunk once, and before the app closes', async () => {
 		const rig = await startDesktopRig();
 		await rig.capture([1]);
+
 		const stopped = deferred<undefined>();
 		const recorder = at(rig.recorders, 0);
 		recorder.addEventListener.mockImplementation(
@@ -168,7 +160,9 @@ describe('closing the app while a recording stops', () => {
 				void stopped.promise.then(handler);
 			},
 		);
+
 		const write = jest.mocked(rig.app.vault.adapter.writeBinary);
+
 		const stop = rig.manager.stopRecording();
 		await drainPromises();
 

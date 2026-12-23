@@ -1353,6 +1353,7 @@ describe('TranscriptionModal running the job', () => {
 			const { modal, internals } = openRunnable();
 			const started = internals.startRun(true);
 			internals.minimize();
+
 			return {
 				modal,
 				internals,
@@ -1391,6 +1392,15 @@ describe('TranscriptionModal running the job', () => {
 			expect(reopened).not.toHaveBeenCalled();
 			expect(internals.minimized).toBe(false);
 			expect(modal.contentEl.childElementCount).toBe(0);
+		});
+
+		it('stays out of sight when the unload of the plugin ended the run', async () => {
+			const { modal, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
+
+			await end({ status: 'cancelled', unloaded: true });
+
+			expect(reopened).not.toHaveBeenCalled();
 		});
 	});
 

@@ -22,6 +22,12 @@ export interface OptionalField {
 	 * the body key belongs here beside the name of the value under it.
 	 */
 	readonly names: readonly [string, ...string[]];
+	/**
+	 * What a failure says when the endpoint took the field and then rejected
+	 * the answer it generated. That is about one answer, so the call is made
+	 * again without the field and the next call still carries it.
+	 */
+	readonly failedAnswerNames?: readonly string[];
 	/** What the field adds to the request body. */
 	readonly fragment: Readonly<Record<string, unknown>>;
 }
@@ -101,6 +107,22 @@ function refusedField(
 }
 
 /**
+ * The field whose answer the endpoint generated and rejected, if that is what
+ * the failure says.
+ * @param error - The failure the request threw
+ * @param fields - The optional fields that request carried
+ */
+function failedAnswerField(
+	error: unknown,
+	fields: readonly OptionalField[],
+): OptionalField | undefined {
+	return fields.find(
+		({ failedAnswerNames = [] }) =>
+			namedInRefusal(error, failedAnswerNames) !== undefined,
+	);
+}
+
+/**
  * The fragments of several fields as one. Two fields may live under one body
  * key, as Anthropic's effort and answer format do under `output_config`, so
  * objects under the same key are joined rather than the last one kept.
@@ -128,7 +150,8 @@ function joinedFragment(
  * What an endpoint takes is a fact about the endpoint and not about the call,
  * so a client keeps one of these for its lifetime: the advanced two-pass mode
  * drives six agent calls through one client, and asking anew on each would pay
- * the refused request six times over.
+ * the refused request six times over. An answer the endpoint generated and
+ * rejected says nothing about the endpoint, so it is forgotten with the call.
  */
 export class OptionalFieldNegotiator {
 	private readonly refused = new Set<string>();
@@ -143,20 +166,25 @@ export class OptionalFieldNegotiator {
 		fields: readonly OptionalField[],
 		send: (fragment: Record<string, unknown>) => Promise<T>,
 	): Promise<T> {
+		const dropped = new Set<string>();
+
 		// Each field can be refused at most once, so the last attempt is the
 		// one that carries none of the fields still in question.
 		for (;;) {
 			const sent = fields.filter(
-				({ names }) => !this.refused.has(names[0]),
+				({ names: [id] }) => !this.refused.has(id) && !dropped.has(id),
 			);
+
 			try {
 				return await send(joinedFragment(sent));
 			} catch (error) {
-				const refused = refusedField(error, sent);
+				const failed = failedAnswerField(error, sent);
+				const refused = failed ?? refusedField(error, sent);
 				if (!refused) {
 					throw error;
 				}
-				this.refused.add(refused.names[0]);
+
+				(failed ? dropped : this.refused).add(refused.names[0]);
 			}
 		}
 	}

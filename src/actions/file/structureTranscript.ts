@@ -79,7 +79,10 @@ function structurerOf(
 		services.app,
 		getSettings,
 		services.recordingSidecar,
-		{ costSink: services.transcriptionCosts },
+		{
+			costSink: services.transcriptionCosts,
+			unloadToken: services.unloadToken,
+		},
 	);
 }
 

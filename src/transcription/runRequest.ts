@@ -122,15 +122,19 @@ export function requestOptions(
 	const engineId = settings.transcriptionProvider;
 	const spoken = settings.transcriptionLanguage;
 	const model = selectedEngineModel(settings, engineId);
+
 	const dictionaryTerms = resolveDictionaryTermList(settings);
 	const dictionaryPlan = planDictionaryBias(engineId, model, dictionaryTerms);
+
 	const dictionaryNotice = describeDictionaryOmission(dictionaryPlan);
 	if (dictionaryNotice) {
 		// Tell the user which terms will not bias this run instead of
 		// implying every configured term was applied.
 		new Notice(dictionaryNotice);
 	}
+
 	announceRetirement(settings, wanted.translateToEnglish);
+
 	return {
 		dictionaryTerms,
 		transcribeOptions: {
@@ -201,6 +205,7 @@ export async function prepareParts(
 			knownDurationSeconds,
 		},
 	);
+
 	if (prepared.diarizationSplitWarning) {
 		// The recording was too long (or too large) for one request and had
 		// to be split. Every engine numbers speakers per request, so labels
@@ -212,5 +217,6 @@ export async function prepareParts(
 				'that takes a longer recording whole.',
 		);
 	}
+
 	return prepared;
 }

@@ -201,12 +201,14 @@ export class TranscriptTextPass {
 		const written = this.request.postProcessing
 			? await this.applyLlm(this.textSource(settings), raw)
 			: {};
+
 		// A body nothing replaced is rendered again, so its links are written
 		// from where the note is now rather than where it was before the pass.
 		const body =
 			written.markdown === undefined || written.markdown === raw
 				? this.render(transcript)
 				: written.markdown;
+
 		return {
 			...written,
 			// Flag any gap last, so the callout survives an LLM cleanup/custom
@@ -278,8 +280,10 @@ export class TranscriptTextPass {
 	): Promise<Partial<TranscriptText>> {
 		const { token } = this.request;
 		throwIfRunCancelled(token);
+
 		const task = source.settings.llmPostProcessTask;
 		const translating = task === LlmTask.Translate;
+
 		const text: TextTask = {
 			source,
 			markdown,
@@ -291,6 +295,7 @@ export class TranscriptTextPass {
 			),
 			expandPrompt: promptExpander(source),
 		};
+
 		// Post-processing is best-effort: a failure (bad key, network,
 		// timeout) must not discard the completed transcript, so fall back to
 		// the raw Markdown and tell the user the cleanup was skipped.
@@ -312,6 +317,7 @@ export class TranscriptTextPass {
 			// as one told the user their own doing had gone wrong and then
 			// saved the transcript they had cancelled.
 			rethrowIfRunCancelled(error, token);
+
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} LLM post-processing failed; keeping the raw transcript.`,
 				error,
@@ -340,6 +346,7 @@ export class TranscriptTextPass {
 				...text.calls,
 				expandPrompt: text.expandPrompt,
 			}).translate();
+
 		return {
 			transcript: translated,
 			markdown: this.render(translated),
@@ -356,9 +363,11 @@ export class TranscriptTextPass {
 	private async rewrite(text: TextTask): Promise<TemplateNote> {
 		const { settings } = text.source;
 		const task = settings.llmPostProcessTask;
+
 		if (task === LlmTask.Template) {
 			return this.applyNoteTemplate(text);
 		}
+
 		return {
 			markdown: await this.runPrompt(
 				{ ...settings, llmPostProcessTask: task },
@@ -385,8 +394,10 @@ export class TranscriptTextPass {
 		const task = settings.llmPostProcessTask;
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
 		const llm = this.request.engine.createLlm(settings, vendorId);
+
 		const promptOf = (task: LlmTask): string =>
 			taskPrompt(settings, task, expandPrompt);
+
 		const prompt = buildPostProcessPrompt(
 			task === LlmTask.Summary ? plainText(transcript) : markdown,
 			{
@@ -404,6 +415,7 @@ export class TranscriptTextPass {
 				glossary: resolveDictionaryTermList(settings),
 			},
 		);
+
 		const output = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm,
@@ -415,6 +427,7 @@ export class TranscriptTextPass {
 			durationSeconds: transcript.segments.at(-1)?.end ?? null,
 			...calls,
 		});
+
 		if (!output) {
 			return markdown;
 		}
@@ -439,7 +452,9 @@ export class TranscriptTextPass {
 			transcript: { overrides: {} },
 			properties: {},
 		};
+
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
+
 		if (!template || isEmptyTemplate(template)) {
 			// A template its Templater commands left with no text is selected
 			// all the same, and the user is told which happened.
@@ -450,6 +465,7 @@ export class TranscriptTextPass {
 			);
 			return unchanged;
 		}
+
 		try {
 			return await new TemplatePass({
 				template: template.body,
@@ -490,8 +506,10 @@ export class TranscriptTextPass {
 		if (!postProcessing || !writesTemplateNote(read.settings)) {
 			return { ...read, notePath: this.notePath, added: [] };
 		}
+
 		const run = await runTemplateCommands(app, read, notePath);
 		throwIfRunCancelled(token);
+
 		const lost = new ProfileTextSource(
 			app.vault,
 			run.unread,
@@ -499,6 +517,7 @@ export class TranscriptTextPass {
 		if (lost) {
 			new Notice(lost);
 		}
+
 		return run;
 	}
 }

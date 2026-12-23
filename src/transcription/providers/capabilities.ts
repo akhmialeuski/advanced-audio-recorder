@@ -19,6 +19,7 @@ import {
 	PART_LEAD_IN_SECONDS,
 	TRANSCRIPTION_PROVIDER_IDS,
 	VOXTRAL_AUDIO_EXTENSIONS,
+	VOXTRAL_3_MAX_REQUEST_SECONDS,
 	VOXTRAL_MAX_REQUEST_BYTES,
 	VOXTRAL_MAX_REQUEST_SECONDS,
 	WHISPER_API_MAX_REQUEST_BYTES,
@@ -40,7 +41,9 @@ import {
 	type ProviderCapabilities,
 	WordTimestampSupport,
 } from './TranscriptionProvider';
+import { assemblyAiSwitchesBetween } from './assemblyAiLanguages';
 import { deepgramReadsLanguageList } from './deepgramLanguages';
+import { languageCount } from './languageCodes';
 
 /**
  * An engine that reads any common audio container, so nothing is decoded
@@ -202,9 +205,9 @@ export const GEMINI_CAPABILITIES: ProviderCapabilities = {
 };
 
 /**
- * Mistral Voxtral, held to what Voxtral Mini Transcribe 2 documents, since
- * Transcribe 3 documents no lower limit: one request carries about three hours of
- * audio, so a recording is sent whole and speaker numbering stays consistent.
+ * Mistral Voxtral Transcribe 2, the default model: one request carries about
+ * three hours of audio, so a recording is sent whole and speaker numbering
+ * stays consistent. Transcribe 3 takes less, see {@link VOXTRAL_3_CAPABILITIES}.
  *
  * The three-hour cap is the endpoint's own, and it is not proven through the
  * byte size of a container the endpoint reads. That proof reads bytes rather
@@ -268,6 +271,21 @@ export const VOXTRAL_CAPABILITIES: ProviderCapabilities = {
 };
 
 /**
+ * Mistral Voxtral Transcribe 3, which takes an hour of audio in one request.
+ *
+ * A request past its context window fails the whole run, so here the length is
+ * proven before anything is sent, by the size of the file or by the length its
+ * container states. A longer recording is split, and each later part carries
+ * the end of the one before it for its speakers to be matched on.
+ */
+export const VOXTRAL_3_CAPABILITIES: ProviderCapabilities = {
+	...VOXTRAL_CAPABILITIES,
+	maxRequestSeconds: VOXTRAL_3_MAX_REQUEST_SECONDS,
+	durationCapCheck: DurationCapCheck.ProvenByBytes,
+	partLeadInSeconds: PART_LEAD_IN_SECONDS,
+};
+
+/**
  * AssemblyAI pre-recorded transcription: the recording is uploaded, a job is
  * queued for it and its status is read until it completes, so one job covers
  * up to ten hours and speaker numbering stays consistent across all of it.
@@ -300,6 +318,7 @@ export const ASSEMBLYAI_CAPABILITIES: ProviderCapabilities = {
 	readsLanguageHint: true,
 	// `language_codes`, or the languages detection should expect.
 	languageList: () => LanguageListSupport.WhereCovered,
+	coversLanguages: assemblyAiSwitchesBetween,
 	rewritesInRequest: false,
 	// Start and end are measured on the audio, in milliseconds.
 	estimatesTimecodes: false,
@@ -648,8 +667,9 @@ export function effectiveLanguage(
 
 /**
  * Every language a run tells the engine the recording switches between: the
- * configured codes when the field names more than one and the engine reads a
- * list, so a single code keeps the request it always produced.
+ * configured codes when they name more than one language and the engine reads
+ * a list, so a single language, in whatever regions, keeps the request and the
+ * price of one.
  * @param id - Selected transcription engine id
  * @param model - The model selected for that engine
  * @param language - The configured language field
@@ -661,10 +681,30 @@ export function effectiveLanguages(
 	language: string,
 ): string[] | undefined {
 	const codes = configuredLanguages(language);
-	return codes.length > 1 &&
+	return languageCount(codes) > 1 &&
 		languageListSupport(id, model) !== LanguageListSupport.None
 		? codes
 		: undefined;
+}
+
+/**
+ * Whether a run writes each of its languages as spoken. An engine that does
+ * not settles on one of them for the whole recording.
+ * @param id - Selected transcription engine id
+ * @param model - The model selected for that engine
+ * @param languages - The languages of the recording
+ */
+export function switchesBetweenLanguages(
+	id: TranscriptionProviderId,
+	model: string,
+	languages: readonly string[],
+): boolean {
+	const { coversLanguages } = TRANSCRIPTION_PROVIDER_CAPABILITIES[id];
+
+	return (
+		coversLanguages?.(model, languages) ??
+		languageListSupport(id, model) === LanguageListSupport.PerSegment
+	);
 }
 
 /** What the language row says of a list, by what the engine does with it. */

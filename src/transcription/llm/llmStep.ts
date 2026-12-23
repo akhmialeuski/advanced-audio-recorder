@@ -25,8 +25,10 @@
  * Error handling stays with the caller on purpose - the three steps want
  * different things from a failure (post-processing falls back to the raw
  * transcript, an agent degrades its own stage, chapters report and stop) - so
- * this wrapper never swallows or reshapes an error. The one failure it
- * accounts is an incomplete answer the vendor billed.
+ * this wrapper reshapes no error and handles one itself: an answer the model
+ * could not fit to the schema is asked for once more without it, and both calls
+ * are recorded. The one failure it accounts is an incomplete answer the vendor
+ * billed.
  * @module transcription/llm/llmStep
  */
 
@@ -36,7 +38,7 @@ import {
 	llmCallCostFromUsage,
 	type RunCostStepId,
 } from '../costs';
-import { tokenOf } from '../../utils/cancellation';
+import { signalToken } from '../../utils/cancellation';
 import {
 	type RetryBudget,
 	type RetryObserver,
@@ -152,11 +154,12 @@ async function accountedCall(request: LlmStepRequest): Promise<string> {
 	// A run cancelled between two calls must not pay for the next one, so the
 	// spend is refused before it starts rather than aborted mid-flight.
 	request.signal?.throwIfAborted();
+
 	let completion: LlmCompletion;
 	try {
 		completion = await sendWithRetries(() => complete(request), {
 			name: `The ${request.llm.label} request`,
-			token: tokenOf(request.signal),
+			token: signalToken(request.signal),
 			observer: request.retryObserver,
 			budget: request.retryBudget,
 		});
@@ -169,6 +172,7 @@ async function accountedCall(request: LlmStepRequest): Promise<string> {
 		}
 		throw error;
 	}
+
 	recordCall(request, completion.usage);
 	return completion.text;
 }

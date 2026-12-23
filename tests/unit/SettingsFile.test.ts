@@ -10,6 +10,7 @@ import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
+import { createDataFile } from '../helpers/pluginHarness';
 import { noticeMessages } from '../mocks/obsidian';
 
 const DATA_PATH = 'plugin/data.json';
@@ -24,6 +25,8 @@ interface Sut {
 	saveData: jest.Mock;
 	readBackup: jest.Mock;
 	writeBackup: jest.Mock;
+	/** Files removed from the plugin folder. */
+	remove: jest.Mock;
 	/** Loads, stepping over the wait before a second read. */
 	load: () => Promise<void>;
 	unload: () => void;
@@ -32,7 +35,8 @@ interface Sut {
 /**
  * A settings file over a plugin folder.
  * @param options - What each read of data.json answers, in turn, the last
- *   answer repeating; which files exist; what the backup holds
+ *   answer repeating until something is written; which files exist; what the
+ *   backup holds
  */
 function createSut(options: {
 	reads: unknown[];
@@ -41,22 +45,28 @@ function createSut(options: {
 }): Sut {
 	const app = new App();
 	const reads = [...options.reads];
-	const loadData = jest.fn(() =>
-		Promise.resolve(reads.length > 1 ? reads.shift() : reads[0]),
-	);
-	const saveData = jest.fn().mockResolvedValue(undefined);
+	const { loadData, saveData } = createDataFile(reads.pop());
+	for (const answer of reads) {
+		loadData.mockResolvedValueOnce(answer);
+	}
+
 	const readBackup = jest.fn(() =>
 		options.backup === undefined
 			? Promise.reject(new Error('EBUSY'))
 			: Promise.resolve(options.backup),
 	);
 	const writeBackup = jest.fn().mockResolvedValue(undefined);
+	const remove = jest.fn().mockResolvedValue(undefined);
+
 	app.vault.adapter.exists = (path: string): Promise<boolean> =>
 		Promise.resolve((options.existing ?? []).includes(path));
 	app.vault.adapter.read = readBackup;
 	app.vault.adapter.write = writeBackup;
+	app.vault.adapter.remove = remove;
+
 	let settings: AudioRecorderSettings | undefined;
 	let unloaded = false;
+
 	const file = new SettingsFile({
 		app,
 		resolvePath: (fileName) => `plugin/${fileName}`,
@@ -68,6 +78,7 @@ function createSut(options: {
 		},
 		isUnloaded: () => unloaded,
 	});
+
 	return {
 		file,
 		live: () => settings as AudioRecorderSettings,
@@ -75,6 +86,7 @@ function createSut(options: {
 		saveData,
 		readBackup,
 		writeBackup,
+		remove,
 		load: async (): Promise<void> => {
 			const loading = file.load();
 			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
@@ -150,6 +162,28 @@ describe('SettingsFile', () => {
 			await sut.load();
 
 			expect(sut.live().filePrefix).toBe('kept');
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+
+		it('removes the unfinished data.json a refused restore left', async () => {
+			jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+			const existing = [BACKUP_PATH];
+			const sut = createSut({
+				reads: [null],
+				existing,
+				backup: '{"filePrefix":"kept"}',
+			});
+
+			// A full disk, the way Obsidian reports one: not at all.
+			sut.saveData.mockImplementation(() => {
+				existing.push(DATA_PATH);
+				sut.loadData.mockResolvedValue(undefined);
+				return Promise.resolve();
+			});
+
+			await sut.load();
+
+			expect(sut.remove.mock.calls).toEqual([[DATA_PATH]]);
 			expect(sut.writeBackup).not.toHaveBeenCalled();
 		});
 
@@ -279,6 +313,34 @@ describe('SettingsFile', () => {
 			await expect(sut.file.write()).rejects.toThrow('ENOSPC');
 
 			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+
+		it('rejects a write that Obsidian swallowed the failure of', async () => {
+			const sut = createSut({ reads: [null] });
+			await sut.load();
+			sut.writeBackup.mockClear();
+			sut.saveData.mockImplementation(() => {
+				sut.loadData.mockResolvedValue(undefined);
+				return Promise.resolve();
+			});
+
+			await expect(sut.file.write()).rejects.toThrow(
+				'data.json does not hold the settings',
+			);
+
+			expect(sut.writeBackup).not.toHaveBeenCalled();
+		});
+
+		it('reads each write back before the next one starts', async () => {
+			const sut = createSut({ reads: [null] });
+			await sut.load();
+
+			const first = sut.file.write();
+			sut.live().filePrefix = 'second';
+
+			await expect(
+				Promise.all([first, sut.file.write()]),
+			).resolves.toEqual([true, true]);
 		});
 	});
 });

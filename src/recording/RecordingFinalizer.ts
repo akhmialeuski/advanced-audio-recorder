@@ -36,10 +36,7 @@ import {
 	removeTemporaryArtifacts,
 	cleanupIntermediateFiles,
 } from '../audio/RecordingFileManager';
-import {
-	isOfflineOnlyFormat,
-	mergeAudioTracks,
-} from '../audio/AudioFormatConverter';
+import { mergeAudioTracks } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import {
 	mergedFileFormat,
@@ -47,12 +44,12 @@ import {
 	streamMixToWav,
 } from './mergeOutput';
 import { buildPartFileName } from './AudioSplitter';
-import { segmentPieces, writeAssembledFile } from './assembledFile';
+import { writeAssembledFile } from './assembledFile';
 import { insertFileLinks } from './NoteInserter';
 import {
 	pcmSegmentsAsWavBlob,
 	readSegmentsAsBlob,
-	transcodeRecording,
+	writeSegmentsToFile,
 } from './segmentTranscoding';
 import type { TrackWriteQueue } from './TrackWriteQueue';
 import { SessionJournal } from './SessionJournal';
@@ -185,11 +182,13 @@ export class RecordingFinalizer {
 						),
 					);
 				}
+
 				this.reportProgress(40, 'Mixing tracks...');
 				// Computed once from the session snapshot and passed all
 				// the way to the encoder, so the file extension and the
 				// encoded content can never diverge
 				const targetFormat = mergedFileFormat(session.outputFormat);
+
 				if (
 					targetFormat === FORMAT_WAV &&
 					session.outputFormat !== FORMAT_WAV
@@ -204,6 +203,7 @@ export class RecordingFinalizer {
 						'Merged multi-track output saved as .wav (encoding unavailable for this format).',
 					);
 				}
+
 				const filePath = await this.writeMergedFile(
 					targets,
 					targetFormat,
@@ -364,9 +364,54 @@ export class RecordingFinalizer {
 	}
 
 	/**
+	 * Saves the oldest finished part of a track that no file holds yet, as a
+	 * part file of its own. A part that fails stays first in line, and nothing
+	 * after it may be saved before it: the parts are numbered as they are
+	 * written, and have to follow the recording.
+	 * @param target - Recording target with a finished part waiting, whose
+	 *   chunks are all in segment files
+	 * @param reportProgress - Whether to emit save-progress status updates
+	 * @returns Path of the part file, or null when the part held no audio
+	 */
+	async saveNextStream(
+		target: RecordingTarget,
+		reportProgress: boolean = false,
+	): Promise<string | null> {
+		const session = this.requireSession();
+		const [stream] = target.unsavedStreams;
+		if (!stream) {
+			return null;
+		}
+
+		const filePath = await this.finalizeSegmentsToFile(
+			stream.segmentPaths,
+			buildPartFileName(
+				target.fileBaseName,
+				session.partSuffix,
+				target.partIndex + 1,
+				session.outputFormat,
+			),
+			reportProgress,
+		);
+
+		target.unsavedStreams.shift();
+		if (filePath) {
+			target.partIndex += 1;
+			target.partPaths.push(filePath);
+			this.journal.addPart(
+				session.sessionId,
+				target.fileBaseName,
+				filePath,
+				stream.endedAtMs,
+			);
+		}
+		return filePath;
+	}
+
+	/**
 	 * Finalizes one track into its final file(s) at session stop.
 	 * @param target - Recording target to finalize
-	 * @returns Paths of the created files
+	 * @returns Paths of the created files, without the part files
 	 */
 	private async finalizeTrackFiles(
 		target: RecordingTarget,
@@ -392,6 +437,12 @@ export class RecordingFinalizer {
 			return fileLinks;
 		}
 
+		await this.writeQueue.flushChunkBuffer(target);
+		while (target.unsavedStreams.length > 0) {
+			await this.saveNextStream(target, true);
+		}
+
+		// Named after the parts above, which move its number on
 		const fileName = this.buildTrackFileName(target, session.outputFormat);
 		const filePath = await this.finalizeMediaTrackToFile(
 			target,
@@ -405,21 +456,18 @@ export class RecordingFinalizer {
 	}
 
 	/**
-	 * Finalizes buffered MediaRecorder data of one track into a final
-	 * audio file: flushes the chunk buffer to segment files and hands
-	 * them to finalizeSegmentsToFile. Used at stop; part rotation
-	 * finalizes detached snapshots directly instead.
+	 * Finalizes the MediaRecorder data of one track that no part holds into a
+	 * final audio file, at stop. Its chunks are in segment files by then.
 	 * @param target - Recording target to finalize
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status updates
-	 * @returns Final file path, or null when no audio data is buffered
+	 * @returns Final file path, or null when no audio data was captured
 	 */
 	private async finalizeMediaTrackToFile(
 		target: RecordingTarget,
 		fileName: string,
 		reportProgress: boolean = false,
 	): Promise<string | null> {
-		await this.writeQueue.flushChunkBuffer(target);
 		const filePath = await this.finalizeSegmentsToFile(
 			target.segmentPaths,
 			fileName,
@@ -455,23 +503,21 @@ export class RecordingFinalizer {
 		if (segmentPaths.length === 0) {
 			return null;
 		}
+
 		const report = (percent: number, description: string): void => {
 			if (reportProgress) {
 				this.reportProgress(percent, description);
 			}
 		};
-		// Recorded in the format it is saved in, so its bytes go to the file as
-		// they are and never have to be in memory together
-		const filePath =
-			session.outputFormat !== FORMAT_WAV &&
-			!isOfflineOnlyFormat(session.outputFormat, session.recorderFormat)
-				? await this.joinSegmentsToFile(segmentPaths, fileName, report)
-				: await this.transcodeSegmentsToFile(
-						segmentPaths,
-						fileName,
-						report,
-					);
-		if (filePath === null) {
+
+		const path = await resolveUniquePath(fileName, this.app, this.settings);
+		const written = await writeSegmentsToFile(this.app, segmentPaths, {
+			target: { path, device: this.journal.device },
+			session,
+			workerClient: this.getWorkerClient(),
+			report,
+		});
+		if (!written) {
 			return null;
 		}
 
@@ -484,61 +530,6 @@ export class RecordingFinalizer {
 			),
 		);
 
-		return filePath;
-	}
-
-	/**
-	 * Joins the segments of a recorder stream into the file they are cut from.
-	 * @param segmentPaths - Segment files in capture order
-	 * @param fileName - Final file name
-	 * @param report - Reports save progress
-	 * @returns Final file path, or null when the segments hold no data
-	 */
-	private async joinSegmentsToFile(
-		segmentPaths: string[],
-		fileName: string,
-		report: (percent: number, description: string) => void,
-	): Promise<string | null> {
-		const path = await resolveUniquePath(fileName, this.app, this.settings);
-		report(60, 'Writing file...');
-		const written = await writeAssembledFile(
-			this.app,
-			{ path, device: this.journal.device },
-			segmentPieces(segmentPaths, this.app),
-		);
-		return written ? path : null;
-	}
-
-	/**
-	 * Writes the segments of a recorder stream in the session's output format.
-	 * @param segmentPaths - Segment files in capture order
-	 * @param fileName - Final file name
-	 * @param report - Reports save progress
-	 * @returns Final file path, or null when the segments hold no data
-	 */
-	private async transcodeSegmentsToFile(
-		segmentPaths: string[],
-		fileName: string,
-		report: (percent: number, description: string) => void,
-	): Promise<string | null> {
-		const session = this.requireSession();
-		const blob = await readSegmentsAsBlob(
-			segmentPaths,
-			session.recorderMimeType,
-			this.app,
-		);
-		if (blob.size === 0) {
-			return null;
-		}
-		const path = await resolveUniquePath(fileName, this.app, this.settings);
-		const output = await transcodeRecording(
-			blob,
-			session,
-			this.getWorkerClient(),
-			report,
-		);
-		report(60, 'Writing file...');
-		await this.app.vault.createBinary(path, output);
 		return path;
 	}
 
@@ -633,8 +624,10 @@ export class RecordingFinalizer {
 				...(session.trackMix[index] ?? {}),
 			}))
 			.filter((track) => track.segmentPaths.length > 0);
+
 		const path = await resolveUniquePath(fileName, this.app, this.settings);
 		const target = { path, device: this.journal.device };
+
 		// A mix past the container ceiling is refused here rather than
 		// answered by the fallback, and the refusal names auto-split, which
 		// is what the user can act on.
@@ -648,6 +641,7 @@ export class RecordingFinalizer {
 			alignLevels: session.alignTrackLevels,
 			format: session.pcmFormat,
 		});
+
 		if (!written) {
 			this.debugLogger.log('Mixing through the Web Audio route', {
 				reason: 'the streaming mixer did not take these tracks',
@@ -655,6 +649,7 @@ export class RecordingFinalizer {
 			});
 			return null;
 		}
+
 		this.debugLogger.log('Mixed through the streaming route', {
 			tracks: tracks.length,
 			alignLevels: session.alignTrackLevels,

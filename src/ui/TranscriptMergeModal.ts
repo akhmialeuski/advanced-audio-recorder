@@ -125,6 +125,7 @@ export class TranscriptMergeModal extends TranscriptLineModal<PreparedMerge> {
 			);
 			return;
 		}
+
 		const span = { start: timing.start, end: timing.end };
 		row.setDesc(
 			`${formatLineTime(span.start)} to ${formatLineTime(span.end)}. Play the whole passage to check that one speaker says it.`,

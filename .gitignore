@@ -23,6 +23,7 @@ data.json
 
 # tests
 coverage/
+.stryker-tmp/
 
 # The smoke suite: Obsidian is downloaded, never committed
 .obsidian-cache/

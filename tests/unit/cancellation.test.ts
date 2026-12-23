@@ -13,7 +13,9 @@ import {
 	CancellationSource,
 	NEVER_CANCELLED,
 	cancellationReason,
+	joinCancellations,
 	onCancelled,
+	signalToken,
 	throwIfCancelled,
 	type CancellationToken,
 } from 'src/utils/cancellation';
@@ -197,5 +199,64 @@ describe('a token that cannot be listened to', () => {
 		detach();
 
 		expect(stop).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('joinCancellations', () => {
+	it("is cancelled by any of its tokens, with that one's reason", () => {
+		const user = new CancellationSource();
+		const unload = new CancellationSource();
+		const { token } = joinCancellations(user.token, unload.token);
+		expect(token.isCancelled()).toBe(false);
+		const reason = new Error('unloaded');
+
+		unload.cancel(reason);
+
+		expect(token.isCancelled()).toBe(true);
+		expect(token.signal?.reason).toBe(reason);
+	});
+
+	it('is cancelled from the start by a token already cancelled', () => {
+		const source = new CancellationSource();
+		source.cancel();
+
+		const { token } = joinCancellations(undefined, source.token);
+
+		expect(token.signal?.aborted).toBe(true);
+	});
+
+	it('sees the cancel of a token that has no signal to fire', () => {
+		let cancelled = false;
+		const { token } = joinCancellations({ isCancelled: () => cancelled });
+
+		cancelled = true;
+
+		expect(token.isCancelled()).toBe(true);
+	});
+
+	it('lets go of its tokens once detached', () => {
+		const source = new CancellationSource();
+		const { token, detach } = joinCancellations(source.token);
+
+		detach();
+		source.cancel();
+
+		expect(token.signal?.aborted).toBe(false);
+	});
+});
+
+describe('signalToken', () => {
+	it('says what the signal says', () => {
+		const controller = new AbortController();
+		const token = signalToken(controller.signal);
+		expect(token.isCancelled()).toBe(false);
+
+		controller.abort();
+
+		expect(token.isCancelled()).toBe(true);
+	});
+
+	it('is never cancelled without a signal', () => {
+		expect(signalToken(undefined)).toBe(NEVER_CANCELLED);
 	});
 });

@@ -116,6 +116,7 @@ describe('RecordingFinalizer', () => {
 				getActiveFile: jest.fn().mockReturnValue(null),
 			},
 		}).app;
+
 		mockSettings = { ...DEFAULT_SETTINGS };
 		onProgress = jest.fn();
 		buildFinalizer(createSession({ outputMode: 'single' }));
@@ -199,6 +200,26 @@ describe('RecordingFinalizer', () => {
 			expect(jest.mocked(convertBlobToWavBuffer)).toHaveBeenCalled();
 		});
 
+		it.each(['webm', 'wav'])(
+			'writes no %s file from segments that hold no data',
+			async (outputFormat) => {
+				buildFinalizer(createSession({ outputFormat }));
+				jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
+					new ArrayBuffer(0),
+				);
+
+				expect(
+					await finalizer.finalizeSegmentsToFile(
+						['seg1.tmp'],
+						`final.${outputFormat}`,
+					),
+				).toBeNull();
+
+				expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+				expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
+			},
+		);
+
 		it('tags the concatenated segments with the container the recorder wrote', async () => {
 			// An M4A file is an MP4 container, and the recorder only accepts
 			// it as audio/mp4, so the session carries that type. Rebuilding it
@@ -270,6 +291,30 @@ describe('RecordingFinalizer', () => {
 		});
 	});
 
+	describe('saveNextStream', () => {
+		it('writes nothing while no part is waiting', async () => {
+			expect(await finalizer.saveNextStream(createTarget())).toBeNull();
+			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+		});
+
+		it('gives no number to a part that captured nothing', async () => {
+			const target = createTarget({
+				unsavedStreams: [
+					{
+						bufferedChunks: [],
+						bufferedBytes: 0,
+						segmentPaths: [],
+						segmentIndex: 0,
+						endedAtMs: 60_000,
+					},
+				],
+			});
+
+			expect(await finalizer.saveNextStream(target)).toBeNull();
+			expect(target).toMatchObject({ unsavedStreams: [], partIndex: 0 });
+		});
+	});
+
 	describe('assembleWavFile', () => {
 		it('delegates assembly to the shared streaming helper', async () => {
 			const target = createTarget({
@@ -290,6 +335,7 @@ describe('RecordingFinalizer', () => {
 				{ channels: 2, sampleRate: 48000, format: 'int16' },
 				mockApp,
 			);
+
 			// What the assembler returned is what gets written, unchanged.
 			const [, written] = at(
 				jest.mocked(mockApp.vault.adapter.writeBinary).mock.calls,
@@ -612,6 +658,7 @@ describe('RecordingFinalizer', () => {
 				mockApp,
 				expect.objectContaining({ onProgress: expect.any(Function) }),
 			);
+
 			expect(jest.mocked(mergeAudioTracks)).not.toHaveBeenCalled();
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
@@ -736,6 +783,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			const targets = [
 				createTarget({ segmentPaths: ['a-pcm.tmp'] }),
 				createTarget({ segmentPaths: ['b-pcm.tmp'] }),
@@ -859,6 +907,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			return [
 				createTarget({
 					fileBaseName: 'recording-Stereo-stamp',
