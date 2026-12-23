@@ -76,6 +76,7 @@ async function runEngineScript(source: string): Promise<AudioEngine> {
 		new Blob([source], { type: 'text/javascript' }),
 	);
 	const script = createEl('script', { attr: { src: url } });
+
 	// A classic script that throws while it is parsed or run still fires load,
 	// and the browser reports the exception only to the window's error event
 	let failure: unknown;
@@ -85,6 +86,7 @@ async function runEngineScript(source: string): Promise<AudioEngine> {
 		}
 	};
 	window.addEventListener('error', onWindowError);
+
 	try {
 		await new Promise<void>((resolve, reject) => {
 			script.addEventListener('load', () => {
@@ -93,13 +95,14 @@ async function runEngineScript(source: string): Promise<AudioEngine> {
 			script.addEventListener('error', () => {
 				reject(new Error('The audio engine script failed to load'));
 			});
-			document.head.appendChild(script);
+			window.document.head.appendChild(script);
 		});
 	} finally {
 		window.removeEventListener('error', onWindowError);
 		script.remove();
 		URL.revokeObjectURL(url);
 	}
+
 	const loaded = (
 		window as unknown as Record<string, AudioEngine | undefined>
 	)[__AUDIO_ENGINE_GLOBAL__];
@@ -110,5 +113,6 @@ async function runEngineScript(source: string): Promise<AudioEngine> {
 			{ cause: failure },
 		);
 	}
+
 	return loaded;
 }

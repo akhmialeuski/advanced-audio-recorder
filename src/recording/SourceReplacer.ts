@@ -14,6 +14,7 @@ import {
 } from '../utils/LinkUpdater';
 import { ConversionLinkAction } from '../settings/settingsSchema';
 import { errorMessage } from '../errors';
+import { moveToTrash } from '../obsidian/trash';
 import type { Notify } from '../utils/notify';
 
 /** What a job was asked to do with the file it was made from. */
@@ -103,9 +104,10 @@ export class SourceReplacer {
 			);
 			return true;
 		}
+
 		onProgress('Removing source file...');
 		try {
-			await this.app.fileManager.trashFile(request.sourceFile);
+			await moveToTrash(this.app, request.sourceFile);
 		} catch (error) {
 			const message = errorMessage(error);
 			onProgress(`Error: ${message}`);
@@ -114,6 +116,7 @@ export class SourceReplacer {
 			);
 			return false;
 		}
+
 		return true;
 	}
 }

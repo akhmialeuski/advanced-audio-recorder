@@ -47,6 +47,7 @@ import type {
 	ConversionLinkAction,
 } from '../settings/settingsSchema';
 import { errorMessage } from '../errors';
+import { moveToTrash } from '../obsidian/trash';
 import { SourceReplacer } from './SourceReplacer';
 import { showNotice, type Notify } from '../utils/notify';
 import { chapters, type PlayerMarker } from '../markers/markerModel';
@@ -198,6 +199,12 @@ function holdingNothing(parts: PreparedPart[]): PreparedParts {
 			/* nothing is held open */
 		},
 	};
+}
+
+/** A part on disk, and its vault file when the write answered with one. */
+interface PartOnDisk {
+	path: string;
+	file: TFile | null;
 }
 
 /**
@@ -368,8 +375,9 @@ export class SplitService {
 	 * @param token - Cancels the split
 	 * @returns The written parts, or null when the split was refused (a
 	 *   Notice explains why)
-	 * @throws StreamedSplitError when a streamed part failed, after the parts
-	 *   written before it were removed, and the cancellation reason once the
+	 * @throws StreamedSplitError when a streamed part failed and the parts
+	 *   written before it were all removed, so the split can run again, any
+	 *   other error when it cannot, and the cancellation reason once the
 	 *   token is cancelled, after the same removal
 	 */
 	private async prepareAndWrite(
@@ -636,7 +644,8 @@ export class SplitService {
 		onProgress: (text: string) => void,
 		token: CancellationToken,
 	): Promise<TFile[]> {
-		const written: { path: string; file: TFile | null }[] = [];
+		const written: PartOnDisk[] = [];
+
 		try {
 			for (let i = 0; i < parts.length; i++) {
 				throwIfCancelled(token);
@@ -662,6 +671,7 @@ export class SplitService {
 				// Yield to the UI between parts so the progress text repaints
 				await delay(0);
 			}
+
 			// The last moment a cancel undoes the split: past it, the links
 			// are rewritten to the parts.
 			throwIfCancelled(token);
@@ -669,23 +679,50 @@ export class SplitService {
 			// Every part written so far goes where the user's deletion
 			// preference puts it, recoverable, whether the split ends here or
 			// runs again from a whole-file decode that writes every part anew.
-			for (const part of written) {
-				try {
-					if (part.file) {
-						await this.app.fileManager.trashFile(part.file);
-					} else {
-						await this.app.vault.adapter.remove(part.path);
-					}
-				} catch (cleanupError) {
-					console.error(
-						`${PLUGIN_LOG_PREFIX} Failed to remove part after split error:`,
-						{ path: part.path, cleanupError },
-					);
-				}
-			}
-			throw error;
+			const left = await this.removeParts(written);
+
+			// A part that stayed holds a name the second run would write, so
+			// that run could only fail after decoding the whole file.
+			throw left.length > 0 && error instanceof StreamedSplitError
+				? new Error(error.message, { cause: error })
+				: error;
 		}
+
 		return written.flatMap((part) => (part.file ? [part.file] : []));
+	}
+
+	/**
+	 * Removes the parts of a split that did not finish, and names the ones
+	 * that would not go: nothing else tells the user they are in the vault.
+	 * @param written - The parts written so far
+	 * @returns The paths of the parts that stayed
+	 */
+	private async removeParts(
+		written: readonly PartOnDisk[],
+	): Promise<string[]> {
+		const left: string[] = [];
+
+		for (const part of written) {
+			try {
+				await (part.file
+					? moveToTrash(this.app, part.file)
+					: this.app.vault.adapter.remove(part.path));
+			} catch (cleanupError) {
+				left.push(part.path);
+				console.error(
+					`${PLUGIN_LOG_PREFIX} Failed to remove part after split error:`,
+					{ path: part.path, cleanupError },
+				);
+			}
+		}
+
+		if (left.length > 0) {
+			this.notify(
+				`The split did not finish, and ${String(left.length)} part(s) it wrote could not be removed: ${left.join(', ')}`,
+			);
+		}
+
+		return left;
 	}
 }
 

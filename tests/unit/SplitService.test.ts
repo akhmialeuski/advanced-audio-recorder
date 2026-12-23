@@ -10,7 +10,7 @@ import { SplitService, splitDefaults } from 'src/recording/SplitService';
 import type { SplitRequest } from 'src/recording/SplitService';
 import { App, TFile } from 'obsidian';
 import { noticeMessages } from '../mocks/obsidian';
-import { createMockApp } from '../helpers/createApp';
+import { createMockApp, refuseTrash } from '../helpers/createApp';
 import { defined } from '../helpers/assertions';
 import { useDesktopPlatform } from '../helpers/platform';
 import { partial } from '../helpers/doubles';
@@ -553,13 +553,18 @@ describe('SplitService', () => {
 			expect(noticeMessages()).toContain('Split failed: disk full');
 		});
 
-		it('sends the parts of a split that ends in failure to the trash', async () => {
-			streamingSource(25);
+		/** Lets the first part be written and refuses the second. */
+		function fillDiskAfterFirstPart(): void {
 			jest.mocked(mockApp.vault.createBinary)
 				.mockImplementationOnce((path: string) =>
 					Promise.resolve(Object.assign(new TFile(), { path })),
 				)
 				.mockRejectedValueOnce(new Error('disk full'));
+		}
+
+		it('sends the parts of a split that ends in failure to the trash', async () => {
+			streamingSource(25);
+			fillDiskAfterFirstPart();
 
 			await service.split(createRequest(), jest.fn());
 
@@ -569,6 +574,39 @@ describe('SplitService', () => {
 				expect.objectContaining({ path: 'Audio/recording-part1.mp3' }),
 			);
 			expect(mockApp.vault.delete).not.toHaveBeenCalled();
+		});
+
+		it('names the parts the trash refused, since nothing else says they are there', async () => {
+			jest.spyOn(console, 'error').mockImplementation();
+			streamingSource(25);
+			fillDiskAfterFirstPart();
+			refuseTrash(mockApp);
+
+			await service.split(createRequest(), jest.fn());
+
+			expect(noticeMessages()).toEqual([
+				'The split did not finish, and 1 part(s) it wrote could not be removed: Audio/recording-part1.mp3',
+				'Split failed: disk full',
+			]);
+		});
+
+		// The part that stayed holds the first name a second run would write.
+		it('does not decode the whole file for parts it could not write', async () => {
+			jest.spyOn(console, 'error').mockImplementation();
+			const { nextPart } = streamingSource(25);
+			nextPart
+				.mockResolvedValueOnce(new ArrayBuffer(8))
+				.mockRejectedValueOnce(new StreamedSplitError('decoder lost'));
+			refuseTrash(mockApp);
+
+			const result = await service.split(createRequest(), jest.fn());
+
+			expect(result).toEqual({ status: 'aborted' });
+			expect(decode()).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([
+				'The split did not finish, and 1 part(s) it wrote could not be removed: Audio/recording-part1.mp3',
+				'Split failed: decoder lost',
+			]);
 		});
 
 		// A part can fail as a streamed split failure while the cancel is

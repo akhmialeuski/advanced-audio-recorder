@@ -133,13 +133,23 @@ export function createMockApp(overrides: MockAppOverrides = {}): {
 			...(overrides.metadataCache as object | undefined),
 		},
 		fileManager: {
-			trashFile: jest.fn().mockResolvedValue(undefined),
+			trashFile: jest.fn().mockResolvedValue(true),
 			generateMarkdownLink: jest.fn().mockReturnValue('[[link]]'),
 			...(overrides.fileManager as object | undefined),
 		},
 		...extraSections(overrides),
 	};
 	return { mock, app: mock as unknown as App };
+}
+
+/**
+ * Makes the app answer the way Obsidian 1.15.1 and later do for a file the
+ * system trash would not take: the call resolves to `false`, nothing is
+ * thrown, and the file stays in the vault.
+ * @param app - The App under test, whichever double it came from
+ */
+export function refuseTrash(app: App): void {
+	jest.mocked(app.fileManager.trashFile).mockResolvedValue(false);
 }
 
 /** The override keys the factory builds itself; anything else passes through. */
@@ -353,6 +363,7 @@ export function fakeVaultFiles(
 	const trash = new Map<string, string>();
 	const unindexed = new Set<string>();
 	const handles = new Map<string, TFile>();
+
 	const readText = (path: string): Promise<string> => {
 		const content = files.get(path);
 		return content === undefined
@@ -372,6 +383,7 @@ export function fakeVaultFiles(
 		files.delete(path);
 		handles.delete(path);
 	};
+
 	const adapter: FakeAdapter = {
 		exists: jest.fn((path: string) => Promise.resolve(files.has(path))),
 		read: jest.fn(readText),
@@ -392,6 +404,7 @@ export function fakeVaultFiles(
 			return Promise.resolve();
 		}),
 	};
+
 	const vault: FakeVaultFiles['vault'] = {
 		adapter,
 		getFileByPath: jest.fn(fileAt),
@@ -438,6 +451,7 @@ export function fakeVaultFiles(
 			return Promise.resolve();
 		}),
 	};
+
 	const fileManager = {
 		trashFile: jest.fn((file: TFile) => {
 			const content = files.get(file.path);
@@ -445,9 +459,10 @@ export function fakeVaultFiles(
 				trash.set(file.path, content);
 			}
 			drop(file.path);
-			return Promise.resolve();
+			return Promise.resolve(true);
 		}),
 	};
+
 	return { files, trash, unindexed, adapter, vault, fileManager };
 }
 

@@ -9,6 +9,7 @@
 
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { moveToTrash } from '../obsidian/trash';
 import { AudioProcessingService } from './AudioProcessingService';
 import type { AudioDspConfig } from './audioDsp';
 
@@ -58,6 +59,7 @@ export async function cleanUpRecording(
 		file,
 		config,
 	);
+
 	if (options.onProcessed) {
 		// Linked before the source is trashed, so the source embed still
 		// resolves when it is matched and replaced.
@@ -73,11 +75,13 @@ export async function cleanUpRecording(
 			);
 		}
 	}
+
 	if (!options.deleteSource) {
 		return { outputPath, sourceKept: false };
 	}
+
 	try {
-		await app.fileManager.trashFile(file);
+		await moveToTrash(app, file);
 		return { outputPath, sourceKept: false };
 	} catch (deleteError) {
 		console.warn(

@@ -23,62 +23,79 @@ if (!OBSIDIAN_RESTRICTED_IMPORTS) {
     );
 }
 
+/**
+ * A rule that refuses one member of one Obsidian class, read as a property or
+ * taken by destructuring, for members a single module of the plugin owns.
+ */
+function forbidMember({ type, member, description, message }) {
+    return {
+        meta: {
+            type: 'problem',
+            docs: { description },
+            schema: [],
+            messages: { forbidden: message },
+        },
+        create(context) {
+            const services = context.sourceCode.parserServices;
+            if (!services?.program) {
+                return {};
+            }
+
+            const isOwner = (node) => {
+                const found = services.getTypeAtLocation(node);
+                return (found.isUnion() ? found.types : [found]).some(
+                    (part) => part.getSymbol()?.getName() === type,
+                );
+            };
+
+            const isMember = (node, computed) =>
+                !computed && node.type === 'Identifier' && node.name === member;
+
+            return {
+                MemberExpression(node) {
+                    if (
+                        isMember(node.property, node.computed) &&
+                        isOwner(node.object)
+                    ) {
+                        context.report({ node, messageId: 'forbidden' });
+                    }
+                },
+                ObjectPattern(node) {
+                    const taken = node.properties.some(
+                        (property) =>
+                            property.type === 'Property' &&
+                            isMember(property.key, property.computed),
+                    );
+                    if (taken && isOwner(node)) {
+                        context.report({ node, messageId: 'forbidden' });
+                    }
+                },
+            };
+        },
+    };
+}
+
 // Local plugin: ban banner/divider comments (a run of three or more dashes).
 // It inspects comment tokens only, so dashes inside string literals (e.g. a
 // multipart boundary or YAML front-matter in a test fixture) are never flagged.
 const localRules = {
     rules: {
-        'no-markdown-view-editor': {
-            meta: {
-                type: 'problem',
-                docs: {
-                    description:
-                        'Disallow reading MarkdownView.editor outside utils/noteViews: in Reading view that editor is hidden, and a write to it never reaches the note and raises no error.',
-                },
-                schema: [],
-                messages: {
-                    viewEditor:
-                        'MarkdownView.editor also exists in Reading view, where a write to it is silently lost. Take the editor from findNoteEditor(), activeNote() or editorOf() in utils/noteViews, and write through the vault when they return none.',
-                },
-            },
-            create(context) {
-                const services = context.sourceCode.parserServices;
-                if (!services?.program) {
-                    return {};
-                }
-                const isMarkdownView = (node) => {
-                    const type = services.getTypeAtLocation(node);
-                    return (type.isUnion() ? type.types : [type]).some(
-                        (part) =>
-                            part.getSymbol()?.getName() === 'MarkdownView',
-                    );
-                };
-                const isEditorKey = (node, computed) =>
-                    !computed &&
-                    node.type === 'Identifier' &&
-                    node.name === 'editor';
-                return {
-                    MemberExpression(node) {
-                        if (
-                            isEditorKey(node.property, node.computed) &&
-                            isMarkdownView(node.object)
-                        ) {
-                            context.report({ node, messageId: 'viewEditor' });
-                        }
-                    },
-                    ObjectPattern(node) {
-                        const taken = node.properties.some(
-                            (property) =>
-                                property.type === 'Property' &&
-                                isEditorKey(property.key, property.computed),
-                        );
-                        if (taken && isMarkdownView(node)) {
-                            context.report({ node, messageId: 'viewEditor' });
-                        }
-                    },
-                };
-            },
-        },
+        'no-markdown-view-editor': forbidMember({
+            type: 'MarkdownView',
+            member: 'editor',
+            description:
+                'Disallow reading MarkdownView.editor outside utils/noteViews: in Reading view that editor is hidden, and a write to it never reaches the note and raises no error.',
+            message:
+                'MarkdownView.editor also exists in Reading view, where a write to it is silently lost. Take the editor from findNoteEditor(), activeNote() or editorOf() in utils/noteViews, and write through the vault when they return none.',
+        }),
+        'no-direct-trash-file': forbidMember({
+            type: 'FileManager',
+            member: 'trashFile',
+            description:
+                'Disallow FileManager.trashFile outside obsidian/trash: it resolves to false for a file that stayed, which a caller that only awaits it takes for a delete.',
+            message:
+                'FileManager.trashFile resolves to false when the file could not be moved to the trash. Use moveToTrash() in obsidian/trash, which throws for a file that stayed.',
+        }),
         'no-non-ascii-typography': {
             meta: {
                 type: 'problem',
@@ -148,32 +165,74 @@ const localRules = {
     },
 };
 
+const SOURCE_FILES = 'src/**/*.ts';
+
+/**
+ * Narrow an entry of the obsidianmd recommended set to plugin source. A scope
+ * the entry already has is kept and intersected, never replaced: some entries
+ * exist to switch rules off for one kind of file, and the one for LICENSE, given
+ * all of src/, would silently turn every type-aware rule off there. Entries that
+ * name single files (manifest.json, package.json, LICENSE) stay as they are.
+ */
+function scopeToSource(entry) {
+    if (!entry.rules) {
+        return entry;
+    }
+    if (!entry.files) {
+        return { ...entry, files: [SOURCE_FILES] };
+    }
+    if (entry.files.flat().every((pattern) => !pattern.includes('*'))) {
+        return entry;
+    }
+
+    return {
+        ...entry,
+        files: entry.files.map((pattern) => [SOURCE_FILES, pattern].flat()),
+    };
+}
+
 export default tseslint.config(
-    eslint.configs.recommended,
-    ...tseslint.configs.recommended,
-    // Obsidian Plugin Rules (Recommended): a flat config array since
-    // eslint-plugin-obsidianmd 0.3.0. Its rule entries target plugin
-    // source code (and ship partially unscoped, which breaks on JSON
-    // manifests where type-aware rules cannot execute), so they are
-    // constrained to src/. The plugin's own JSON manifest linting
-    // entries keep their original file scope.
-    //
-    // From 0.4.1 the recommended set also carries the four settings-tab
-    // rules - prefer-setting-definitions, require-display,
-    // prefer-update-over-display, no-deprecated-display - which check the
-    // definition-driven settings tab this plugin already renders. They are
-    // taken as they ship rather than re-levelled here.
-    ...obsidianmd.configs.recommended.map((entry) => {
-        if (!entry.rules) {
-            return entry;
-        }
-        const isJsonEntry =
-            (typeof entry.language === 'string' &&
-                entry.language.startsWith('json')) ||
-            (Array.isArray(entry.files) &&
-                entry.files.every((file) => String(file).endsWith('.json')));
-        return isJsonEntry ? entry : { ...entry, files: ['src/**/*.ts'] };
-    }),
+    {
+        // Language-specific sets, so they stop at the files of that language:
+        // the obsidianmd set below also lints manifests and LICENSE, whose
+        // parsers offer no comments or tokens for these rules to read.
+        files: ['**/*.ts'],
+        extends: [
+            eslint.configs.recommended,
+            ...tseslint.configs.recommended,
+        ],
+    },
+    // Obsidian Plugin Rules (Recommended), narrowed to plugin source. The
+    // settings-tab, command and promise rules are taken at the levels it ships.
+    ...obsidianmd.configs.recommended.map(scopeToSource),
+    {
+        files: [SOURCE_FILES],
+        rules: {
+            // The typings are newer than minAppVersion, so the compiler accepts
+            // a call the oldest supported app does not have. This rule reads
+            // minAppVersion from manifest.json and is what refuses it; stated
+            // here so an update of the recommended set cannot drop it.
+            'obsidianmd/no-unsupported-api': 'error',
+            // Obsidian 1.16.0 deprecates instanceOf() because its own
+            // `instanceof` works across windows from then on. The apps from
+            // minAppVersion to 1.15 have no such `instanceof`, so there
+            // instanceOf() is the only check that holds in a popout. Drop
+            // this with minAppVersion 1.16.0.
+            '@typescript-eslint/no-deprecated': [
+                'warn',
+                {
+                    allow: [
+                        { from: 'lib', name: 'caretRangeFromPoint' },
+                        {
+                            from: 'package',
+                            package: 'obsidian',
+                            name: 'instanceOf',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
     {
         // Typed linting applies to TypeScript sources only: the
         // obsidianmd recommended config also lints JSON manifests,
@@ -301,6 +360,18 @@ export default tseslint.config(
         plugins: { local: localRules },
         rules: {
             'local/no-markdown-view-editor': 'error',
+        },
+    },
+    {
+        // A delete the system trash refused is answered with false, not with
+        // an error, which is how links to a recording that was still there
+        // were once removed and the delete reported as done. obsidian/trash
+        // alone calls the method and turns that answer into a throw.
+        files: ['src/**/*.ts'],
+        ignores: ['src/obsidian/trash.ts'],
+        plugins: { local: localRules },
+        rules: {
+            'local/no-direct-trash-file': 'error',
         },
     },
     {

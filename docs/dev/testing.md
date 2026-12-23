@@ -367,7 +367,12 @@ project. The second is a suppressions file at the root, which ESLint loads by
 default, where the review's rules leave every recorded suppression unused and
 ESLint exits with 2. So `tests/` and `scripts/` each keep a `tsconfig.json`,
 the root one includes the build and Jest configs, and the suppressions live
-under `.config/`. `scripts/review-scan.mjs` runs the review's lint and fails on
+under `.config/`. The project's own lint takes the same recommended set but
+narrows each entry to `src/` by intersecting its scope, because some entries only
+switch rules off for one kind of file, and widened to `src/` they would switch
+them off there. The installed typings are newer than `minAppVersion`, so a call
+the oldest supported app lacks compiles; `obsidianmd/no-unsupported-api` is what
+refuses it. `scripts/review-scan.mjs` runs the review's lint and fails on
 either cause, and CI runs it after the lint:
 
 ```bash

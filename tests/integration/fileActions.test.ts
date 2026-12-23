@@ -27,7 +27,7 @@ import {
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { at, defined } from '../helpers/assertions';
-import { createFile, createMockApp } from '../helpers/createApp';
+import { createFile, createMockApp, refuseTrash } from '../helpers/createApp';
 import { noticeMessages } from '../mocks/obsidian';
 
 import { AudioFileInfoModal } from 'src/ui/AudioFileInfoModal';
@@ -546,14 +546,19 @@ describe('the audio file info action', () => {
 });
 
 describe('the delete action', () => {
-	it('trashes the recording and says so', async () => {
-		const { services } = createServices();
-
+	/** Picks the action over the recording, reached on its own. */
+	async function runDelete(services: ActionServices): Promise<void> {
 		await action(COMMAND_IDS.deleteRecording).run({
 			file,
 			services,
 			origin,
 		});
+	}
+
+	it('trashes the recording and says so', async () => {
+		const { services } = createServices();
+
+		await runDelete(services);
 
 		expect(services.app.fileManager.trashFile).toHaveBeenCalledWith(file);
 		expect(noticeMessages()).toContain('Recording deleted');
@@ -568,13 +573,11 @@ describe('the delete action', () => {
 			new Error('locked'),
 		);
 
-		await action(COMMAND_IDS.deleteRecording).run({
-			file,
-			services,
-			origin,
-		});
+		await runDelete(services);
 
-		expect(noticeMessages()).toContain('Failed to delete recording');
+		expect(noticeMessages()).toContain(
+			'Failed to delete recording: locked',
+		);
 		expect(noticeMessages()).not.toContain('Recording deleted');
 		// The console line alone has to say which plugin and which file.
 		expect(consoleError).toHaveBeenCalledWith(
@@ -583,14 +586,35 @@ describe('the delete action', () => {
 		);
 	});
 
+	it('never says a recording the trash refused was deleted', async () => {
+		silenceConsole('error');
+		const { services } = createServices();
+		refuseTrash(services.app);
+
+		await runDelete(services);
+
+		expect(noticeMessages()).toEqual([
+			`Failed to delete recording: ${file.path} could not be moved to the trash and is still in the vault.`,
+		]);
+	});
+
+	it('fails the command line delete of a recording the trash refused', async () => {
+		const { services } = createServices();
+		refuseTrash(services.app);
+		const { cli } = action(COMMAND_IDS.deleteRecording);
+
+		await expect(
+			defined(cli, 'the delete command').execute(
+				{ file, services, origin },
+				{},
+			),
+		).rejects.toThrow(`${file.path} could not be moved to the trash`);
+	});
+
 	it('raises exactly one notice per attempt', async () => {
 		const { services } = createServices();
 
-		await action(COMMAND_IDS.deleteRecording).run({
-			file,
-			services,
-			origin,
-		});
+		await runDelete(services);
 
 		expect(jest.mocked(Notice)).toHaveBeenCalledTimes(1);
 	});
@@ -731,7 +755,9 @@ describe('deleting a recording with its link', () => {
 			origin: RecordingOrigin.inNote(createFile('Meetings/standup.md')),
 		});
 
-		expect(noticeMessages()).toContain('Failed to delete recording');
+		expect(noticeMessages()).toContain(
+			'Failed to delete recording: locked',
+		);
 		expect(error).toHaveBeenCalledWith(
 			`[AudioRecorder] Failed to delete ${file.path}:`,
 			expect.any(Error),

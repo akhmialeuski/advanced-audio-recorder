@@ -22,7 +22,7 @@ const OUTPUT = 'Recordings/take-processed.wav';
 async function run(options: {
 	deleteSource: boolean;
 	onProcessed?: jest.Mock;
-	trashFails?: boolean;
+	trash?: jest.Mock;
 }): Promise<{
 	result: Awaited<ReturnType<typeof cleanUpRecording>>;
 	trashFile: jest.Mock;
@@ -31,17 +31,17 @@ async function run(options: {
 	jest.spyOn(AudioProcessingService.prototype, 'process').mockResolvedValue(
 		OUTPUT,
 	);
-	const trashFile = options.trashFails
-		? jest.fn().mockRejectedValue(new Error('locked'))
-		: jest.fn().mockResolvedValue(undefined);
+	const trashFile = options.trash ?? jest.fn().mockResolvedValue(true);
 	const { app } = createMockApp({ fileManager: { trashFile } });
 	const file = createFile('Recordings/take.webm');
+
 	const result = await cleanUpRecording(
 		app,
 		file,
 		resolveAudioDspConfig(DEFAULT_SETTINGS),
 		options,
 	);
+
 	return { result, trashFile, file };
 }
 
@@ -85,10 +85,19 @@ describe('cleaning up a recording', () => {
 		warn.mockRestore();
 	});
 
-	it('reports a source it could not trash as kept', async () => {
+	it.each([
+		{
+			name: 'the delete failed',
+			trash: () => jest.fn().mockRejectedValue(new Error('locked')),
+		},
+		{
+			name: 'the trash refused it',
+			trash: () => jest.fn().mockResolvedValue(false),
+		},
+	])('reports the source as kept when $name', async ({ trash }) => {
 		const warn = silenceConsole('warn');
 
-		const { result } = await run({ deleteSource: true, trashFails: true });
+		const { result } = await run({ deleteSource: true, trash: trash() });
 
 		expect(result).toEqual({ outputPath: OUTPUT, sourceKept: true });
 		warn.mockRestore();

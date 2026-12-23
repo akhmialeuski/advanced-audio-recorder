@@ -16,7 +16,7 @@ import type {
 } from 'src/recording/ConversionService';
 import { App, TFile } from 'obsidian';
 import { noticeMessages } from '../mocks/obsidian';
-import { createMockApp } from '../helpers/createApp';
+import { createMockApp, refuseTrash } from '../helpers/createApp';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import {
 	MOBILE_MAX_DECODE_BYTES,
@@ -436,6 +436,18 @@ describe('ConversionService', () => {
 		expect(outcome).toEqual({ status: 'partial' });
 	});
 
+	it('says the source stayed when the trash refused it', async () => {
+		refuseTrash(mockApp);
+		const request = createRequest({ deleteSource: true });
+
+		const outcome = await service.convert(request, jest.fn());
+
+		expect(outcome).toEqual({ status: 'partial' });
+		expect(getNotices()).toContain(
+			`"recording.webm" was created, but the source file could not be deleted: ${request.sourceFile.path} could not be moved to the trash and is still in the vault.`,
+		);
+	});
+
 	it.each([
 		{
 			name: 'a WAV target',
@@ -500,10 +512,10 @@ describe('ConversionService', () => {
 			expect(getNotices()).toEqual([]);
 		});
 
-		// The cancel still stands: the user asked to stop, and a file that
-		// would not go is a cleanup failure for the log, not a failed
-		// conversion to report.
-		it('logs a file that cannot be trashed and still answers cancelled', async () => {
+		// The cancel still stands: the user asked to stop. The file that would
+		// not go is not a failed conversion, but only this notice says it is
+		// in the vault.
+		it('names a file that cannot be trashed and still answers cancelled', async () => {
 			const source = cancelDuringWrite();
 			const error = jest.spyOn(console, 'error').mockImplementation();
 			jest.mocked(mockApp.fileManager.trashFile).mockRejectedValueOnce(
@@ -521,7 +533,21 @@ describe('ConversionService', () => {
 				expect.stringContaining('after a cancel'),
 				expect.objectContaining({ path: 'Audio/recording.webm' }),
 			);
-			expect(getNotices()).toEqual([]);
+			expect(getNotices()).toEqual([
+				'The conversion was cancelled, but "recording.webm" was already written and could not be removed: locked',
+			]);
+		});
+
+		it('names a file the trash refused', async () => {
+			const source = cancelDuringWrite();
+			jest.spyOn(console, 'error').mockImplementation();
+			refuseTrash(mockApp);
+
+			await service.convert(createRequest(), jest.fn(), source.token);
+
+			expect(getNotices()).toEqual([
+				'The conversion was cancelled, but "recording.webm" was already written and could not be removed: Audio/recording.webm could not be moved to the trash and is still in the vault.',
+			]);
 		});
 	});
 });
