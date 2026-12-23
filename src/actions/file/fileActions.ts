@@ -271,6 +271,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			if (problem !== null) {
 				new Notice(problem);
 			}
+
 			new ChapterGenerationModal(services.app, file, {
 				getSettings: services.getSettings,
 				startSettings: settings,
