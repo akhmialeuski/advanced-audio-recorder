@@ -2,7 +2,7 @@
 	"coverage": {
 		"total": {
 			"statements": 99.45,
-			"branches": 97.14,
+			"branches": 97.16,
 			"functions": 99.58,
 			"lines": 99.45
 		},
@@ -279,7 +279,7 @@
 			},
 			"src/chapters/transcriptSources.ts": {
 				"statements": 91.44,
-				"branches": 83.47,
+				"branches": 84.95,
 				"functions": 95.65,
 				"lines": 91.8
 			},
@@ -356,6 +356,12 @@
 				"lines": 100
 			},
 			"src/markers/markerModel.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/basesViews.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -2362,9 +2368,9 @@
 		}
 	},
 	"suite": {
-		"suites": 448,
-		"tests": 10651,
-		"passed": 10651,
+		"suites": 449,
+		"tests": 10695,
+		"passed": 10695,
 		"failed": 0,
 		"todo": 0
 	}
