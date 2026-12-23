@@ -198,6 +198,7 @@ export class AdvancedTwoPassRunner {
 				detail: unsupportedReason,
 			};
 		}
+
 		try {
 			return await this.attempt();
 		} catch (error) {
@@ -218,6 +219,7 @@ export class AdvancedTwoPassRunner {
 		};
 		const analyzing = 'Analyzing transcript context...';
 		report(analyzing);
+
 		// The agents run on the engine the two-pass mode names, which is a
 		// choice of its own rather than whatever post-processing points at.
 		// This run's Dictionary terms join as bias candidates, vetted against
@@ -228,6 +230,7 @@ export class AdvancedTwoPassRunner {
 			settings,
 			jobVendorId(settings, LlmJobId.ContextAgents),
 		);
+
 		const context = await generateContext(baseline, llm, {
 			// With several languages the first one typed is only the first in
 			// the list, so the agents write in the one most of the draft is in,
@@ -245,6 +248,7 @@ export class AdvancedTwoPassRunner {
 			costSink: this.input.costSink,
 			retryObserver: llmRetryProgress(report, analyzing),
 		});
+
 		const bias = context
 			? planAdvancedBias(settings.transcriptionProvider, context)
 			: {};
@@ -263,6 +267,7 @@ export class AdvancedTwoPassRunner {
 			language: transcribeOptions.language ?? baseline.language,
 			...bias,
 		};
+
 		const secondFailed: PartFailure[] = [];
 		await this.input.transcribePass(
 			secondPassOptions,

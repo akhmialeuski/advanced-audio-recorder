@@ -9,6 +9,9 @@
 import { MS_PER_SECOND } from '../constants';
 import { isRecord } from '../utils/objects';
 
+/** Bad request, the status some endpoints also refuse a rate limit with. */
+const HTTP_BAD_REQUEST = 400;
+
 /** Authentication failed (bad or missing key). */
 const HTTP_UNAUTHORIZED = 401;
 
@@ -160,6 +163,22 @@ export function classifyHttpFailure(response: FailedResponse): HttpFailure {
 }
 
 /**
+ * Whether the refusal is a rate limit, which passes.
+ *
+ * The wording decides on a plain bad request alone. A 413 names the limit per
+ * minute when one request is larger than all of it, and a 422 can echo the
+ * transcript, so neither passes however long the run waits.
+ * @param status - The response status
+ * @param lower - The whole body, lowercased
+ */
+function isRateLimit(status: number, lower: string): boolean {
+	return (
+		status === HTTP_TOO_MANY_REQUESTS ||
+		(status === HTTP_BAD_REQUEST && includesAny(lower, RATE_LIMIT_MARKERS))
+	);
+}
+
+/**
  * Names the failure from its status and body.
  *
  * The hint is provider-neutral: it matches OpenAI `insufficient_quota`,
@@ -173,6 +192,7 @@ function failureKind(
 	details: readonly Record<string, unknown>[],
 ): FailureKind {
 	const lower = text.toLowerCase();
+
 	// Before the billing and auth branches: a region refusal arrives on a
 	// status those branches would otherwise claim, and it is neither.
 	if (includesAny(lower, REGION_BODY_MARKERS)) {
@@ -187,6 +207,7 @@ function failureKind(
 			retryable: false,
 		};
 	}
+
 	// A quota that ran out arrives shaped like a rate limit and is fixed by
 	// nothing a retry can do, so this branch stands ahead of that one.
 	if (isSpent(status, lower, details)) {
@@ -198,6 +219,7 @@ function failureKind(
 			retryable: false,
 		};
 	}
+
 	if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
 		return {
 			hint:
@@ -206,21 +228,21 @@ function failureKind(
 			retryable: false,
 		};
 	}
-	if (
-		status === HTTP_TOO_MANY_REQUESTS ||
-		includesAny(lower, RATE_LIMIT_MARKERS)
-	) {
+
+	if (isRateLimit(status, lower)) {
 		return {
 			hint: 'Rate limit reached. Wait a moment and try again.',
 			retryable: true,
 		};
 	}
+
 	if (status >= HTTP_SERVER_ERROR_MIN) {
 		return {
 			hint: 'The provider had a server error. Try again shortly.',
 			retryable: true,
 		};
 	}
+
 	return { hint: '', retryable: false };
 }
 
@@ -346,14 +368,17 @@ function headerWaitMs(headers: Record<string, string>): number | undefined {
 	if (!raw) {
 		return undefined;
 	}
+
 	const seconds = Number(raw.trim());
 	if (Number.isFinite(seconds) && seconds > 0) {
 		return seconds * MS_PER_SECOND;
 	}
+
 	const until = Date.parse(raw);
 	if (Number.isNaN(until)) {
 		return undefined;
 	}
+
 	const wait = until - Date.now();
 	return wait > 0 ? wait : undefined;
 }
