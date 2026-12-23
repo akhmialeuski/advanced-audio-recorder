@@ -138,6 +138,7 @@ export function joinCancellations(
 			joined.abort(cancellationReason(token.signal));
 		}),
 	);
+
 	return {
 		token: {
 			signal: joined.signal,

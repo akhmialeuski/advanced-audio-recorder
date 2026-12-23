@@ -204,6 +204,7 @@ export class RecordingTranscriber {
 		token: CancellationToken,
 	): Promise<TranscriptionRunOutcome> {
 		const { file } = request;
+
 		// With no note to insert into, the note alone can only fall back to a
 		// file after an insert that was bound to fail, and the notice would
 		// blame the user for it.
@@ -216,18 +217,21 @@ export class RecordingTranscriber {
 				writesTemplateNote(request.settings),
 			),
 		};
+
 		const refusal = unavailableEngineRefusal(
 			settings.transcriptionProvider,
 		);
 		if (refusal) {
 			return { status: 'failed', message: refusal };
 		}
+
 		// The last cumulative cost the run reported, kept so a run the engine
 		// already billed is still counted when it fails afterwards: a
 		// transcript write refused by a read-only vault, or a cancel after
 		// some parts had come back.
 		let lastCost: TranscribeRunCost | null = null;
 		let result: TranscribeRunResult;
+
 		try {
 			result = await transcribeFile(
 				this.services.app,
@@ -263,15 +267,18 @@ export class RecordingTranscriber {
 			);
 			return { status: 'failed', message: errorMessage(error) };
 		}
+
 		const usd = this.record(result.cost, request);
 		// Where the note is now: a note template's Templater commands may
 		// have renamed or moved it.
 		const { notePath } = result;
+
 		// Only a template that wrote the note is named: the template step
 		// keeps the raw transcript when it fails, and says so itself.
 		if (result.noteTemplate !== undefined) {
 			routed.announce();
 		}
+
 		// Started on the fresh in-memory transcript and handed back rather
 		// than awaited: the chapters report their own progress and errors
 		// through notices. The surface's cancellation still reaches the paid
@@ -285,6 +292,7 @@ export class RecordingTranscriber {
 					request.token?.signal,
 				)
 			: null;
+
 		return {
 			status: 'done',
 			destination: settings.transcriptDestination,
