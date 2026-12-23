@@ -2,7 +2,7 @@
  * Closing the app while it records, driven through the real RecordingManager,
  * journal and recovery over one in-memory vault. What the next launch offers
  * has to hold every byte that was captured, the last chunk included.
- * @module tests/integration/quitWhileRecording.test
+ * @module tests/unit/quitWhileRecording.test
  */
 
 import { App } from 'obsidian';
