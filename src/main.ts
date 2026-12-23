@@ -42,6 +42,7 @@ import {
 	collectRecoverableSessions,
 	recoverSession,
 	discardSession,
+	type DiscardResult,
 	type RecoveryResult,
 } from './recording/RecoveryService';
 import { RecoveryModal } from './ui/RecoveryModal';
@@ -620,10 +621,14 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * can fail on a read-only or full vault: the tracks are then reported as
 	 * not recovered, which is what the next launch finds.
 	 * @param session - The session the user chose to recover
+	 * @returns What is left of it to answer again, or null
 	 */
-	private async recoverInterrupted(session: JournalSession): Promise<void> {
+	private async recoverInterrupted(
+		session: JournalSession,
+	): Promise<JournalSession | null> {
 		const mixing = this.announceRecoveryMix(session);
-		const { recoveredPaths, failedTracks, mergeFailed } =
+
+		const { recoveredPaths, failedTracks, mergeFailed, remaining } =
 			await recoverSession(session, this.journal, this.app).catch(
 				(error: unknown): RecoveryResult => {
 					console.error(
@@ -637,9 +642,11 @@ export default class AudioRecorderPlugin extends Plugin {
 							(track) => track.fileBaseName,
 						),
 						mergeFailed: false,
+						remaining: session,
 					};
 				},
 			);
+
 		mixing?.hide();
 
 		if (recoveredPaths.length > 0) {
@@ -659,25 +666,35 @@ export default class AudioRecorderPlugin extends Plugin {
 				'Could not mix the recovered tracks into one file. Each track was saved as its own file.',
 			);
 		}
+
+		return remaining;
 	}
 
 	/**
 	 * Discards one interrupted session and says whether its files are gone. A
 	 * session that could not be discarded names every file it still has.
 	 * @param session - The session the user chose to discard
+	 * @returns What is left of it to answer again, or null
 	 */
-	private async discardInterrupted(session: JournalSession): Promise<void> {
-		const failedPaths = await discardSession(
+	private async discardInterrupted(
+		session: JournalSession,
+	): Promise<JournalSession | null> {
+		const { failedPaths, remaining } = await discardSession(
 			session,
 			this.journal,
 			this.app,
-		).catch((error: unknown) => {
+		).catch((error: unknown): DiscardResult => {
 			console.error(
 				`${PLUGIN_LOG_PREFIX} Failed to discard session:`,
 				session.sessionId,
 				error,
 			);
-			return session.tracks.flatMap((track) => track.segmentPaths);
+			return {
+				failedPaths: session.tracks.flatMap(
+					(track) => track.segmentPaths,
+				),
+				remaining: session,
+			};
 		});
 
 		new Notice(
@@ -685,6 +702,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				? `Some temporary recording files could not be removed: ${failedPaths.join(', ')}`
 				: 'Temporary recording files were discarded.',
 		);
+		return remaining;
 	}
 
 	/**

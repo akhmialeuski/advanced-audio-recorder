@@ -200,7 +200,7 @@ Split parts and converted files are named after the recording's file name. Times
 
 ## Crash recovery
 
-While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder, with a `.bak` copy) and writes audio to temporary `.tmp` files as it goes. After a crash, power loss, disabling the plugin or closing Obsidian mid-recording, or a phone OS closing the app, the next launch lists each interrupted session (start time, length on disk, files left). Every session has its own **Recover audio** and **Discard**, so answering for one leaves the others alone:
+While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder, with a `.bak` copy) and writes audio to temporary `.tmp` files as it goes. After a crash, power loss, disabling the plugin or closing Obsidian mid-recording, or a phone OS closing the app, the next launch lists each interrupted session (start time, length on disk, files left). Every session has its own **Recover audio** and **Discard**, so answering for one leaves the others alone. A session that could not be recovered or removed completely stays in the list to try again:
 
 | Choice            | Effect                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,7 +213,7 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 - A multi-track **Single file** session also gets its merged `multitrack` file, mixed with the session's format, levels and positions. The recovered tracks stay beside it. If a track failed or wrote nothing, or the mix fails, there is no mix and a notice says so. Mobile part sets are not mixed.
 - **Audio still in memory** at the crash is lost. On desktop that is at most the last 30 seconds or so (about 35 for compressed formats), and nothing while the recording is paused. Everything written before is recoverable.
 - **Closing Obsidian** normally while recording loses nothing: the last audio is written first, and the recording is offered on the next launch instead of being saved then.
-- **Temporary files are found even without the journal**, by their names (`...-aar<device>-...-part1.webm.tmp`). They are offered with a note that nothing records what they belong to: if that recording is already saved in your vault, discard them. Files left by plugin versions before this one are not found this way.
+- **Temporary files are found even without the journal**, by their names (`...-aar<device>-...-part1.webm.tmp`). They are offered with a note that nothing records what they belong to: if that recording is already saved in your vault, discard them. Files left by version 2.7.0 or older are not found this way.
 - **A save cut short loses nothing.** The temporary segments are deleted only once the finished file has its name. A leftover `...-saving.tmp` file is removed at the next launch, and the segments it was made from are offered.
 - **Another device's recording is left to that device** when its files reach this vault by sync. It is offered here only after a week without a new file.
 - A session that was being split can come back as several files, one for each part that was not finished.

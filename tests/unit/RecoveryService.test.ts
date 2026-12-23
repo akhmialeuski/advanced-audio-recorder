@@ -958,9 +958,14 @@ describe('RecoveryService', () => {
 			});
 			storeJournal([session]);
 
-			const failed = await discardSession(session, journal, mockApp);
+			const { failedPaths, remaining } = await discardSession(
+				session,
+				journal,
+				mockApp,
+			);
 
-			expect(failed).toEqual([]);
+			expect(failedPaths).toEqual([]);
+			expect(remaining).toBeNull();
 			expect(binaryFiles.size).toBe(0);
 			expect(readStoredJournal()).toBeNull();
 		});
@@ -979,10 +984,14 @@ describe('RecoveryService', () => {
 			});
 			storeJournal([session]);
 
-			const failed = await discardSession(session, journal, mockApp);
+			const { failedPaths, remaining } = await discardSession(
+				session,
+				journal,
+				mockApp,
+			);
 
-			expect(failed).toEqual(['Audio/rec-part1.webm.tmp']);
-			expect(readStoredJournal()?.sessions).toHaveLength(1);
+			expect(failedPaths).toEqual(['Audio/rec-part1.webm.tmp']);
+			expect(readStoredJournal()?.sessions).toEqual([remaining]);
 		});
 
 		it('never touch finalized part files', async () => {
@@ -1008,10 +1017,15 @@ describe('RecoveryService', () => {
 			const session = rotationSession();
 			storeJournal([session]);
 
-			const failed = await discardSession(session, journal, mockApp);
+			const { failedPaths, remaining } = await discardSession(
+				session,
+				journal,
+				mockApp,
+			);
 
 			// Here the parts ARE the recording the user just turned down
-			expect(failed).toEqual([]);
+			expect(failedPaths).toEqual([]);
+			expect(remaining).toBeNull();
 			expect(binaryFiles.size).toBe(0);
 			expect(readStoredJournal()).toBeNull();
 		});
@@ -1026,10 +1040,55 @@ describe('RecoveryService', () => {
 			});
 			storeJournal([session]);
 
-			const failed = await discardSession(session, journal, mockApp);
+			const { failedPaths, remaining } = await discardSession(
+				session,
+				journal,
+				mockApp,
+			);
 
-			expect(failed).toEqual(['Audio/rec-part1.webm']);
-			expect(readStoredJournal()?.sessions).toHaveLength(1);
+			expect(failedPaths).toEqual(['Audio/rec-part1.webm']);
+			expect(readStoredJournal()?.sessions).toEqual([remaining]);
 		});
+	});
+
+	describe('answering one of several sessions', () => {
+		const answers = { recoverSession, discardSession };
+
+		it.each(['recoverSession', 'discardSession'] as const)(
+			'%s keeps the others journaled when the journal cannot be read again',
+			async (name) => {
+				jest.spyOn(console, 'warn').mockImplementation();
+				seedFiles([...TWO_PARTS, 'Audio/other-part1.webm.tmp']);
+				const other = createJournalSession({
+					sessionId: 'session-2',
+					tracks: [
+						createTrack({
+							segmentPaths: ['Audio/other-part1.webm.tmp'],
+						}),
+					],
+				});
+				storeJournal([rotationSession(), other]);
+				const offered = await collectRecoverableSessions(
+					journal,
+					mockApp,
+				);
+				expect(offered).toHaveLength(2);
+				const read = jest.mocked(mockApp.vault.adapter.read);
+				const readDisk = read.getMockImplementation();
+				read.mockRejectedValue(new Error('locked'));
+
+				await answers[name](at(offered, 0), journal, mockApp);
+
+				read.mockImplementation(defined(readDisk));
+				const nextLaunch = new SessionJournal(JOURNAL_PATH, mockApp);
+				const offeredNext = await collectRecoverableSessions(
+					nextLaunch,
+					mockApp,
+				);
+				expect(offeredNext.map((entry) => entry.sessionId)).toEqual([
+					'session-2',
+				]);
+			},
+		);
 	});
 });

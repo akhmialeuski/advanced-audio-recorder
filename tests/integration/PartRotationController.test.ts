@@ -315,15 +315,18 @@ describe('PartRotationController', () => {
 
 		it('restarts the recorders before finalizing the snapshot', async () => {
 			const order: string[] = [];
+
 			writeQueue.flushChunkBuffer.mockImplementation(
 				async (target: RecordingTarget) => {
 					target.segmentPaths = ['seg1.tmp'];
 					order.push('flush');
 				},
 			);
+
 			hooks.restartRecorders.mockImplementation(() => {
 				order.push('restart');
 			});
+
 			finalizer.saveNextStream.mockImplementation(
 				async (target: RecordingTarget) => {
 					target.unsavedStreams.shift();
@@ -366,6 +369,7 @@ describe('PartRotationController', () => {
 					target.segmentPaths = ['seg1.tmp'];
 				},
 			);
+
 			let endedAtMs: number | undefined;
 			finalizer.saveNextStream.mockImplementation(
 				async (target: RecordingTarget) => {
