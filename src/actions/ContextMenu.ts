@@ -50,9 +50,10 @@ const PLAYER_MENU_SOURCE = 'audio-recorder-player-context-menu';
 const LINK_MENU_SOURCE = 'link-context-menu';
 
 /**
- * The sources of the file menus Obsidian builds itself, each of which holds
- * its own Delete. Read from Obsidian 1.14.4 and 1.15.1: every menu it raises
- * file-menu for has one, except the menu of a link.
+ * The sources of the file menus Obsidian builds itself that hold its own
+ * Delete. Read from Obsidian 1.14.4 and 1.15.1: every menu it raises file-menu
+ * for has one, except the menu of a link and the menu of a canvas card, whose
+ * trash item takes the card off the canvas and leaves the file.
  */
 const APP_FILE_MENU_SOURCES: ReadonlySet<string> = new Set([
 	'file-explorer-context-menu',
@@ -60,7 +61,6 @@ const APP_FILE_MENU_SOURCES: ReadonlySet<string> = new Set([
 	'tab-header',
 	'sidebar-context-menu',
 	'graph-context-menu',
-	'canvas-menu',
 	'bases-context-menu',
 ]);
 
@@ -492,6 +492,7 @@ export class ContextMenu {
 						if (source === PLAYER_MENU_SOURCE) {
 							return;
 						}
+
 						// A link right-clicked in a note reaches the recording
 						// through it, and through the note of the leaf - or the
 						// active one - when that note links it.
@@ -503,6 +504,7 @@ export class ContextMenu {
 								: this.app.workspace.getActiveViewOfType(
 										MarkdownView,
 									);
+
 						// The link itself, so a link to a moment offers what
 						// the editor menu offers for it whichever of the two
 						// menus Obsidian raises first, or when it raises only
@@ -510,6 +512,7 @@ export class ContextMenu {
 						const clicked = throughLink
 							? this.rightClickedLinkTo(file)
 							: null;
+
 						this.registry.renderInto(
 							menu,
 							this.families.file,

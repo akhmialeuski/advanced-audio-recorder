@@ -301,6 +301,15 @@ describe('ContextMenu', () => {
 			},
 		);
 
+		it('offers the delete on a canvas card, whose own trash item leaves the file', () => {
+			__setApiVersion('1.14.4');
+			const menu = new Menu();
+
+			fileMenuCallback(menu, makeAudioFile(), 'canvas-menu');
+
+			expect(titlesOf(menu)).toContain('Delete recording');
+		});
+
 		it('keeps the link-aware delete in a link menu of 1.16.1', () => {
 			__setApiVersion('1.16.1');
 			const menu = new Menu();

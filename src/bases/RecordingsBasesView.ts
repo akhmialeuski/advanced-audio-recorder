@@ -147,6 +147,7 @@ export class RecordingsBasesView extends BasesView {
 				}
 			}),
 		);
+
 		// Bases reports what its own query depends on, and a link a note gains
 		// to a recording is not part of it.
 		this.registerEvent(
@@ -154,6 +155,7 @@ export class RecordingsBasesView extends BasesView {
 				this.refreshLinks();
 			}),
 		);
+
 		this.registerDomEvent(this.root, 'click', (event) => {
 			this.onClick(event);
 		});
@@ -163,6 +165,7 @@ export class RecordingsBasesView extends BasesView {
 				this.onClick(event);
 			}
 		});
+
 		this.registerDomEvent(this.root, 'contextmenu', (event) => {
 			const row = this.rowAt(event);
 			if (row) {
@@ -209,9 +212,11 @@ export class RecordingsBasesView extends BasesView {
 			(sum, { entries }) => sum + entries.length,
 			0,
 		);
+
 		const drawn = firstEntries(groups, this.limit);
 		const columns = this.columns();
 		const key = this.keyOf(drawn, columns, total);
+
 		if (key === this.shownKey) {
 			// The same rows over entries built anew: a file that was replaced
 			// at its path is another file object.
@@ -225,6 +230,7 @@ export class RecordingsBasesView extends BasesView {
 			this.shownKey = key;
 			this.draw(drawn, columns, total);
 		}
+
 		this.refreshLinks();
 		void this.readRows();
 	}
@@ -275,6 +281,7 @@ export class RecordingsBasesView extends BasesView {
 		const focus = this.focusedControl();
 		const before = this.rows;
 		this.rows = new Map();
+
 		if (total === 0) {
 			this.root.empty();
 			this.root.createDiv({
@@ -283,11 +290,13 @@ export class RecordingsBasesView extends BasesView {
 			});
 			return;
 		}
+
 		const table = createEl('table', {
 			cls: 'aar-recordings-table',
 			attr: { 'aria-label': this.config.name },
 		});
 		this.drawHeader(table, columns);
+
 		for (const { group, entries } of groups) {
 			const body = table.createEl('tbody');
 			if (group.hasKey()) {
@@ -297,8 +306,10 @@ export class RecordingsBasesView extends BasesView {
 				this.drawRow(body, entry, columns, before.get(entry.file.path));
 			}
 		}
+
 		this.root.replaceChildren(table);
 		this.drawShowMore(total);
+
 		if (focus) {
 			this.rows.get(focus.path)?.controls.get(focus.control)?.focus();
 		}
@@ -352,6 +363,7 @@ export class RecordingsBasesView extends BasesView {
 			.createEl('th', { attr: { scope: 'row' } })
 			.createDiv({ cls: 'aar-recordings-name' });
 		const open = linkButton(name, 'open', file.name);
+
 		// Beside the name rather than in a column at the end: it is the way to
 		// the menu without a right-click, on a phone too, where the end of the
 		// table is scrolled out of sight.
@@ -361,11 +373,13 @@ export class RecordingsBasesView extends BasesView {
 			cls: 'aar-recordings-menu',
 		});
 		menu.dataset.control = 'menu';
+
 		for (const property of columns) {
 			// Made whether or not there is a value, to keep the columns.
 			const value = line.createEl('td');
 			entry.getValue(property)?.renderTo(value, this.app.renderContext);
 		}
+
 		const cell = (column: PluginColumn): HTMLElement =>
 			line.createEl('td', { attr: { 'data-column': column } });
 		const row: Row = {
@@ -384,6 +398,7 @@ export class RecordingsBasesView extends BasesView {
 			details: before?.details ?? {},
 			notePath: '',
 		};
+
 		this.rows.set(file.path, row);
 		this.paint(row);
 	}
@@ -429,18 +444,23 @@ export class RecordingsBasesView extends BasesView {
 		const notes = this.notesOf(row);
 		const [first, ...others] = notes;
 		const key = notes.map((note) => note.path).join('\n');
+
 		if (key === row.notePath) {
 			return;
 		}
+
 		row.notePath = key;
 		row.cells.note.empty();
 		row.controls.delete('note');
+
 		if (!first) {
 			return;
 		}
+
 		const link = linkButton(row.cells.note, 'note', first.basename);
 		link.dataset.note = first.path;
 		row.controls.set('note', link);
+
 		if (others.length > 0) {
 			row.cells.note.createSpan({
 				cls: 'aar-recordings-other-notes',
@@ -482,6 +502,7 @@ export class RecordingsBasesView extends BasesView {
 	private async readRows(): Promise<void> {
 		const generation = ++this.generation;
 		const rows = [...this.rows.values()];
+
 		const readEach = (
 			atOnce: number,
 			read: (row: Row) => Promise<void>,
@@ -492,6 +513,7 @@ export class RecordingsBasesView extends BasesView {
 					await read(row);
 				}
 			});
+
 		await readEach(SIDECAR_READS, (row) => this.readStored(row));
 		await readEach(LENGTH_READS, async (row) => {
 			row.details.seconds = await this.host.readDuration(row.file);
@@ -503,6 +525,7 @@ export class RecordingsBasesView extends BasesView {
 	private async readStored(row: Row): Promise<void> {
 		const { sidecar } = this.host;
 		const { path } = row.file;
+
 		try {
 			// One read first: it caches the document, so the ones after it are
 			// answered from memory instead of reading the file again.
@@ -521,6 +544,7 @@ export class RecordingsBasesView extends BasesView {
 			);
 			row.details.stored = UNREADABLE_DETAILS;
 		}
+
 		this.paint(row);
 	}
 
@@ -529,6 +553,7 @@ export class RecordingsBasesView extends BasesView {
 		const target = event.target as HTMLElement;
 		const row = this.rowAt(event);
 		const button = target.closest<HTMLElement>('[data-control]');
+
 		if (row && button?.dataset.control === 'menu') {
 			const { left, bottom } = button.getBoundingClientRect();
 			this.menuFor(row.file).showAtPosition(

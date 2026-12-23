@@ -20,6 +20,7 @@ import {
 	RECORDINGS_BASES_VIEW_TYPE,
 } from '../constants';
 import { errorMessage } from '../errors';
+import { basesHasView } from '../obsidian/basesViews';
 import { ICON_MIC } from '../ui/RibbonIcon';
 import type { Refusable } from '../utils/refusal';
 import {
@@ -59,6 +60,7 @@ export function recordingsBaseText(): string {
 		order: ['file.name', 'file.ctime'],
 		sort: [{ property: 'file.ctime', direction: 'DESC' }],
 	};
+
 	const base: BasesConfigFile = {
 		filters: {
 			or: AUDIO_EXTENSIONS.map(
@@ -71,12 +73,12 @@ export function recordingsBaseText(): string {
 		},
 		views: [view],
 	};
+
 	return stringifyYaml(base);
 }
 
 /** Registers the view, and makes and opens the base. */
 export class RecordingsBase {
-	private registered = false;
 	/** The views open now, to be released with the plugin. */
 	private readonly views = new Set<RecordingsBasesView>();
 
@@ -90,32 +92,30 @@ export class RecordingsBase {
 	) {}
 
 	/**
-	 * Registers the view, unless it is already. Bases refuses while its core
-	 * plugin is off, so the command asks again.
+	 * Registers the view, unless Bases has it. Bases refuses while its core
+	 * plugin is off and forgets the view when it is turned off, so the command
+	 * asks again each time.
 	 * @returns Whether Bases has the view
 	 */
 	register(): boolean {
-		if (this.registered) {
+		if (basesHasView(this.host.app, RECORDINGS_BASES_VIEW_TYPE)) {
 			return true;
 		}
-		this.registered = this.plugin.registerBasesView(
-			RECORDINGS_BASES_VIEW_TYPE,
-			{
-				name: VIEW_NAME,
-				icon: ICON_MIC,
-				factory: (controller, parent) => {
-					const view = new RecordingsBasesView(
-						controller,
-						parent,
-						this.host,
-					);
-					this.views.add(view);
-					view.register(() => this.views.delete(view));
-					return view;
-				},
+
+		return this.plugin.registerBasesView(RECORDINGS_BASES_VIEW_TYPE, {
+			name: VIEW_NAME,
+			icon: ICON_MIC,
+			factory: (controller, parent) => {
+				const view = new RecordingsBasesView(
+					controller,
+					parent,
+					this.host,
+				);
+				this.views.add(view);
+				view.register(() => this.views.delete(view));
+				return view;
 			},
-		);
-		return this.registered;
+		});
 	}
 
 	/** Takes the view out of every open base, for the plugin's unload. */
@@ -134,13 +134,16 @@ export class RecordingsBase {
 		if (!this.register()) {
 			return { refusal: BASES_OFF };
 		}
+
 		const { app } = this.host;
 		const folder = this.host.recordingsFolder();
 		const path = normalizePath(`${folder}/${BASE_FILE_NAME}`);
+
 		try {
 			const existing = app.vault.getFileByPath(path);
 			const file = existing ?? (await this.create(folder, path));
 			await app.workspace.getLeaf(false).openFile(file);
+
 			return {
 				value: `${existing ? 'Opened' : 'Created'} ${file.path}.`,
 			};
