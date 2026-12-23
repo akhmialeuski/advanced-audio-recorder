@@ -178,8 +178,17 @@ Every cloud engine's page has a **Model** dropdown (only saved ids) and a **Mode
 | OpenAI                | `whisper-1`                                | February 26, 2027 | Another engine such as Deepgram, or Whisper on another host  |
 | OpenAI                | **Translate speech to English**            | February 26, 2027 | The [translation task](llm-post-processing.md), another host |
 | Mistral               | `voxtral-mini-latest`, `voxtral-mini-2602` | April 30, 2027    | `voxtral-mini-transcribe-latest`                             |
+| Google                | `gemini-2.0-flash`                         | June 1, 2026      | `gemini-helium`                                              |
 
-While one of these is selected, a **Shutdown notice** row stands under the **Model** row (or under **Translate speech to English**), the Transcribe dialog says it under the engine, and each run shows it once as a notice. After the date the text says the model is gone, and the **Engines** entry warns. Nothing is switched for you and no run is blocked.
+Models that answer the [post-processing](llm-post-processing.md) prompts, among them the defaults of earlier versions. A model you saved is never changed for you:
+
+| Vendor's own endpoint | Model                                                               | Last day         | Use instead                     |
+| --------------------- | ------------------------------------------------------------------- | ---------------- | ------------------------------- |
+| OpenAI                | `gpt-4o-mini`, `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini`                  | January 14, 2027 | `gpt-6-luna` or `gpt-6.1-terra` |
+| OpenAI                | `o4-mini`                                                           | October 23, 2026 | `gpt-6-luna` or `gpt-6.1-terra` |
+| Mistral               | `mistral-medium-latest`, `mistral-medium-3-5`, `mistral-large-2512` | April 30, 2027   | `mistral-large-latest`          |
+
+While one of these is selected, a **Shutdown notice** row stands under the **Model** row (or under **Translate speech to English**), the Transcribe dialog says it under the engine, and each run shows it once as a notice. For a post-processing model the row on the engine's page and the preset's **Model** row say it, and the Transcribe dialog and the runs do not. After the date the text says the model is gone, and the **Engines** entry warns. Nothing is switched for you and no run is blocked.
 
 It appears only while **Base URL** is the vendor's own host. Whisper on Groq, on a self-hosted server or behind any other URL is not affected.
 
