@@ -164,7 +164,7 @@ export function inferenceTimeoutMs(
 }
 
 /** Status used for errors that never reached an HTTP response (transport/timeout). */
-const NO_HTTP_STATUS = 0;
+export const NO_HTTP_STATUS = 0;
 
 /** Maximum length of a response-body excerpt embedded in an error message. */
 const ERROR_BODY_EXCERPT_LENGTH = 500;
