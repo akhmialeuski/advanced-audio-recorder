@@ -312,6 +312,7 @@ export class TranscriptTextPass {
 			// as one told the user their own doing had gone wrong and then
 			// saved the transcript they had cancelled.
 			rethrowIfRunCancelled(error, token);
+
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} LLM post-processing failed; keeping the raw transcript.`,
 				error,
@@ -340,6 +341,7 @@ export class TranscriptTextPass {
 				...text.calls,
 				expandPrompt: text.expandPrompt,
 			}).translate();
+
 		return {
 			transcript: translated,
 			markdown: this.render(translated),
@@ -356,6 +358,7 @@ export class TranscriptTextPass {
 	private async rewrite(text: TextTask): Promise<TemplateNote> {
 		const { settings } = text.source;
 		const task = settings.llmPostProcessTask;
+
 		if (task === LlmTask.Template) {
 			return this.applyNoteTemplate(text);
 		}
@@ -387,6 +390,7 @@ export class TranscriptTextPass {
 		const llm = this.request.engine.createLlm(settings, vendorId);
 		const promptOf = (task: LlmTask): string =>
 			taskPrompt(settings, task, expandPrompt);
+
 		const prompt = buildPostProcessPrompt(
 			task === LlmTask.Summary ? plainText(transcript) : markdown,
 			{
@@ -404,6 +408,7 @@ export class TranscriptTextPass {
 				glossary: resolveDictionaryTermList(settings),
 			},
 		);
+
 		const output = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm,
@@ -415,6 +420,7 @@ export class TranscriptTextPass {
 			durationSeconds: transcript.segments.at(-1)?.end ?? null,
 			...calls,
 		});
+
 		if (!output) {
 			return markdown;
 		}
@@ -440,6 +446,7 @@ export class TranscriptTextPass {
 			properties: {},
 		};
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
+
 		if (!template || isEmptyTemplate(template)) {
 			// A template its Templater commands left with no text is selected
 			// all the same, and the user is told which happened.
@@ -492,6 +499,7 @@ export class TranscriptTextPass {
 		}
 		const run = await runTemplateCommands(app, read, notePath);
 		throwIfRunCancelled(token);
+
 		const lost = new ProfileTextSource(
 			app.vault,
 			run.unread,

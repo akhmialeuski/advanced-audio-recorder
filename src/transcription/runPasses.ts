@@ -270,12 +270,14 @@ async function sendPart(
 	if (!payload) {
 		return;
 	}
+
 	const partLabel =
 		partCount > 1 ? describePart(payload, index, partCount) : '';
 	context.onProgress?.(
 		pass.progress(),
 		partLabel ? `${pass.verb} ${partLabel}...` : `${pass.verb}...`,
 	);
+
 	await runPart({
 		provider: context.provider,
 		prepared: payload,
@@ -322,6 +324,7 @@ export function stitchFirstPass(
 				: 'Transcription produced no output.',
 		);
 	}
+
 	// Honor a cancel pressed during the final (or only) request: requestUrl
 	// cannot abort it, but a cancelled run must not silently write output.
 	// Without this, single-request jobs (whole-file Deepgram, a sub-limit

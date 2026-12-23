@@ -3281,8 +3281,13 @@ export interface MockRequestUrlResponse {
 	text: string;
 }
 
-/** The response under the name the API gives it. */
-export type RequestUrlResponse = MockRequestUrlResponse;
+/** What {@link requestUrl} resolves with. */
+export interface MockRequestUrlAnswer extends MockRequestUrlResponse {
+	readonly json: unknown;
+}
+
+/** The answer under the name the API gives it. */
+export type RequestUrlResponse = MockRequestUrlAnswer;
 
 /** Handler a test installs to script {@link requestUrl} responses. */
 export type RequestUrlHandler = (
@@ -3305,19 +3310,28 @@ export function __setRequestUrlHandler(
 /**
  * Mock requestUrl. Delegates to the test-installed handler; rejects when none
  * is installed so an unmocked network call fails loudly instead of hanging.
+ *
+ * As in Obsidian, `json` is an enumerable getter that parses the body when it
+ * is read, so reading it (a spread does) throws for a body that is not JSON.
  */
-export function requestUrl(
+export async function requestUrl(
 	request: MockRequestUrlParam | string,
-): Promise<MockRequestUrlResponse> {
+): Promise<MockRequestUrlAnswer> {
 	const param = typeof request === 'string' ? { url: request } : request;
 	if (!requestUrlHandler) {
-		return Promise.reject(
-			new Error(
-				`requestUrl mock: no handler installed (called ${param.url})`,
-			),
+		throw new Error(
+			`requestUrl mock: no handler installed (called ${param.url})`,
 		);
 	}
-	return Promise.resolve(requestUrlHandler(param));
+
+	const response = await requestUrlHandler(param);
+
+	return {
+		...response,
+		get json(): unknown {
+			return JSON.parse(response.text);
+		},
+	};
 }
 
 export const Platform = {

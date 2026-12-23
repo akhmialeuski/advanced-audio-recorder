@@ -36,7 +36,7 @@ import {
 	llmCallCostFromUsage,
 	type RunCostStepId,
 } from '../costs';
-import { tokenOf } from '../../utils/cancellation';
+import { signalToken } from '../../utils/cancellation';
 import {
 	type RetryBudget,
 	type RetryObserver,
@@ -157,7 +157,7 @@ async function accountedCall(request: LlmStepRequest): Promise<string> {
 	try {
 		completion = await sendWithRetries(() => complete(request), {
 			name: `The ${request.llm.label} request`,
-			token: tokenOf(request.signal),
+			token: signalToken(request.signal),
 			observer: request.retryObserver,
 			budget: request.retryBudget,
 		});
