@@ -695,6 +695,20 @@ describe('a part that cannot be subdivided any further', () => {
 		expect(onCost).toHaveBeenCalledWith(expect.objectContaining({ usage }));
 	});
 
+	it('reports no cost for parts that all failed unbilled', async () => {
+		prepareTwoParts();
+		const service = serviceOver(
+			jest.fn().mockRejectedValue(new Error('the key is invalid')),
+		);
+		const onCost = jest.fn();
+
+		await expect(runToCompletion(service, { onCost })).rejects.toThrow(
+			'the key is invalid',
+		);
+
+		expect(onCost).not.toHaveBeenCalled();
+	});
+
 	it('names a failure that threw something other than an Error', async () => {
 		prepareTwoParts();
 		const transcribe = jest
