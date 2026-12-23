@@ -230,6 +230,7 @@ An answer that did not end on its own is never saved, not even in part: the tran
 | What happened                                                             | What to do                                               |
 | ------------------------------------------------------------------------- | -------------------------------------------------------- |
 | The prompt and the answer filled the model's context window               | Use a shorter recording or a model with a larger context |
+| Gemini reached the most it writes in one request, below your cap          | Use a shorter recording or choose another model          |
 | The model declined, or a content filter blocked the request or the answer | Change the prompt or choose another model                |
 | The service broke the answer off, for example when overloaded             | Try again or choose another model                        |
 

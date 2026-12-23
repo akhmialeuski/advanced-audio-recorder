@@ -21,6 +21,11 @@ export const AnswerEnding = {
 	 * advice the other one gives, cannot help here.
 	 */
 	ContextWindow: 'contextWindow',
+	/**
+	 * Cut at the most the service writes in one request. Apart from the output
+	 * limit because no setting of the user raises it.
+	 */
+	RequestLimit: 'requestLimit',
 	/** Declined by the model or withheld by a content filter. */
 	Refused: 'refused',
 	/** Broken off by the service, so asking again may work. */
