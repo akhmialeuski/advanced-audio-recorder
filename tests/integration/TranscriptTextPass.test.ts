@@ -42,6 +42,7 @@ function createSut(
 	const complete = jest.fn(async () => completed('from the model'));
 	const onProgress = jest.fn();
 	const { app } = createMockApp();
+
 	const pass = new TranscriptTextPass({
 		app,
 		read: { settings: mergeSettings(settings), unread: new Set() },
@@ -61,6 +62,7 @@ function createSut(
 		},
 		...request,
 	});
+
 	return { pass, complete, onProgress };
 }
 

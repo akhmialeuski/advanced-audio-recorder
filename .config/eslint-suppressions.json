@@ -594,9 +594,6 @@
 		},
 		"max-lines-per-function": {
 			"count": 1
-		},
-		"max-params": {
-			"count": 1
 		}
 	},
 	"src/transcription/advanced/contextPipeline.ts": {

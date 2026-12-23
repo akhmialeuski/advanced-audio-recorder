@@ -11,11 +11,10 @@
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type { CancellationToken } from '../utils/cancellation';
 import { runBounded } from '../utils/workerPool';
-import type { PassResult } from './advanced/AdvancedTwoPassRunner';
 import type { PreparedPayload } from './audioPrep';
 import { selectedEngineModel, sumUsage } from './costs';
 import type { PartFailure } from './partFailure';
-import { describePart, runPart } from './partRunner';
+import { describePart, type PassResult, runPart } from './partRunner';
 import { joinSeams } from './partSeams';
 import type { BilledRunFeatures } from './providers/engines';
 import type {
@@ -170,6 +169,7 @@ export function openLedger(
 	const { settings, provider, token, onProgress, onCost } = run;
 	const results: PassResult[] = [];
 	const secondPassResults: PassResult[] = [];
+
 	// Usage from requests that were billed but whose transcript was
 	// discarded (a truncated Gemini part that gets subdivided and
 	// retried): kept apart from `results` so it counts toward the cost
@@ -230,6 +230,7 @@ export async function transcribePass(
 ): Promise<void> {
 	const { partCount, provider } = context;
 	const { results, failed, progressBase, progressSpan } = plan;
+
 	// Progress counts the parts that are done, since with several in
 	// flight the one that started last says nothing about how far the
 	// pass has got.
@@ -238,6 +239,7 @@ export async function transcribePass(
 		...plan,
 		progress: () => progressBase + (done / partCount) * progressSpan,
 	};
+
 	await runBounded(
 		partCount,
 		provider.capabilities.maxParallelRequests,
@@ -247,10 +249,12 @@ export async function transcribePass(
 			context.onCost?.(context.runCost());
 		},
 	);
+
 	// Parts answered out of order go back in timeline order, and parts
 	// sent with the end of the one before them are joined on it: their
 	// speakers renamed to match and the shared stretch kept once.
 	results.splice(0, results.length, ...joinSeams(results));
+
 	// Failures arrive in the order their requests ended too, and the
 	// warning names the parts and quotes the first of them.
 	failed.sort((a, b) => a.startSeconds - b.startSeconds);
@@ -334,6 +338,7 @@ export function stitchFirstPass(
 	// Whisper upload, local whisper.cpp) would ignore Cancel and report
 	// success, since the per-chunk check only fires before the next chunk.
 	throwIfRunCancelled(token);
+
 	return stitchChunks(ledger.results, {
 		model: ledger.context.provider.id,
 		createdAt: new Date().toISOString(),

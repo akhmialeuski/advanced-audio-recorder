@@ -125,7 +125,7 @@ When **two tracks use the same device**, their source names would be identical a
 
 ## Memory notes for merged output
 
-Mixing tracks into a **Single file** has to bring audio together in memory, and how much memory that takes depends on the format. This only matters in **Single file** mode - **Multiple files** mode never mixes and stays low on memory.
+How much memory mixing tracks into a **Single file** takes depends on the format: a WAV mix goes from disk to disk, and a compressed one is decoded in memory. This only matters in **Single file** mode - **Multiple files** mode never mixes and stays low on memory.
 
 | Merged session               | How it is mixed                                                             | Memory footprint                                  |
 | ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------- |
