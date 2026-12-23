@@ -25,6 +25,7 @@ export function transcriptionRetirementNotice(
 	if (!engine) {
 		return null;
 	}
+
 	const retirement = retirementOf(settings, {
 		engine: engine.id,
 		model: engine.models?.model(settings) ?? '',
@@ -33,6 +34,7 @@ export function transcriptionRetirementNotice(
 			translateToEnglish,
 		),
 	});
+
 	return retirement ? retirementMessage(retirement) : null;
 }
 

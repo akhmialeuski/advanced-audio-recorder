@@ -70,6 +70,7 @@ function withTemplate(
 		name: 'Meeting',
 		body: body ?? '',
 	};
+
 	const settings = mergeSettings({
 		...KEYED_WHISPER,
 		transcriptIncludeTimestamps: false,
@@ -77,9 +78,11 @@ function withTemplate(
 		llmPostProcessTask: 'template',
 		profiles: [template, ...profiles],
 	});
+
 	if (body !== undefined) {
 		setSelectedProfileId(settings, 'llmTemplate', template.id);
 	}
+
 	return settings;
 }
 

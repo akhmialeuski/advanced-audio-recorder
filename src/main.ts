@@ -211,6 +211,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		getSettings: () => this.settings,
 		setSettings: (settings) => {
 			this.settings = settings;
+			// Text typed and not on disk yet went into the settings replaced
+			// here. Put back at once, it is in whatever is written next.
+			this.settingTab?.restoreTextEdits();
 		},
 		isUnloaded: () => this.unloaded,
 	});
@@ -840,12 +843,17 @@ export default class AudioRecorderPlugin extends Plugin {
 		// or redrawn, so the save carries its text and the tab shows it.
 		await this.profileNotes.reconcile();
 
+		const typedTextSaved = this.settingTab?.startTextSave();
 		try {
 			const written = await this.settingsFile.write();
 			if (written) {
 				this.backgroundSave.saved();
+				typedTextSaved?.();
 			}
-			return written;
+
+			// A write refused because the plugin was unloaded while it waited
+			// is nothing to tell the user about.
+			return written || this.unloaded;
 		} finally {
 			// Whether or not they reached the disk: the change is in the live
 			// settings already, and a subsystem not told of it would run the
@@ -866,6 +874,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (this.unloaded) {
 			return;
 		}
+
 		this.recordingManager.updateSettings(this.settings);
 		this.applyQuickNoteSettings();
 		// The banner switch and position apply to a recording in progress
@@ -874,6 +883,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// to open embeds immediately, without re-opening the note
 		this.playerRegistrar.refresh();
 		this.refreshRecordingPanels();
+
 		// A tab that saved an edit shows it already, and drawing it again
 		// would move the focus. A reload is different: the rows on screen were
 		// built over settings that are no longer the live ones.
@@ -889,20 +899,12 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * stale in-memory copy does not overwrite the external change on
 	 * the next save.
 	 *
-	 * Text typed into the settings tab and not saved yet outlives the reload.
-	 * Its save is held while the file is read, because the settings it would
-	 * write are the ones being replaced, and the text is then written into the
-	 * settings that arrived.
+	 * Text typed into the settings tab and not on disk yet outlives the
+	 * reload: it is written into the settings that arrived. A save that falls
+	 * due while the file is read waits for them.
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
-		this.settingTab?.holdTextEdits();
-		try {
-			await this.loadSettings();
-		} finally {
-			if (!this.unloaded) {
-				this.settingTab?.restoreTextEdits();
-			}
-		}
+		await this.loadSettings();
 
 		// The bodies that arrived were cached on another device and may be
 		// older than the notes here. Read again, and not written back: writing
@@ -1178,11 +1180,13 @@ export default class AudioRecorderPlugin extends Plugin {
 			// doing. The unreadable settings file is reported on its own.
 			return;
 		}
+
 		const current = this.manifest.version;
 		const announced = this.settings.lastReleaseNotesVersion;
 		if (announced === current) {
 			return;
 		}
+
 		this.settings.lastReleaseNotesVersion = current;
 		// Through the shared save rather than a bare saveData, although this
 		// writes one bookkeeping field. Everything else that save does is
@@ -1192,9 +1196,11 @@ export default class AudioRecorderPlugin extends Plugin {
 		// swallows its own failures. A second persistence path would drift
 		// from this one the first time the shared one gains a step.
 		void this.saveSettingsInBackground();
+
 		if (announced === '' || !this.settings.showReleaseNotes) {
 			return;
 		}
+
 		const notes = releaseNotesSince(announced);
 		if (notes === '') {
 			// An update with nothing on record to say about it: a build from
@@ -1202,6 +1208,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			// pruned. A dialog saying nothing is worse than no dialog.
 			return;
 		}
+
 		new ReleaseNotesModal(this.app, notes).open();
 	}
 
@@ -1482,6 +1489,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					name,
 					body,
 				);
+
 				this.settings.profiles = addProfile(
 					this.settings.profiles,
 					preset,
@@ -1491,6 +1499,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					ProfileKindId.RunPreset,
 					preset.id,
 				);
+
 				await this.saveSettingsInBackground();
 				return preset.id;
 			},

@@ -97,8 +97,8 @@ export class SettingsFile {
 	private readonly keyMigration: ApiKeyMigration;
 	/** The copy written on every successful load and save. */
 	private readonly backup: JsonBackup;
-	/** Settles when the last write of data.json has, however it ended. */
-	private writes: Promise<void> = Promise.resolve();
+	/** Settles when the last load or write has, however it ended. */
+	private lastJob: Promise<unknown> = Promise.resolve();
 
 	/**
 	 * @param deps - The plugin's side of the file
@@ -125,13 +125,36 @@ export class SettingsFile {
 	 * by the loadData() return value: loadData() maps a missing file
 	 * to null only when the failed read carries an ENOENT error code,
 	 * and on some filesystems the read fails with a different code.
+	 *
+	 * A write asked for meanwhile waits, and then writes the settings that
+	 * arrived. Written during the load, the settings being replaced would
+	 * overwrite the file they are replaced from.
 	 */
-	async load(): Promise<void> {
+	load(): Promise<void> {
+		return this.inTurn(() => this.readIntoPlugin());
+	}
+
+	/**
+	 * Runs a load or a write once every one asked for before it has ended.
+	 * Nothing inside a job may ask for a turn of its own, because it would wait
+	 * for itself.
+	 * @param job - The load or the write
+	 * @returns What the job answers, or its failure
+	 */
+	private inTurn<T>(job: () => Promise<T>): Promise<T> {
+		const turn = this.lastJob.then(job);
+		this.lastJob = turn.catch(() => undefined);
+		return turn;
+	}
+
+	/** Reads the stored settings and puts them in the place of the live ones. */
+	private async readIntoPlugin(): Promise<void> {
 		const { data, restoredFromBackup, blockSaving } =
 			await this.readStoredSettings();
 		if (this.deps.isUnloaded()) {
 			// Another instance may own the files by now, and nobody is left to
 			// read what a notice says about this one.
+			this.abandonLoad();
 			return;
 		}
 
@@ -145,6 +168,7 @@ export class SettingsFile {
 		// The merge asks the system for the default input device, which can wait
 		// on a microphone prompt for as long as the user leaves it open.
 		if (this.deps.isUnloaded()) {
+			this.abandonLoad();
 			return;
 		}
 
@@ -160,6 +184,15 @@ export class SettingsFile {
 		if (!restoredFromBackup || (await this.recreateDataFile())) {
 			await this.settleLoadedSettings(migration);
 		}
+	}
+
+	/**
+	 * Ends a load whose plugin was unloaded meanwhile. The live settings are
+	 * still the ones the load was to replace, so a write waiting behind it is
+	 * refused rather than let over the file that was just read.
+	 */
+	private abandonLoad(): void {
+		this.loadFailed = true;
 	}
 
 	/**
@@ -213,6 +246,7 @@ export class SettingsFile {
 		data: StoredSettingsReadResult['data'],
 	): Promise<void> {
 		this.loadFailed = true;
+
 		// A readable backup keeps the session usable on the
 		// initial load; a failed reload keeps the current
 		// in-memory settings (external change while the file is
@@ -221,6 +255,7 @@ export class SettingsFile {
 		// overwritten by this session.
 		const backupApplies =
 			!this.initialized && data !== undefined && data !== null;
+
 		new Notice(
 			backupApplies
 				? 'Advanced Audio Recorder: the settings file could not ' +
@@ -233,11 +268,13 @@ export class SettingsFile {
 						'and saving is disabled to protect them. Restart ' +
 						'Obsidian to recover.',
 		);
+
 		if (backupApplies) {
 			this.deps.setSettings(await mergeSettingsAsync(data));
 		} else if (!this.initialized) {
 			this.deps.setSettings(await mergeSettingsAsync({}));
 		}
+
 		// Resolved but not migrated: a key moved into the keychain is only
 		// out of data.json once data.json is written, and nothing may be
 		// written this session.
@@ -268,24 +305,21 @@ export class SettingsFile {
 	 * Every write of data.json goes through here. Obsidian catches a failed
 	 * write itself and saveData() resolves all the same, on a full disk after
 	 * truncating the file, so only the file read back shows what became of it.
-	 * Writes run one after another, because a second one landing between a
-	 * write and its reading back would read as a failure of the first.
+	 * Called inside a turn (see {@link SettingsFile.inTurn}), because a second
+	 * write landing between a write and its reading back would read as a
+	 * failure of the first.
 	 * @throws When data.json does not hold the settings afterwards
 	 */
-	private writeDataFile(): Promise<void> {
-		const write = this.writes.then(async () => {
-			const settings = serializeSettings(this.deps.getSettings());
-			await this.deps.saveData(settings);
+	private async writeDataFile(): Promise<void> {
+		const settings = serializeSettings(this.deps.getSettings());
+		await this.deps.saveData(settings);
 
-			const stored = await this.tryLoadData();
-			if (JSON.stringify(stored) !== JSON.stringify(settings)) {
-				throw new Error(
-					'data.json does not hold the settings written to it.',
-				);
-			}
-		});
-		this.writes = write.catch(() => undefined);
-		return write;
+		const stored = await this.tryLoadData();
+		if (JSON.stringify(stored) !== JSON.stringify(settings)) {
+			throw new Error(
+				'data.json does not hold the settings written to it',
+			);
+		}
 	}
 
 	/**
@@ -360,22 +394,25 @@ export class SettingsFile {
 	/**
 	 * Writes the live settings to data.json, then to the backup.
 	 *
-	 * Does nothing while saving is blocked. The refusal is held here, beside
+	 * Waits for a load under way, and does nothing while saving is blocked,
+	 * which that load may only now have found out. The refusal is held here, beside
 	 * the reason for it, so no caller can overwrite the file by not asking;
 	 * telling the user is left to the caller, which knows what was saved.
 	 * @returns Whether data.json was written
 	 * @throws When data.json does not hold the settings afterwards
 	 */
-	async write(): Promise<boolean> {
-		if (this.loadFailed) {
-			return false;
-		}
+	write(): Promise<boolean> {
+		return this.inTurn(async () => {
+			if (this.loadFailed) {
+				return false;
+			}
 
-		await this.writeDataFile();
-		// Only after a data.json known to be whole: until then the backup can
-		// be the last good copy.
-		await this.writeBackup();
-		return true;
+			await this.writeDataFile();
+			// Only after a data.json known to be whole: until then the backup
+			// can be the last good copy.
+			await this.writeBackup();
+			return true;
+		});
 	}
 
 	/**
@@ -426,6 +463,7 @@ export class SettingsFile {
 					blockSaving: false,
 				};
 			}
+
 			// Missing data.json with a backup present: restore the
 			// lost settings and have the caller persist them. An
 			// unreadable backup is the only remaining copy of the

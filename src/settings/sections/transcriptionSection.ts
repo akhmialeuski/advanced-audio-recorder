@@ -50,6 +50,7 @@ export function transcriptionGroup(
 ): SettingDefinitionItem {
 	const settings = ctx.settings;
 	const enabled = (): boolean => settings.transcriptionEnabled;
+
 	return {
 		type: 'group',
 		cls: SETTINGS_SECTION_CLASS,

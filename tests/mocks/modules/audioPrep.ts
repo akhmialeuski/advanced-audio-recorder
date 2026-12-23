@@ -23,7 +23,7 @@ export const audioContainerFromExtension = jest.fn((extension: string) => ({
 	extension,
 }));
 export const audioPrepOptions = jest.fn(() => ({}));
-// Pure arithmetic on a part the test itself supplied, so the real one serves.
-export const { ownStartSeconds } = jest.requireActual<
+// Pure answers about what the test itself supplied, so the real ones serve.
+export const { needsKnownDuration, ownStartSeconds } = jest.requireActual<
 	typeof import('src/transcription/audioPrep')
 >('src/transcription/audioPrep');
