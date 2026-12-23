@@ -28,14 +28,17 @@ function forbidMember({ type, member, description, message }) {
 			if (!services?.program) {
 				return {};
 			}
+
 			const isOwner = (node) => {
 				const found = services.getTypeAtLocation(node);
 				return (found.isUnion() ? found.types : [found]).some(
 					(part) => part.getSymbol()?.getName() === type,
 				);
 			};
+
 			const isMember = (node, computed) =>
 				!computed && node.type === 'Identifier' && node.name === member;
+
 			return {
 				MemberExpression(node) {
 					if (

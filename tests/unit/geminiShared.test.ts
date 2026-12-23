@@ -16,7 +16,10 @@ import {
 	geminiUsage,
 	GEMINI_FINISH_MAX_TOKENS,
 } from 'src/transcription/providers/geminiShared';
-import { TranscriptTruncatedError } from 'src/transcription/transcriptionErrors';
+import {
+	billedUsageOf,
+	TranscriptTruncatedError,
+} from 'src/transcription/transcriptionErrors';
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_SUGGESTIONS } from 'src/constants';
 
 describe('geminiCandidateText', () => {
@@ -229,6 +232,37 @@ describe('assertGeminiNotBlocked', () => {
 			).toThrow(message);
 		},
 	);
+
+	// Google bills the prompt and what was generated before the end, so the
+	// run has to be able to count it.
+	it.each([
+		{ name: 'refused', finishReason: 'SAFETY' },
+		{ name: 'broken off', finishReason: 'OTHER' },
+	])('carries the usage of an answer that was $name', ({ finishReason }) => {
+		const body = {
+			candidates: [{ finishReason }],
+			usageMetadata: {
+				promptTokenCount: 19200,
+				candidatesTokenCount: 4000,
+				promptTokensDetails: [{ modality: 'AUDIO', tokenCount: 19200 }],
+			},
+		};
+
+		let thrown: unknown;
+		try {
+			assertGeminiNotBlocked(body);
+		} catch (error) {
+			thrown = error;
+		}
+
+		expect(billedUsageOf(thrown)).toEqual([
+			{
+				inputTokens: 19200,
+				audioInputTokens: 19200,
+				outputTokens: 4000,
+			},
+		]);
+	});
 
 	it('throws on a prompt-level block reason', () => {
 		expect(() =>

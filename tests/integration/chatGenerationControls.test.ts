@@ -2,7 +2,7 @@
  * What the OpenAI and DeepSeek clients ask of a model's generation, driven
  * through the settings, the factory and the client on the wire.
  *
- * Both vendors reason by default, billed and counted against the output limit,
+ * Most of their models reason by default, billed and counted against the output limit,
  * and OpenAI refuses a temperature while a model reasons. The context agents
  * pin one, so on the default model every agent failed with a console warning.
  * @module tests/integration/chatGenerationControls.test
@@ -76,7 +76,8 @@ describe('the generation controls of a chat request', () => {
 		{ model: 'gpt-6.1-terra' },
 		{ model: 'gpt-6-luna' },
 		{ model: 'gpt-6.3-astra' },
-		{ model: 'gpt-5.4' },
+		{ model: 'gpt-5' },
+		{ model: 'gpt-5.5' },
 		{ model: 'deepseek-flash' },
 		{ model: 'deepseek-v4-pro' },
 	])('asks $model for a low effort in a rewrite', async ({ model }) => {
@@ -95,6 +96,11 @@ describe('the generation controls of a chat request', () => {
 		{ model: 'gpt-6-sol' },
 		{ model: 'gpt-6-luna' },
 		{ model: 'gpt-5.6-sol' },
+		{ model: 'gpt-5.5' },
+		{ model: 'gpt-5.4' },
+		{ model: 'gpt-5.4-mini' },
+		{ model: 'gpt-5.2' },
+		{ model: 'gpt-5.1' },
 		{ model: 'deepseek-flash' },
 		{ model: 'deepseek-v4-pro' },
 	])(
@@ -106,6 +112,24 @@ describe('the generation controls of a chat request', () => {
 
 			expect(controlsOf(sent)).toEqual([
 				{ effort: 'none', temperature: 0 },
+			]);
+		},
+	);
+
+	it.each([
+		{ model: 'gpt-5.1' },
+		{ model: 'gpt-5.2' },
+		{ model: 'gpt-5.4' },
+		{ model: 'gpt-5.4-mini' },
+	])(
+		'leaves $model, which reasons only when asked, without reasoning in a rewrite',
+		async ({ model }) => {
+			const sent = captureRequests(OK);
+
+			await clientFor(model).complete(PROMPT, 4096);
+
+			expect(controlsOf(sent)).toEqual([
+				{ effort: 'none', temperature: undefined },
 			]);
 		},
 	);

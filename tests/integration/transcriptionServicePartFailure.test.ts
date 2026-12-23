@@ -19,7 +19,10 @@ import {
 } from 'src/transcription/TranscriptionService';
 import type { TranscriptionProvider } from 'src/transcription/providers/TranscriptionProvider';
 import { prepareAudio } from 'src/transcription/audioPrep';
-import { TranscriptTruncatedError } from 'src/transcription/transcriptionErrors';
+import {
+	TranscriptIncompleteError,
+	TranscriptTruncatedError,
+} from 'src/transcription/transcriptionErrors';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
 import { mergeSettings } from 'src/settings/settingsSerialization';
@@ -351,6 +354,37 @@ describe('TranscriptionService multi-part salvage', () => {
 			0.18 + (2100 * 7.5) / 1_000_000,
 			10,
 		);
+	});
+
+	it('counts the billed usage of a part that was broken off, without sending it again', async () => {
+		const transcribe = jest
+			.fn()
+			.mockRejectedValueOnce(
+				new TranscriptIncompleteError('Gemini broke off', {
+					inputTokens: 19200,
+					audioInputTokens: 19200,
+					outputTokens: 4000,
+				}),
+			)
+			.mockResolvedValueOnce({
+				segments: [{ start: 0, end: 1, text: 'good part' }],
+				usage: {
+					inputTokens: 100,
+					audioInputTokens: 100,
+					outputTokens: 10,
+				},
+			});
+		const service = serviceOver(transcribe);
+
+		const result = await runToCompletion(service);
+
+		expect(transcribe).toHaveBeenCalledTimes(2);
+		expect(result.markdown).toContain('Transcription incomplete');
+		expect(result.cost.usage).toEqual({
+			inputTokens: 19300,
+			audioInputTokens: 19300,
+			outputTokens: 4010,
+		});
 	});
 
 	it('fails, naming the timeline span, when every subdivision still truncates', async () => {
