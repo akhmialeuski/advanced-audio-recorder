@@ -124,13 +124,16 @@ export function requestOptions(
 	const model = selectedEngineModel(settings, engineId);
 	const dictionaryTerms = resolveDictionaryTermList(settings);
 	const dictionaryPlan = planDictionaryBias(engineId, model, dictionaryTerms);
+
 	const dictionaryNotice = describeDictionaryOmission(dictionaryPlan);
 	if (dictionaryNotice) {
 		// Tell the user which terms will not bias this run instead of
 		// implying every configured term was applied.
 		new Notice(dictionaryNotice);
 	}
+
 	announceRetirement(settings, wanted.translateToEnglish);
+
 	return {
 		dictionaryTerms,
 		transcribeOptions: {
