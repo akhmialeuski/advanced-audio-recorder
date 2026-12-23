@@ -77,6 +77,7 @@ flowchart TB
     end
 
     subgraph UI["UI surfaces"]
+        SURF[RecordingSurfaces]
         SB[Status bar]
         RIB[Ribbon icon]
         BAN[Recording banner]
@@ -89,10 +90,12 @@ flowchart TB
     PLUGIN --> REG
     PLUGIN --> ST
     PLUGIN --> CTX
-    PLUGIN --> SB
-    PLUGIN --> RIB
-    PLUGIN --> BAN
+    PLUGIN --> SURF
     PLUGIN --> QNC
+
+    SURF --> SB
+    SURF --> RIB
+    SURF --> BAN
 
     RM --> FIN
     RM --> ROT
