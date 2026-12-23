@@ -162,6 +162,8 @@ describe('resolveEnginePricing', () => {
 			['voxtral-mini-transcribe-3-0', 0.0035],
 			['voxtral-mini-transcribe-3-1', 0.0035],
 			['voxtral-small-transcribe-latest', 0.004],
+			['voxtral-small-transcribe-3-1', 0.004],
+			['voxtral-mini-transcribe-realtime-3-1', 0.008],
 		].map(([model, usdPerMinute]) => ({
 			name: `${String(model)}, at the Transcribe 3 rate`,
 			engine: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
@@ -283,6 +285,10 @@ describe('resolveLlmPricing', () => {
 		// The alias names Large 4, and the dated id is still Large 3.
 		{ model: 'mistral-large-latest', input: 0.7, output: 2.1 },
 		{ model: 'mistral-large-2512', input: 0.5, output: 1.5 },
+		{ model: 'mistral-5-flash', input: 0.21, output: 0.6 },
+		{ model: 'mistral-5-0-flash', input: 0.21, output: 0.6 },
+		{ model: 'mistral-5-nano', input: 0.105, output: 0.3 },
+		{ model: 'mistral-5-0-nano', input: 0.105, output: 0.3 },
 	])('prices the Mistral model $model', ({ model, input, output }) => {
 		expect(resolveLlmPricing(LLM_PROVIDER_IDS.MISTRAL, model)).toEqual({
 			kind: 'perToken',

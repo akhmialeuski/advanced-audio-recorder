@@ -216,13 +216,14 @@ const DEEPGRAM_MULTILINGUAL_USD_PER_MINUTE = 0.0052;
 /**
  * Approximate Voxtral rates, USD per audio minute.
  *
- * The realtime fragment is longer than the batch one, so a saved
+ * The realtime fragments are longer than the batch ones, so a saved
  * `voxtral-mini-transcribe-realtime-2602` never resolves through the cheaper
  * batch rate under the longest-match rule below. Only the batch catalogue is
  * seeded, but a user may type either id.
  */
 const VOXTRAL_RATES: readonly [string, number][] = [
 	['voxtral-mini-transcribe-realtime', 0.006],
+	['voxtral-mini-transcribe-realtime-3', 0.008],
 	// Voxtral Transcribe 3 and 3.1, whose "latest" aliases name the family.
 	['voxtral-mini-transcribe-latest', 0.0035],
 	['voxtral-mini-transcribe-3', 0.0035],

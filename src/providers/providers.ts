@@ -543,7 +543,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.voxtralModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick a Voxtral model: voxtral-mini-latest, or voxtral-mini-transcribe-latest for Voxtral Mini Transcribe 3 (a public preview). A recording of up to three hours is sent whole for consistent speaker labels.',
+				'Pick a Voxtral model: voxtral-mini-latest, or one of the newer transcribe models (Voxtral 3 and 3.1, public previews). A recording of up to three hours is sent whole for consistent speaker labels.',
 			docLabel: 'Voxtral model list',
 			docUrl: VOXTRAL_MODELS_DOC_URL,
 		},

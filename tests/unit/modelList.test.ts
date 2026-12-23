@@ -222,17 +222,31 @@ describe('model list settings defaults', () => {
 		expect(merged.llmMistralModel).toBe(november.llmMistralModel);
 	});
 
-	it('offers Voxtral Transcribe 3 to a list saved before it, keeping its choice', () => {
-		const merged = mergeSettings({
-			modelSeedGeneration: 5,
+	it('offers the newer Mistral models to a list saved before them, keeping its choice', () => {
+		const saved = {
+			modelSeedGeneration: 6,
 			voxtralModels: ['voxtral-mini-latest'],
 			voxtralModel: 'voxtral-mini-latest',
-		});
+			llmMistralModels: ['mistral-large-latest'],
+			llmMistralModel: 'mistral-large-latest',
+		};
+
+		const merged = mergeSettings(saved);
 
 		expect(merged.voxtralModels).toEqual([
 			'voxtral-mini-latest',
 			'voxtral-mini-transcribe-latest',
+			'voxtral-mini-transcribe-3-1',
+			'voxtral-small-transcribe-3-1',
 		]);
-		expect(merged.voxtralModel).toBe('voxtral-mini-latest');
+		expect(merged.llmMistralModels).toEqual([
+			'mistral-large-latest',
+			'mistral-small-latest',
+			'mistral-5-flash',
+			'mistral-5-nano',
+		]);
+
+		expect(merged.voxtralModel).toBe(saved.voxtralModel);
+		expect(merged.llmMistralModel).toBe(saved.llmMistralModel);
 	});
 });

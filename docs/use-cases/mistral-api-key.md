@@ -23,17 +23,17 @@ Voxtral is the engine to reach for when a long recording has several speakers in
 - **Term biasing.** A [custom dictionary](../transcription-dictionary.md#how-each-engine-uses-the-list) is sent as `context_bias`, up to 100 terms per request, which helps the model spell names, jargon, and acronyms the way you do.
 - **One key, two features.** The same key transcribes audio **and** drives Mistral-based [LLM post-processing](../llm-post-processing.md).
 
-| Property                | Value                                                                       |
-| ----------------------- | --------------------------------------------------------------------------- |
-| Engine name in settings | **Mistral Voxtral**                                                         |
-| Default base URL        | `https://api.mistral.ai/v1`                                                 |
-| Default model           | `voxtral-mini-latest`                                                       |
-| Max file size           | 1 GB per request (uploaded whole)                                           |
-| Diarization             | Supported (off by default)                                                  |
-| Language hint           | Not sent, because the engine detects the spoken language itself             |
-| Word-level timestamps   | Not available: one request cannot name two levels                           |
-| Cost                    | About $0.003 per audio minute, $0.0035 for `voxtral-mini-transcribe-latest` |
-| Reused for              | Mistral [LLM post-processing](../llm-post-processing.md) (same key)         |
+| Property                | Value                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Engine name in settings | **Mistral Voxtral**                                                                                         |
+| Default base URL        | `https://api.mistral.ai/v1`                                                                                 |
+| Default model           | `voxtral-mini-latest`                                                                                       |
+| Max file size           | 1 GB per request (uploaded whole)                                                                           |
+| Diarization             | Supported (off by default)                                                                                  |
+| Language hint           | Not sent, because the engine detects the spoken language itself                                             |
+| Word-level timestamps   | Not available: one request cannot name two levels                                                           |
+| Cost                    | About $0.003 per audio minute, $0.0035 for the newer Mini models, $0.004 for `voxtral-small-transcribe-3-1` |
+| Reused for              | Mistral [LLM post-processing](../llm-post-processing.md) (same key)                                         |
 
 ---
 
@@ -58,7 +58,7 @@ In Obsidian, open **Settings > Advanced Audio Recorder** and scroll to the **Tra
 3. Open **Engines** and then the **Mistral Voxtral** page.
 4. Leave **Base URL** at `https://api.mistral.ai/v1` unless you are routing requests through a gateway.
 5. On the **Mistral API key** row, click **Link...**. In Obsidian's secret picker choose **Add secret...** (it opens straight away while the keychain is empty), enter an ID such as `mistral-api-key`, paste your key as the secret, and save. The key is kept in Obsidian's keychain on this device; the plugin stores only the ID.
-6. Under **Model**, pick `voxtral-mini-latest` (the default until Mistral retires it on April 30, 2027) or `voxtral-mini-transcribe-latest` (its successor, in public preview). Use the **Model catalogue** entry below it to add another id or drop one, and follow the **Voxtral model list** link at the end of the **Model** row's description to the [Mistral audio guide](https://docs.mistral.ai/studio/audio/speech_to_text/offline_transcription).
+6. Under **Model**, pick `voxtral-mini-latest` (the default until Mistral retires it on April 30, 2027) or `voxtral-mini-transcribe-latest` (its successor, in public preview). The list also has Voxtral 3.1, a newer public preview, as `voxtral-mini-transcribe-3-1` and `voxtral-small-transcribe-3-1`. Use the **Model catalogue** entry below it to add another id or drop one, and follow the **Voxtral model list** link at the end of the **Model** row's description to the [Mistral audio guide](https://docs.mistral.ai/studio/audio/speech_to_text/offline_transcription).
 7. (Optional) Back in **Transcription**, turn on **Speaker diarization** for meetings and interviews.
 8. (Optional) Turn on **Transcribe after recording** to transcribe every new recording automatically.
 
@@ -84,7 +84,7 @@ A few behaviors are specific to this engine and worth knowing before you transcr
 - **Container conversion.** `mp3`, `wav`, `m4a`, `flac`, and `ogg` are uploaded untouched. Any other container, including the **WebM** this plugin records by default, is decoded to **16 kHz mono WAV** first, which costs time and memory on a long recording. Recording in MP3 or M4A skips that step.
 - **Segment-level timing only.** Mistral lists word-level timestamps among this model's features and the endpoint does accept `word`, but it returns them by splitting the transcript into one segment per word rather than by annotating the sentences, and it refuses a request naming both levels. **Word-level timestamps** is therefore shown disabled here and the JSON file output holds segment times.
 - **No speech translation.** There is no translating operation on this endpoint, so **Translate speech to English** is disabled. Use the [translation task](../llm-post-processing.md) of LLM post-processing on the finished transcript instead.
-- **Term biasing is capped at 100 entries.** `voxtral-mini-latest` takes no spaces inside a term, so a multi-word entry is joined with underscores the way Mistral's own examples write them (`affordable_health_care`). `voxtral-mini-transcribe-latest` takes phrases, so it gets the entry as you wrote it. Terms beyond the cap are reported in a notice rather than dropped silently.
+- **Term biasing is capped at 100 entries.** `voxtral-mini-latest` takes no spaces inside a term, so a multi-word entry is joined with underscores the way Mistral's own examples write them (`affordable_health_care`). The newer transcribe models take phrases, so they get the entry as you wrote it. Terms beyond the cap are reported in a notice rather than dropped silently.
 - **Request timeout.** Each request honors the **Request timeout** setting (default 10 minutes, range 1-60). A three-hour recording is one request, so raise it if a long job is aborted.
 
 ---
@@ -99,7 +99,7 @@ To enable it:
 2. Turn on **LLM post-processing**.
 3. Pick a **Post-processing task**: Clean up (default), Summarize, Translate, or Custom.
 4. Set **Post-processing engine** to **Mistral**.
-5. Open **Engines** and then **Mistral** to pick a **Model** (default `mistral-large-latest`, with `mistral-small-latest` seeded) and adjust **Max output tokens** if needed (default 4096, range 512-200000, with the model's own maximum as the real limit).
+5. Open **Engines** and then **Mistral** to pick a **Model** (default `mistral-large-latest`, with `mistral-small-latest` and the public previews `mistral-5-flash` and `mistral-5-nano` also in the list) and adjust **Max output tokens** if needed (default 4096, range 512-200000, with the model's own maximum as the real limit).
 
 The key row on that page is the one you already linked, because it belongs to the account rather than to either engine.
 

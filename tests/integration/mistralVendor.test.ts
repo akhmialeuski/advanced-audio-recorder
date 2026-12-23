@@ -1,8 +1,8 @@
 /**
  * Mistral as an LLM vendor, driven through the settings, the factory and the
- * OpenAI-compatible client on the wire. Mistral Large 4 always reasons, which
- * changes both what a request has to ask for and the shape the answer comes in,
- * while the other Mistral models refuse the effort it takes.
+ * OpenAI-compatible client on the wire. Mistral Large 4 and Mistral 5 always
+ * reason, which changes both what a request has to ask for and the shape the
+ * answer comes in, while the other Mistral models refuse the effort it takes.
  * @module tests/integration/mistralVendor.test
  */
 
@@ -51,14 +51,18 @@ describe('Mistral LLM vendor', () => {
 		expect(text).toBe('So we agreed.');
 	});
 
-	it.each(['mistral-large-4', 'mistral-large-4-0'])(
-		'sends the effort to %s, the same model by its own id',
-		async (model) => {
-			const { body } = await ask('ok', model);
+	it.each([
+		'mistral-large-4',
+		'mistral-large-4-0',
+		'mistral-5-flash',
+		'mistral-5-0-flash',
+		'mistral-5-nano',
+		'mistral-5-0-nano',
+	])('sends the lowest effort to %s, which always reasons', async (model) => {
+		const { body } = await ask('ok', model);
 
-			expect(body.reasoning_effort).toBe('low');
-		},
-	);
+		expect(body.reasoning_effort).toBe('low');
+	});
 
 	it.each([
 		'mistral-small-latest',

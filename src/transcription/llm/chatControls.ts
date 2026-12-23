@@ -43,7 +43,7 @@ export type ChatControls = (
  * The reasoning efforts the plugin asks for. Cleanup, summaries, chapter
  * titles and the context agents gain nothing from reasoning, and it is billed
  * and counted against the same output limit as the answer, while the vendors'
- * own defaults are `medium` (OpenAI) and `high` (DeepSeek, Mistral Large 4).
+ * own defaults are `medium` (OpenAI) and `high` (DeepSeek, Mistral).
  */
 const ReasoningEffort = {
 	/** The lowest effort of a model that reasons. */
@@ -78,12 +78,13 @@ const OPENAI_NO_REASONING_PATTERN =
 const DEEPSEEK_REASONING_PATTERN = /^deepseek-(?:flash|v4)(?:-|$)/i;
 
 /**
- * The ids Mistral Large 4 answers to. It cannot turn reasoning off, and the
- * effort it takes is refused by every other Mistral model in one way or
- * another (Small 4 accepts only `none` and `high`, Large 3 does not reason),
- * so it goes to these ids alone.
+ * The Mistral models that always reason and take `low`: Large 4, and Mistral 5
+ * Flash and Nano. The older ones refuse that effort in one way or another
+ * (Small 4 accepts only `none` and `high`, Large 3 does not reason), so it goes
+ * to these ids alone.
  */
-const MISTRAL_LARGE_4_PATTERN = /^mistral-large(?:-latest|-4(?:-.*)?)?$/i;
+const MISTRAL_REASONING_PATTERN =
+	/^mistral-(?:large(?:-latest|-4(?:-.*)?)?|5-(?:0-)?(?:flash|nano))$/i;
 
 /** The caller's temperature as an optional field, when it asked for one. */
 export function temperatureField(
@@ -162,7 +163,7 @@ export function deepSeekChatControls(model: string): ChatControls {
  * @param model - Model id
  */
 export function mistralChatControls(model: string): ChatControls {
-	if (!MISTRAL_LARGE_4_PATTERN.test(model.trim())) {
+	if (!MISTRAL_REASONING_PATTERN.test(model.trim())) {
 		return temperatureField;
 	}
 	return (options) => [

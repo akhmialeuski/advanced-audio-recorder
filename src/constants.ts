@@ -473,7 +473,7 @@ export const DEFAULT_WHISPER_API_MODEL = 'whisper-1';
  * gains ids worth offering, which tops up the saved lists once: a list stays
  * the user's to edit, so an id deleted after that stays deleted.
  */
-export const MODEL_SEED_GENERATION = 6;
+export const MODEL_SEED_GENERATION = 7;
 
 /**
  * Seed model ids for the OpenAI-compatible Whisper API. They populate the
@@ -663,8 +663,10 @@ export const DEFAULT_VOXTRAL_MODEL = 'voxtral-mini-latest';
  * `voxtral-mini-transcribe-latest` is Mistral's alias of Voxtral Mini
  * Transcribe 3, served by the same endpoint with the same segments. It is
  * offered but not the default while Mistral's model card marks it Public
- * Preview, as of December 22, 2026. The `small` and 3.1 models are previews
- * too and are left to be added by hand. `voxtral-mini-latest` names
+ * Preview, as of December 23, 2026. Transcribe 3.1 (December 21, 2026) is a
+ * preview too and no alias names it yet, so its two batch models are seeded by
+ * version. Small Transcribe 3 is left out: 3.1 costs the same and is newer.
+ * `voxtral-mini-latest` names
  * Transcribe 2, which retires on April 30, 2027 (see `RETIREMENTS` in
  * providers/modelRetirements), so the default has to move to a GA successor
  * before that date. See {@link VOXTRAL_MODELS_DOC_URL} for the current list.
@@ -672,6 +674,8 @@ export const DEFAULT_VOXTRAL_MODEL = 'voxtral-mini-latest';
 export const VOXTRAL_MODEL_SUGGESTIONS = [
 	'voxtral-mini-latest',
 	'voxtral-mini-transcribe-latest',
+	'voxtral-mini-transcribe-3-1',
+	'voxtral-small-transcribe-3-1',
 ];
 
 /** Authoritative, current list of Mistral audio models. */
@@ -1158,15 +1162,17 @@ export const LLM_ANTHROPIC_MODEL_SUGGESTIONS = [
  * Seed Mistral chat model ids for the LLM model picker on first run; the list
  * is user-editable. The `-latest` aliases track the current generation of each
  * tier, so a catalog refresh at the vendor reaches the user without a plugin
- * release: Large 4 and Small 4 as of December 2026. `mistral-medium-latest` is
- * left out because Medium 3.5 is deprecated with no Medium after it, and
- * `mistral-5-flash` and `mistral-5-nano` (December 17, 2026) because they are in
- * Public Preview. See {@link MISTRAL_MODELS_DOC_URL} for the
- * current list.
+ * release: Large 4 and Small 4 as of December 2026. `mistral-5-flash` and
+ * `mistral-5-nano` (December 17, 2026) have no such alias. They are offered but
+ * not the default while Mistral keeps them in Public Preview.
+ * `mistral-medium-latest` is left out because Medium 3.5 is deprecated with no
+ * Medium after it. See {@link MISTRAL_MODELS_DOC_URL} for the current list.
  */
 export const LLM_MISTRAL_MODEL_SUGGESTIONS = [
 	'mistral-large-latest',
 	'mistral-small-latest',
+	'mistral-5-flash',
+	'mistral-5-nano',
 ];
 
 /**
