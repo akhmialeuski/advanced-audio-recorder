@@ -6,14 +6,13 @@
  * @module tests/integration/timedSegmentFlush.test
  */
 
-import { recoverSession } from 'src/recording/RecoveryService';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { RecordingStatus } from 'src/types';
 import { at } from '../helpers/assertions';
 import {
 	JOURNAL_PATH,
+	recoverNextLaunch,
 	startCrashRig,
-	type CrashRig,
 } from '../helpers/crashRig';
 import { deferred, tickTimes, waitFor } from '../helpers/async';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
@@ -37,22 +36,9 @@ installRecordingMediaStubs();
 /** Bytes of the canonical header in front of the PCM of a WAV file. */
 const WAV_HEADER_BYTES = 44;
 
-/**
- * Loses the app, recovers on the next launch and reads the one file back.
- * @param rig - The recording that is lost
- * @returns The bytes of the recovered file
- */
-async function recoveredBytes(rig: CrashRig): Promise<Uint8Array> {
-	const { offered, journal } = await rig.relaunch();
-	expect(offered).toHaveLength(1);
-	const result = await recoverSession(at(offered, 0), journal, rig.app);
-	expect(result.failedTracks).toEqual([]);
-	const path = at(result.recoveredPaths, 0);
-	return new Uint8Array(await rig.app.vault.adapter.readBinary(path));
-}
-
 /** The PCM a recovered WAV holds behind its header. */
-const pcmOf = (wav: Uint8Array): number[] => [...wav.slice(WAV_HEADER_BYTES)];
+const pcmOf = (wav: number[] | undefined): number[] | undefined =>
+	wav?.slice(WAV_HEADER_BYTES);
 
 describe('a desktop recording lost between two flushes', () => {
 	beforeEach(() => {
@@ -63,16 +49,20 @@ describe('a desktop recording lost between two flushes', () => {
 		const rig = await startCrashRig();
 		rig.at(5);
 		await rig.capture([1]);
+
 		rig.at(30);
 		await rig.capture([2]);
+
 		rig.at(55);
 		await rig.capture([3]);
+
 		rig.at(60);
 		await rig.capture([4]);
+
 		rig.at(85);
 		await rig.capture([5]);
 
-		expect([...(await recoveredBytes(rig))]).toEqual([1, 2, 3, 4]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2, 3, 4]]);
 	});
 
 	it('gives back a WAV holding everything up to the last flush', async () => {
@@ -80,18 +70,23 @@ describe('a desktop recording lost between two flushes', () => {
 			settings: { recordingFormat: 'wav' },
 		});
 		await rig.capture([1, 0]);
+
 		rig.at(30);
 		await rig.capture([2, 0]);
+
 		rig.at(60);
 		await rig.capture([3, 0]);
+
 		rig.at(89);
 		await rig.capture([4, 0]);
 
-		const wav = await recoveredBytes(rig);
+		const [wav] = await recoverNextLaunch(rig);
 
 		expect(pcmOf(wav)).toEqual([1, 0, 2, 0, 3, 0]);
 		// The header describes the bytes that came back, not the session
-		expect(new DataView(wav.buffer).getUint32(40, true)).toBe(6);
+		expect(
+			new DataView(Uint8Array.from(wav ?? []).buffer).getUint32(40, true),
+		).toBe(6);
 	});
 
 	it('leaves nothing behind once the recovery is done', async () => {
@@ -99,7 +94,7 @@ describe('a desktop recording lost between two flushes', () => {
 		rig.at(30);
 		await rig.capture([1]);
 
-		await recoveredBytes(rig);
+		await recoverNextLaunch(rig);
 
 		expect(rig.segments()).toEqual([]);
 		expect(rig.files.text.has(JOURNAL_PATH)).toBe(false);
@@ -115,7 +110,7 @@ describe('a desktop recording lost between two flushes', () => {
 		expect(at(rig.recorders, 0).requestData).toHaveBeenCalledTimes(1);
 		await rig.capture([2]);
 
-		expect([...(await recoveredBytes(rig))]).toEqual([1, 2]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
 	});
 
 	it('gives back a paused WAV recording whole', async () => {
@@ -129,7 +124,8 @@ describe('a desktop recording lost between two flushes', () => {
 		await rig.capture([2, 0]);
 
 		expect(at(pcmRecorderDoubles(), 0).pause).toHaveBeenCalledTimes(1);
-		expect(pcmOf(await recoveredBytes(rig))).toEqual([1, 0, 2, 0]);
+		const [wav] = await recoverNextLaunch(rig);
+		expect(pcmOf(wav)).toEqual([1, 0, 2, 0]);
 	});
 });
 
@@ -167,22 +163,26 @@ describe('writing buffered audio out on time', () => {
 		const rig = await startCrashRig();
 		const { writeBinary } = rig.app.vault.adapter;
 		jest.mocked(writeBinary).mockRejectedValueOnce(new Error('disk full'));
+
 		rig.at(30);
 		await rig.capture([1]);
+
 		rig.at(35);
 		await rig.capture([2]);
+
 		expect(writeBinary).toHaveBeenCalledTimes(1);
 
 		rig.at(60);
 		await rig.capture([3]);
 
-		expect([...(await recoveredBytes(rig))]).toEqual([1, 2, 3]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2, 3]]);
 	});
 
 	it('keeps recording when what a failed write left cannot be removed', async () => {
 		jest.spyOn(console, 'error').mockImplementation();
 		const warn = jest.spyOn(console, 'warn').mockImplementation();
 		const rig = await startCrashRig();
+
 		const { adapter } = rig.app.vault;
 		const full = new Error('disk full');
 		jest.mocked(adapter.writeBinary).mockImplementationOnce((path) => {
@@ -190,6 +190,7 @@ describe('writing buffered audio out on time', () => {
 			return Promise.reject(full);
 		});
 		jest.mocked(adapter.remove).mockRejectedValueOnce(full);
+
 		rig.at(30);
 		await rig.capture([1]);
 
@@ -203,6 +204,7 @@ describe('writing buffered audio out on time', () => {
 			expect.any(String),
 			full,
 		);
+
 		const written = rig
 			.segments()
 			.map((path) => [
@@ -210,6 +212,7 @@ describe('writing buffered audio out on time', () => {
 					rig.files.binary.get(path) ?? new ArrayBuffer(0),
 				),
 			]);
+
 		expect(written).toContainEqual([1, 2]);
 	});
 
@@ -251,8 +254,10 @@ describe('writing buffered audio out on time', () => {
 		const rig = await startCrashRig();
 		rig.at(30);
 		await rig.capture([1]);
+
 		rig.manager.togglePauseResume();
 		rig.manager.togglePauseResume();
+
 		rig.at(61);
 		await rig.capture([2]);
 		await rig.capture([3]);
@@ -274,18 +279,22 @@ describe('writing buffered audio out on time', () => {
 		const rig = await startCrashRig({
 			settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
 		});
+
 		rig.at(5);
 		await rig.capture([1]);
+
 		const writing = deferred<void>();
 		const { writeBinary } = rig.app.vault.adapter;
 		jest.mocked(writeBinary).mockImplementationOnce(async (path, data) => {
 			await writing.promise;
 			rig.files.binary.set(path, data);
 		});
+
 		jest.spyOn(Date, 'now').mockReturnValue(start + 61_000);
 		at(rig.recorders, 0).ondataavailable?.({
 			data: new Blob([new Uint8Array([2])]),
 		} as BlobEvent);
+
 		// The rotation is writing out the part's buffer when the user pauses
 		await waitFor(() => jest.mocked(writeBinary).mock.calls.length === 1);
 

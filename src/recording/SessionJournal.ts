@@ -185,12 +185,15 @@ function isValidJournal(value: unknown): value is JournalFile {
 	if (!isRecord(value)) {
 		return false;
 	}
+
 	if (typeof value.version !== 'number') {
 		return false;
 	}
+
 	if (!Array.isArray(value.sessions)) {
 		return false;
 	}
+
 	return value.sessions.every((session: unknown) => {
 		if (!isRecord(session)) {
 			return false;
@@ -265,6 +268,8 @@ export class SessionJournal {
 	private writeScheduled = false;
 	/** The copy a damaged journal is read from instead. */
 	private readonly backup: JsonBackup;
+	/** Where that copy lives, or null when the plugin folder is unknown. */
+	private readonly backupPath: string | null;
 	/** Tag of this device, in its journal entries and segment names. */
 	readonly device: string;
 
@@ -281,8 +286,12 @@ export class SessionJournal {
 		deviceId = '',
 	) {
 		this.device = deviceTag(deviceId);
-		this.backup = new JsonBackup(app, 'recording journal', () =>
-			journalPath === null ? null : `${journalPath}${BACKUP_SUFFIX}`,
+		this.backupPath =
+			journalPath === null ? null : `${journalPath}${BACKUP_SUFFIX}`;
+		this.backup = new JsonBackup(
+			app,
+			'recording journal',
+			() => this.backupPath,
 		);
 	}
 
@@ -292,39 +301,43 @@ export class SessionJournal {
 	 * for by its backup, which is at most one write older.
 	 * @returns Parsed journal; corrupt is set when the file exists but
 	 * neither it nor the backup parses into a valid journal. A transient
-	 * read failure reports neither data nor corruption so the file
-	 * survives for the next launch.
+	 * read failure of either reports neither data nor corruption, so both
+	 * survive for the next launch.
 	 */
 	async readJournal(): Promise<JournalReadResult> {
-		const main = await this.readMainFile();
+		const main = await this.readFile(this.journalPath);
 		if (main.data || main.unreadable) {
 			return main;
 		}
-		const backup = await this.readBackup();
-		return backup ? { data: backup, corrupt: false } : main;
+
+		const backup = await this.readFile(this.backupPath);
+		return backup.data || backup.unreadable ? backup : main;
 	}
 
 	/**
-	 * Reads the journal file alone.
-	 * @returns What the file itself says, whatever its backup holds
+	 * Reads the journal or its backup, and nothing but that one file.
+	 * @param path - The file, or null when the plugin folder is unknown
+	 * @returns What the file itself says
 	 */
-	private async readMainFile(): Promise<JournalReadResult> {
-		if (!this.journalPath) {
+	private async readFile(path: string | null): Promise<JournalReadResult> {
+		if (!path) {
 			return { data: null, corrupt: false };
 		}
+
 		let raw: string;
 		try {
-			if (!(await this.app.vault.adapter.exists(this.journalPath))) {
+			if (!(await this.app.vault.adapter.exists(path))) {
 				return { data: null, corrupt: false };
 			}
-			raw = await this.app.vault.adapter.read(this.journalPath);
+			raw = await this.app.vault.adapter.read(path);
 		} catch (error) {
 			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to read the recording journal:`,
+				`${PLUGIN_LOG_PREFIX} Failed to read the recording journal ${path}:`,
 				error,
 			);
 			return { data: null, corrupt: false, unreadable: true };
 		}
+
 		try {
 			const parsed: unknown = JSON.parse(raw);
 			if (!isValidJournal(parsed)) {
@@ -334,15 +347,6 @@ export class SessionJournal {
 		} catch {
 			return { data: null, corrupt: true };
 		}
-	}
-
-	/**
-	 * Reads the journal's backup.
-	 * @returns The journal it holds, or null when it holds none
-	 */
-	private async readBackup(): Promise<JournalFile | null> {
-		const content = await this.backup.read();
-		return isValidJournal(content) ? content : null;
 	}
 
 	/**
@@ -615,17 +619,20 @@ export class SessionJournal {
 		if (this.state || !this.journalPath) {
 			return;
 		}
-		const main = await this.readMainFile();
+
+		const main = await this.readFile(this.journalPath);
 		if (main.data) {
 			this.state = main.data;
 			return;
 		}
-		const backup = await this.readBackup();
+
+		const { data: backup } = await this.readFile(this.backupPath);
 		if (main.corrupt && !backup) {
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} The recording journal is damaged and has no usable backup; starting empty`,
 			);
 		}
+
 		this.state = backup ?? emptyJournal();
 	}
 
@@ -638,8 +645,10 @@ export class SessionJournal {
 		if (!this.journalPath || !this.state || !this.dirty) {
 			return;
 		}
+
 		this.dirty = false;
 		const path = this.journalPath;
+
 		if (this.state.sessions.length === 0) {
 			try {
 				await this.removeFiles(path);
@@ -652,6 +661,7 @@ export class SessionJournal {
 				// Fall through to writing the empty journal instead
 			}
 		}
+
 		try {
 			await this.app.vault.adapter.write(
 				path,
@@ -662,6 +672,7 @@ export class SessionJournal {
 			this.dirty = true;
 			throw error;
 		}
+
 		await this.backup.write(this.state);
 	}
 }

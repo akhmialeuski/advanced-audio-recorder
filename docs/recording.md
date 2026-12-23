@@ -193,20 +193,20 @@ The result is cleaned into a valid path:
 
 - Empty variables vanish and the dashes around them fold (`recording-<timestamp>` outside a note). Double dashes become one. No dash or space at either end.
 - `\ / : * ? " < > |` become dashes. Dots become dashes in the note name only (they would look like an extension).
-- A long note name is trimmed so the whole name stays within 220 bytes (room for part and temp suffixes). Non-Latin letters take more bytes, so Cyrillic titles are cut sooner.
+- A long note name is trimmed so the whole name stays within 194 bytes (room for part and temp suffixes). Non-Latin letters take more bytes, so Cyrillic titles are cut sooner.
 - An empty result falls back to the timestamp. Tracks that would collide are numbered `-2`, `-3`.
 
 Split parts and converted files are named after the recording's file name. Times are local.
 
 ## Crash recovery
 
-While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder, with a `.bak` copy) and writes audio to temporary `.tmp` files as it goes. After a crash, power loss, disabling the plugin or closing Obsidian mid-recording, or a phone OS closing the app, the next launch offers recovery for each interrupted session (start time, length on disk, files left):
+While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder, with a `.bak` copy) and writes audio to temporary `.tmp` files as it goes. After a crash, power loss, disabling the plugin or closing Obsidian mid-recording, or a phone OS closing the app, the next launch lists each interrupted session (start time, length on disk, files left). Every session has its own **Recover audio** and **Discard**, so answering for one leaves the others alone:
 
 | Choice            | Effect                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Recover audio** | Reassembles surviving segments into playable files where the recording was being saved. No re-encoding, so a truncated stream still plays    |
 | **Discard**       | Deletes temporary segments, and on mobile the session's part files too (they are the recording). Desktop auto-split parts are never touched. |
-| **Decide later**  | Leaves everything. Asks again next launch                                                                                                    |
+| **Decide later**  | Leaves every session not answered yet. Asks again next launch                                                                                |
 
 - Desktop sessions leave raw segments that are reassembled. Mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …).
 - Output: `<name>-recovered.wav` for WAV (PCM), `<name>-recovered.<ext>` in the raw recorder container otherwise, in the folder the recording was going to (not the current save folder).
