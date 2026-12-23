@@ -397,6 +397,7 @@ export async function requestRaw(
 	const safeUrl = urlForMessage(options.url);
 	const timeoutMs = options.timeoutMs ?? TRANSCRIBE_REQUEST_TIMEOUT_MS;
 	let response: HttpResponse;
+
 	try {
 		if (options.signal?.aborted) {
 			throw cancelledError(safeUrl);
@@ -429,21 +430,27 @@ export async function requestRaw(
 			`Request to ${safeUrl} failed: ${message}`,
 		);
 	}
+
 	if (!isSuccess(response.status)) {
 		const body = response.text || '';
 		// Classified on the whole body, and the sentence lifted out of the
 		// whole body: what tells a rate limit from a spent account sits behind
 		// the message, and a cut JSON has no field left to read. Only what the
 		// user is shown is shortened.
+		// Named one by one: `json` of the response is a getter that parses the
+		// body, so a spread throws on the HTML page of a gateway.
 		const { hint, retryable, retryAfterMs } = classifyHttpFailure({
-			...response,
+			status: response.status,
+			headers: response.headers,
 			text: body,
 		});
+
 		const excerpt = providerMessage(body).slice(
 			0,
 			ERROR_BODY_EXCERPT_LENGTH,
 		);
 		const detail = `Request to ${safeUrl} failed with status ${String(response.status)}: ${excerpt}`;
+
 		throw new HttpError(
 			response.status,
 			hint ? `${hint} (${detail})` : detail,
@@ -451,6 +458,7 @@ export async function requestRaw(
 			retryAfterMs,
 		);
 	}
+
 	return response;
 }
 

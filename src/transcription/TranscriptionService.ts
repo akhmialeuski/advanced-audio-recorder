@@ -640,6 +640,7 @@ export class TranscriptionService {
 		await using lent = releasedWithRun(this.createProvider(settings));
 		const provider = lent.provider;
 		const token = options.token ?? NEVER_CANCELLED;
+
 		// One gate for the whole run: a stale "on" left from a diarizing engine
 		// is ignored and a non-diarizing engine never sends a field it would
 		// silently drop. The same value decides both whether to request speaker
@@ -659,10 +660,12 @@ export class TranscriptionService {
 				translateToEnglish: settings.transcriptionTranslateToEnglish,
 			},
 		);
+
 		// One decision for whether the post-processing pass runs, read by the
 		// pass below and by the warning about the prompt it would send.
 		const postProcessing =
 			settings.llmPostProcessEnabled && !options.skipPostProcessing;
+
 		// The glossary, the roster, and the post-processing prompt of this run
 		// may be read from notes, and a note that went missing or could not be
 		// read leaves its profile on the text last read from it rather than on
@@ -675,9 +678,11 @@ export class TranscriptionService {
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
+
 		options.onProgress?.(0, 'Preparing audio...');
 		const bytes =
 			options.audioBytes ?? (await this.app.vault.readBinary(file));
+
 		const prepared = await this.prepareParts(
 			bytes,
 			file.name,
@@ -852,6 +857,7 @@ export class TranscriptionService {
 		let noteTranscript: WrittenTranscript | undefined;
 		// The template that wrote the note, and the properties it gives it.
 		let noteTemplate: AppliedNoteTemplate | undefined;
+
 		// The facts a prompt can name are the ones this run holds: the note
 		// the result goes to, the recording, and the finished transcript.
 		const factsSource = {
@@ -866,6 +872,7 @@ export class TranscriptionService {
 			transcript,
 		};
 		const expandPrompt = promptExpander(factsSource);
+
 		if (postProcessing) {
 			throwIfRunCancelled(token);
 			const translating =
@@ -877,6 +884,7 @@ export class TranscriptionService {
 					? 'Translating with LLM...'
 					: 'Post-processing with LLM...',
 			);
+
 			// Post-processing is best-effort: a failure (bad key, network,
 			// timeout) must not discard the completed transcript, so fall back
 			// to the raw Markdown and tell the user the cleanup was skipped.
@@ -908,6 +916,7 @@ export class TranscriptionService {
 				// reporting it as one told the user their own doing had gone
 				// wrong and then saved the transcript they had cancelled.
 				rethrowIfRunCancelled(error, token);
+
 				console.warn(
 					`${PLUGIN_LOG_PREFIX} LLM post-processing failed; keeping the raw transcript.`,
 					error,
@@ -970,6 +979,7 @@ export class TranscriptionService {
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
 		throwIfRunCancelled(token);
+
 		const { settings: read, unread } = await readProfileNotes(
 			this.app,
 			this.getSettings(),
@@ -979,6 +989,7 @@ export class TranscriptionService {
 		// name the quick note transcription engine.
 		const settings = quickNoteTranscriptionSettings(read);
 		const provider = this.createProvider(settings);
+
 		// Plain text in the language it was spoken in: speakers, word timings
 		// and the translation into English all shape a transcript document.
 		const { transcribeOptions, dictionaryTerms } = this.requestOptions(
@@ -991,6 +1002,7 @@ export class TranscriptionService {
 			},
 		);
 		const instruction = resolveQuickNotePrompt(settings);
+
 		const lostSourceNotice = new ProfileTextSource(
 			this.app.vault,
 			unread,
@@ -1015,6 +1027,7 @@ export class TranscriptionService {
 			false,
 		);
 		throwIfRunCancelled(token);
+
 		// The rewrite rides in the transcription request when the engine can
 		// hear and rewrite at once, when the rewrite is configured on that same
 		// engine, so the model the settings name for it is the one that writes,
@@ -1028,6 +1041,7 @@ export class TranscriptionService {
 				jobVendorId(settings, LlmJobId.QuickNote),
 			) &&
 			prepared.payloads.length === 1;
+
 		const ledger = this.openLedger(
 			settings,
 			provider,
@@ -1043,6 +1057,7 @@ export class TranscriptionService {
 				dictionaryTerms,
 			}),
 		);
+
 		await this.transcribePass(
 			ledger.context,
 			rewriteInRequest
@@ -1054,6 +1069,7 @@ export class TranscriptionService {
 			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
 			rewriteInRequest ? 'Transcribing and rewriting' : 'Transcribing',
 		);
+
 		const transcript = this.stitchFirstPass(ledger, token, fileName);
 		const missing = missingPartsWarning(ledger.failedParts);
 		if (missing) {
@@ -1199,6 +1215,7 @@ export class TranscriptionService {
 				...calls,
 				expandPrompt,
 			}).translate();
+
 		return {
 			transcript: translated,
 			markdown: render(translated),
@@ -1370,6 +1387,7 @@ export class TranscriptionService {
 					: 'Transcription produced no output.',
 			);
 		}
+
 		// Honor a cancel pressed during the final (or only) request: requestUrl
 		// cannot abort it, but a cancelled run must not silently write output.
 		// Without this, single-request jobs (whole-file Deepgram, a sub-limit
@@ -1543,12 +1561,14 @@ export class TranscriptionService {
 		if (!payload) {
 			return;
 		}
+
 		const partLabel =
 			partCount > 1 ? describePart(payload, index, partCount) : '';
 		context.onProgress?.(
 			pass.progress(),
 			partLabel ? `${pass.verb} ${partLabel}...` : `${pass.verb}...`,
 		);
+
 		await runPart({
 			provider: context.provider,
 			prepared: payload,
@@ -1705,6 +1725,7 @@ export class TranscriptionService {
 		const llm = this.createLlm(settings, vendorId);
 		const promptOf = (task: LlmTask): string =>
 			taskPrompt(settings, task, expandPrompt);
+
 		const prompt = buildPostProcessPrompt(
 			task === LlmTask.Summary ? plainText(transcript) : markdown,
 			{
@@ -1722,6 +1743,7 @@ export class TranscriptionService {
 				glossary: resolveDictionaryTermList(settings),
 			},
 		);
+
 		const output = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm,
@@ -1733,6 +1755,7 @@ export class TranscriptionService {
 			durationSeconds: transcript.segments.at(-1)?.end ?? null,
 			...calls,
 		});
+
 		if (!output) {
 			return markdown;
 		}
@@ -1761,6 +1784,7 @@ export class TranscriptionService {
 	): Promise<TemplateNote> {
 		const { settings } = source;
 		const task = settings.llmPostProcessTask;
+
 		if (task === LlmTask.Template) {
 			return this.applyNoteTemplate(
 				source,
@@ -1770,6 +1794,7 @@ export class TranscriptionService {
 				rendering,
 			);
 		}
+
 		return {
 			markdown: await this.postProcess(
 				{ ...settings, llmPostProcessTask: task },
@@ -1808,6 +1833,7 @@ export class TranscriptionService {
 		};
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
+
 		if (!template || isEmptyTemplate(template)) {
 			// A template its Templater commands left with no text is selected
 			// all the same, and the user is told which happened.
@@ -1818,6 +1844,7 @@ export class TranscriptionService {
 			);
 			return unchanged;
 		}
+
 		try {
 			return await new TemplatePass({
 				template: template.body,
@@ -1915,8 +1942,10 @@ export class TranscriptionService {
 		if (!templating) {
 			return { ...read, notePath: () => notePath, added: [] };
 		}
+
 		const run = await runTemplateCommands(this.app, read, notePath);
 		throwIfRunCancelled(token);
+
 		const lost = new ProfileTextSource(
 			this.app.vault,
 			run.unread,
@@ -1924,6 +1953,7 @@ export class TranscriptionService {
 		if (lost) {
 			new Notice(lost);
 		}
+
 		return run;
 	}
 }

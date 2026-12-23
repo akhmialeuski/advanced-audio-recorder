@@ -103,9 +103,11 @@ function transcribe(
 		transcriptIncludeTimestamps: false,
 		...settings,
 	});
+
 	if (merged.llmPostProcessTask === 'template') {
 		setSelectedProfileId(merged, 'llmTemplate', 'tpl');
 	}
+
 	const service = new TranscriptionService(
 		createMockApp({
 			vault: { readBinary: jest.fn(async () => new ArrayBuffer(4)) },
@@ -118,6 +120,7 @@ function transcribe(
 			createLlm: () => llmOf(complete),
 		},
 	);
+
 	return {
 		run: service.run(recording, {
 			notePathForLinks: '',
@@ -261,6 +264,7 @@ describe('a job of several calls that meets one outage', () => {
 		const complete = jest.fn().mockRejectedValue(overloaded());
 		const part = (name: string): string =>
 			`{{#part "${name}" separate=true}}${name}{{/part}}`;
+
 		const { run } = transcribe(complete, {
 			llmPostProcessTask: 'template',
 			profiles: [
@@ -305,6 +309,7 @@ describe('a job of several calls that meets one outage', () => {
 				? Promise.reject(overloaded(60_000))
 				: Promise.resolve(completed(user));
 		});
+
 		const lines = ['one', 'two', 'three', 'four'];
 		const translator = new TranscriptTranslator({
 			transcript: transcriptOf(...lines),

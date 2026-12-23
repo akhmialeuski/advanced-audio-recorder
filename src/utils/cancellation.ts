@@ -34,16 +34,6 @@ export const NEVER_CANCELLED: CancellationToken = {
 };
 
 /**
- * The token of a job that was handed only a signal.
- * @param signal - The job's signal, absent for one that is never cancelled
- */
-export function tokenOf(signal: AbortSignal | undefined): CancellationToken {
-	return signal
-		? { isCancelled: () => signal.aborted, signal }
-		: NEVER_CANCELLED;
-}
-
-/**
  * What work an aborted signal stopped rejects with: the reason the signal
  * was aborted with when that is an Error, which it is whenever the platform
  * filled it in, and otherwise an `AbortError` carrying the reason's words

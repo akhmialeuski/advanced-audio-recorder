@@ -83,8 +83,10 @@ function createSut(
 			return reply;
 		},
 	});
+
 	const source = new AbortController();
 	const onRetryWait = jest.fn();
+
 	const part: PartRun = {
 		provider,
 		prepared: preparedPart(),
@@ -101,6 +103,7 @@ function createSut(
 		onRetryWait,
 		...options.part,
 	};
+
 	return { part, provider, source, onRetryWait };
 }
 
@@ -135,6 +138,7 @@ describe('a part answered at once', () => {
 				usage: { audioSeconds: 600 },
 			},
 		]);
+
 		expect(part.failedParts).toEqual([]);
 		expect(part.discardedUsage).toEqual([]);
 	});
@@ -312,6 +316,7 @@ describe('a part whose answer was cut at the output limit', () => {
 				endSeconds: 1200,
 			},
 		]);
+
 		expect(part.discardedUsage).toEqual([
 			{ audioSeconds: 600 },
 			{ audioSeconds: 300 },

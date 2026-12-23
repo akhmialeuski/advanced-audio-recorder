@@ -341,6 +341,7 @@ export class TranscriptTranslator {
 	): Promise<Map<number, string>> {
 		const wanted = new Set(indices);
 		const chunk = this.resolve(indices);
+
 		const text = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm: this.request.llm,
@@ -364,6 +365,7 @@ export class TranscriptTranslator {
 			retryObserver: this.request.retryObserver,
 			retryBudget: this.retryBudget,
 		});
+
 		const answered = new Map<number, string>();
 		for (const line of text.split('\n')) {
 			const parsed = decodeLine(line);
@@ -371,6 +373,7 @@ export class TranscriptTranslator {
 				answered.set(parsed.index, parsed.text);
 			}
 		}
+
 		return answered;
 	}
 
