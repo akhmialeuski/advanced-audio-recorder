@@ -521,12 +521,14 @@ describe("the run's cancel", () => {
 					? { onAbandoned: (late) => abandoned.push(late.text) }
 					: {}),
 			}).catch(() => undefined);
+
 			if (release === 'cancel') {
 				controller.abort();
 			}
 			if (release === 'deadline') {
 				await jest.advanceTimersByTimeAsync(5_000);
 			}
+
 			answer();
 			await settled;
 			await drainPromises();

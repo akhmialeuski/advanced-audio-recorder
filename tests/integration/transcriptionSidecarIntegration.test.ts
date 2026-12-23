@@ -498,12 +498,14 @@ describe('transcribeFile output registration', () => {
 			createFile('audio/rec_1.transcript.json'),
 		);
 		insertMock.mockResolvedValue(true);
+
 		// A per-run override that must land in the recorded templates even
 		// though it differs from the shipped default.
 		const settings = diarizedSettings({
 			transcriptDestination: 'both',
 			transcriptIncludeTimestamps: false,
 		});
+
 		await transcribeFile(
 			makeApp(),
 			() => settings,
@@ -557,6 +559,7 @@ describe('transcribeFile output registration', () => {
 			llmPostProcessEnabled: true,
 			llmPostProcessTask: 'cleanup',
 		});
+
 		await transcribeFile(
 			makeApp(),
 			() => settings,
@@ -571,10 +574,12 @@ describe('transcribeFile output registration', () => {
 				}),
 			},
 		);
+
 		const recorded = sidecar.recordNoteOutput.mock.calls[0]?.[1] as Record<
 			string,
 			unknown
 		>;
+
 		expect(Object.keys(recorded).sort()).toEqual([
 			'heading',
 			'path',
@@ -599,6 +604,7 @@ describe('transcribeFile output registration', () => {
 			// template wrote, not what the setting was, for every override.
 			const sidecar = makeSidecar(emptyTranscriptSection());
 			insertMock.mockResolvedValue(true);
+
 			const settingKey = `transcript${option.charAt(0).toUpperCase()}${option.slice(1)}`;
 			const settings = diarizedSettings({
 				transcriptDestination: 'note',
@@ -614,8 +620,10 @@ describe('transcribeFile output registration', () => {
 					},
 				],
 			});
+
 			expect(settingKey in settings).toBe(true);
 			setSelectedProfileId(settings, 'llmTemplate', 'tpl');
+
 			await transcribeFile(
 				makeApp(),
 				() => settings,
@@ -656,6 +664,7 @@ describe('transcribeFile output registration', () => {
 			transcriptDestination: 'note',
 			transcriptionDiarize: false,
 		});
+
 		await transcribeFile(
 			makeApp(),
 			() => settings,
@@ -663,6 +672,7 @@ describe('transcribeFile output registration', () => {
 			{ notePathForLinks: 'note.md', sidecar },
 			{ createProvider: () => makeProvider(twoSpeakerSegments) },
 		);
+
 		expect(sidecar.recordNoteOutput).toHaveBeenCalledWith(
 			'audio/rec.webm',
 			expect.objectContaining({ path: 'note.md' }),
@@ -675,6 +685,7 @@ describe('transcribeFile output registration', () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
 		insertMock.mockResolvedValue(false);
 		const settings = diarizedSettings({ transcriptDestination: 'note' });
+
 		await transcribeFile(
 			makeApp(),
 			() => settings,
@@ -682,6 +693,7 @@ describe('transcribeFile output registration', () => {
 			{ notePathForLinks: 'note.md', sidecar },
 			{ createProvider: () => makeProvider(twoSpeakerSegments) },
 		);
+
 		expect(sidecar.recordNoteOutput).not.toHaveBeenCalled();
 		expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
 		expect(sidecar.recordProvenance).not.toHaveBeenCalled();
@@ -693,6 +705,7 @@ describe('transcribeFile output registration', () => {
 		insertMock.mockResolvedValue(true);
 		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const settings = diarizedSettings({ transcriptDestination: 'note' });
+
 		await expect(
 			transcribeFile(
 				makeApp(),

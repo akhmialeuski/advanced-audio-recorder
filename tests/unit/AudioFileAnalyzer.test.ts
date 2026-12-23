@@ -239,6 +239,7 @@ describe('getAudioFileInfo', () => {
 		async ({ rangedFails }) => {
 			jest.spyOn(console, 'warn').mockImplementation();
 			let refuseRange = rangedFails;
+
 			mockGetPrimaryAudioTrack.mockImplementation(
 				async (input: { disposed: boolean }) => {
 					if (refuseRange) {
@@ -255,6 +256,7 @@ describe('getAudioFileInfo', () => {
 					return parsedTrack({ sampleRate: 48000, channels: 2 });
 				},
 			);
+
 			mockComputeDuration.mockResolvedValue(90);
 
 			const result = await getAudioFileInfo(app, file);

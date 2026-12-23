@@ -65,11 +65,13 @@ async function pressMerge(
 	const opened = modalInstances.length;
 	rowButton(modal.contentEl, 'Merge').click();
 	await drainPromises();
+
 	const confirmation =
 		modalInstances.length > opened ? modalInstances.at(-1) : undefined;
 	if (!confirmation) {
 		return null;
 	}
+
 	const asked = confirmation.contentEl.textContent;
 	rowButton(confirmation.modalEl, answer).click();
 	await drainPromises();
