@@ -123,7 +123,7 @@ Key: [Gemini API key](use-cases/gemini-api-key.md).
 
 ### Mistral Voxtral
 
-Mistral's batch transcription (Voxtral Mini Transcribe). One Mistral account serves this engine and the [Mistral chat models](llm-post-processing.md), so endpoint and key are entered once. Base URL `https://api.mistral.ai/v1`, default model `voxtral-mini-latest`.
+Mistral's batch transcription (Voxtral Mini and Small Transcribe). One Mistral account serves this engine and the [Mistral chat models](llm-post-processing.md), so endpoint and key are entered once. Base URL `https://api.mistral.ai/v1`, default model `voxtral-mini-latest`.
 
 - **Models.** `voxtral-mini-latest` (Voxtral Mini Transcribe 2, [retires on April 30, 2027](#models-that-shut-down)) and `voxtral-mini-transcribe-latest` (Voxtral Mini Transcribe 3, which Mistral calls a public preview). Voxtral 3.1, also a public preview, is offered as `voxtral-mini-transcribe-3-1` and `voxtral-small-transcribe-3-1`. All models but the first take multi-word dictionary terms as you write them.
 - **Up to three hours and 1 GB in one request** on `voxtral-mini-latest`, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.

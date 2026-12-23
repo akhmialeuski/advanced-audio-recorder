@@ -164,6 +164,7 @@ describe('resolveEnginePricing', () => {
 			['voxtral-small-transcribe-latest', 0.004],
 			['voxtral-small-transcribe-3-1', 0.004],
 			['voxtral-mini-transcribe-realtime-3-1', 0.008],
+			['voxtral-mini-transcribe-realtime-latest', 0.008],
 		].map(([model, usdPerMinute]) => ({
 			name: `${String(model)}, at the Transcribe 3 rate`,
 			engine: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,

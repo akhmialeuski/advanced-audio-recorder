@@ -712,8 +712,8 @@ export const VOXTRAL_MAX_REQUEST_BYTES = 1024 * 1024 * 1024;
 export const VOXTRAL_MAX_REQUEST_SECONDS = 3 * 60 * 60;
 
 /**
- * Per-request duration ceiling for Voxtral Transcribe 3, in seconds: one hour,
- * the length its announcement gives for the Mini model
+ * Per-request duration ceiling for Voxtral Transcribe 3 and 3.1, in seconds: one
+ * hour, the length the announcement of 3 gives for the Mini model
  * (https://mistral.ai/news/voxtral-transcribe-3-tech-deep-dive/).
  *
  * Audio and `context_bias` share one context window of 65,536 tokens, and a
