@@ -226,6 +226,7 @@ function placeOf(
 export async function runPart(part: PartRun): Promise<void> {
 	const { prepared, token } = part;
 	throwIfRunCancelled(token);
+
 	// Materialize this payload's bytes only now, so a multi-chunk job never
 	// holds more than one chunk's WAV in memory at a time.
 	const payload = payloadOf(prepared, await prepared.createData());
@@ -250,6 +251,7 @@ export async function runPart(part: PartRun): Promise<void> {
 		) {
 			return;
 		}
+
 		recordFailure(part, error);
 	}
 }
@@ -341,6 +343,7 @@ async function askAgain(
 		return { answer: await sendPayload(part, payload) };
 	} catch (error) {
 		rethrowIfRunCancelled(error, part.token);
+
 		part.discardedUsage.push(...billedUsageOf(error));
 		return {
 			answer: {
