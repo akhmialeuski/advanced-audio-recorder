@@ -501,7 +501,7 @@
 			},
 			"src/player/EnhancedPlayerRegistrar.ts": {
 				"statements": 98.92,
-				"branches": 95.58,
+				"branches": 95.65,
 				"functions": 97.56,
 				"lines": 98.92
 			},
@@ -2368,9 +2368,9 @@
 		}
 	},
 	"suite": {
-		"suites": 449,
-		"tests": 10705,
-		"passed": 10705,
+		"suites": 450,
+		"tests": 10707,
+		"passed": 10707,
 		"failed": 0,
 		"todo": 0
 	}
