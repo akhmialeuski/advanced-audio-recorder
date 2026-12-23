@@ -183,7 +183,7 @@ A player embedded at a timestamp, such as `![[standup.webm#t=90]]`, stands for o
 **Storage and portability.** Markers live in a **sidecar** next to the recording, `<recording>.markers.json` (for example `recording.webm.markers.json`). It is the recording's **shared sidecar** (format version 2), which also holds the [speaker roster and rename history](transcription-speakers.md#naming-speakers) and the playback position. A marker's note and colour are written only when set, so an unchanged sidecar stays byte-identical. Version 1 files (markers only) are read as-is and upgraded on the next write.
 
 - Markers **survive a plugin reinstall** and **travel with the vault**.
-- Renaming or moving the recording **moves the sidecar**. A leftover sidecar already at the new name goes to the trash.
+- Renaming or moving the recording **moves the sidecar**. A leftover sidecar already at the new name goes to the trash, or is renamed to `<sidecar>.orphan` if it cannot.
 - Deleting the recording sends the sidecar to the **same trash** (per **Settings > Files and links > Deleted files**). To restore markers, chapters and speaker names, restore **both** files.
 - When the last marker is deleted and nothing else remains, the sidecar is removed the same way.
 - When a sidecar **cannot be moved to the trash**, a notice names the file that stayed.

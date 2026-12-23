@@ -337,6 +337,7 @@ export async function deleteRecordingWithLink(
 	const { file, services } = context;
 	const { note, link } = context.origin;
 	const { app } = services;
+
 	// The link the menu or the cursor was on goes with the recording when it
 	// links the whole recording. A link into a part of it is not "the link"
 	// to the recording, so the note's whole-file links go instead.
@@ -349,15 +350,18 @@ export async function deleteRecordingWithLink(
 		);
 		return 'Recording and link deleted';
 	}
+
 	if (!note) {
 		await moveToTrash(app, file);
 		return 'Recording deleted';
 	}
+
 	// Found before the file goes: a link to a file that is gone resolves to
 	// nothing and could no longer be told from any other.
 	const found = wholeFileReferences(app, note, file);
 	await moveToTrash(app, file);
 	const removed = await removeReferences(app, note, found.references);
+
 	const left: string[] = [];
 	if (removed.skipped > 0) {
 		left.push(
@@ -369,6 +373,7 @@ export async function deleteRecordingWithLink(
 			`${String(found.frontmatter)} link(s) in the properties were left in place`,
 		);
 	}
+
 	return `Deleted ${file.path} and removed ${String(removed.removed)} link(s) to it from ${note.path}.${
 		left.length > 0 ? ` ${left.join('; ')}.` : ''
 	}`;
