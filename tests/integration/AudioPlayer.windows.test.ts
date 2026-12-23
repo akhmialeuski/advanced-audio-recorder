@@ -108,8 +108,10 @@ describe('a player whose note moves into a pop-out', () => {
 		const { container } = createSut();
 		const first = makePopoutWindow();
 		const second = makePopoutWindow();
+
 		jest.replaceProperty(first, 'devicePixelRatio', 2);
 		jest.replaceProperty(second, 'devicePixelRatio', 3);
+
 		first.document.body.appendChild(container);
 		await drainPromises();
 

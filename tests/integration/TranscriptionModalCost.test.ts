@@ -53,8 +53,6 @@ type ModalInternals = {
 const probeMock = jest.mocked(readAudioMetadata);
 const transcribeMock = jest.mocked(transcribeFile);
 
-/** Lets a fire-and-forget probe (readBinary + probe) settle before asserting. */
-
 /**
  * What a run on Deepgram that found no speech and reported no price answers.
  * @param overrides - What the case says of the run instead
@@ -454,6 +452,7 @@ describe('TranscriptionModal run accounting', () => {
 	it('shows the cost notice after a successful run', async () => {
 		const tracker = new SessionCostTracker();
 		const { modal, internals } = createDeepgramModal(tracker);
+
 		transcribeMock.mockResolvedValue(
 			runResult({
 				cost: {
@@ -463,6 +462,7 @@ describe('TranscriptionModal run accounting', () => {
 				},
 			}),
 		);
+
 		modal.onOpen();
 		await internals.startRun(true);
 

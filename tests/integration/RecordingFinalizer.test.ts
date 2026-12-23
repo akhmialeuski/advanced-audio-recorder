@@ -261,6 +261,7 @@ describe('RecordingFinalizer', () => {
 				expect.any(Function),
 				{ allowRemux: true, workerClient: null },
 			);
+
 			// The encoder progress callback maps into the 40-60% band
 			const progressCallback = at(
 				jest.mocked(convertBlobToFormatBuffer).mock.calls,
@@ -874,6 +875,7 @@ describe('RecordingFinalizer', () => {
 			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalledWith(
 				expect.stringMatching(/multitrack/),
 			);
+
 			expect(
 				noticeMessages().some((notice) =>
 					notice.startsWith(
@@ -882,6 +884,7 @@ describe('RecordingFinalizer', () => {
 				),
 			).toBe(true);
 			expect(noticeMessages()).toContain('Saved 1 audio file(s)');
+
 			expect(consoleErrorSpy).toHaveBeenCalledWith(
 				expect.stringContaining(
 					'Temporary segment files could not be removed',
@@ -953,6 +956,7 @@ describe('RecordingFinalizer', () => {
 						notice.includes('cannot exceed 4 GB'),
 				),
 			).toBe(true);
+
 			expect(mockApp.vault.adapter.remove).toHaveBeenCalledWith(
 				'mono-pcm.tmp',
 			);

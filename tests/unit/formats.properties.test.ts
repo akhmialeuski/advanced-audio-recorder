@@ -188,7 +188,10 @@ describe('a transcript line', () => {
 				timestampLinks,
 			};
 			const written = formatTranscriptMarkdown(
-				{ segments: [seg(time, time + 1, text, speaker)] } as never,
+				{
+					segments: [seg(time, time + 1, text, speaker)],
+					speakers: [speaker],
+				},
 				options,
 				(_at, label) => `[[audio.webm#t=${label}|${label}]]`,
 			);

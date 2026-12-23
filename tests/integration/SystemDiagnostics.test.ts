@@ -506,13 +506,14 @@ describe('SystemDiagnostics.collectAudioCapabilities', () => {
 		// The AAC floor differs between Windows, macOS and iOS and no
 		// declaration can stand in for it, so the report carries what the
 		// probe answered here. WAV is left out: it takes no bitrate at all.
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
 		jest.mocked(probeOfflineEncodingSupport).mockImplementation(
 			(_format: string, quality?: { bitrate?: number }) =>
 				Promise.resolve(quality?.bitrate === 320000),
 		);
+
 		stubCapabilities({
 			supportedFormats: [FORMAT_WEBM],
 			supportedSampleRates: [DEFAULT_SAMPLE_RATE],
@@ -762,11 +763,12 @@ describe('SystemDiagnostics.collect', () => {
 		// and reported nothing reachable, while the recording encodes the
 		// 48 kHz mix and the bitrate row lists what that accepts.
 		const device = installAudioContextRate(DEVICE_RATE);
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
 		const asked = jest.mocked(probeOfflineEncodingSupport);
 		asked.mockClear();
+
 		try {
 			await SystemDiagnostics.collect(
 				makeSettings({ sampleRate: 22050 }),
@@ -777,11 +779,8 @@ describe('SystemDiagnostics.collect', () => {
 		}
 
 		const rates = asked.mock.calls
-			.map(
-				([, quality]: [string, { sampleRate?: number } | undefined]) =>
-					quality?.sampleRate === undefined
-						? null
-						: quality.sampleRate,
+			.map(([, quality]) =>
+				quality?.sampleRate === undefined ? null : quality.sampleRate,
 			)
 			.filter((rate: number | null): rate is number => rate !== null);
 		expect(rates.length).toBeGreaterThan(0);
