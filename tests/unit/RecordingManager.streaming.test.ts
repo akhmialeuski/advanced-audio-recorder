@@ -1090,6 +1090,7 @@ describe('RecordingManager', () => {
 					(call: unknown[]) => call[0] === 'Recording stopped',
 				);
 			expect(stopNotices).toHaveLength(1);
+
 			// Exactly one final track file write (segments end in .tmp)
 			const finalWrites = jest
 				.mocked(mockApp.vault.adapter.rename)

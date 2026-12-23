@@ -26,19 +26,23 @@ function createSut(options: { duration?: number; width?: number } = {}): {
 	seekEl.getBoundingClientRect = jest.fn(
 		() => ({ left: 50, width, right: 50 + width, top: 0 }) as DOMRect,
 	);
+
 	const host: SeekHost = {
 		registerDomEvent: (el, type, handler) => {
 			el.addEventListener(type, handler as EventListener);
 		},
 	};
+
 	const callbacks: SeekCallbacks = {
 		onSeekToTime: jest.fn(),
 		onSkip: jest.fn(),
 		onEngageTimeline: jest.fn(),
 		duration: () => options.duration ?? 100,
 	};
+
 	const controller = new SeekController(host, callbacks);
 	controller.attach(seekEl);
+
 	return {
 		controller,
 		seekEl,

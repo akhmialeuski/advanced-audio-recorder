@@ -830,15 +830,18 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		const warn = jest
 			.spyOn(console, 'warn')
 			.mockImplementation(() => undefined);
+
 		const { plugin } = createPlugin([null]);
 		await onloadWithTimers(plugin);
 		plugin.settings.detectSilentChannelOnSave = true;
+
 		plugin.app.vault.getFileByPath = jest
 			.fn()
 			.mockReturnValue(createFile('rec.wav'));
 		jest.mocked(detectSilentChannel).mockRejectedValue(
 			new Error('decode failed'),
 		);
+
 		const onRecordingSaved = recordingSavedHook();
 
 		onRecordingSaved({ audioPaths: ['rec.wav'], notePath: null });
@@ -1791,6 +1794,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		plugin.app.vault.getFileByPath = jest.fn((path: string) =>
 			path === first.path ? first : second,
 		) as unknown as (path: string) => TFile | null;
+
 		jest.mocked(detectSilentChannel)
 			.mockResolvedValueOnce(null)
 			.mockResolvedValueOnce({
@@ -1798,6 +1802,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 				audioChannel: 0,
 				keepMode: 'mono-left',
 			});
+
 		const noticeSpy = jest
 			.spyOn(hooks, 'showSilentChannelNotice')
 			.mockImplementation(() => undefined);
@@ -1870,6 +1875,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		// before spending another decode on it.
 		const { plugin, hooks } = primedPlugin();
 		let superseded = false;
+
 		jest.mocked(detectSilentChannel).mockImplementation(async () => {
 			if (!superseded) {
 				// A second save lands while the first scan is mid-file.
@@ -1881,6 +1887,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			}
 			return null;
 		});
+
 		plugin.app.vault.getFileByPath = jest
 			.fn()
 			.mockReturnValue(createFile('rec.wav'));
@@ -1981,10 +1988,12 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			notice.message,
 			MODAL.silentChannelConvert,
 		);
+
 		// A native button, Obsidian's ButtonComponent, is what makes the
 		// action reachable from the keyboard. A notice holds no form, so the
 		// button's type submits nothing whatever it is.
 		expect(button.tagName).toBe('BUTTON');
+
 		button.click();
 		expect(notice.hide).toHaveBeenCalled();
 		expect(openSpy).toHaveBeenCalledWith(file, 'mono-left');
@@ -2027,6 +2036,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			MODAL.silentChannelConvert,
 		);
 		expect(buttons).toHaveLength(2);
+
 		at(buttons, 1).click();
 		expect(openSpy).toHaveBeenCalledWith(second, 'mono-right');
 		// Keep the aggregate notice available so the other file can be fixed.
