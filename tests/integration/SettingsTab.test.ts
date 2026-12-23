@@ -198,7 +198,7 @@ function tabOver(settings: AudioRecorderSettings): AudioRecorderSettingTab {
 		new App(),
 		partial<AudioRecorderPluginInterface>({
 			settings,
-			saveSettings: jest.fn().mockResolvedValue(undefined),
+			saveSettingsInBackground: jest.fn().mockResolvedValue(undefined),
 			manifest: {
 				id: 'advanced-audio-recorder',
 				name: PLUGIN_MANIFEST_NAME,
@@ -273,7 +273,7 @@ describe('AudioRecorderSettingTab', () => {
 		saveSettingsMock = jest.fn().mockResolvedValue(undefined);
 		mockPlugin = partial<AudioRecorderPluginInterface>({
 			settings: mockSettings,
-			saveSettings: saveSettingsMock,
+			saveSettingsInBackground: saveSettingsMock,
 			manifest: {
 				id: 'advanced-audio-recorder',
 				name: PLUGIN_MANIFEST_NAME,
@@ -2891,7 +2891,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 			new App(),
 			partial<AudioRecorderPluginInterface>({
 				settings: mockSettings,
-				saveSettings,
+				saveSettingsInBackground: saveSettings,
 				manifest: {
 					id: 'advanced-audio-recorder',
 					name: PLUGIN_MANIFEST_NAME,
@@ -4047,7 +4047,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 			new App(),
 			partial<AudioRecorderPluginInterface>({
 				settings,
-				saveSettings,
+				saveSettingsInBackground: saveSettings,
 				manifest: {
 					id: 'advanced-audio-recorder',
 					name: PLUGIN_MANIFEST_NAME,

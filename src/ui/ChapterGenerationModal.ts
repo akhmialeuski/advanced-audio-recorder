@@ -84,8 +84,8 @@ export interface ChapterGenerationModalOptions {
 	 * as every run starts.
 	 */
 	startSettings: AudioRecorderSettings;
-	/** Persists settings after the run's choices are committed. */
-	saveSettings: () => Promise<void>;
+	/** Saves the run's choices, reporting a failure itself. */
+	saveSettingsInBackground: () => Promise<void>;
 	/** Shared service that validates and writes the chapters. */
 	autoChapters: AutoChapterService;
 	/** Recording sidecar access: the recorded transcript outputs to read. */
@@ -346,7 +346,7 @@ export class ChapterGenerationModal extends PluginModal {
 			this.options.startSettings,
 			this.runSettings,
 		);
-		void this.options.saveSettings();
+		void this.options.saveSettingsInBackground();
 		const cancellation = new CancellationSource();
 		this.cancellation = cancellation;
 		this.renderRunning(cancellation);

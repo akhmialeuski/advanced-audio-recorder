@@ -160,6 +160,7 @@ describe('speaker roster round trip', () => {
 		const modal = new SpeakerRenameModal(app, audioFile, {
 			getSettings: () => settings,
 			saveSettings: () => Promise.resolve(),
+			saveSettingsInBackground: () => Promise.resolve(),
 			redrawSettings: () => undefined,
 			sidecar: store,
 		});
@@ -200,6 +201,7 @@ describe('speaker roster round trip', () => {
 		const modal = new SpeakerRenameModal(app, audioFile, {
 			getSettings: () => settings,
 			saveSettings: () => Promise.resolve(),
+			saveSettingsInBackground: () => Promise.resolve(),
 			redrawSettings: () => undefined,
 			sidecar: reader,
 		});

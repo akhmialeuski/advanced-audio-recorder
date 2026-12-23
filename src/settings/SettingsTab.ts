@@ -6,7 +6,7 @@
  * that tree needs from the plugin. Obsidian renders the tree, indexes it for
  * the settings search and re-renders it on `update()`; the tab supplies two
  * things. The value hooks: `getControlValue`/`setControlValue` are how
- * every control reads and writes, routed through `plugin.saveSettings()` so a
+ * every control reads and writes, routed through `plugin.saveSettingsInBackground()` so a
  * Map-valued setting survives, the per-platform write-back happens, and the
  * recording manager and player registrar hear about the change. And the
  * handlers the declarations call into - the list edits, the diagnostics
@@ -143,7 +143,11 @@ const TEST_RECORDING_DURATION_MS = 5000;
  */
 export interface AudioRecorderPluginInterface extends Plugin {
 	settings: AudioRecorderSettings;
-	saveSettings(): Promise<void>;
+	/**
+	 * Saves the settings and reports a failure itself. Resolves once the save
+	 * has ended either way, so a page is drawn again from the live settings.
+	 */
+	saveSettingsInBackground(): Promise<void>;
 }
 
 const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
@@ -235,7 +239,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 */
 	private readonly saveTextSettingDebounced = debounce(
 		() => {
-			void this.plugin.saveSettings();
+			void this.plugin.saveSettingsInBackground();
 		},
 		TEXT_SETTING_SAVE_DEBOUNCE_MS,
 		true,
@@ -579,7 +583,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * over: the settings hold a Map that JSON would flatten to `{}`, the device
 	 * fields have to be written back into their per-platform branch, and the
 	 * recording manager and the player registrar have to be told that settings
-	 * changed. `saveSettings()` is what does all three, so every write goes
+	 * changed. `saveSettingsInBackground()` is what does all three, so every write goes
 	 * through it.
 	 * @param key - The settings key the control is bound to
 	 * @param value - The value the control produced
@@ -660,7 +664,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// rebuild is asked for here.
 			return LAYOUT_TRACK_FIELDS.has(track.field)
 				? this.commit()
-				: this.plugin.saveSettings();
+				: this.plugin.saveSettingsInBackground();
 		}
 		const effect = CONTROL_WRITE_EFFECTS[key];
 		const settings = this.plugin.settings as unknown as Record<
@@ -684,7 +688,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.saveTextSettingDebounced();
 			return;
 		}
-		const saved = this.plugin.saveSettings();
+		const saved = this.plugin.saveSettingsInBackground();
 		if (!effect?.reshapesTree) {
 			return saved;
 		}
@@ -1377,7 +1381,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 * expresses, so they are read again rather than re-evaluated in place.
 	 */
 	private commit(): Promise<void> {
-		return this.plugin.saveSettings().then(() => {
+		return this.plugin.saveSettingsInBackground().then(() => {
 			this.update();
 		});
 	}
@@ -1398,7 +1402,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			render({
 				containerEl: host,
 				settings: this.plugin.settings,
-				save: () => this.plugin.saveSettings(),
+				save: () => this.plugin.saveSettingsInBackground(),
 				rerender: draw,
 				saveDebounced: () => {
 					this.saveTextSettingDebounced();
