@@ -763,6 +763,7 @@ export class TranscriptionService {
 		// them, so the mode can never lose a completed (and paid) transcription.
 		let working = stitched;
 		let missingParts = failedParts;
+
 		if (advancedRequested) {
 			const outcome = await new AdvancedTwoPassRunner({
 				settings,
