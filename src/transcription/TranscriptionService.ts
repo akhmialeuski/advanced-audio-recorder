@@ -990,6 +990,7 @@ export class TranscriptionService {
 			this.app,
 			this.getSettings(),
 		);
+
 		// One snapshot for the whole run, and the one its charge names,
 		// so the engine called, its limits and the price recorded for it all
 		// name the quick note transcription engine.
