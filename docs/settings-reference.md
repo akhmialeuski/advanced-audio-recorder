@@ -203,7 +203,7 @@ Each service has one page under **Engines**: base URL, API key, model catalogue 
 
 Engine details and screenshots: [Transcription engines](transcription.md#engines) · [LLM providers](llm-post-processing.md#providers-and-models).
 
-![Mistral Voxtral engine settings with the base URL, API key keychain picker and model rows](images/settings-engine-voxtral.png)
+![Mistral Voxtral engine settings with the Base URL, API key keychain picker, Model, Shutdown notice and Model catalogue rows](images/settings-engine-voxtral.png)
 
 ![AssemblyAI engine settings with the base URL, API key keychain picker and model rows](images/settings-engine-assemblyai.png)
 
