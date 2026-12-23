@@ -151,6 +151,7 @@ export class LlmAnswerTruncatedError extends LlmIncompleteAnswerError {
 			usage,
 			AnswerEnding.OutputLimit,
 		);
+
 		this.name = 'LlmAnswerTruncatedError';
 		this.inputTokens = usage.inputTokens;
 	}
@@ -168,6 +169,7 @@ export function assertAnswerComplete(
 ): void {
 	const { ending, usage } = reading;
 	const reason = reading.reason ? ` (${reading.reason})` : '';
+
 	switch (ending) {
 		case AnswerEnding.Complete:
 			return;
@@ -282,11 +284,14 @@ export function readAnthropicEnding(body: unknown): AnswerReading {
 	const usage = extractAnthropicUsage(body);
 	const stop = message.stop_reason;
 	const ending = ANTHROPIC_ENDINGS.get(stop) ?? AnswerEnding.Complete;
+
 	if (ending !== AnswerEnding.Refused) {
 		return { ending, reason: textOrUndefined(stop), usage };
 	}
+
 	const details = message.stop_details;
 	const category = isRecord(details) ? details.category : undefined;
+
 	return {
 		ending,
 		reason: textOrUndefined(category),

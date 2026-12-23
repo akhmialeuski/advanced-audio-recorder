@@ -32,7 +32,7 @@ import type {
 import type { WhisperResult } from './providers/whisperResponse';
 import { sendWithRetries } from './retryPolicy';
 import { rethrowIfRunCancelled, throwIfRunCancelled } from './runCancellation';
-import { TranscriptTruncatedError } from './transcriptionErrors';
+import { billedUsageOf, TranscriptTruncatedError } from './transcriptionErrors';
 import { buildTranscript } from './transcriptModel';
 import type { TranscriptSegment, TranscriptionUsage } from './TranscriptTypes';
 
@@ -220,9 +220,15 @@ export async function runPart(part: PartRun): Promise<void> {
 		// of the in-flight request surfaces as a transport error, so map
 		// it back to the cancellation the user asked for.
 		rethrowIfRunCancelled(error, token);
+
+		// An answer cut short, refused or broken off was billed, so its
+		// reported usage is counted before it is discarded; otherwise the
+		// run total omits every such request.
+		part.discardedUsage.push(...billedUsageOf(error));
+
 		if (
 			error instanceof TranscriptTruncatedError &&
-			(await runInPieces(part, error))
+			(await runInPieces(part))
 		) {
 			return;
 		}
@@ -298,7 +304,7 @@ function timelineFailure(
  * lines inside the part were billed and are kept rather than lost with the
  * part. That includes an answer cut off at the output limit: splitting the
  * part would send it twice more for an answer already in hand, so only the
- * cut-off request's usage is counted. The first answer's usage is already
+ * failed request's usage is counted. The first answer's usage is already
  * counted with the discarded requests, so it is not carried again.
  * @param part - The part being transcribed
  * @param payload - Its materialized bytes
@@ -314,9 +320,7 @@ async function askAgain(
 		return { answer: await sendPayload(part, payload) };
 	} catch (error) {
 		rethrowIfRunCancelled(error, part.token);
-		if (error instanceof TranscriptTruncatedError && error.usage) {
-			part.discardedUsage.push(error.usage);
-		}
+		part.discardedUsage.push(...billedUsageOf(error));
 		return {
 			answer: {
 				segments: rejected.segments,
@@ -359,19 +363,9 @@ function passResult(
  * only by the MIN_SUBDIVIDE_SECONDS floor, so a consistently dense part can
  * fan out into several extra requests.
  * @param part - The part whose answer was cut
- * @param error - The cut answer
  * @returns False when the part is too short to split
  */
-async function runInPieces(
-	part: PartRun,
-	error: TranscriptTruncatedError,
-): Promise<boolean> {
-	// The truncated request was already billed, so account its reported usage
-	// before discarding the transcript and retrying; otherwise the run total
-	// omits every truncated ancestor.
-	if (error.usage) {
-		part.discardedUsage.push(error.usage);
-	}
+async function runInPieces(part: PartRun): Promise<boolean> {
 	const name = part.label || 'The audio';
 	const pieces = part.prepared.subdivide?.() ?? [];
 	if (pieces.length === 0) {

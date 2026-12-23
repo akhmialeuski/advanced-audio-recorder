@@ -106,10 +106,12 @@ export class OptionalFieldNegotiator {
 			const sent = fields.filter(
 				({ names }) => !this.refused.has(names[0]),
 			);
+
 			const fragment: Record<string, unknown> = {};
 			for (const field of sent) {
 				Object.assign(fragment, field.fragment);
 			}
+
 			try {
 				return await send(fragment);
 			} catch (error) {
