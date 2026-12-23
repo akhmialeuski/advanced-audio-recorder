@@ -29,6 +29,10 @@ import {
 	mergeSettingsAsync,
 	serializeSettings,
 } from './settings/settingsSerialization';
+import {
+	BackgroundSave,
+	SAVING_BLOCKED_NOTICE,
+} from './settings/BackgroundSave';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
 import {
@@ -251,12 +255,17 @@ export default class AudioRecorderPlugin extends Plugin {
 
 	/**
 	 * Keeps the bodies of note-backed profiles in step with their notes. Built
-	 * with the plugin, so every path into saveSettings finds it there.
+	 * with the plugin, so every path into a save finds it there.
 	 */
 	private readonly profileNotes = new ProfileNoteStore(
 		this.app,
 		() => this.settings,
-		() => this.saveSettings(),
+		() => this.saveSettingsInBackground(),
+	);
+
+	/** Saves the settings where nobody waits to hear that it failed. */
+	private readonly backgroundSave = new BackgroundSave(() =>
+		this.persistSettings(),
 	);
 
 	/**
@@ -358,6 +367,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.encodingWorker?.terminate();
 			this.encodingWorker = null;
 		});
+
 		// Every run that calls a paid engine or an LLM carries this token, a
 		// minimized one and one started from a dialog left open included.
 		this.releaseOnUnload(() => {
@@ -420,12 +430,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			},
 			onAnchorChange: (anchor) => {
 				this.settings.mobileRecordingBannerPosition = anchor;
-				void this.saveSettings().catch((error: unknown) => {
-					console.warn(
-						`${PLUGIN_LOG_PREFIX} Saving the recording banner position failed:`,
-						error,
-					);
-				});
+				void this.saveSettingsInBackground();
 			},
 		});
 		this.releaseOnUnload(() => {
@@ -1011,12 +1016,15 @@ export default class AudioRecorderPlugin extends Plugin {
 	private writeDataFile(): Promise<void> {
 		const write = this.dataFileWrites.then(async () => {
 			const settings = serializeSettings(this.settings);
+			// Taken before the write: the copy shares its profiles with the
+			// live settings, which can change while the disk answers.
+			const written = JSON.stringify(settings);
 			await this.saveData(settings);
 
 			const stored = await this.tryLoadData();
-			if (JSON.stringify(stored) !== JSON.stringify(settings)) {
+			if (JSON.stringify(stored) !== written) {
 				throw new Error(
-					'data.json does not hold the settings written to it.',
+					'data.json does not hold the settings written to it',
 				);
 			}
 		});
@@ -1101,12 +1109,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			!this.settingsLoadFailed &&
 			this.apiKeyMigration.forgetDeletedMoves(this.settings)
 		) {
-			void this.saveSettings().catch((error: unknown) => {
-				console.warn(
-					`${PLUGIN_LOG_PREFIX} Saving the settings after a deleted keychain secret failed:`,
-					error,
-				);
-			});
+			void this.saveSettingsInBackground();
 		}
 		this.redrawSettings();
 	}
@@ -1120,15 +1123,37 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Saves plugin settings to storage. A dialog left open can still ask for
-	 * it after the plugin was unloaded, and is refused: another instance may
-	 * own the files by then. A save already under way finishes its write.
+	 * Saves the settings for a caller that waits and reports a failure in its
+	 * own words, which the rejection is for. Every other caller uses
+	 * {@link AudioRecorderPlugin.saveSettingsInBackground}.
+	 */
+	async saveSettings(): Promise<void> {
+		if (!(await this.persistSettings())) {
+			new Notice(SAVING_BLOCKED_NOTICE);
+		}
+	}
+
+	/**
+	 * Saves the settings for a caller that does not report a failure. The
+	 * failure is logged and shown here, once until a save goes through.
+	 * @returns Resolves once the save has ended, and never rejects
+	 */
+	saveSettingsInBackground(): Promise<void> {
+		return this.backgroundSave.run();
+	}
+
+	/**
+	 * Writes the settings and puts them into effect. A dialog left open can
+	 * still ask for it after the plugin was unloaded, and is refused: another
+	 * instance may own the files by then. A save already under way finishes
+	 * its write.
+	 * @returns False while saving is blocked, which the user has to be told
 	 * @throws When data.json could not be written; the subsystems are told
 	 *   about the settings all the same, because the session runs on them
 	 */
-	async saveSettings(): Promise<void> {
+	private async persistSettings(): Promise<boolean> {
 		if (this.unloaded) {
-			return;
+			return true;
 		}
 
 		// First, because the change being saved may be a newly linked secret:
@@ -1141,17 +1166,11 @@ export default class AudioRecorderPlugin extends Plugin {
 
 		if (this.settingsLoadFailed) {
 			// Never overwrite a possibly intact data.json with the
-			// in-memory fallback that replaced the unreadable settings
-			new Notice(
-				'Settings were not loaded correctly; changes are not saved ' +
-					'to protect your stored settings. Restart Obsidian.',
-			);
-			// The settings tab mutates the in-memory settings before
-			// calling saveSettings: propagate them so every subsystem
-			// sees the same session state even though nothing is
-			// persisted
+			// in-memory fallback that replaced the unreadable settings.
+			// The change is in the live settings already, so every
+			// subsystem is told of it even though nothing is persisted.
 			this.applySettings();
-			return;
+			return false;
 		}
 
 		try {
@@ -1159,6 +1178,8 @@ export default class AudioRecorderPlugin extends Plugin {
 			// Only after a data.json known to be whole: until then the backup
 			// can be the last good copy.
 			await this.backupSettings();
+			this.backgroundSave.saved();
+			return true;
 		} finally {
 			this.applySettings();
 		}
@@ -1417,6 +1438,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			app: this.app,
 			getSettings: () => this.settings,
 			saveSettings: () => this.saveSettings(),
+			saveSettingsInBackground: () => this.saveSettingsInBackground(),
 			redrawSettings: () => {
 				this.redrawSettings();
 			},
@@ -1633,18 +1655,13 @@ export default class AudioRecorderPlugin extends Plugin {
 		}
 		this.settings.lastReleaseNotesVersion = current;
 		// Through the shared save rather than a bare saveData, although this
-		// writes one bookkeeping field. Everything else saveSettings does is
+		// writes one bookkeeping field. Everything else that save does is
 		// either wanted here or costs nothing: the backup stays in step with
 		// data.json, the player refresh returns without touching an embed when
 		// no player setting moved, and the profile-note read is idempotent and
 		// swallows its own failures. A second persistence path would drift
 		// from this one the first time the shared one gains a step.
-		void this.saveSettings().catch((error: unknown) => {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Recording the announced version failed:`,
-				error,
-			);
-		});
+		void this.saveSettingsInBackground();
 		if (announced === '' || !this.settings.showReleaseNotes) {
 			return;
 		}
@@ -1944,7 +1961,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					ProfileKindId.RunPreset,
 					preset.id,
 				);
-				await this.saveSettings();
+				await this.saveSettingsInBackground();
 				return preset.id;
 			},
 			onPresetUpdated: async (id: string, body: string) => {
@@ -1953,7 +1970,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					return;
 				}
 				preset.body = body;
-				await this.saveSettings();
+				await this.saveSettingsInBackground();
 			},
 			onEditPresets: () => {
 				openPluginSettings(this.app, this.manifest.id);
@@ -1983,7 +2000,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					return;
 				}
 				setSelectedProfileId(this.settings, kind, profileId);
-				await this.saveSettings();
+				await this.saveSettingsInBackground();
 			},
 			...this.presetCallbacks(),
 			transcriber: this.recordingTranscriber,

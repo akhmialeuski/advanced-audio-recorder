@@ -198,6 +198,7 @@ For the full list of cleanup messages, parameter ranges, and quality tips, see [
 
 - If `data.json` is **missing**, the plugin auto-restores your settings from `data.json.bak` (a backup it refreshes on every successful load and save) and shows **"Settings were restored from the backup file."** No action is needed - `data.json` is recreated immediately.
 - If `data.json` **exists but cannot be read**, the plugin protects the stored file: it keeps the current session running on the backup (or on defaults), **disables saving**, and shows a notice ending with **"Restart Obsidian to recover."** Changes you make now will not persist until you restart.
+- If `data.json` **cannot be written** (a full disk, a read-only folder), a notice says **"the settings could not be saved"** with the reason. It is shown once, not for every change. Your changes apply until Obsidian closes, and the next change that can be written saves them all.
 
 What to do:
 

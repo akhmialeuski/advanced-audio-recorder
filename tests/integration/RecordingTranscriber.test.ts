@@ -90,10 +90,12 @@ function createSut(): Sut {
 	const app = new App();
 	const tracker = new SessionCostTracker();
 	const unloading = new CancellationSource();
+
 	// The pipeline that writes through it is mocked, so the store is only
 	// ever handed on.
 	const sidecar = partial<TranscriptOutputSidecar>({});
 	const generateChapters = jest.fn().mockResolvedValue(undefined);
+
 	return {
 		transcriber: new RecordingTranscriber({
 			app,

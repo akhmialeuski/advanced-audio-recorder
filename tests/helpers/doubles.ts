@@ -146,6 +146,7 @@ export function transcriberDouble(
  */
 export function commonActionServices(): {
 	saveSettings: () => Promise<void>;
+	saveSettingsInBackground: () => Promise<void>;
 	redrawSettings: () => void;
 	createTranscriptionModalOptions: () => TranscriptionModalOptions;
 	primeForEnhancement: () => void;
@@ -158,6 +159,7 @@ export function commonActionServices(): {
 } {
 	return {
 		saveSettings: () => Promise.resolve(),
+		saveSettingsInBackground: () => Promise.resolve(),
 		redrawSettings: () => undefined,
 		createTranscriptionModalOptions: () => ({
 			transcriber: transcriberDouble(),

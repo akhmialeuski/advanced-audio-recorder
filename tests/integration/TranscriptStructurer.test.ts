@@ -100,16 +100,19 @@ function build(
 		{ path: recording.path, data: new ArrayBuffer(8) },
 		{ path: NOTE_PATH, content: 'Notes' },
 	]);
+
 	app.metadataCache.getFileCache = jest.fn(() => ({
 		frontmatter: {},
 		tags: [],
 	}));
+
 	const settings = mergeSettings({ transcriptHeading: '## Meeting' });
 	settings.profiles = [
 		...settings.profiles,
 		{ ...TEMPLATE, body: options.body ?? TEMPLATE.body },
 	];
 	options.profiles?.(settings);
+
 	const answer = options.answer ?? '{"summary": ["Deck moves to Friday"]}';
 	const llm: LlmProvider & { complete: jest.Mock } = {
 		id: LLM_PROVIDER_IDS.GEMINI,
@@ -120,17 +123,21 @@ function build(
 				: Promise.resolve(completed(answer)),
 		),
 	};
+
 	const sidecar = {
 		getMarkers: jest.fn().mockResolvedValue(options.markers ?? []),
 		recordAppliedTemplate: jest.fn().mockResolvedValue(undefined),
 	};
+
 	const structurer = new TranscriptStructurer(app, () => settings, sidecar, {
 		createLlm: () => llm,
 		unloadToken: options.unloadToken,
 	});
+
 	if (options.templater) {
 		enableTemplater(app, options.templater);
 	}
+
 	return { app, structurer, sidecar, llm };
 }
 

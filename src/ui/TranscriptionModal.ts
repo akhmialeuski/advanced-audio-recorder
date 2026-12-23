@@ -1152,6 +1152,7 @@ export class TranscriptionModal extends PluginModal {
 		if (notice !== null) {
 			new Notice(notice);
 		}
+
 		if (outcome.status === 'done') {
 			this.setRunning(false);
 			this.clearBackgroundProgress();
@@ -1164,11 +1165,13 @@ export class TranscriptionModal extends PluginModal {
 			}
 			return;
 		}
+
 		this.statusEl?.setText(
 			outcome.status === 'cancelled'
 				? 'Cancelled.'
 				: `Failed: ${outcome.message}`,
 		);
+
 		if (this.minimized && !endedByUnload(outcome)) {
 			this.restore();
 		}
