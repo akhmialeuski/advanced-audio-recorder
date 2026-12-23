@@ -69,8 +69,8 @@ describe('RecoveryModal', () => {
 		allEls(modal.contentEl, MODAL.recoverySession);
 
 	beforeEach(() => {
-		onRecover = jest.fn().mockResolvedValue(undefined);
-		onDiscard = jest.fn().mockResolvedValue(undefined);
+		onRecover = jest.fn().mockResolvedValue(null);
+		onDiscard = jest.fn().mockResolvedValue(null);
 	});
 
 	it('renders session details with the saved-parts note', () => {
@@ -232,7 +232,7 @@ describe('RecoveryModal', () => {
 	});
 
 	it('takes no other answer while an action runs', async () => {
-		const recovery = deferred<void>();
+		const recovery = deferred<null>();
 		onRecover.mockReturnValue(recovery.promise);
 		const modal = openModal([createSession(), createSession()]);
 		const first = at(rowsOf(modal), 0);
@@ -242,13 +242,37 @@ describe('RecoveryModal', () => {
 		const discard = at(allEls<HTMLButtonElement>(second, 'button'), 1);
 		expect(discard.disabled).toBe(true);
 
-		recovery.resolve();
+		recovery.resolve(null);
 		await drainPromises();
 
 		expect(discard.disabled).toBe(false);
 		await press(second, 'Discard');
 		expect(onRecover).toHaveBeenCalledTimes(1);
 		expect(onDiscard).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows what an action left of a session, and answers for that', async () => {
+		const other = createSession({ sessionId: 'session-2' });
+		const session = createSession();
+		const left = createSession({
+			tracks: [{ ...at(session.tracks, 0), segmentPaths: ['b.tmp'] }],
+		});
+		onRecover.mockResolvedValueOnce(left);
+		const modal = openModal([session, other]);
+
+		await press(at(rowsOf(modal), 0), 'Recover audio');
+
+		// In its own place, above the session listed after it
+		expect(rowsOf(modal)).toHaveLength(2);
+		expect(at(rowsOf(modal), 0).textContent).toContain(
+			'1 temporary segment(s)',
+		);
+
+		await press(at(rowsOf(modal), 0), 'Discard');
+
+		expect(onDiscard.mock.calls).toEqual([[left]]);
+		expect(rowsOf(modal)).toHaveLength(1);
+		expect(modal.close).not.toHaveBeenCalled();
 	});
 
 	it('reports a failing action and keeps its session to try again', async () => {

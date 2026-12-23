@@ -56,6 +56,18 @@ export interface RecoveryResult {
 	 * tracks failed. Each track is still recovered as its own file.
 	 */
 	mergeFailed: boolean;
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
+}
+
+/**
+ * Outcome of discarding one session.
+ */
+export interface DiscardResult {
+	/** Paths that could not be removed. */
+	failedPaths: string[];
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
 }
 
 /** One track recovered from its segments, as the merge takes it. */
@@ -401,22 +413,31 @@ export async function collectRecoverableSessions(
 }
 
 /**
- * Persists a session update after recovery or discard: the session is
- * replaced (or dropped when it has no tracks left) among the journaled
- * sessions.
+ * Ends an answer to one session: what is left of it goes to the journal, and
+ * back to the caller to be answered again.
  * @param journal - Session journal
- * @param session - Updated session
+ * @param session - The answered session
+ * @param tracks - The tracks that still have files to act on
+ * @returns What is left of the session, or null when it is settled
  */
-async function persistSessionUpdate(
+async function settleAnswer(
 	journal: SessionJournal,
 	session: JournalSession,
-): Promise<void> {
-	const { data } = await journal.readJournal();
-	const others = (data?.sessions ?? []).filter(
-		(entry) => entry.sessionId !== session.sessionId,
-	);
-	const remaining = session.tracks.length > 0 ? [...others, session] : others;
-	await journal.replaceSessions(remaining);
+	tracks: JournalTrack[],
+): Promise<JournalSession | null> {
+	const rest = { ...session, tracks };
+	await journal.settleSession(rest);
+	return tracks.length > 0 ? rest : null;
+}
+
+/** Where and as what a recovered track is written. */
+interface RecoveryTarget {
+	/** Folder the recording was going to. */
+	directory: string;
+	/** Container of the session's recorder streams. */
+	recorderFormat: string;
+	/** Tag of this device. */
+	device: string;
 }
 
 /**
@@ -424,21 +445,19 @@ async function persistSessionUpdate(
  * for PCM, the recorder's own container for the rest. Read and written a segment
  * at a time, because an interrupted long recording holds gigabytes.
  * @param track - Track with at least one segment
- * @param recorderFormat - Container of the session's recorder streams
- * @param device - Tag of this device
+ * @param target - Where the file goes and what it is
  * @param app - Obsidian App instance
  * @returns Path of the recovered file
  * @throws When the segments hold nothing, or could not be read or written
  */
 async function recoverTrackFile(
 	track: JournalTrack,
-	recorderFormat: string,
-	device: string,
+	target: RecoveryTarget,
 	app: App,
 ): Promise<string> {
 	const path = await resolveUniquePathInDirectory(
-		directoryOf(track.segmentPaths[0] ?? ''),
-		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : recorderFormat}`,
+		target.directory,
+		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : target.recorderFormat}`,
 		app,
 	);
 
@@ -456,7 +475,13 @@ async function recoverTrackFile(
 			)
 		: segmentPieces(track.segmentPaths, app);
 
-	if (!(await writeAssembledFile(app, { path, device }, pieces))) {
+	if (
+		!(await writeAssembledFile(
+			app,
+			{ path, device: target.device },
+			pieces,
+		))
+	) {
 		throw new Error('The segments hold no audio');
 	}
 	return path;
@@ -477,7 +502,7 @@ async function recoverTrackFile(
  * @param session - Session to recover (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Recovered file paths and unrecoverable track names
+ * @returns Recovered file paths, unrecoverable track names and what is left
  */
 export async function recoverSession(
 	session: JournalSession,
@@ -488,6 +513,7 @@ export async function recoverSession(
 		recoveredPaths: [],
 		failedTracks: [],
 		mergeFailed: false,
+		remaining: null,
 	};
 	const remainingTracks: JournalTrack[] = [];
 	const adoptsParts = ownsPartFiles(session);
@@ -503,9 +529,11 @@ export async function recoverSession(
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
 
 		try {
-			if (track.segmentPaths.length === 0) {
+			const [firstSegmentPath] = track.segmentPaths;
+			if (firstSegmentPath === undefined) {
 				continue;
 			}
+
 			if (!track.isPcm && track.headerLost) {
 				// No container header - the data is not playable
 				result.failedTracks.push(track.fileBaseName);
@@ -515,8 +543,11 @@ export async function recoverSession(
 
 			const outputPath = await recoverTrackFile(
 				track,
-				session.recorderFormat,
-				journal.device,
+				{
+					directory: directoryOf(firstSegmentPath),
+					recorderFormat: session.recorderFormat,
+					device: journal.device,
+				},
 				app,
 			);
 			result.recoveredPaths.push(outputPath);
@@ -549,10 +580,7 @@ export async function recoverSession(
 		app,
 	);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
+	result.remaining = await settleAnswer(journal, session, remainingTracks);
 	return result;
 }
 
@@ -566,13 +594,13 @@ export async function recoverSession(
  * @param session - Session to discard (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Paths that could not be removed
+ * @returns Paths that could not be removed, and what is left of the session
  */
 export async function discardSession(
 	session: JournalSession,
 	journal: SessionJournal,
 	app: App,
-): Promise<string[]> {
+): Promise<DiscardResult> {
 	const discardsParts = ownsPartFiles(session);
 	const doomed = session.tracks.flatMap((track) => [
 		...track.segmentPaths,
@@ -599,9 +627,8 @@ export async function discardSession(
 				(discardsParts && track.partPaths.length > 0),
 		);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
-	return failedPaths;
+	return {
+		failedPaths,
+		remaining: await settleAnswer(journal, session, remainingTracks),
+	};
 }
