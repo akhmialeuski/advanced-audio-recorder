@@ -114,8 +114,8 @@ export interface LlmVendorDescriptor {
 /**
  * Approximate OpenAI chat rates, USD per million tokens. The GPT-6 family is
  * the current seeded generation; the GPT-5.6, 4.x and o-series entries below
- * it were dropped from the seed list but stay priced because the API still
- * serves them for user-saved model lists.
+ * it were dropped from the seed list but stay priced for the user-saved lists
+ * that hold them, until the day `RETIREMENTS` gives for them.
  */
 const OPENAI_RATES: readonly [string, LlmRate][] = [
 	['gpt-6.3-astra', { input: 8, output: 40 }],

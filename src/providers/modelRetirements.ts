@@ -53,11 +53,35 @@ export interface Retirement {
 const VOXTRAL_SUCCESSOR =
 	'voxtral-mini-transcribe-latest (Voxtral Mini Transcribe 3, a public preview) or another transcription engine';
 
+/** What a user of an OpenAI chat model that goes moves to. */
+const OPENAI_CHAT_SUCCESSOR = 'gpt-6-luna or gpt-6.1-terra';
+
 /**
- * Every announced retirement of something the plugin calls. Dates are the
- * vendors' own, read on December 22, 2026:
- * https://developers.openai.com/api/docs/deprecations and
- * https://docs.mistral.ai/models/overview.
+ * The rows of models that end on one day with one way out.
+ * @param models - The model ids, an alias and its dated id each on its own
+ * @param shared - What the rows have in common
+ */
+function modelsEnding(
+	models: readonly string[],
+	shared: Omit<Retirement, 'retires' | 'name'>,
+): Retirement[] {
+	return models.map((model) => ({
+		...shared,
+		retires: { model },
+		name: model,
+	}));
+}
+
+/**
+ * Every announced retirement of a model or an operation this version calls or
+ * an earlier one offered: a saved model id is never replaced, so a model that
+ * left the seeds is still what some vaults run on. Dates are the vendors' own,
+ * read on December 23, 2026:
+ * https://developers.openai.com/api/docs/deprecations,
+ * https://docs.mistral.ai/models/overview and
+ * https://ai.google.dev/gemini-api/docs/deprecations. Anthropic and
+ * DeepSeek had announced none for the models offered, and a model a vendor redirects to a
+ * newer one goes on working, so it has no row.
  *
  * OpenAI names `gpt-transcribe` as the successor of `whisper-1`, which is not
  * repeated here: it documents no segment timestamps, and a transcript is
@@ -82,17 +106,39 @@ export const RETIREMENTS: readonly Retirement[] = [
 		instead:
 			'the Translate task of LLM post-processing, or a Whisper host that serves /audio/translations',
 	},
-	// One model under its alias and its dated id.
-	...['voxtral-mini-latest', 'voxtral-mini-2602'].map(
-		(model): Retirement => ({
-			engine: ENGINE_IDS.VOXTRAL,
+	...modelsEnding(['voxtral-mini-latest', 'voxtral-mini-2602'], {
+		engine: ENGINE_IDS.VOXTRAL,
+		vendor: EngineLabel.Mistral,
+		date: '2027-04-30',
+		instead: VOXTRAL_SUCCESSOR,
+	}),
+	...modelsEnding(['gpt-4o-mini', 'gpt-4o', 'gpt-4.1', 'gpt-4.1-mini'], {
+		engine: ENGINE_IDS.OPENAI_LLM,
+		vendor: EngineLabel.OpenAi,
+		date: '2027-01-14',
+		instead: OPENAI_CHAT_SUCCESSOR,
+	}),
+	...modelsEnding(['o4-mini'], {
+		engine: ENGINE_IDS.OPENAI_LLM,
+		vendor: EngineLabel.OpenAi,
+		date: '2026-10-23',
+		instead: OPENAI_CHAT_SUCCESSOR,
+	}),
+	...modelsEnding(
+		['mistral-medium-latest', 'mistral-medium-3-5', 'mistral-large-2512'],
+		{
+			engine: ENGINE_IDS.MISTRAL_LLM,
 			vendor: EngineLabel.Mistral,
-			retires: { model },
-			name: model,
 			date: '2027-04-30',
-			instead: VOXTRAL_SUCCESSOR,
-		}),
+			instead: 'mistral-large-latest',
+		},
 	),
+	...modelsEnding(['gemini-2.0-flash'], {
+		engine: ENGINE_IDS.GEMINI,
+		vendor: 'Google',
+		date: '2026-06-01',
+		instead: 'gemini-helium',
+	}),
 ];
 
 /** What a run, or a preset describing one, asks of an engine. */
