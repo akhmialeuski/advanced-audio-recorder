@@ -750,6 +750,17 @@ describe('settings definitions', () => {
 			]);
 		});
 
+		it('stands on the page of an engine that answers prompts too', () => {
+			settings.llmMistralModel = 'mistral-medium-latest';
+
+			expect(shown(enginePageRows(EngineLabel.Mistral))).toEqual([
+				expect.stringContaining(
+					'Mistral shuts down mistral-medium-latest on April 30, 2027.',
+				),
+			]);
+			expect(shown(enginePageRows(EngineLabel.OpenAi))).toEqual([]);
+		});
+
 		it('leaves with the model or the endpoint, without the tree being built again', () => {
 			// The base URL is a text field, which redraws nothing.
 			const rows = enginePageRows(EngineLabel.WhisperApi);
@@ -2087,6 +2098,7 @@ describe('settings definitions', () => {
 				'Base URL',
 				'Google Gemini API key',
 				'Model',
+				'Shutdown notice: gemini-2.0-flash',
 				'Model catalogue',
 				'Max output tokens',
 			]);
@@ -2107,6 +2119,9 @@ describe('settings definitions', () => {
 				'Base URL',
 				'Mistral API key',
 				'Model',
+				'Shutdown notice: mistral-medium-latest',
+				'Shutdown notice: mistral-medium-3-5',
+				'Shutdown notice: mistral-large-2512',
 				'Model catalogue',
 				'Max output tokens',
 			]);

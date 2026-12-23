@@ -620,6 +620,7 @@ export class TranscriptionService {
 		) {
 			return undefined;
 		}
+
 		try {
 			return (await this.readDurationSeconds(file)) ?? undefined;
 		} catch {
