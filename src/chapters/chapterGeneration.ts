@@ -144,8 +144,7 @@ const CHAPTER_SYSTEM_PROMPT =
 	'concise (under 60 characters) and describe the topic. Output: return ONLY ' +
 	'a JSON object and nothing else, with no prose, no code fences, and no ' +
 	`comments; its one key "${CHAPTERS_KEY}" holds a JSON array, each element ` +
-	'of which is exactly {"time": <start in whole seconds>, ' +
-	'"title": "<title>"}.';
+	'of which has "time" (the start in whole seconds) and "title" (the title).';
 
 /**
  * Builds the language clause appended to the system prompt so titles come
@@ -313,6 +312,7 @@ export function parseChapterResponse(
 	snapTimes: readonly number[] = [],
 ): GeneratedChapter[] {
 	const candidates: GeneratedChapter[] = [];
+
 	for (const entry of chapterEntries(output)) {
 		if (!isRecord(entry)) {
 			continue;
@@ -322,10 +322,12 @@ export function parseChapterResponse(
 		if (time === null || typeof rawTitle !== 'string') {
 			continue;
 		}
+
 		const title = rawTitle.trim().slice(0, MAX_TITLE_LENGTH);
 		if (!title) {
 			continue;
 		}
+
 		let clamped = Math.max(0, time);
 		if (maxTimeSeconds !== null) {
 			if (clamped > maxTimeSeconds + MAX_TIME_SLACK_SECONDS) {
@@ -333,13 +335,16 @@ export function parseChapterResponse(
 			}
 			clamped = Math.min(clamped, maxTimeSeconds);
 		}
+
 		// Ground the start on a real transcript line instead of trusting the
 		// model's exact number, which is often between lines or slightly off.
 		candidates.push({ time: snapToNearestTime(clamped, snapTimes), title });
 	}
+
 	candidates.sort((a, b) => a.time - b.time);
 	const gap = Math.max(DUPLICATE_TIME_TOLERANCE_SECONDS, minGapSeconds);
 	const result: GeneratedChapter[] = [];
+
 	for (const candidate of candidates) {
 		const previous = result[result.length - 1];
 		if (previous && candidate.time - previous.time < gap) {
@@ -347,6 +352,7 @@ export function parseChapterResponse(
 		}
 		result.push(candidate);
 	}
+
 	return result;
 }
 

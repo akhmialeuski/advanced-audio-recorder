@@ -53,12 +53,24 @@ function usableContext(): Awaited<ReturnType<typeof generateContext>> {
 	};
 }
 
-/** A run told the recording switches between Polish and Ukrainian. */
-const POLISH_AND_UKRAINIAN: AdvancedTwoPassInput['transcribeOptions'] = {
-	diarize: false,
-	wordTimestamps: false,
-	language: 'pl',
-	languages: ['pl', 'uk'],
+/**
+ * A run told the recording switches between Polish and Ukrainian, on an engine
+ * that writes each as spoken.
+ */
+const POLISH_AND_UKRAINIAN: Pick<
+	AdvancedTwoPassInput,
+	'settings' | 'transcribeOptions'
+> = {
+	settings: mergeSettings({
+		transcriptionAdvancedSettingsEnabled: true,
+		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.GEMINI,
+	}),
+	transcribeOptions: {
+		diarize: false,
+		wordTimestamps: false,
+		language: 'pl',
+		languages: ['pl', 'uk'],
+	},
 };
 
 /**
@@ -240,7 +252,7 @@ describe('a second pass that is declined', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baseline: transcriptOf(
 					'a first pass of comparable length here now',
 					'pl',
@@ -257,13 +269,51 @@ describe('a second pass that is declined', () => {
 		});
 	});
 
+	it('holds an engine that settles on one listed language to the one it settled on', async () => {
+		// The flagship does not cover Ukrainian, so AssemblyAI writes the whole
+		// recording in one language. Another listed one is a wrong transcript.
+		mockGenerateContext.mockResolvedValue(usableContext());
+		const transcribePass = jest.fn(secondPassIn('en_us'));
+		const { runner } = createSut(
+			{
+				settings: mergeSettings({
+					transcriptionProvider:
+						TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+					assemblyAiModel: 'assemblyai-stt-3-7',
+				}),
+				transcribeOptions: {
+					diarize: false,
+					wordTimestamps: false,
+					language: 'uk',
+					languages: ['uk', 'en'],
+				},
+				baseline: transcriptOf(
+					'a first pass of comparable length here now',
+					'uk',
+				),
+			},
+			transcribePass,
+		);
+
+		const outcome = await runner.run();
+
+		expect(transcribePass.mock.calls[0]?.[0]).toMatchObject({
+			language: 'uk',
+			languages: undefined,
+		});
+		expect(outcome).toEqual({
+			status: 'skipped',
+			reason: 'language-drift',
+		});
+	});
+
 	it('declines a several-language pass when one of its parts drifted out of the list', async () => {
 		// Each part is its own request, so the middle one can flip into
 		// English while the stitched pass still reads as Polish.
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baselineResults: partsTagged('pl', 'uk', 'pl'),
 			},
 			secondPassOf(partsTagged('pl', 'other', 'pl')),
@@ -283,7 +333,7 @@ describe('a second pass that is declined', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baselineResults: partsTagged('pl', 'other', 'uk'),
 			},
 			secondPassOf(partsTagged('pl', 'other', 'pl')),
@@ -368,7 +418,7 @@ describe('a second pass that is adopted', () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const { runner } = createSut(
 			{
-				transcribeOptions: POLISH_AND_UKRAINIAN,
+				...POLISH_AND_UKRAINIAN,
 				baseline: transcriptOf(
 					'a first pass of comparable length here now',
 					'pl',
@@ -387,7 +437,7 @@ describe('a second pass that is adopted', () => {
 		// sentence is written in Ukrainian.
 		mockGenerateContext.mockResolvedValue(null);
 		const { runner } = createSut({
-			transcribeOptions: POLISH_AND_UKRAINIAN,
+			...POLISH_AND_UKRAINIAN,
 			baseline: transcriptOf('Добрий день, як справи сьогодні', 'uk'),
 		});
 
@@ -401,7 +451,7 @@ describe('a second pass that is adopted', () => {
 		// language of its own, would otherwise leave the agents guessing.
 		mockGenerateContext.mockResolvedValue(null);
 		const { runner } = createSut({
-			transcribeOptions: POLISH_AND_UKRAINIAN,
+			...POLISH_AND_UKRAINIAN,
 			baseline: {
 				segments: [{ start: 0, end: 10, text: 'Гэта па-беларуску.' }],
 				speakers: [],

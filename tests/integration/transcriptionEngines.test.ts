@@ -542,6 +542,8 @@ describe('what a run asks of the engine that its price can depend on', () => {
 	it.each([
 		{ model: 'nova-3', language: 'pl, uk', usdPerMinute: 0.0052 },
 		{ model: 'nova-3', language: 'pl', usdPerMinute: 0.0043 },
+		{ model: 'nova-3', language: 'en-US, en-GB', usdPerMinute: 0.0043 },
+		{ model: 'nova-3', language: 'zh, zh-HK', usdPerMinute: 0.0052 },
 		{ model: 'nova-2', language: 'pl, uk', usdPerMinute: 0.0043 },
 	])(
 		'prices Deepgram $model told "$language" at $usdPerMinute a minute',

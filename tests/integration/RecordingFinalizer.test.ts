@@ -267,6 +267,30 @@ describe('RecordingFinalizer', () => {
 		});
 	});
 
+	describe('saveNextStream', () => {
+		it('writes nothing while no part is waiting', async () => {
+			expect(await finalizer.saveNextStream(createTarget())).toBeNull();
+			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+		});
+
+		it('gives no number to a part that captured nothing', async () => {
+			const target = createTarget({
+				unsavedStreams: [
+					{
+						bufferedChunks: [],
+						bufferedBytes: 0,
+						segmentPaths: [],
+						segmentIndex: 0,
+						endedAtMs: 60_000,
+					},
+				],
+			});
+
+			expect(await finalizer.saveNextStream(target)).toBeNull();
+			expect(target).toMatchObject({ unsavedStreams: [], partIndex: 0 });
+		});
+	});
+
 	describe('assembleWavFile', () => {
 		it('delegates assembly to the shared single-allocation helper', async () => {
 			const target = createTarget({
