@@ -30,7 +30,8 @@ flowchart TD
 ```
 
 - **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
-- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
+- **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, the unfinished `data.json` is removed, and the next load tries again.
+- **A write is proved by reading `data.json` back.** Obsidian catches a failed write itself and `saveData()` resolves all the same, so its promise says nothing about the disk. The backup is written only after `data.json` was read back whole, and a save that did not reach the disk rejects.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
 - **External changes reload.** `onExternalSettingsChange` (sync, manual edit) reloads settings so a stale copy does not overwrite them on the next save.
 - **New settings take effect in one place.** `applySettings` in `main.ts` tells the recorder, quick notes, the banner, open players and the recording panels, after a save here and after an external change alike. A reload replaces the settings object, so the settings tab is drawn again too. A save here does not redraw it.

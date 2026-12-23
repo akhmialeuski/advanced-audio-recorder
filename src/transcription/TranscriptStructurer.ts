@@ -43,6 +43,11 @@ import type {
 } from '../settings/settingsSchema';
 import type { AppliedTemplate } from '../sidecar/recordingSidecarModel';
 import { TemplateRenderError } from '../templates/TemplateEngine';
+import {
+	joinCancellations,
+	signalToken,
+	type CancellationToken,
+} from '../utils/cancellation';
 import type { Transcript, TranscriptSegment } from './TranscriptTypes';
 import { createLlmProvider } from './factories';
 import type { LlmProvider } from './llm/LlmProvider';
@@ -87,6 +92,8 @@ export interface StructurerDeps {
 		| undefined;
 	/** Where the calls' spending is reported. */
 	readonly costSink?: LlmCostSink | undefined;
+	/** Cancelled when the plugin unloads, which ends every structuring. */
+	readonly unloadToken?: CancellationToken | undefined;
 }
 
 /** One structuring of one recording. */
@@ -188,6 +195,7 @@ export class TranscriptStructurer {
 		vendorId: LlmProviderId,
 	) => LlmProvider;
 	private readonly costSink: LlmCostSink | undefined;
+	private readonly unloadToken: CancellationToken | undefined;
 
 	/**
 	 * @param app - Obsidian App
@@ -203,6 +211,7 @@ export class TranscriptStructurer {
 	) {
 		this.createLlm = deps.createLlm ?? createLlmProvider;
 		this.costSink = deps.costSink;
+		this.unloadToken = deps.unloadToken;
 	}
 
 	/**
@@ -212,7 +221,24 @@ export class TranscriptStructurer {
 	 * @param request - The recording, the note, the template and the lines
 	 */
 	async structure(request: StructureRequest): Promise<StructureOutcome> {
+		const { signal, detach } = joinCancellations(
+			signalToken(request.signal),
+			this.unloadToken,
+		);
 		try {
+			return await this.run({ ...request, signal });
+		} finally {
+			detach();
+		}
+	}
+
+	/**
+	 * Structures the transcript under the joined cancellation.
+	 * @param request - The structuring, with the signal the run obeys
+	 */
+	private async run(request: StructureRequest): Promise<StructureOutcome> {
+		try {
+			request.signal?.throwIfAborted();
 			const prepared = await this.prepare(request);
 			if (!prepared) {
 				return {

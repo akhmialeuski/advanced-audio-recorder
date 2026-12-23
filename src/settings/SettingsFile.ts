@@ -94,6 +94,8 @@ export class SettingsFile {
 	 * a later load in the same session must not take those as confirmed.
 	 */
 	private readonly keyMigration: ApiKeyMigration;
+	/** Settles when the last write of data.json has, however it ended. */
+	private writes: Promise<void> = Promise.resolve();
 
 	/**
 	 * @param deps - The plugin's side of the file
@@ -132,33 +134,66 @@ export class SettingsFile {
 			return;
 		}
 
+		const settings = await mergeSettingsAsync(data ?? {});
+		// The merge asks the system for the default input device, which can wait
+		// on a microphone prompt for as long as the user leaves it open.
+		if (this.deps.isUnloaded()) {
+			return;
+		}
+
 		this.loadFailed = false;
-		this.deps.setSettings(await mergeSettingsAsync(data ?? {}));
+		this.deps.setSettings(settings);
 		this.initialized = true;
-		const migration = this.keyMigration.migrate(this.deps.getSettings());
-		resolveApiKeys(this.deps.getSettings(), this.deps.app.secretStorage);
-		if (restoredFromBackup) {
-			new Notice('Settings were restored from the backup file.');
-			// Complete the recovery: recreate the missing data.json
-			// right away instead of leaving the backup as the only
-			// copy until the user happens to change a setting.
-			// The plugin's own save is not usable here: the first load runs
-			// before the subsystems that save reports to are built.
-			const recreated = await this.tryWriteLoadedSettings(
-				'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
-			);
-			if (!recreated) {
-				// The backup is still the only copy on disk, so it is not
-				// written over by a disk that has just refused a write.
-				return;
-			}
+
+		const migration = this.keyMigration.migrate(settings);
+		resolveApiKeys(settings, this.deps.app.secretStorage);
+
+		// After a refused write the backup may be the only whole copy on disk,
+		// so it is not written over.
+		if (!restoredFromBackup || (await this.recreateDataFile())) {
+			await this.settleLoadedSettings(migration);
 		}
-		// After the restore's own write rather than instead of it: a backup
-		// written by an earlier version holds the keys in plain text too, and
-		// the move is announced only by the write that records it.
-		if (migration.changed) {
-			await this.persistApiKeyMigration(migration.linked);
+	}
+
+	/**
+	 * Completes a restore from the backup: recreates the missing data.json
+	 * right away instead of leaving the backup as the only copy until the user
+	 * happens to change a setting. The plugin's own save is not usable here:
+	 * the first load runs before the subsystems that save reports to are built.
+	 * @returns Whether data.json was written
+	 */
+	private async recreateDataFile(): Promise<boolean> {
+		new Notice('Settings were restored from the backup file.');
+
+		const recreated = await this.tryWriteLoadedSettings(
+			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
+		);
+		if (!recreated) {
+			await this.removeUnreadableDataFile();
 		}
+		return recreated;
+	}
+
+	/**
+	 * Writes what loading the settings changed about them, then the backup.
+	 *
+	 * After the restore's own write rather than instead of it: a backup written
+	 * by an earlier version holds the keys in plain text too, and the move is
+	 * announced only by the write that records it.
+	 * @param migration - What the move of the API keys changed
+	 */
+	private async settleLoadedSettings(
+		migration: ReturnType<ApiKeyMigration['migrate']>,
+	): Promise<void> {
+		if (
+			migration.changed &&
+			!(await this.persistApiKeyMigration(migration.linked))
+		) {
+			// Whatever the refused write left of data.json, the backup may be
+			// the only whole copy now.
+			return;
+		}
+
 		await this.writeBackup();
 	}
 
@@ -212,13 +247,62 @@ export class SettingsFile {
 	 */
 	private async tryWriteLoadedSettings(failure: string): Promise<boolean> {
 		try {
-			await this.deps.saveData(
-				serializeSettings(this.deps.getSettings()),
-			);
+			await this.writeDataFile();
 			return true;
 		} catch (error) {
 			console.warn(`${PLUGIN_LOG_PREFIX} ${failure}`, error);
 			return false;
+		}
+	}
+
+	/**
+	 * Writes the live settings to data.json and proves that they are there.
+	 *
+	 * Every write of data.json goes through here. Obsidian catches a failed
+	 * write itself and saveData() resolves all the same, on a full disk after
+	 * truncating the file, so only the file read back shows what became of it.
+	 * Writes run one after another, because a second one landing between a
+	 * write and its reading back would read as a failure of the first.
+	 * @throws When data.json does not hold the settings afterwards
+	 */
+	private writeDataFile(): Promise<void> {
+		const write = this.writes.then(async () => {
+			const settings = serializeSettings(this.deps.getSettings());
+			await this.deps.saveData(settings);
+
+			const stored = await this.tryLoadData();
+			if (JSON.stringify(stored) !== JSON.stringify(settings)) {
+				throw new Error(
+					'data.json does not hold the settings written to it.',
+				);
+			}
+		});
+		this.writes = write.catch(() => undefined);
+		return write;
+	}
+
+	/**
+	 * Removes what a refused write left of a data.json that was missing before
+	 * it. The next load takes a data.json that exists and cannot be read for a
+	 * locked one, and blocks saving instead of restoring the backup again. A
+	 * file that reads is somebody else's, such as sync's, and stays.
+	 */
+	private async removeUnreadableDataFile(): Promise<void> {
+		const path = this.deps.resolvePath(SETTINGS_DATA_FILE);
+		if (!path || (await this.tryLoadData())) {
+			return;
+		}
+
+		const { adapter } = this.deps.app.vault;
+		try {
+			if (await adapter.exists(path)) {
+				await adapter.remove(path);
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} The unfinished data.json could not be removed:`,
+				error,
+			);
 		}
 	}
 
@@ -235,14 +319,18 @@ export class SettingsFile {
 	 * announced until a write has succeeded, so the notice never claims a move
 	 * that the file on disk does not show.
 	 * @param linked - The accounts linked to a secret by this load
+	 * @returns Whether data.json was written
 	 */
-	private async persistApiKeyMigration(linked: AccountId[]): Promise<void> {
+	private async persistApiKeyMigration(
+		linked: AccountId[],
+	): Promise<boolean> {
 		const written = await this.tryWriteLoadedSettings(
 			"The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:",
 		);
 		if (!written || linked.length === 0) {
-			return;
+			return written;
 		}
+
 		const names = linked.map((id) => ACCOUNTS[id].keyFieldName);
 		new Notice(
 			`Advanced Audio Recorder: ${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} copied into Obsidian's keychain (Settings > Keychain). ` +
@@ -250,6 +338,7 @@ export class SettingsFile {
 				'Secrets are kept on each device, and on the desktop in each vault, and are not synced, so enter the key once on your other devices and vaults.',
 			0,
 		);
+		return true;
 	}
 
 	/**
@@ -268,12 +357,16 @@ export class SettingsFile {
 	 * the reason for it, so no caller can overwrite the file by not asking;
 	 * telling the user is left to the caller, which knows what was saved.
 	 * @returns Whether data.json was written
+	 * @throws When data.json does not hold the settings afterwards
 	 */
 	async write(): Promise<boolean> {
 		if (this.loadFailed) {
 			return false;
 		}
-		await this.deps.saveData(serializeSettings(this.deps.getSettings()));
+
+		await this.writeDataFile();
+		// Only after a data.json known to be whole: until then the backup can
+		// be the last good copy.
 		await this.writeBackup();
 		return true;
 	}
