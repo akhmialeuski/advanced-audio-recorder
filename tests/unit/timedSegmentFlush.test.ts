@@ -3,7 +3,7 @@
  * RecordingManager, write queue, journal and recovery over one in-memory
  * vault. Audio used to wait for a 50 MB buffer before it reached the disk,
  * which is up to an hour of a compressed recording.
- * @module tests/integration/timedSegmentFlush.test
+ * @module tests/unit/timedSegmentFlush.test
  */
 
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';

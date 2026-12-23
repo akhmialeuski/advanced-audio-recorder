@@ -3,7 +3,7 @@
  * through the real RecordingManager, write queue, finalizer and journal over
  * one in-memory vault. Every part is a recorder stream with a header of its
  * own, so a part joined with the next one plays only up to the seam.
- * @module tests/integration/failedPartSave.test
+ * @module tests/unit/failedPartSave.test
  */
 
 import type { PartRotationController } from 'src/recording/PartRotationController';
