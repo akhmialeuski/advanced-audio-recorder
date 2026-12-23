@@ -27,7 +27,7 @@ The **Enhanced audio player** replaces Obsidian's built-in audio embed (`![[reco
 
 ![Audio player settings with the enhanced player, show waveform and markers and chapters toggles all on, and the skip step field](images/settings-audio-player.png)
 
-Flipping the master switch re-renders open notes so their embeds are rebuilt. The three rows under it apply **in place** to open players, without a re-render and without interrupting playback.
+Flipping the master switch re-renders open notes and boards so their embeds are rebuilt. The three rows under it apply **in place** to open players, without a re-render and without interrupting playback.
 
 ## How the takeover works
 

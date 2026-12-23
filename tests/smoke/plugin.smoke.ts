@@ -23,6 +23,9 @@ const settingSwitch = (name: string) =>
 		`//*[contains(@class,"setting-item ") or @class="setting-item"][.//*[contains(@class,"setting-item-name") and .="${name}"]]//*[contains(@class,"checkbox-container")]`,
 	);
 
+/** Where an embed is shown: the open note, and a card of the open board. */
+const PLACES = ['.markdown-source-view', '.canvas-node'];
+
 /** Whether a row of the open settings tab is switched on. */
 const isOn = async (name: string): Promise<boolean> =>
 	(await settingSwitch(name).getAttribute('class'))?.includes('is-enabled') ??
@@ -83,10 +86,23 @@ describe('the plugin in Obsidian', () => {
 			await browser.pause(1500);
 			await runCommand('start-stop-recording');
 			recording = await newAudioFile([]);
+
+			// A card of a board gets its player from where an embed does
+			await browser.executeObsidian(async ({ app }, file) => {
+				const card = { id: 'a', x: 0, y: 0, width: 400, height: 200 };
+				const board = await app.vault.create(
+					'Board.canvas',
+					JSON.stringify({
+						nodes: [{ ...card, type: 'file', file }],
+						edges: [],
+					}),
+				);
+				await app.workspace.getLeaf('split').openFile(board);
+			}, recording);
 		});
 
 		it('shows its own player for the embed, which plays', async () => {
-			const player = browser.$(PLAYER.root);
+			const player = browser.$(`.markdown-source-view ${PLAYER.root}`);
 			await player.waitForDisplayed();
 
 			await player.$(PLAYER.play).click();
@@ -112,14 +128,19 @@ describe('the plugin in Obsidian', () => {
 		});
 
 		it('leaves nothing behind when it is disabled', async () => {
-			await browser.$(PLAYER.root).waitForExist();
+			for (const place of PLACES) {
+				await browser.$(`${place} ${PLAYER.root}`).waitForExist();
+			}
 
 			await obsidianPage.disablePlugin(PLUGIN_ID);
 
-			// The note stays open: Obsidian's own player takes the embed back
-			await browser
-				.$('.internal-embed audio, .internal-embed video')
-				.waitForExist();
+			// Both stay open: Obsidian's own player takes the embeds back
+			for (const place of PLACES) {
+				await browser
+					.$(`${place} audio, ${place} video`)
+					.waitForExist();
+			}
+
 			expect(await traces()).toEqual({
 				commands: 0,
 				views: 0,
@@ -130,10 +151,12 @@ describe('the plugin in Obsidian', () => {
 			expect(await consoleErrors()).toEqual([]);
 		});
 
-		it('takes over the player of an open note when it is enabled again', async () => {
+		it('takes over the players of an open note and board when it is enabled again', async () => {
 			await obsidianPage.enablePlugin(PLUGIN_ID);
 
-			await expect(browser.$(PLAYER.root)).toExist();
+			for (const place of PLACES) {
+				await expect(browser.$(`${place} ${PLAYER.root}`)).toExist();
+			}
 			expect((await traces()).ribbon).toBe(1);
 		});
 	});

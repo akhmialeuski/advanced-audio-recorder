@@ -1598,6 +1598,8 @@ export class WorkspaceLeaf {
 	view: ItemView;
 	/** The last state set on the leaf. */
 	viewState: { type: string; active?: boolean } | null = null;
+	/** Whether the leaf is a tab whose view waits to be built until shown. */
+	readonly isDeferred: boolean = false;
 
 	constructor(readonly app: App | null = null) {
 		this.view = new EmptyView(this);

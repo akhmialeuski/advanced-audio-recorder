@@ -86,14 +86,17 @@ describe('a recording', () => {
 			const startedAt = Date.now();
 			await startRecording();
 			await browser.pause(2000);
+
 			if (how === 'kill') {
 				// A pause writes out what was captured. Without it a crash
 				// loses up to 30 seconds, which is all of this recording.
 				await runCommand('pause-resume-recording');
 				await browser.pause(1000);
 			}
+
 			await endObsidian(how);
 			const stoppedAt = Date.now();
+
 			await browser.reloadObsidian();
 
 			const recover = browser.$('.modal').$('button=Recover audio');

@@ -15,142 +15,30 @@
  * @jest-environment jsdom
  */
 
-import type { App, Component, TFile } from 'obsidian';
-import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
-import type { EmbedInfo } from 'src/obsidian/embedRegistry';
-import type { MediaKindStore } from 'src/player/MediaKindStore';
-import type { PlaybackControlsState } from 'src/player/playbackControls';
-import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
-import { createMockApp } from '../helpers/createApp';
-import { fileAt, partialPlugin } from '../helpers/obsidianMock';
-import { partial } from '../helpers/doubles';
+import type { TFile } from 'obsidian';
 import { at } from '../helpers/assertions';
 import { mountLiveEditor, rangeOf } from '../helpers/liveEditor';
 import {
-	installSharedAudio,
-	makeMarkerStore,
-	makePlayerContainer,
-	timeText,
-	tick,
-} from '../helpers/playbackHarness';
+	mountEmbed,
+	type MountedEmbed,
+	RECORDING,
+} from '../helpers/mountedEmbed';
+import { timeText } from '../helpers/playbackHarness';
 
-/** The recording, named with a space so a Markdown link has to encode it. */
-const RECORDING = 'rec one.mp4';
+/** The embed of the running case, released after it. */
+let mounted: MountedEmbed | null = null;
 
-/** Everything a case clicks against, mounted and ready. */
-interface Sut {
-	/** The embedded player's container. */
-	container: HTMLElement;
-	/** The latest playback the status bar was pushed. */
-	snapshot: () => PlaybackControlsState | null;
-	/** The note the links are written in. */
-	note: TFile;
+/** Mounts the embed a case clicks against. */
+async function mountedEmbed(): Promise<MountedEmbed> {
+	mounted = await mountEmbed();
+	return mounted;
 }
-
-/** Teardown for whatever a case installed, drained after each. */
-const cleanups: Array<() => void> = [];
 
 afterEach(() => {
-	while (cleanups.length > 0) {
-		cleanups.pop()?.();
-	}
+	mounted?.release();
+	mounted = null;
 	document.body.innerHTML = '';
 });
-
-/**
- * Registers the real registrar over a vault holding the recording, mounts the
- * player its embed creator builds for it, and parks playback at the start of
- * a ten-minute file.
- * @returns The player's container, the status-bar reader and the note
- */
-async function mountedEmbed(): Promise<Sut> {
-	const shared = installSharedAudio();
-	cleanups.push(shared.restore);
-	const recording = fileAt(RECORDING);
-	const note = fileAt('note.md');
-	const embedByExtension: Record<string, unknown> = { mp4: jest.fn() };
-	const app: App = createMockApp({
-		embedRegistry: { embedByExtension },
-		vault: {
-			getResourcePath: () => 'app://media',
-			readBinary: () => Promise.resolve(new ArrayBuffer(0)),
-			on: jest.fn(() => ({})),
-		},
-		metadataCache: {
-			getFileCache: () => ({ embeds: [] }),
-			// Only the exact name resolves, as in a vault with one recording:
-			// a target still carrying its subpath or its %20 finds nothing.
-			getFirstLinkpathDest: (linkPath: string) =>
-				linkPath === RECORDING ? recording : null,
-		},
-		workspace: {
-			getActiveFile: () => note,
-			getLeavesOfType: () => [],
-			iterateAllLeaves: jest.fn(),
-		},
-	}).app;
-	// What the registrar registers on load. A child is loaded as Obsidian
-	// loads one added to a loaded plugin, which is what puts the timecode
-	// click listener on the document, and unloaded with the plugin when the
-	// case ends, so no case's listener answers the next case's click.
-	const plugin = partialPlugin({
-		registerMarkdownPostProcessor: jest.fn(),
-		registerEvent: jest.fn(),
-		addChild: <T extends Component>(child: T): T => {
-			child.load();
-			cleanups.push(() => {
-				child.unload();
-			});
-			return child;
-		},
-		removeChild: jest.fn(),
-	});
-	const registrar = new EnhancedPlayerRegistrar(
-		plugin,
-		app,
-		// No waveform: drawing one decodes the file, which jsdom cannot.
-		() => ({
-			...DEFAULT_SETTINGS,
-			enhancedPlayerEnabled: true,
-			playerShowWaveform: false,
-		}),
-		makeMarkerStore(),
-		// Probed as audio in an earlier session, so the embed creator builds
-		// the enhanced player at once instead of probing the file.
-		partial<MediaKindStore>({
-			load: () => Promise.resolve(),
-			get: () => 'audio',
-			set: jest.fn(),
-			handleRename: jest.fn(),
-			handleDelete: jest.fn(),
-			flush: jest.fn(),
-		}),
-	);
-	registrar.register();
-	cleanups.push(() => {
-		registrar.dispose();
-	});
-	let latest: PlaybackControlsState | null = null;
-	registrar.subscribePlayback((state) => {
-		latest = state;
-	});
-
-	const container = makePlayerContainer();
-	const create = embedByExtension['mp4'] as (
-		info: EmbedInfo,
-		file: TFile,
-		subpath: string,
-	) => { load(): void };
-	create(
-		partial<EmbedInfo>({ containerEl: container, sourcePath: 'note.md' }),
-		recording,
-		'',
-	).load();
-	await tick();
-	shared.audio.setReady(1);
-	shared.audio.setDuration(600);
-	return { container, snapshot: () => latest, note };
-}
 
 /**
  * Clicks an element the way the user does, so the event reaches the

@@ -74,11 +74,13 @@ export async function audioFiles(): Promise<string[]> {
 export async function decode(path: string): Promise<SavedAudio> {
 	return browser.executeObsidian(async ({ app }, vaultPath) => {
 		const file = app.vault.getFileByPath(vaultPath)!;
+
 		const context = new AudioContext();
 		const audio = await context.decodeAudioData(
 			await app.vault.readBinary(file),
 		);
 		await context.close();
+
 		return {
 			path: file.path,
 			seconds: audio.duration,
@@ -121,6 +123,7 @@ export async function newAudioFile(before: string[]): Promise<string> {
  */
 export async function endObsidian(how: 'quit' | 'kill'): Promise<void> {
 	const pid = await browser.execute(() => window.electron.remote.process.pid);
+
 	if (how === 'kill') {
 		process.kill(pid, 'SIGKILL');
 	} else {
@@ -131,6 +134,7 @@ export async function endObsidian(how: 'quit' | 'kill'): Promise<void> {
 			}, 50);
 		});
 	}
+
 	await browser.waitUntil(() => Promise.resolve(!isRunning(pid)), {
 		timeout: CLOSE_TIMEOUT_MS,
 		timeoutMsg: `Obsidian was still running after a ${how}`,
@@ -199,12 +203,14 @@ export async function inSettings<T>(work: () => Promise<T>): Promise<T> {
 		app.setting.open();
 		app.setting.openTabById(id);
 	}, PLUGIN_ID);
+
 	const main = await obsidianPage.getMainWindowHandle();
 	const windows = await browser.waitUntil(async () => {
 		const handles = await browser.getWindowHandles();
 		return handles.length > 1 && handles;
 	});
 	await browser.switchToWindow(windows.find((handle) => handle !== main)!);
+
 	try {
 		return await work();
 	} finally {
