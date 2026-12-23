@@ -409,11 +409,13 @@ export class RecordingsBasesView extends BasesView {
 		if (left <= 0) {
 			return;
 		}
+
 		const more = this.root.createEl('button', {
 			cls: 'aar-recordings-more',
 			text: `Show more (${String(left)} left)`,
 			attr: { type: 'button' },
 		});
+
 		more.addEventListener('click', () => {
 			this.showMore();
 		});
@@ -422,16 +424,19 @@ export class RecordingsBasesView extends BasesView {
 	/** Writes what is known about a recording into its cells. */
 	private paint(row: Row): void {
 		const { stored, seconds } = row.details;
+
 		if (seconds !== undefined) {
 			row.cells.length.setText(
 				seconds === null ? 'unknown' : formatTimecode(seconds),
 			);
 		}
+
 		if (stored) {
 			row.cells.transcript.setText(stored.transcript);
 			row.cells.speakers.setText(stored.speakers);
 			row.cells.marks.setText(stored.marks);
 		}
+
 		this.paintNote(row);
 	}
 

@@ -208,6 +208,7 @@ describe('ConversionModal', () => {
 				'webm';
 			const progressEl = document.createElement('div');
 			addObsidianDomExtensions(progressEl);
+
 			return { modal, progressEl };
 		};
 
