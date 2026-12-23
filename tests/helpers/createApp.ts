@@ -531,18 +531,21 @@ export function noteReferences(
 		embeds: [],
 		frontmatterLinks: [],
 	};
+
 	// A link in the properties block is a property's value, which the cache
 	// reports apart from the body's, with no position.
 	const frontmatterEnd = content.startsWith('---\n')
 		? content.indexOf('\n---', 4)
 		: -1;
 	let offset = 0;
+
 	content.split('\n').forEach((line, index) => {
 		for (const match of line.matchAll(
 			/(!?)\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
 		)) {
 			const start = offset + match.index;
 			const link = match[2] ?? '';
+
 			if (start < frontmatterEnd) {
 				found.frontmatterLinks.push({
 					link,
@@ -551,6 +554,7 @@ export function noteReferences(
 				});
 				continue;
 			}
+
 			(match[1] ? found.embeds : found.links).push({
 				link,
 				original: match[0],
@@ -566,5 +570,6 @@ export function noteReferences(
 		}
 		offset += line.length + 1;
 	});
+
 	return found;
 }

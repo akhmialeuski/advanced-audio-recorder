@@ -162,8 +162,6 @@ jest.mock('src/ui/ModelIdModal', () => ({
  */
 const PLUGIN_MANIFEST_NAME = 'Advanced Audio Recorder';
 
-/** Lets pending promise callbacks (a save, then a re-render) run. */
-
 /**
  * Names of every setting row rendered under a host, in render order.
  * @param host - Element the settings body was rendered into
@@ -505,14 +503,17 @@ describe('AudioRecorderSettingTab', () => {
 				} else {
 					enumerate.mockResolvedValue(devices);
 				}
+
 				jest.spyOn(tab, 'update').mockImplementation(() => undefined);
 				renderDeclaratively();
 				await tick();
+
 				const disabled = rowOf(
 					tab.getSettingDefinitions(),
 					'Audio input',
 					'Recording channels',
 				).control?.disabled;
+
 				return typeof disabled === 'function' ? disabled() : false;
 			};
 
@@ -1214,6 +1215,7 @@ describe('AudioRecorderSettingTab', () => {
 						};
 					}),
 			);
+
 			openSettingTab(tab);
 			tab.hide();
 			const afterHide = tab.containerEl.innerHTML;
@@ -3633,9 +3635,9 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		lowest: number,
 		lowestInStereo: number = lowest,
 	): void {
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
 		jest.mocked(probeOfflineEncodingSupport).mockImplementation(
 			(
 				_format: string,
@@ -3694,6 +3696,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 			},
 			writable: true,
 		});
+
 		(global as Record<string, unknown>).MediaRecorder = jest.fn();
 		(
 			(global as Record<string, unknown>).MediaRecorder as Record<
@@ -3701,23 +3704,28 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 				unknown
 			>
 		).isTypeSupported = jest.fn().mockReturnValue(true);
+
 		mockSettings = defaultSettings();
 		// clearMocks keeps an implementation a test installed, and the probe
 		// answer is what half the cases below set up.
 		jest.mocked(
-			jest.requireMock('src/audio/AudioEncoder')
-				.probeOfflineEncodingSupport,
+			jest.requireMock<typeof import('src/audio/AudioEncoder')>(
+				'src/audio/AudioEncoder',
+			).probeOfflineEncodingSupport,
 		).mockImplementation(() => Promise.resolve(false));
+
 		// Whether there is an encoder to ask at all is set the same way, by the
 		// one case about an environment that has none.
 		jest.mocked(
-			jest.requireMock('src/audio/AudioEncoder')
-				.isOfflineEncodingSupported,
+			jest.requireMock<typeof import('src/audio/AudioEncoder')>(
+				'src/audio/AudioEncoder',
+			).isOfflineEncodingSupported,
 		).mockImplementation((format: string) =>
 			['mp3', 'flac', 'wav', 'webm', 'ogg', 'mp4', 'm4a'].includes(
 				format,
 			),
 		);
+
 		tab = tabOver(mockSettings);
 		device = null;
 	});
@@ -3972,9 +3980,9 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		// probe per candidate rate and still holding a callback able to write
 		// settings.bitrate for a row nobody can see.
 		mockSettings.recordingFormat = 'wav';
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
 		const asked = jest.mocked(probeOfflineEncodingSupport);
 
 		openSettingTab(tab);
@@ -3983,8 +3991,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 
 		expect(
 			asked.mock.calls.filter(
-				([, quality]: [string, { bitrate?: number } | undefined]) =>
-					quality?.bitrate !== undefined,
+				([, quality]) => quality?.bitrate !== undefined,
 			),
 		).toEqual([]);
 	});
@@ -4089,7 +4096,10 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 
 	it('says only that the format is unusable when no fallback can be worked out', async () => {
 		const { listFormatAvailability, resolveEffectiveOutputFormat } =
-			jest.requireMock('src/audio/AudioCapabilityDetector');
+			jest.requireMock<
+				typeof import('src/audio/AudioCapabilityDetector')
+			>('src/audio/AudioCapabilityDetector');
+
 		jest.mocked(listFormatAvailability).mockResolvedValueOnce([
 			{
 				format: 'webm',
@@ -4101,6 +4111,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		jest.mocked(resolveEffectiveOutputFormat).mockRejectedValueOnce(
 			new Error('nothing works here'),
 		);
+
 		mockSettings.recordingFormat = 'webm';
 
 		const { descEl } = formatRow();
