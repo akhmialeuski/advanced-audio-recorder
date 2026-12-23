@@ -9,7 +9,7 @@
 
 import { App } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
-import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
+import { createDataFile, loadPlugin, MANIFEST } from '../helpers/pluginHarness';
 import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
@@ -249,16 +249,18 @@ describe('loading a data.json that holds API keys in plain text', () => {
 		const app = new App();
 		const plugin = new AudioRecorderPlugin(app, MANIFEST);
 		const persistence = internalsOf<Record<string, unknown>>(plugin);
-		persistence.loadData = jest.fn().mockResolvedValue({
-			...PLAIN_TEXT_KEYS,
-		});
-		const saveData = jest.fn().mockRejectedValue(new Error('EACCES'));
-		persistence.saveData = saveData;
+
+		const { loadData, saveData } = createDataFile({ ...PLAIN_TEXT_KEYS });
+		Object.assign(persistence, { loadData, saveData });
+
+		// Obsidian swallows a refused write: the promise resolves and the file
+		// holds what it held.
+		saveData.mockResolvedValueOnce(undefined);
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
+
 		await startPlugin(plugin);
 		expect(keychainNotices()).toEqual([]);
 
-		saveData.mockResolvedValue(undefined);
 		await plugin.loadSettings();
 
 		// The secrets the failed load created are linked, not copied.

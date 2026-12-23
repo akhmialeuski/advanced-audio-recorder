@@ -20,6 +20,10 @@ import {
 	TranscriptStructurer,
 	transcriptFromLines,
 } from 'src/transcription/TranscriptStructurer';
+import {
+	CancellationSource,
+	type CancellationToken,
+} from 'src/utils/cancellation';
 import { completed } from '../helpers/llmDoubles';
 import { silenceConsole } from '../helpers/doubles';
 import { asMockVault, fileAt } from '../helpers/obsidianMock';
@@ -78,7 +82,8 @@ const MARKERS: PlayerMarker[] = [
 /**
  * A structurer over a vault holding the recording and the note.
  * @param options - The markers the recording has, the LLM's answer, the
- *   template's body, changes to the profiles, and a Templater stand-in
+ *   template's body, changes to the profiles, a Templater stand-in, and the
+ *   cancellation the plugin's unload pulls
  */
 function build(
 	options: {
@@ -87,6 +92,7 @@ function build(
 		body?: string;
 		profiles?: (settings: AudioRecorderSettings) => void;
 		templater?: TemplaterStandIn;
+		unloadToken?: CancellationToken;
 	} = {},
 ) {
 	const app = new App();
@@ -120,6 +126,7 @@ function build(
 	};
 	const structurer = new TranscriptStructurer(app, () => settings, sidecar, {
 		createLlm: () => llm,
+		unloadToken: options.unloadToken,
 	});
 	if (options.templater) {
 		enableTemplater(app, options.templater);
@@ -402,6 +409,25 @@ describe('TranscriptStructurer', () => {
 			expect(await noteText(app)).toBe('Notes');
 		},
 	);
+
+	it('asks the model nothing once the plugin was unloaded', async () => {
+		const unloading = new CancellationSource();
+		const { app, structurer, llm } = build({
+			unloadToken: unloading.token,
+		});
+		unloading.cancel();
+
+		const outcome = await structurer.structure({
+			file: recording,
+			notePath: NOTE_PATH,
+			templateId: 'tpl',
+			source: SOURCE,
+		});
+
+		expect(outcome.message).toBe('Structuring cancelled.');
+		expect(llm.complete).not.toHaveBeenCalled();
+		expect(await noteText(app)).toBe('Notes');
+	});
 });
 
 describe('TranscriptStructurer with Templater commands in the template', () => {

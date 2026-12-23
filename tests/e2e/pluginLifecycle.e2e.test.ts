@@ -494,10 +494,13 @@ describe('unloading the plugin', () => {
 			jest.mocked(RecordingManager).mock.calls,
 			0,
 		);
+
 		onStatusChange(RecordingStatus.Recording);
 		expect(at(mock.ribbonIcons, 0).el.classList).toContain('is-recording');
+
 		const drawn = [...bar.children];
 		expect(drawn.length).toBeGreaterThan(0);
+
 		recorder().cleanup.mockImplementation(() => {
 			onStatusChange(RecordingStatus.Idle);
 		});
@@ -517,9 +520,11 @@ describe('unloading the plugin', () => {
 			registrar().subscribePlayback.mock.calls,
 			0,
 		)[0] as (state: PlaybackControlsState | null) => void;
+
 		onPlayback(makePlaybackState());
 		const drawn = [...bar.children];
 		expect(drawn.length).toBeGreaterThan(0);
+
 		registrar().dispose.mockImplementation(() => {
 			onPlayback(null);
 		});
@@ -654,6 +659,7 @@ describe('work still in flight when the plugin is unloaded', () => {
 		// window driven by services that have already been disposed.
 		const app = new App();
 		asMockVault(app.vault).seed([{ path: 'Recordings/take.webm' }]);
+
 		const { plugin } = await loadPlugin(
 			{
 				transcriptionEnabled: true,
@@ -662,9 +668,11 @@ describe('work still in flight when the plugin is unloaded', () => {
 			},
 			app,
 		);
+
 		const onSaved = at(jest.mocked(RecordingManager).mock.calls, 0)[5] as (
 			saved: RecordingSaveResult,
 		) => void;
+
 		plugin.unload();
 
 		onSaved({

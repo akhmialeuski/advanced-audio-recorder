@@ -39,6 +39,7 @@ import {
 } from './noteTopUp';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import { dominantSegmentLanguage } from './transcriptModel';
+import type { CancellationToken } from '../utils/cancellation';
 import {
 	readRecordedTranscript,
 	rewriteRecordedTranscriptFiles,
@@ -137,6 +138,7 @@ export interface RetryTranscriber {
 			onlyRanges: readonly RecordingRange[];
 			sidecar?: TranscriptionSidecarAccess | undefined;
 			skipPostProcessing?: boolean | undefined;
+			token?: CancellationToken | undefined;
 		},
 	): Promise<RetryRun>;
 }
@@ -153,17 +155,20 @@ export interface RetryTranscriber {
  * for the same person.
  * @param service - The transcription service
  * @param sidecar - The recording's sidecar, for speaker-name continuity
+ * @param token - Ends the top-up, for the plugin's unload
  * @returns The runner
  */
 export function serviceRunner(
 	service: RetryTranscriber,
 	sidecar?: TranscriptionSidecarAccess,
+	token?: CancellationToken,
 ): RetryRunner {
 	return async (file, ranges) => {
 		const result = await service.run(file, {
 			notePathForLinks: file.path,
 			onlyRanges: ranges,
 			...(sidecar ? { sidecar } : {}),
+			token,
 			// The rendered document is discarded here, so paying an LLM to
 			// clean up or translate a handful of recovered segments buys
 			// nothing and bills the user for it.
