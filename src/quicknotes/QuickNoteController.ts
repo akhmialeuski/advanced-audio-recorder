@@ -36,7 +36,6 @@ import type {
 	DictateOptions,
 	DictationAudio,
 	DictationCharge,
-	DictationResult,
 } from '../transcription/DictationRunner';
 import { TranscriptionCancelledError } from '../transcription/TranscriptionService';
 import type { RunCostSink } from '../transcription/SessionCostTracker';
@@ -53,7 +52,7 @@ export interface QuickNoteDeps {
 	readonly dictate: (
 		audio: DictationAudio,
 		options: DictateOptions,
-	) => Promise<DictationResult>;
+	) => Promise<string>;
 	/** Where the transcription's cost is recorded. */
 	readonly costs: RunCostSink;
 	/**
@@ -213,12 +212,14 @@ export class QuickNoteController {
 			percent: 0,
 			description: 'Quick note: stopping...',
 		});
+
 		// A press that lands while the microphone is still being opened stops
 		// the capture that open produces. An open that failed has already put
 		// the button back to idle, and there is nothing to stop.
 		if (!(await this.starting)) {
 			return;
 		}
+
 		const run = new CancellationSource();
 		this.run = run;
 
@@ -267,7 +268,7 @@ export class QuickNoteController {
 		const charges: DictationCharge[] = [];
 
 		try {
-			const result = await this.deps.dictate(audio, {
+			return await this.deps.dictate(audio, {
 				token: run.token,
 				onCharge: (charge) => charges.push(charge),
 				onProgress: (fraction, label) => {
@@ -281,8 +282,6 @@ export class QuickNoteController {
 					}
 				},
 			});
-
-			return result.text;
 		} finally {
 			// Each charge is the whole run so far, so the last one is the total.
 			const charge = charges.at(-1);

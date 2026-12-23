@@ -846,21 +846,21 @@ describe('transcribing the parts that failed', () => {
 		error.mockRestore();
 	});
 
-	it('puts what the top-up cost into the session total', async () => {
-		// It calls the same paid engine a full run does, and the counter
-		// covered every other surface that runs one but not this one
-		const LOST = {
+	/** The services over a recording whose second part is missing. */
+	function oneMissingPart(): ReturnType<typeof createServices> {
+		const lost = {
 			label: '0:30-2:00',
 			message: 'rate limited',
 			startSeconds: 30,
 			endSeconds: 120,
 		};
-		const { services, recordRun } = createServices(
+
+		return createServices(
 			{ transcriptionEnabled: true },
 			sidecarDouble({
 				getFailedParts: jest
 					.fn()
-					.mockResolvedValue({ parts: [LOST], recordedAt: 'then' }),
+					.mockResolvedValue({ parts: [lost], recordedAt: 'then' }),
 				setFailedParts: jest.fn().mockResolvedValue(undefined),
 				getTranscript: jest.fn().mockResolvedValue({
 					fileOutputs: [
@@ -871,14 +871,23 @@ describe('transcribing the parts that failed', () => {
 			}),
 			{ 'take.json': JSON.stringify({ segments: [], language: 'en' }) },
 		);
+	}
+
+	/** What the engine charged for the missing part. */
+	const CHARGED = {
+		engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		usd: 0.02,
+		usage: {},
+	};
+
+	it('puts what the top-up cost into the session total', async () => {
+		// It calls the same paid engine a full run does, and the counter
+		// covered every other surface that runs one but not this one
+		const { services, recordRun } = oneMissingPart();
 		mockEngineRun.mockResolvedValue({
 			transcript: { segments: [], speakers: [], language: 'en' },
 			missingParts: [],
-			cost: {
-				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-				usd: 0.02,
-				usage: {},
-			},
+			cost: CHARGED,
 			// The part covering the ninety-second gap runs to five minutes,
 			// which is what a plan coarser than the request sends.
 			sentSeconds: 300,
@@ -893,15 +902,45 @@ describe('transcribing the parts that failed', () => {
 		// Priced against the audio the run sent. Adding up the stretches it
 		// asked for instead quoted ninety seconds for five minutes of engine
 		// time, so the session total came out short by the difference.
-		expect(recordRun).toHaveBeenCalledWith(
-			{
-				engineId: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-				usd: 0.02,
-				usage: {},
+		expect(recordRun.mock.calls).toEqual([
+			[CHARGED, expect.anything(), 300],
+		]);
+	});
+
+	it('counts a top-up that was billed and then failed', async () => {
+		silenceConsole('error');
+		const { services, recordRun } = oneMissingPart();
+		mockEngineRun.mockImplementation(
+			(_file: unknown, options: { onCost: (cost: unknown) => void }) => {
+				options.onCost(CHARGED);
+				return Promise.reject(new Error('Gemini broke off'));
 			},
-			expect.anything(),
-			300,
 		);
+
+		await action(COMMAND_IDS.retryFailedParts).run({
+			file,
+			services,
+			origin,
+		});
+
+		expect(noticeMessages().join(' ')).toContain('Gemini broke off');
+		expect(recordRun.mock.calls).toEqual([
+			[CHARGED, expect.anything(), null],
+		]);
+	});
+
+	it('counts nothing for a top-up the engine refused unbilled', async () => {
+		silenceConsole('error');
+		const { services, recordRun } = oneMissingPart();
+		mockEngineRun.mockRejectedValue(new Error('401 bad key'));
+
+		await action(COMMAND_IDS.retryFailedParts).run({
+			file,
+			services,
+			origin,
+		});
+
+		expect(recordRun).not.toHaveBeenCalled();
 	});
 
 	it('is offered only while transcription is on', () => {

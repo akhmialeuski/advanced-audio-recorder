@@ -752,10 +752,10 @@
 				"lines": 97.98
 			},
 			"src/recording/RecordingManager.ts": {
-				"statements": 99.13,
-				"branches": 93.89,
+				"statements": 99.15,
+				"branches": 94.07,
 				"functions": 100,
-				"lines": 99.12
+				"lines": 99.15
 			},
 			"src/recording/RecordingMarkerCoordinator.ts": {
 				"statements": 100,
@@ -776,10 +776,10 @@
 				"lines": 100
 			},
 			"src/recording/SessionJournal.ts": {
-				"statements": 98.64,
-				"branches": 97.4,
+				"statements": 98.69,
+				"branches": 97.46,
 				"functions": 100,
-				"lines": 98.64
+				"lines": 98.69
 			},
 			"src/recording/SourceReplacer.ts": {
 				"statements": 100,
@@ -962,10 +962,10 @@
 				"lines": 100
 			},
 			"src/settings/presetForm.ts": {
-				"statements": 98.57,
-				"branches": 94,
+				"statements": 98.61,
+				"branches": 95.83,
 				"functions": 100,
-				"lines": 98.3
+				"lines": 98.36
 			},
 			"src/settings/profileGrowth.ts": {
 				"statements": 100,
@@ -1172,10 +1172,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.04,
+				"statements": 99.05,
 				"branches": 97.81,
-				"functions": 98.79,
-				"lines": 99.01
+				"functions": 98.8,
+				"lines": 99.02
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -2276,6 +2276,12 @@
 				"lines": 100
 			},
 			"src/utils/ids.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/utils/json.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,

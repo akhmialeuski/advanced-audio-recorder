@@ -82,18 +82,12 @@ export interface DictateOptions {
 	/** Progress callback: fraction 0..1 and a short stage label. */
 	onProgress?: RunProgress | undefined;
 	/**
-	 * Told the charge so far as the run is billed, so a dictation that fails
-	 * or is cancelled afterwards is still counted.
+	 * Told the charge so far as the run is billed, the last one being the
+	 * whole of it, so a dictation that fails or is cancelled is counted too.
 	 */
 	onCharge?: ((charge: DictationCharge) => void) | undefined;
 	/** Cancellation token. */
 	token?: CancellationToken | undefined;
-}
-
-/** Result of a dictation run. */
-export interface DictationResult extends DictationCharge {
-	/** The text to insert: rewritten by the quick note profile, or as heard. */
-	readonly text: string;
 }
 
 /** File name a dictation is uploaded under, before its extension. */
@@ -109,7 +103,7 @@ export interface DictationEngines extends TemplatePassEngine {
 /** One dictation, as it was decided before its audio is read. */
 interface DictationPlan {
 	/**
-	 * One snapshot for the whole run, and the one the result hands back, so
+	 * One snapshot for the whole run, and the one its charge names, so
 	 * the engine called, its limits and the price recorded for it all name the
 	 * quick note transcription engine.
 	 */
@@ -125,7 +119,7 @@ interface DictationPlan {
 }
 
 /**
- * What a dictation was charged for so far, or in the end.
+ * What a dictation was charged for so far.
  * @param plan - The dictation
  * @param payloads - Its parts
  * @param cost - What the engine billed for them
@@ -158,13 +152,11 @@ export class DictationRunner {
 	/**
 	 * Transcribes one dictation.
 	 * @param audio - The dictated audio, held in memory
-	 * @param options - Progress and cancellation
-	 * @returns The text to insert and what producing it cost
+	 * @param options - Progress, cancellation, and where the charge is told
+	 * @returns The text to insert: rewritten by the quick note profile, or as
+	 *   heard
 	 */
-	async run(
-		audio: DictationAudio,
-		options: DictateOptions,
-	): Promise<DictationResult> {
+	async run(audio: DictationAudio, options: DictateOptions): Promise<string> {
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
 		throwIfRunCancelled(options.token ?? NEVER_CANCELLED);
@@ -191,10 +183,8 @@ export class DictationRunner {
 		);
 
 		plan.onProgress?.(1, 'Done');
-		return {
-			text,
-			...chargeOf(plan, payloads, ledger.context.runCost()),
-		};
+
+		return text;
 	}
 
 	/**
