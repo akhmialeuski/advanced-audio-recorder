@@ -119,6 +119,7 @@ export async function startCrashRig(
 	);
 
 	const internals = internalsOf<ManagerInternals>(manager);
+
 	const settle = async (): Promise<void> => {
 		// A write that ends may queue the next one, so the tails are waited
 		// for until they stand still
@@ -132,6 +133,7 @@ export async function startCrashRig(
 		}
 		await journal.flush();
 	};
+
 	const deliver = async (
 		data: Uint8Array<ArrayBuffer>,
 		track: number,
@@ -151,6 +153,7 @@ export async function startCrashRig(
 		}
 		await settle();
 	};
+
 	return {
 		app,
 		files,
@@ -209,6 +212,7 @@ export async function startCrashRigWhilePartEncodes(
 	const rig = await startCrashRig({
 		settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
 	});
+
 	const { writeBinary } = rig.app.vault.adapter;
 	const write = defined(jest.mocked(writeBinary).getMockImplementation());
 	let started = false;
@@ -228,5 +232,6 @@ export async function startCrashRigWhilePartEncodes(
 	jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
 	await rig.capture(bytes.slice(-1));
 	await waitFor(() => started);
+
 	return rig;
 }

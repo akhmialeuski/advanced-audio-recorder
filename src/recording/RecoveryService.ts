@@ -133,12 +133,14 @@ async function mergeRecoveredTracks(
 		pan: track.pan ?? 0,
 	}));
 	const alignLevels = session.alignTrackLevels ?? false;
+
 	if (
 		format === FORMAT_WAV &&
 		(await streamMixPcmSegments(tracks, mixes, alignLevels, target, app))
 	) {
 		return;
 	}
+
 	const readTrack = async (track: RecoveredTrack): Promise<Blob> =>
 		new Blob([await app.vault.adapter.readBinary(track.path)]);
 	const merged = await mergeAudioTracks(
@@ -151,6 +153,7 @@ async function mergeRecoveredTracks(
 		undefined,
 		mergePlacement(mixes, alignLevels),
 	);
+
 	await app.vault.createBinary(target.path, await merged.arrayBuffer());
 }
 
@@ -185,6 +188,7 @@ async function mergeAsStopWould(
 	if (baseName === undefined || result.failedTracks.length > 0) {
 		return;
 	}
+
 	// A track that never flushed a segment was pruned before this recovery
 	// began and is no failed track, yet its voice is missing all the same
 	const [firstTrack] = tracks;
@@ -195,6 +199,7 @@ async function mergeAsStopWould(
 		result.mergeFailed = true;
 		return;
 	}
+
 	try {
 		const format = mergedFileFormat(session.outputFormat);
 		const path = await resolveUniquePathInDirectory(
@@ -202,6 +207,7 @@ async function mergeAsStopWould(
 			`${baseName}.${format}`,
 			app,
 		);
+
 		await mergeRecoveredTracks(
 			session,
 			format,
@@ -435,6 +441,7 @@ async function recoverTrackFile(
 		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : recorderFormat}`,
 		app,
 	);
+
 	const pieces = track.isPcm
 		? wavPiecesFromPcmSegmentFiles(
 				track.segmentPaths,
@@ -448,6 +455,7 @@ async function recoverTrackFile(
 				app,
 			)
 		: segmentPieces(track.segmentPaths, app);
+
 	if (!(await writeAssembledFile(app, { path, device }, pieces))) {
 		throw new Error('The segments hold no audio');
 	}
@@ -489,9 +497,11 @@ export async function recoverSession(
 		if (adoptsParts) {
 			result.recoveredPaths.push(...track.partPaths);
 		}
+
 		// An adopted part is settled whatever happens to the segments of
 		// the same track, so a track kept for a retry keeps only those
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
+
 		try {
 			if (track.segmentPaths.length === 0) {
 				continue;

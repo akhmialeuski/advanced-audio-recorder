@@ -59,6 +59,7 @@ export function countingAdapter(): AppendingAdapter {
 		(mock.mock.calls as [string, ArrayBuffer][])
 			.filter(([target]) => target === path)
 			.reduce((sum, [, data]) => sum + data.byteLength, 0);
+
 	const adapter: AppendingAdapter = {
 		writeBinary: jest.fn().mockResolvedValue(undefined),
 		appendBinary: jest.fn().mockResolvedValue(undefined),
@@ -71,6 +72,7 @@ export function countingAdapter(): AppendingAdapter {
 			}),
 		),
 	};
+
 	return adapter;
 }
 

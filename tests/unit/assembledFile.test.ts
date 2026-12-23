@@ -10,6 +10,7 @@ import {
 	removeAbandonedAssemblies,
 	writeAssembledFile,
 } from 'src/recording/assembledFile';
+import type * as AssembledFile from 'src/recording/assembledFile';
 import { delay } from 'src/utils/TimeUtils';
 import {
 	piecesOf,
@@ -53,6 +54,7 @@ function createSut(): {
 			),
 		},
 	});
+
 	return { app, files, adapter: jest.mocked(app.vault.adapter) };
 }
 
@@ -61,6 +63,15 @@ async function* megabytes(count: number): AsyncGenerator<ArrayBuffer> {
 	for (let index = 0; index < count; index += 1) {
 		yield await Promise.resolve(new ArrayBuffer(MEGABYTE));
 	}
+}
+
+/** The module as a second load of the plugin gets it. */
+function reloaded(): typeof AssembledFile {
+	let module: typeof AssembledFile | undefined;
+	jest.isolateModules(() => {
+		module = require('src/recording/assembledFile') as typeof AssembledFile;
+	});
+	return defined(module);
 }
 
 describe('writeAssembledFile', () => {
@@ -91,6 +102,20 @@ describe('writeAssembledFile', () => {
 		].map(([, data]) => data.byteLength / MEGABYTE);
 		expect(sizes).toEqual([8, 8, 4]);
 		expect(files.get(TARGET.path)?.byteLength).toBe(20 * MEGABYTE);
+	});
+
+	it('writes a large segment by itself, not joined to the header before it', async () => {
+		const { app, adapter } = createSut();
+		const segment = new ArrayBuffer(8 * MEGABYTE);
+		const pieces = async function* (): AsyncGenerator<ArrayBuffer> {
+			yield await Promise.resolve(new ArrayBuffer(44));
+			yield segment;
+		};
+
+		await writeAssembledFile(app, TARGET, pieces());
+
+		expect(adapter.writeBinary.mock.calls[0]?.[1].byteLength).toBe(44);
+		expect(adapter.appendBinary.mock.calls[0]?.[1]).toBe(segment);
 	});
 
 	it('makes no file of pieces that hold nothing', async () => {
@@ -190,5 +215,20 @@ describe('removeAbandonedAssemblies', () => {
 		await writeAssembledFile(app, TARGET, piecesOf([[1]]));
 
 		expect(duringTheWrite).toEqual([expect.stringMatching(TEMPORARY_NAME)]);
+	});
+
+	it('leaves a file that the plugin was writing when it was loaded again', async () => {
+		// Turning the plugin off does not stop a save, and the sweep of the
+		// next load runs in a module that never saw it begin.
+		const { app, adapter, files } = createSut();
+		const append = defined(adapter.appendBinary.getMockImplementation());
+		adapter.appendBinary.mockImplementationOnce(async (path, data) => {
+			await reloaded().removeAbandonedAssemblies(app, DEVICE);
+			await append(path, data);
+		});
+
+		await writeAssembledFile(app, TARGET, megabytes(20));
+
+		expect(files.get(TARGET.path)?.byteLength).toBe(20 * MEGABYTE);
 	});
 });

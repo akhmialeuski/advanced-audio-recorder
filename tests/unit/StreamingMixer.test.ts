@@ -427,6 +427,7 @@ describe('StreamingMixer', () => {
 			): Promise<{ held: number; captured: number }> => {
 				const slow: string[] = [];
 				const fast: string[] = [];
+
 				for (let index = 0; index < segmentCount; index++) {
 					const names = [
 						`slow-${String(segmentCount)}-${String(index)}.tmp`,
@@ -443,6 +444,7 @@ describe('StreamingMixer', () => {
 						new Array<number>(segmentFrames).fill(index * 50),
 					);
 				}
+
 				jest.mocked(mockApp.vault.adapter.readBinary).mockClear();
 				await joined(
 					mixPcmTracksToWav(
@@ -454,11 +456,13 @@ describe('StreamingMixer', () => {
 						{ windowFrames: 128 },
 					),
 				);
+
 				const reads = jest
 					.mocked(mockApp.vault.adapter.readBinary)
 					.mock.calls.map(
 						([path]) => segments.get(path)?.byteLength ?? 0,
 					);
+
 				return {
 					// A reader drops the segment before it reads the next, so
 					// what the mix holds at once is one segment per track

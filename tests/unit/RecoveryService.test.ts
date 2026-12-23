@@ -9,6 +9,7 @@ import {
 	collectRecoverableSessions,
 	recoverSession,
 	discardSession,
+	type RecoveryResult,
 } from 'src/recording/RecoveryService';
 import { at, defined } from '../helpers/assertions';
 import { SessionJournal, JOURNAL_VERSION } from 'src/recording/SessionJournal';
@@ -175,6 +176,7 @@ describe('RecoveryService', () => {
 
 		textFiles = new Map();
 		binaryFiles = new Map();
+
 		mockApp = createMockApp({
 			vault: {
 				adapter: {
@@ -212,6 +214,7 @@ describe('RecoveryService', () => {
 				}),
 			},
 		}).app;
+
 		journal = new SessionJournal(JOURNAL_PATH, mockApp);
 	});
 
@@ -395,10 +398,12 @@ describe('RecoveryService', () => {
 				{ channels: 2, sampleRate: 48000, format: 'int16' },
 				mockApp,
 			);
+
 			expect(result.recoveredPaths).toEqual([
 				'Audio/recording-Track1-stamp-recovered.wav',
 			]);
 			expect(result.failedTracks).toEqual([]);
+
 			// Segments consumed, journal cleared
 			expect(binaryFiles.has('Audio/rec-pcm-part1.tmp')).toBe(false);
 			expect(readStoredJournal()).toBeNull();
@@ -500,6 +505,7 @@ describe('RecoveryService', () => {
 			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
 				piecesOf([], new WavSizeLimitError()),
 			);
+
 			binaryFiles.set('Audio/rec-pcm-part1.tmp', new ArrayBuffer(4));
 			const session = createJournalSession({
 				outputFormat: 'wav',
@@ -521,19 +527,41 @@ describe('RecoveryService', () => {
 			expect(readStoredJournal()?.sessions).toHaveLength(1);
 		});
 
-		it('reports a track whose segments hold nothing instead of an empty file', async () => {
-			const path = 'Audio/rec-part1.webm.tmp';
-			binaryFiles.set(path, new ArrayBuffer(0));
-			const session = createJournalSession({
-				tracks: [createTrack({ segmentPaths: [path] })],
+		describe('for a track whose segments hold nothing', () => {
+			const path = 'Audio/rec-part1.tmp';
+
+			/** Recovers a session with one such track. */
+			const recoverEmpty = async (
+				isPcm: boolean,
+			): Promise<RecoveryResult> => {
+				binaryFiles.set(path, new ArrayBuffer(0));
+				const session = createJournalSession({
+					tracks: [createTrack({ isPcm, segmentPaths: [path] })],
+				});
+				storeJournal([session]);
+
+				return recoverSession(session, journal, mockApp);
+			};
+
+			it('reports a recorder stream instead of an empty file', async () => {
+				const result = await recoverEmpty(false);
+
+				expect(result.recoveredPaths).toEqual([]);
+				expect(result.failedTracks).toEqual(['recording-Track1-stamp']);
+				expect([...binaryFiles.keys()]).toEqual([path]);
 			});
-			storeJournal([session]);
 
-			const result = await recoverSession(session, journal, mockApp);
+			it('reports a PCM track instead of a WAV with no sound', async () => {
+				jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+					piecesOf([]),
+				);
 
-			expect(result.recoveredPaths).toEqual([]);
-			expect(result.failedTracks).toEqual(['recording-Track1-stamp']);
-			expect([...binaryFiles.keys()]).toEqual([path]);
+				const result = await recoverEmpty(true);
+
+				expect(result.recoveredPaths).toEqual([]);
+				expect(result.failedTracks).toEqual(['recording-Track1-stamp']);
+				expect([...binaryFiles.keys()]).toEqual([path]);
+			});
 		});
 
 		it('resolves name collisions with a counter suffix', async () => {
@@ -562,9 +590,11 @@ describe('RecoveryService', () => {
 		it('isolates per-track failures', async () => {
 			binaryFiles.set('Audio/good-pcm-part1.tmp', new ArrayBuffer(4));
 			binaryFiles.set('Audio/bad-pcm-part1.tmp', new ArrayBuffer(4));
+
 			jest.mocked(
 				mockApp.vault.adapter.writeBinary,
 			).mockRejectedValueOnce(new Error('disk full'));
+
 			const session = createJournalSession({
 				tracks: [
 					createTrack({

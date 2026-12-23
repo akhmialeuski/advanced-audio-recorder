@@ -120,6 +120,7 @@ describe('RecordingFinalizer', () => {
 				getActiveFile: jest.fn().mockReturnValue(null),
 			},
 		}).app;
+
 		mockSettings = { ...DEFAULT_SETTINGS };
 		onProgress = jest.fn();
 		buildFinalizer(createSession({ outputMode: 'single' }));
@@ -338,6 +339,7 @@ describe('RecordingFinalizer', () => {
 				{ channels: 2, sampleRate: 48000, format: 'int16' },
 				mockApp,
 			);
+
 			// What the assembler returned is what gets written, unchanged.
 			const [, written] = at(
 				jest.mocked(mockApp.vault.adapter.writeBinary).mock.calls,
@@ -666,6 +668,7 @@ describe('RecordingFinalizer', () => {
 				mockApp,
 				expect.objectContaining({ onProgress: expect.any(Function) }),
 			);
+
 			expect(jest.mocked(mergeAudioTracks)).not.toHaveBeenCalled();
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
@@ -790,6 +793,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			const targets = [
 				createTarget({ segmentPaths: ['a-pcm.tmp'] }),
 				createTarget({ segmentPaths: ['b-pcm.tmp'] }),
@@ -913,6 +917,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			return [
 				createTarget({
 					fileBaseName: 'recording-Stereo-stamp',
