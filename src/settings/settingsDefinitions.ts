@@ -48,7 +48,7 @@ import { transcriptionAdvancedGroup } from './sections/transcriptionAdvancedSect
 import { transcriptionGroup } from './sections/transcriptionSection';
 import { transcriptOutputGroup } from './sections/transcriptOutputSection';
 import { enginesStatus, type PageStatus } from './settingsAttention';
-import type { Setting, SettingDefinitionItem } from 'obsidian';
+import type { Setting, SettingControl, SettingDefinitionItem } from 'obsidian';
 
 // Re-exported for the settings tab, which reads the whole surface through
 // this module. Only what it actually reads is passed on: a name the tab does
@@ -166,6 +166,14 @@ export function buildSettingsDefinitions(
 	];
 }
 
+/** The controls typed into a character at a time. */
+const DEBOUNCED_CONTROLS: ReadonlySet<SettingControl['type']> = new Set([
+	'text',
+	'textarea',
+	// A plain text field up to Obsidian 1.15, with suggestions under it.
+	'folder',
+]);
+
 /**
  * The control keys whose writes are worth debouncing: the text-bearing ones,
  * which fire a change per keystroke. Obsidian persists a control change the
@@ -173,10 +181,23 @@ export function buildSettingsDefinitions(
  * dozen times. Derived from the tree rather than listed by hand, so a control
  * that becomes a text field cannot be forgotten here.
  * @param items - The definition tree to scan
- * @returns Keys of every text and textarea control in the tree
+ * @returns Keys of every text, textarea and folder control in the tree
  */
 export function collectDebouncedControlKeys(
 	items: readonly SettingDefinitionItem[],
+): Set<string> {
+	return collectControlKeys(items, DEBOUNCED_CONTROLS);
+}
+
+/**
+ * The keys of the controls of some types.
+ * @param items - The definition tree to scan
+ * @param types - The control types asked for
+ * @returns Keys of every such control in the tree
+ */
+export function collectControlKeys(
+	items: readonly SettingDefinitionItem[],
+	types: ReadonlySet<SettingControl['type']>,
 ): Set<string> {
 	const keys = new Set<string>();
 	const scan = (entries: readonly SettingDefinitionItem[]): void => {
@@ -186,10 +207,7 @@ export function collectDebouncedControlKeys(
 				continue;
 			}
 			const control = entry.control;
-			if (
-				control &&
-				(control.type === 'text' || control.type === 'textarea')
-			) {
+			if (control && types.has(control.type)) {
 				keys.add(control.key);
 			}
 		}
