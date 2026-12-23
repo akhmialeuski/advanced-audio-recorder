@@ -195,6 +195,7 @@ export async function waitUntilActive(
 ): Promise<void> {
 	const base = trimTrailingSlash(baseUrl);
 	const deadline = Date.now() + maxWaitMs;
+
 	for (;;) {
 		const file = parseFile(
 			await readStatus(

@@ -166,17 +166,21 @@ describe('a part that cannot be saved at its boundary', () => {
 
 	it('is written on its own half a minute later on mobile', async () => {
 		useMobilePlatform();
+
 		jest.replaceProperty(
 			getPlatformCapabilities(),
 			'chunkFlushThresholdBytes',
 			2,
 		);
+
 		const rig = await startCrashRig();
 		const { rotation } = internalsOf<ManagerInternals>(rig.manager);
 		refuse['the flush'](rig);
 		await rig.capture([1, 1]);
 		await rotation.waitForPendingRotation();
+
 		await rig.settle();
+
 		expect(rig.segments()).toEqual([]);
 
 		// Too little for the next boundary, so only the clock asks for it
