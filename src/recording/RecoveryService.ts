@@ -454,9 +454,11 @@ export async function recoverSession(
 		// the same track, so a track kept for a retry keeps only those
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
 		try {
-			if (track.segmentPaths.length === 0) {
+			const [firstSegmentPath] = track.segmentPaths;
+			if (firstSegmentPath === undefined) {
 				continue;
 			}
+
 			if (!track.isPcm && track.headerLost) {
 				// No container header - the data is not playable
 				result.failedTracks.push(track.fileBaseName);
@@ -490,10 +492,6 @@ export async function recoverSession(
 				extension = session.recorderFormat;
 			}
 
-			const firstSegmentPath = track.segmentPaths[0];
-			if (firstSegmentPath === undefined) {
-				continue;
-			}
 			const directory = directoryOf(firstSegmentPath);
 			const outputPath = await resolveUniquePathInDirectory(
 				directory,
