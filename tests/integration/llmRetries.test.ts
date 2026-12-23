@@ -300,6 +300,19 @@ describe('a job of several calls that meets one outage', () => {
 		expect(complete).toHaveBeenCalledTimes(3 + 1);
 	});
 
+	/** Translates each line in a call of its own. */
+	const translate = (
+		complete: jest.Mock,
+		lines: readonly string[],
+	): ReturnType<TranscriptTranslator['translate']> =>
+		new TranscriptTranslator({
+			transcript: transcriptOf(...lines),
+			settings: mergeSettings({}),
+			llm: llmOf(complete),
+			// A budget of one token sends each line in a call of its own.
+			maxTokens: 1,
+		}).translate();
+
 	it('waits no longer over the chunks of a translation than over one call', async () => {
 		// Each chunk is refused once with the longest wait, then answered.
 		let calls = 0;
@@ -307,23 +320,52 @@ describe('a job of several calls that meets one outage', () => {
 			calls++;
 			return calls % 2 === 1
 				? Promise.reject(overloaded(60_000))
-				: Promise.resolve(completed(user));
+				: Promise.resolve(completed(`${user} in Spanish`));
 		});
 
-		const lines = ['one', 'two', 'three', 'four'];
-		const translator = new TranscriptTranslator({
-			transcript: transcriptOf(...lines),
-			settings: mergeSettings({}),
-			llm: llmOf(complete),
-			// A budget of one token sends each line in a call of its own.
-			maxTokens: 1,
-		});
+		const { transcript } = await settleAcross(
+			translate(complete, ['one', 'two', 'three', 'four', 'five']),
+			PAST_EVERY_PAUSE_MS,
+		);
+
+		// Two chunks waited out their minute and the third had none left. It
+		// keeps its text, the calls after it are sent once each, and what was
+		// translated and billed stays.
+		expect(transcript.segments.map(({ text }) => text)).toEqual([
+			'one in Spanish',
+			'two in Spanish',
+			'three',
+			'four in Spanish',
+			'five',
+		]);
+		expect(complete).toHaveBeenCalledTimes(2 + 2 + 1 + 1 + 1);
+	});
+
+	it('fails a translation no call of which was let through', async () => {
+		const complete = jest.fn().mockRejectedValue(overloaded());
 
 		await expect(
-			settleAcross(translator.translate(), PAST_EVERY_PAUSE_MS),
+			settleAcross(
+				translate(complete, ['one', 'two', 'three']),
+				PAST_EVERY_PAUSE_MS,
+			),
 		).rejects.toThrow('Overloaded');
 
-		// Two chunks waited out their minute; the third had none left.
-		expect(complete).toHaveBeenCalledTimes(2 + 2 + 1);
+		expect(complete).toHaveBeenCalledTimes(3 + 1 + 1);
+	});
+
+	it('ends a translation at once on a refusal that does not pass', async () => {
+		const complete = jest
+			.fn()
+			.mockRejectedValue(new HttpError(401, 'Bad key'));
+
+		await expect(
+			settleAcross(
+				translate(complete, ['one', 'two']),
+				PAST_EVERY_PAUSE_MS,
+			),
+		).rejects.toThrow('Bad key');
+
+		expect(complete).toHaveBeenCalledTimes(1);
 	});
 });
