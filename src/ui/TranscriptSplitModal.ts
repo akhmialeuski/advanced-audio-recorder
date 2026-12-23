@@ -95,6 +95,7 @@ export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
 		new Setting(this.contentEl)
 			.setName('Selection')
 			.setDesc(quote(texts.selected));
+
 		this.addSpeakerRow(
 			{
 				name: 'Spoken by',
@@ -110,6 +111,7 @@ export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
 			},
 		);
 		this.renderSpan(prepared.timing, defaults.times);
+
 		if (texts.after && defaults.afterOptions) {
 			// It stays with the line's own speaker unless the user says
 			// otherwise.
@@ -140,6 +142,7 @@ export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
 			timing.end !== null && timing.end > timing.start
 				? { start: timing.start, end: timing.end }
 				: null;
+
 		const row = new Setting(this.contentEl)
 			.setName('Time span')
 			.setDesc(
@@ -147,6 +150,7 @@ export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
 					? 'Where the selection starts and ends: drag the handles on the line below, or type 1:23 or 1:23.5. Play it to check.'
 					: 'Where the selection starts and ends, as 1:23 or 1:23.5. Play it to check.',
 			);
+
 		this.addTimeField(row, 'Start', times.start, (text) => {
 			this.startInput = text;
 		});
@@ -156,9 +160,11 @@ export class TranscriptSplitModal extends TranscriptLineModal<PreparedSplit> {
 		this.addPreviewButton(row, 'Play the selection', () => {
 			this.playTypedSpan();
 		});
+
 		if (!bounds) {
 			return;
 		}
+
 		this.spanSlider = new TimeSpanSlider(this.contentEl, {
 			bounds,
 			value: times,

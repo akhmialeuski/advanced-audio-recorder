@@ -16,7 +16,7 @@
 		"test:clones": "node scripts/clone-check.mjs",
 		"test:crap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/crap-gate.mjs",
 		"test:smoke": "node esbuild.config.mjs production && wdio run tests/smoke/wdio.conf.ts",
-		"test:mutation": "stryker run scripts/stryker.config.mjs",
+		"test:mutation": "node scripts/mutation-test.mjs",
 		"lint": "eslint . --max-warnings 0 --suppressions-location .config/eslint-suppressions.json",
 		"lint:fix": "eslint . --fix --suppressions-location .config/eslint-suppressions.json",
 		"lint:scan": "node scripts/review-scan.mjs",

@@ -22,15 +22,19 @@ import type {
 	AudioRecorderSettings,
 	LlmProviderId,
 } from '../../settings/settingsSchema';
+import { selectedEngineModel } from '../costs';
 import type { LlmProvider } from '../llm/LlmProvider';
 import type { LlmCostSink } from '../llm/llmStep';
 import { jobVendorId, LlmJobId } from '../llm/vendors';
+import { switchesBetweenLanguages } from '../providers/capabilities';
 import type { TranscribeOptions } from '../providers/TranscriptionProvider';
 import { plainText, stitchChunks } from '../transcriptModel';
-import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
+import type { Transcript } from '../TranscriptTypes';
 import type { CancellationToken } from '../../utils/cancellation';
 import { llmRetryProgress } from '../retryPolicy';
 import type { PartFailure } from '../partFailure';
+import type { PassResult } from '../partRunner';
+import type { PassPlan } from '../runPasses';
 import { rethrowIfRunCancelled, throwIfRunCancelled } from '../runCancellation';
 import {
 	AdvancedBiasChannel,
@@ -65,29 +69,6 @@ export type AdvancedPassOutcome =
 	| { status: 'improved'; transcript: Transcript }
 	| { status: 'skipped'; reason: AdvancedSkipReason; detail?: string };
 
-/** One transcribed part, as the run accumulates them. */
-export interface PassResult {
-	offsetSeconds: number;
-	/** How much of the part's start belongs to the part before it. */
-	leadInSeconds?: number;
-	/** Where the part ends on the recording, when it was measured. */
-	endSeconds?: number;
-	transcript: Transcript;
-	usage?: TranscriptionUsage;
-	/** The rewritten text, when the part was sent with a rewrite instruction. */
-	rewritten?: string;
-}
-
-/** Transcribes every prepared part once, the way the first pass was transcribed. */
-export type TranscribePass = (
-	passOptions: TranscribeOptions,
-	passResults: PassResult[],
-	passFailed: PartFailure[],
-	progressBase: number,
-	progressSpan: number,
-	verb: string,
-) => Promise<void>;
-
 /** Everything the scenario needs, fixed for the length of one run. */
 export interface AdvancedTwoPassInput {
 	/** Live settings for this run. */
@@ -112,7 +93,7 @@ export interface AdvancedTwoPassInput {
 	readonly onProgress?:
 		((fraction: number, label: string) => void) | undefined;
 	/** Runs one pass over every part. */
-	readonly transcribePass: TranscribePass;
+	readonly transcribePass: (plan: PassPlan) => Promise<void>;
 	/** Builds the language model the context agents run on. */
 	readonly createLlm: (
 		settings: AudioRecorderSettings,
@@ -264,19 +245,19 @@ export class AdvancedTwoPassRunner {
 		// answered is checked below rather than assumed here.
 		const secondPassOptions: TranscribeOptions = {
 			...transcribeOptions,
-			language: transcribeOptions.language ?? baseline.language,
+			...this.secondPassLanguage(),
 			...bias,
 		};
 
 		const secondFailed: PartFailure[] = [];
-		await this.input.transcribePass(
-			secondPassOptions,
-			this.input.secondPassResults,
-			secondFailed,
-			this.input.progressBase,
-			this.input.progressSpan,
-			'Second pass: transcribing',
-		);
+		await this.input.transcribePass({
+			options: secondPassOptions,
+			results: this.input.secondPassResults,
+			failed: secondFailed,
+			progressBase: this.input.progressBase,
+			progressSpan: this.input.progressSpan,
+			verb: 'Second pass: transcribing',
+		});
 		throwIfRunCancelled(this.input.token);
 
 		const secondPass = stitchChunks(this.input.secondPassResults, {
@@ -311,7 +292,7 @@ export class AdvancedTwoPassRunner {
 			!keepsLanguageInEveryPart(
 				this.input.baselineResults,
 				this.input.secondPassResults,
-				transcribeOptions.languages,
+				secondPassOptions.languages,
 			)
 		) {
 			return { status: 'skipped', reason: 'language-drift' };
@@ -321,6 +302,32 @@ export class AdvancedTwoPassRunner {
 		// every part, including any the first pass lost, and the
 		// incomplete-transcription warning follows it away.
 		return { status: 'improved', transcript: secondPass };
+	}
+
+	/**
+	 * What the second pass is told of the language. An engine that settles on
+	 * one of several listed languages is held to the one it settled on:
+	 * choosing again, it could write the whole recording in another of them.
+	 */
+	private secondPassLanguage(): Pick<
+		TranscribeOptions,
+		'language' | 'languages'
+	> {
+		const { settings, baseline, transcribeOptions } = this.input;
+		const { language, languages } = transcribeOptions;
+		const engineId = settings.transcriptionProvider;
+
+		const settled =
+			languages !== undefined &&
+			baseline.language !== undefined &&
+			!switchesBetweenLanguages(
+				engineId,
+				selectedEngineModel(settings, engineId),
+				languages,
+			);
+		return settled
+			? { language: baseline.language, languages: undefined }
+			: { language: language ?? baseline.language, languages };
 	}
 }
 

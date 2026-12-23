@@ -25,8 +25,10 @@
  * Error handling stays with the caller on purpose - the three steps want
  * different things from a failure (post-processing falls back to the raw
  * transcript, an agent degrades its own stage, chapters report and stop) - so
- * this wrapper never swallows or reshapes an error. The one failure it
- * accounts is an incomplete answer the vendor billed.
+ * this wrapper reshapes no error and handles one itself: an answer the model
+ * could not fit to the schema is asked for once more without it, and both calls
+ * are recorded. The one failure it accounts is an incomplete answer the vendor
+ * billed.
  * @module transcription/llm/llmStep
  */
 

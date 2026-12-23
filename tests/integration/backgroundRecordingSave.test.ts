@@ -74,6 +74,7 @@ function createRig(): Rig {
 	const app = createVaultApp(files);
 	const writes: string[] = [];
 	const held: (() => void)[] = [];
+
 	const { rename } = app.vault.adapter;
 	const move = defined(jest.mocked(rename).getMockImplementation());
 	jest.mocked(rename).mockImplementation((from: string, to: string) => {
@@ -84,16 +85,19 @@ function createRig(): Rig {
 			});
 		});
 	});
+
 	const settings: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
 		recordingFormat: 'webm',
 		saveFolder: 'Audio',
 		showInputLevelMeter: false,
 	};
+
 	const recorder = makeMediaRecorderDouble();
 	stubAudioStreams();
 	const onSaved = jest.fn<void, [RecordingSaveResult]>();
 	const onSaveChange = jest.fn<void, [RecordingSaveState]>();
+
 	const manager = new RecordingManager(
 		app,
 		settings,
@@ -105,6 +109,7 @@ function createRig(): Rig {
 		undefined,
 		onSaveChange,
 	);
+
 	return {
 		app,
 		files,

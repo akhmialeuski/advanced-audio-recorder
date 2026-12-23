@@ -420,6 +420,7 @@ describe('runLlmStep', () => {
 				}),
 			},
 		]);
+
 		const sink = stubSink();
 
 		const text = await runLlmStep({

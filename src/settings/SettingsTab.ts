@@ -367,6 +367,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					if (!deviceId) {
 						return false;
 					}
+
 					const { enumerationSucceeded, channelLimits } =
 						this.inputDevices.snapshot;
 					// An enumeration that failed says nothing about the device,
@@ -424,6 +425,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				},
 			},
 		});
+
 		this.debouncedControlKeys = collectDebouncedControlKeys(definitions);
 		return definitions;
 	}

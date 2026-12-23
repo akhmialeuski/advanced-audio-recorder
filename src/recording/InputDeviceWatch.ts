@@ -78,6 +78,7 @@ export class InputDeviceWatch {
 		if (generation !== this.generation) {
 			return;
 		}
+
 		this.snapshot = snapshot;
 		// Compared by content, because a render enumerates again and an
 		// unconditional report would never settle.
@@ -87,6 +88,7 @@ export class InputDeviceWatch {
 		if (signature === this.signature) {
 			return;
 		}
+
 		this.signature = signature;
 		this.onChange();
 	}
