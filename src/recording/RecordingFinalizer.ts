@@ -363,6 +363,7 @@ export class RecordingFinalizer {
 		}
 
 		const filePath = await this.finalizeSegmentsToFile(
+			target,
 			stream.segmentPaths,
 			buildPartFileName(
 				target.fileBaseName,
@@ -450,6 +451,7 @@ export class RecordingFinalizer {
 		reportProgress: boolean = false,
 	): Promise<string | null> {
 		const filePath = await this.finalizeSegmentsToFile(
+			target,
 			target.segmentPaths,
 			fileName,
 			reportProgress,
@@ -468,6 +470,12 @@ export class RecordingFinalizer {
 	 * and left on disk; the final file is always kept). Operates on an
 	 * explicit segment list so part rotation can finalize a detached
 	 * snapshot while the next part is recording.
+	 *
+	 * The segments go as one step of the track's write chain. A flush of the
+	 * next part could otherwise take a name that was just freed, and lose its
+	 * journal entry when the removed segments are struck from the journal.
+	 * Never call this from inside that chain: it would wait for itself.
+	 * @param target - Recording target the segments belong to
 	 * @param segmentPaths - Segment files in capture order
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status
@@ -476,6 +484,7 @@ export class RecordingFinalizer {
 	 * @returns Final file path, or null when the segments hold no data
 	 */
 	async finalizeSegmentsToFile(
+		target: RecordingTarget,
 		segmentPaths: string[],
 		fileName: string,
 		reportProgress: boolean = false,
@@ -512,12 +521,8 @@ export class RecordingFinalizer {
 		await this.app.vault.createBinary(filePath, data);
 
 		report(80, 'Cleaning up...');
-		await this.cleanupTemporarySegments(segmentPaths, () =>
-			removeTemporaryArtifacts(
-				segmentPaths,
-				'Failed to remove segment file after finalization',
-				this.app,
-			),
+		await this.writeQueue.runInChain(target, () =>
+			this.removeSavedSegments(segmentPaths),
 		);
 
 		return filePath;
@@ -543,10 +548,18 @@ export class RecordingFinalizer {
 
 		await this.app.vault.createBinary(filePath, wavBuffer);
 
-		await this.cleanupTemporarySegments(target.segmentPaths, () =>
+		await this.removeSavedSegments(target.segmentPaths);
+	}
+
+	/**
+	 * Removes the segments one saved file was made of.
+	 * @param segmentPaths - Segment files the saved file holds
+	 */
+	private removeSavedSegments(segmentPaths: string[]): Promise<void> {
+		return this.cleanupTemporarySegments(segmentPaths, () =>
 			removeTemporaryArtifacts(
-				target.segmentPaths,
-				'Failed to remove PCM segment file after WAV assembly',
+				segmentPaths,
+				'Failed to remove a segment of a saved file',
 				this.app,
 			),
 		);
