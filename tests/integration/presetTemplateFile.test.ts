@@ -461,6 +461,22 @@ describe('the form of a preset kept as a template file', () => {
 		expect(fields.get('summary')?.desc).toBe(LEFT_BY_FILE);
 	});
 
+	it('says of a model being shut down when that is, after who sets it', () => {
+		const named = rows(
+			templateFilePreset(
+				DAILY_SYNC_FILE.replace(
+					'engine: deepgram',
+					'engine: whisper-api\n  model: whisper-1',
+				),
+			),
+		);
+
+		expect(named.get('model')?.desc).toMatch(
+			/^Set by the template file\. OpenAI shuts? down whisper-1 on February 26, 2027/,
+		);
+		expect(rows(preset).get('model')?.desc).toBe(LEFT_BY_FILE);
+	});
+
 	it('hides the template row while the file is the template, and shows it when the file names one', () => {
 		expect(rows(preset).get('template')?.shown).toBe(false);
 
