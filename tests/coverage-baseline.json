@@ -1173,7 +1173,7 @@
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
 				"statements": 99.04,
-				"branches": 97.81,
+				"branches": 97.84,
 				"functions": 98.79,
 				"lines": 99.01
 			},
@@ -2368,9 +2368,9 @@
 		}
 	},
 	"suite": {
-		"suites": 450,
-		"tests": 10708,
-		"passed": 10708,
+		"suites": 449,
+		"tests": 10709,
+		"passed": 10709,
 		"failed": 0,
 		"todo": 0
 	}
