@@ -21,7 +21,7 @@ The Transcribe dialog draws a run and decides nothing about it. `TranscriptionJo
 
 - A note is the only copy of such a transcript and may have been edited, so `spliceTranscriptNote` replaces only the lines whose timecode link lies inside a retried stretch, and only within the section the run inserted (from its heading or callout to the next heading), since the user's text and the translation below also link into the recording.
 - The run's notes are told from older ones by the sidecar's `writtenAt` against the failed parts' `recordedAt`. Both are checked before the engine is called, so a top-up with nowhere to write is never billed.
-- Its action, `retryFailedParts` (called by every menu, the palette, the panel and the command line), adds the billed cost to the session total and, when any segment was recovered, regenerates chapters in the background. A top-up that completed only a note carries no transcript, so the chapter service reads the recording's outputs itself. Whether the run made chapters is read from the generated chapters the recording holds, since the dialog and command line decide it per run.
+- Its action, `retryFailedParts` (called by every menu, the palette, the panel and the command line), adds the billed cost to the session total, also when the top-up was billed and then failed, and, when any segment was recovered, regenerates chapters in the background. A top-up that completed only a note carries no transcript, so the chapter service reads the recording's outputs itself. Whether the run made chapters is read from the generated chapters the recording holds, since the dialog and command line decide it per run.
 
 ## Flow
 
