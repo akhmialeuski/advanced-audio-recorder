@@ -12,6 +12,14 @@ import path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '../..');
 
+/**
+ * Where Linux programs keep their data, the system trash among it. Obsidian
+ * inherits it, so what a check deletes stays out of the trash of whoever runs
+ * it, and a check can break the trash (`trash.smoke.ts`).
+ */
+process.env.XDG_DATA_HOME = path.join(ROOT, '.obsidian-cache/data');
+fs.mkdirSync(process.env.XDG_DATA_HOME, { recursive: true });
+
 /** Where a failed check leaves its screenshot. */
 const FAILURES = path.join(ROOT, 'smoke-failures');
 

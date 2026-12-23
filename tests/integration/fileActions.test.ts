@@ -27,6 +27,7 @@ import {
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { at, defined } from '../helpers/assertions';
+import { FileNotTrashedError } from '../../src/obsidian/trash';
 import { createFile, createMockApp, refuseTrash } from '../helpers/createApp';
 import { noticeMessages } from '../mocks/obsidian';
 
@@ -581,16 +582,19 @@ describe('the delete action', () => {
 		);
 	});
 
-	it('never says a recording the trash refused was deleted', async () => {
-		silenceConsole('error');
+	// Obsidian says it itself, see tests/smoke/trash.smoke.ts
+	it('leaves the notice of a refused trash to Obsidian', async () => {
+		const error = silenceConsole('error');
 		const { services } = createServices();
 		refuseTrash(services.app);
 
 		await runDelete(services);
 
-		expect(noticeMessages()).toEqual([
-			`Failed to delete recording: ${file.path} could not be moved to the trash and is still in the vault.`,
-		]);
+		expect(noticeMessages()).toEqual([]);
+		expect(error).toHaveBeenCalledWith(
+			`[AudioRecorder] Failed to delete ${file.path}:`,
+			expect.any(FileNotTrashedError),
+		);
 	});
 
 	it('fails the command line delete of a recording the trash refused', async () => {

@@ -12,7 +12,7 @@ import {
 	inSettings,
 	PLUGIN_ID,
 	newAudioFile,
-	openNote,
+	openFile,
 	runCommand,
 	startRecording,
 } from './app';
@@ -78,7 +78,7 @@ describe('the plugin in Obsidian', () => {
 
 		before(async () => {
 			await browser.reloadObsidian({ vault: 'tests/smoke/vault' });
-			await openNote();
+			await openFile();
 			await startRecording();
 			await browser.pause(1500);
 			await runCommand('start-stop-recording');

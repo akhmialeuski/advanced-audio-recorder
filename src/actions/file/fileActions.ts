@@ -21,7 +21,7 @@ import { settingsWithDefaultPreset } from '../../transcription/runPreset';
 import { ChapterExportModal } from '../../ui/ChapterExportModal';
 import type { PlayerMarker } from '../../markers/markerModel';
 import { timecodeLinkBuilder } from '../../obsidian/timecodeRefs';
-import { moveToTrash } from '../../obsidian/trash';
+import { FileNotTrashedError, moveToTrash } from '../../obsidian/trash';
 import { AudioProcessingModal } from '../../cleanup/AudioProcessingModal';
 import { insertProcessedAudioEmbed } from '../../recording/NoteInserter';
 import type { ActionFamily } from '../core/PluginAction';
@@ -393,11 +393,17 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 /**
  * Tells the user a delete did not happen, and why: the recording is still in
  * the vault, and so is every link to it.
+ *
+ * A refusal of the trash is only logged. Obsidian answers it with a notice of
+ * its own, which names the file and opens the "Deleted files" setting, and a
+ * second one beside it would say the same with less.
  * @param file - The recording that stayed
  * @param error - What the delete failed with
  */
 function reportFailedDelete(file: TFile, error: unknown): void {
-	new Notice(`Failed to delete recording: ${errorMessage(error)}`);
+	if (!(error instanceof FileNotTrashedError)) {
+		new Notice(`Failed to delete recording: ${errorMessage(error)}`);
+	}
 	console.error(`${PLUGIN_LOG_PREFIX} Failed to delete ${file.path}:`, error);
 }
 

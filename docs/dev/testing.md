@@ -528,7 +528,8 @@ What it checks: the load leaves no error in the console, a setting changed in
 its tab survives a restart, an embed gets the plugin's player and plays, the
 file menu has the plugin's items, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
-offered for recovery, and disabling and enabling the plugin changes the open
+offered for recovery, a recording the system trash refuses stays with its link and
+is reported once, and disabling and enabling the plugin changes the open
 note at once and leaves nothing behind.
 
 The microphone is Chromium's fake one, which beeps once a second. It is a stereo

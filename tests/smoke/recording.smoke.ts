@@ -14,7 +14,7 @@ import {
 	endObsidian,
 	newAudioFile,
 	NOTE,
-	openNote,
+	openFile,
 	runCommand,
 	startRecording,
 } from './app';
@@ -47,7 +47,7 @@ describe('a recording', () => {
 	});
 
 	beforeEach(async () => {
-		await openNote();
+		await openFile();
 	});
 
 	for (const format of ['wav', 'webm', 'mp3']) {
