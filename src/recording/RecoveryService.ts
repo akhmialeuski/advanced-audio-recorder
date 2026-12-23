@@ -430,26 +430,34 @@ async function settleAnswer(
 	return tracks.length > 0 ? rest : null;
 }
 
+/** Where and as what a recovered track is written. */
+interface RecoveryTarget {
+	/** Folder the recording was going to. */
+	directory: string;
+	/** Container of the session's recorder streams. */
+	recorderFormat: string;
+	/** Tag of this device. */
+	device: string;
+}
+
 /**
  * Puts the segments of one track back into the file they were cut from: a WAV
  * for PCM, the recorder's own container for the rest. Read and written a segment
  * at a time, because an interrupted long recording holds gigabytes.
  * @param track - Track with at least one segment
- * @param recorderFormat - Container of the session's recorder streams
- * @param device - Tag of this device
+ * @param target - Where the file goes and what it is
  * @param app - Obsidian App instance
  * @returns Path of the recovered file
  * @throws When the segments hold nothing, or could not be read or written
  */
 async function recoverTrackFile(
 	track: JournalTrack,
-	recorderFormat: string,
-	device: string,
+	target: RecoveryTarget,
 	app: App,
 ): Promise<string> {
 	const path = await resolveUniquePathInDirectory(
-		directoryOf(track.segmentPaths[0] ?? ''),
-		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : recorderFormat}`,
+		target.directory,
+		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : target.recorderFormat}`,
 		app,
 	);
 
@@ -467,7 +475,13 @@ async function recoverTrackFile(
 			)
 		: segmentPieces(track.segmentPaths, app);
 
-	if (!(await writeAssembledFile(app, { path, device }, pieces))) {
+	if (
+		!(await writeAssembledFile(
+			app,
+			{ path, device: target.device },
+			pieces,
+		))
+	) {
 		throw new Error('The segments hold no audio');
 	}
 	return path;
@@ -515,9 +529,11 @@ export async function recoverSession(
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
 
 		try {
-			if (track.segmentPaths.length === 0) {
+			const [firstSegmentPath] = track.segmentPaths;
+			if (firstSegmentPath === undefined) {
 				continue;
 			}
+
 			if (!track.isPcm && track.headerLost) {
 				// No container header - the data is not playable
 				result.failedTracks.push(track.fileBaseName);
@@ -527,8 +543,11 @@ export async function recoverSession(
 
 			const outputPath = await recoverTrackFile(
 				track,
-				session.recorderFormat,
-				journal.device,
+				{
+					directory: directoryOf(firstSegmentPath),
+					recorderFormat: session.recorderFormat,
+					device: journal.device,
+				},
 				app,
 			);
 			result.recoveredPaths.push(outputPath);
