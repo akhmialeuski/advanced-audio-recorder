@@ -479,6 +479,20 @@ describe('RecordingManager', () => {
 			});
 		}
 
+		/** Records past the first boundary and waits for the part to end. */
+		async function recordPastTheMinute(): Promise<void> {
+			await manager.startRecording();
+
+			jest.setSystemTime(61_000);
+			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
+				type: 'audio/webm',
+			});
+			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
+			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
+			await flushMicrotasks(10);
+			await getInternals(manager).rotationPromise;
+		}
+
 		beforeEach(() => {
 			useDesktopPlatform();
 
@@ -868,16 +882,7 @@ describe('RecordingManager', () => {
 						: Promise.resolve(),
 			);
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
-			await getInternals(manager).rotationPromise;
+			await recordPastTheMinute();
 
 			expect(Notice).toHaveBeenCalledWith(
 				'Failed to save recording part. Recording continues; the part is kept and saved at the next attempt.',
@@ -963,16 +968,7 @@ describe('RecordingManager', () => {
 				},
 			);
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
-			await getInternals(manager).rotationPromise;
+			await recordPastTheMinute();
 
 			// Restart (2nd construction) precedes the part file write so
 			// the capture gap excludes the transcoding time
@@ -1055,16 +1051,7 @@ describe('RecordingManager', () => {
 				return mockMediaRecorder;
 			});
 
-			await manager.startRecording();
-
-			jest.setSystemTime(61_000);
-			const chunk = new Blob([new Uint8Array([1, 2, 3])], {
-				type: 'audio/webm',
-			});
-			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await at(getInternals(manager).chunkTargets, 0).pendingWrite;
-			await flushMicrotasks(10);
-			await getInternals(manager).rotationPromise;
+			await recordPastTheMinute();
 
 			// The internally fired stopRecording is not awaitable from the
 			// outside; drain microtasks until its chain settles
