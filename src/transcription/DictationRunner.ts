@@ -344,6 +344,7 @@ export class DictationRunner {
 			{ token, onProgress: plan.onProgress, engine: this.deps },
 			'Rewriting with LLM...',
 		);
+
 		try {
 			const vendorId = jobVendorId(settings, LlmJobId.QuickNote);
 			const output = await runLlmStep({
@@ -360,6 +361,7 @@ export class DictationRunner {
 				durationSeconds,
 				...calls,
 			});
+
 			return output.trim() || text;
 		} catch (error) {
 			rethrowIfRunCancelled(error, token);

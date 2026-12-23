@@ -53,6 +53,7 @@ function scopeToSource(entry) {
     if (entry.files.flat().every((pattern) => !pattern.includes('*'))) {
         return entry;
     }
+
     return {
         ...entry,
         files: entry.files.map((pattern) => [SOURCE_FILES, pattern].flat()),

@@ -600,7 +600,22 @@ describe('RecordingSidecarStore', () => {
 			expect(files.has('rec.wav.markers.json')).toBe(true);
 		});
 
-		it('tells the user where the data stayed when an orphan blocks a move', async () => {
+		// Sync removes both files at once, and the vault reports them one by
+		// one: the index lists the sidecar the disk has already lost.
+		it('says nothing about a sidecar that is gone from the disk already', async () => {
+			const { app } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+			jest.spyOn(app.vault.adapter, 'exists').mockResolvedValue(false);
+
+			await store.handleDelete('rec.wav');
+
+			expect(app.fileManager.trashFile).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([]);
+		});
+
+		it('keeps an orphan it cannot trash apart from the renamed recording', async () => {
 			const { app, files } = makeApp();
 			const orphan = storedSidecar([marker('orphan', 5)]);
 			files.set('renamed.wav.markers.json', orphan);
@@ -609,11 +624,34 @@ describe('RecordingSidecarStore', () => {
 			refuseTrash(app);
 
 			await store.handleRename('rec.wav', 'renamed.wav');
+			await store.setSpeakers('renamed.wav', [{ label: 'Speaker 1' }]);
 
 			expect(noticeMessages()).toEqual([
-				'The markers and transcript data of renamed.wav stayed in rec.wav.markers.json: renamed.wav.markers.json could not be moved to the trash and is still in the vault.',
+				'The leftover sidecar renamed.wav.markers.json could not be moved to the trash and was kept as renamed.wav.markers.json.orphan.',
 			]);
-			expect(files.get('renamed.wav.markers.json')).toBe(orphan);
+			expect(files.get('renamed.wav.markers.json.orphan')).toBe(orphan);
+			expect(files.has('rec.wav.markers.json')).toBe(false);
+			await expect(
+				new RecordingSidecarStore(app).getMarkers('renamed.wav'),
+			).resolves.toEqual([marker('a', 1)]);
+		});
+
+		it('tells the user where the data stayed when the orphan will not move at all', async () => {
+			const { app, files } = makeApp();
+			files.set('renamed.wav.markers.json', storedSidecar([]));
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			refuseTrash(app);
+			jest.mocked(app.vault.rename).mockRejectedValueOnce(
+				new Error('EBUSY'),
+			);
+
+			await store.handleRename('rec.wav', 'renamed.wav');
+
+			expect(noticeMessages()).toEqual([
+				'The markers and transcript data of renamed.wav stayed in rec.wav.markers.json: EBUSY',
+			]);
+			expect(files.has('rec.wav.markers.json')).toBe(true);
 		});
 
 		// What the user cleared must not come back on the next start.
@@ -662,6 +700,21 @@ describe('RecordingSidecarStore', () => {
 				'The emptied sidecar file stayed: rec.wav.markers.json could not be moved to the trash and is still in the vault.',
 			]);
 		});
+	});
+
+	it('names an emptied file that can be neither trashed nor written', async () => {
+		jest.spyOn(console, 'warn').mockImplementation();
+		const { app } = makeApp();
+		const store = new RecordingSidecarStore(app);
+		await store.setMarkers('rec.wav', [marker('a', 1)]);
+		refuseTrash(app);
+		jest.mocked(app.vault.modify).mockRejectedValue(new Error('EBUSY'));
+
+		await store.setMarkers('rec.wav', []);
+
+		expect(noticeMessages()).toEqual([
+			expect.stringContaining('rec.wav.markers.json could not be moved'),
+		]);
 	});
 
 	describe('a failure inside the write chain', () => {

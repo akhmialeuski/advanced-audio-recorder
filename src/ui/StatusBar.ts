@@ -225,11 +225,13 @@ function renderRecordingState(
 
 	if (liveOptions?.showStats || liveOptions?.showMeter) {
 		const live = container.createSpan({ cls: 'aar-recording-live' });
+
 		if (liveOptions.showStats) {
 			live.createSpan({ cls: 'aar-recording-time', text: '0:00' });
 			const size = formatByteSize(0);
 			live.createSpan({ cls: 'aar-recording-size', text: size });
 		}
+
 		if (liveOptions.showMeter) {
 			// A meter rather than a picture of one: a screen reader can read
 			// the level on request, and it is not a live region, so the five
