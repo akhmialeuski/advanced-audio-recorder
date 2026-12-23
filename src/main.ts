@@ -42,6 +42,7 @@ import {
 	collectRecoverableSessions,
 	recoverSession,
 	discardSession,
+	type RecoveryResult,
 } from './recording/RecoveryService';
 import { RecoveryModal } from './ui/RecoveryModal';
 import { EncodingWorkerClient } from './audio/EncodingWorkerClient';
@@ -371,6 +372,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.surfaces.showSaves(saves);
 			},
 		);
+
 		this.releaseOnUnload(() => {
 			this.recordingManager.cleanup();
 		});
@@ -593,23 +595,92 @@ export default class AudioRecorderPlugin extends Plugin {
 	/**
 	 * Says that a recovery is mixing tracks, for as long as it runs. The mix
 	 * decodes and encodes the whole session while the recovery dialog shows
-	 * nothing, and before it existed a recovery only moved files. Sessions
-	 * that merge nothing are recovered without a word, as before.
-	 * @param sessions - The sessions about to be recovered
+	 * nothing, and before it existed a recovery only moved files. A session
+	 * that merges nothing is recovered without a word, as before.
+	 * @param session - The session about to be recovered
 	 * @returns The notice to hide once the recovery ends, or null
 	 */
-	private announceRecoveryMix(
-		sessions: readonly JournalSession[],
-	): Notice | null {
-		const mixes = sessions.some(
-			(session) => session.mergedFileBaseName !== undefined,
-		);
-		return mixes
-			? new Notice(
+	private announceRecoveryMix(session: JournalSession): Notice | null {
+		return session.mergedFileBaseName === undefined
+			? null
+			: new Notice(
 					'Recovering audio and mixing the tracks into one file. A long recording can take a few minutes.',
 					0,
-				)
-			: null;
+				);
+	}
+
+	/**
+	 * Recovers one interrupted session and says what came of it.
+	 *
+	 * recoverSession writes the journal back when it is done, and that write
+	 * can fail on a read-only or full vault: the tracks are then reported as
+	 * not recovered, which is what the next launch finds.
+	 * @param session - The session the user chose to recover
+	 */
+	private async recoverInterrupted(session: JournalSession): Promise<void> {
+		const mixing = this.announceRecoveryMix(session);
+		const { recoveredPaths, failedTracks, mergeFailed } =
+			await recoverSession(session, this.journal, this.app).catch(
+				(error: unknown): RecoveryResult => {
+					console.error(
+						`${PLUGIN_LOG_PREFIX} Failed to recover session:`,
+						session.sessionId,
+						error,
+					);
+					return {
+						recoveredPaths: [],
+						failedTracks: session.tracks.map(
+							(track) => track.fileBaseName,
+						),
+						mergeFailed: false,
+					};
+				},
+			);
+		mixing?.hide();
+
+		if (recoveredPaths.length > 0) {
+			new Notice(
+				`Recovered ${String(recoveredPaths.length)} audio file(s): ${recoveredPaths.join(', ')}`,
+			);
+		}
+
+		if (failedTracks.length > 0) {
+			new Notice(
+				`Could not recover ${String(failedTracks.length)} track(s); their temporary files were kept for the next attempt.`,
+			);
+		}
+
+		if (mergeFailed) {
+			new Notice(
+				'Could not mix the recovered tracks into one file. Each track was saved as its own file.',
+			);
+		}
+	}
+
+	/**
+	 * Discards one interrupted session and says whether its files are gone. A
+	 * session that could not be discarded names every file it still has.
+	 * @param session - The session the user chose to discard
+	 */
+	private async discardInterrupted(session: JournalSession): Promise<void> {
+		const failedPaths = await discardSession(
+			session,
+			this.journal,
+			this.app,
+		).catch((error: unknown) => {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Failed to discard session:`,
+				session.sessionId,
+				error,
+			);
+			return session.tracks.flatMap((track) => track.segmentPaths);
+		});
+
+		new Notice(
+			failedPaths.length > 0
+				? `Some temporary recording files could not be removed: ${failedPaths.join(', ')}`
+				: 'Temporary recording files were discarded.',
+		);
 	}
 
 	/**
@@ -632,89 +703,8 @@ export default class AudioRecorderPlugin extends Plugin {
 			}
 
 			new RecoveryModal(this.app, sessions, {
-				onRecover: async () => {
-					const recovered: string[] = [];
-					const failed: string[] = [];
-					let mergeFailed = false;
-					const mixing = this.announceRecoveryMix(sessions);
-					for (const session of sessions) {
-						// Per session, not per run: recoverSession writes the
-						// journal back when it is done, and that write can
-						// fail on a read-only or full vault. One session
-						// failing must not abandon the sessions after it, nor
-						// swallow the report of what was already brought back.
-						try {
-							const result = await recoverSession(
-								session,
-								this.journal,
-								this.app,
-							);
-							recovered.push(...result.recoveredPaths);
-							failed.push(...result.failedTracks);
-							mergeFailed ||= result.mergeFailed;
-						} catch (error) {
-							console.error(
-								`${PLUGIN_LOG_PREFIX} Failed to recover session:`,
-								session.sessionId,
-								error,
-							);
-							failed.push(
-								...session.tracks.map(
-									(track) => track.fileBaseName,
-								),
-							);
-						}
-					}
-					mixing?.hide();
-					if (recovered.length > 0) {
-						new Notice(
-							`Recovered ${String(recovered.length)} audio file(s): ${recovered.join(', ')}`,
-						);
-					}
-					if (failed.length > 0) {
-						new Notice(
-							`Could not recover ${String(failed.length)} track(s); their temporary files were kept for the next attempt.`,
-						);
-					}
-					if (mergeFailed) {
-						new Notice(
-							'Could not mix the recovered tracks into one file. Each track was saved as its own file.',
-						);
-					}
-				},
-				onDiscard: async () => {
-					const failedPaths: string[] = [];
-					for (const session of sessions) {
-						// Same reasoning as the recovery loop above: a
-						// journal write that fails on one session must not
-						// leave the rest of them undiscarded and unreported.
-						try {
-							failedPaths.push(
-								...(await discardSession(
-									session,
-									this.journal,
-									this.app,
-								)),
-							);
-						} catch (error) {
-							console.error(
-								`${PLUGIN_LOG_PREFIX} Failed to discard session:`,
-								session.sessionId,
-								error,
-							);
-							failedPaths.push(
-								...session.tracks.flatMap(
-									(track) => track.segmentPaths,
-								),
-							);
-						}
-					}
-					new Notice(
-						failedPaths.length > 0
-							? `Some temporary recording files could not be removed: ${failedPaths.join(', ')}`
-							: 'Temporary recording files were discarded.',
-					);
-				},
+				onRecover: (session) => this.recoverInterrupted(session),
+				onDiscard: (session) => this.discardInterrupted(session),
 			}).open();
 		} catch (error) {
 			console.error(`${PLUGIN_LOG_PREFIX} Recovery check failed:`, error);

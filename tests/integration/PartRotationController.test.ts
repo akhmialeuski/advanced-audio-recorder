@@ -25,25 +25,30 @@ import { createSession, createTarget } from '../helpers/recordingFixtures';
 
 describe('PartRotationController', () => {
 	let controller: PartRotationController;
+
 	let hooks: {
 		getTargets: jest.Mock;
 		getStatus: jest.Mock;
 		stopRecorders: jest.Mock;
 		restartRecorders: jest.Mock;
 	};
+
 	let writeQueue: {
 		drain: jest.Mock;
 		runInChain: jest.Mock;
 		flushChunkBuffer: jest.Mock;
 		flushPcmBuffer: jest.Mock;
 	};
+
 	let finalizer: {
-		finalizeSegmentsToFile: jest.Mock;
+		saveNextStream: jest.Mock;
 		assembleWavFile: jest.Mock;
 	};
+
 	let targets: RecordingTarget[];
 	let mockApp: App;
 	let mockSettings: AudioRecorderSettings;
+
 	/** addPart is the only journal call the controller makes. */
 	let journal: { addPart: jest.Mock };
 
@@ -71,6 +76,7 @@ describe('PartRotationController', () => {
 			stopRecorders: jest.fn().mockResolvedValue(undefined),
 			restartRecorders: jest.fn(),
 		};
+
 		writeQueue = {
 			drain: jest.fn().mockResolvedValue(undefined),
 			runInChain: jest.fn((_target, task: () => Promise<unknown>) =>
@@ -79,10 +85,15 @@ describe('PartRotationController', () => {
 			flushChunkBuffer: jest.fn().mockResolvedValue(undefined),
 			flushPcmBuffer: jest.fn().mockResolvedValue(undefined),
 		};
+
 		finalizer = {
-			finalizeSegmentsToFile: jest.fn().mockResolvedValue('/part.webm'),
+			saveNextStream: jest.fn(async (target: RecordingTarget) => {
+				target.unsavedStreams.shift();
+				return '/part.webm';
+			}),
 			assembleWavFile: jest.fn().mockResolvedValue(undefined),
 		};
+
 		journal = { addPart: jest.fn() };
 		mockApp = createMockApp({
 			vault: {
@@ -95,6 +106,7 @@ describe('PartRotationController', () => {
 				getActiveFile: jest.fn().mockReturnValue(null),
 			},
 		}).app;
+
 		mockSettings = { ...DEFAULT_SETTINGS };
 		buildController(
 			createSession({
@@ -312,10 +324,12 @@ describe('PartRotationController', () => {
 			hooks.restartRecorders.mockImplementation(() => {
 				order.push('restart');
 			});
-			finalizer.finalizeSegmentsToFile.mockImplementation(async () => {
-				order.push('finalize');
-				return '/part1.webm';
-			});
+			finalizer.saveNextStream.mockImplementation(
+				async (target: RecordingTarget) => {
+					target.unsavedStreams.shift();
+					order.push('finalize');
+				},
+			);
 
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
@@ -323,7 +337,7 @@ describe('PartRotationController', () => {
 			expect(order).toEqual(['flush', 'restart', 'finalize']);
 		});
 
-		it('detaches the snapshot and record the finalized part', async () => {
+		it('sets the finished stream aside for the finalizer and starts the next one empty', async () => {
 			writeQueue.flushChunkBuffer.mockImplementation(
 				async (target: RecordingTarget) => {
 					target.segmentPaths = ['seg1.tmp', 'seg2.tmp'];
@@ -331,32 +345,37 @@ describe('PartRotationController', () => {
 				},
 			);
 
+			let saved: string[] = [];
+			finalizer.saveNextStream.mockImplementation(
+				async (target: RecordingTarget) => {
+					saved = target.unsavedStreams.shift()?.segmentPaths ?? [];
+				},
+			);
+
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
 
-			expect(finalizer.finalizeSegmentsToFile).toHaveBeenCalledWith(
-				['seg1.tmp', 'seg2.tmp'],
-				expect.stringMatching(/-part1\.webm$/),
-			);
-			expect(at(targets, 0).partIndex).toBe(1);
-			expect(at(targets, 0).partPaths).toEqual(['/part.webm']);
+			expect(saved).toEqual(['seg1.tmp', 'seg2.tmp']);
 			expect(at(targets, 0).segmentPaths).toEqual([]);
 			expect(at(targets, 0).segmentIndex).toBe(0);
 		});
 
-		it('journals the length the boundary reached, not one a pause folded in', async () => {
+		it('notes the length the boundary reached, not one a pause folded in', async () => {
 			writeQueue.flushChunkBuffer.mockImplementation(
 				async (target: RecordingTarget) => {
 					target.segmentPaths = ['seg1.tmp'];
 				},
 			);
-			finalizer.finalizeSegmentsToFile.mockImplementation(async () => {
-				// Transcoding a part takes real time, and a pause landing in
-				// that window folds it into the session clock
-				advanceMinutes(3);
-				controller.markPaused();
-				return '/part1.webm';
-			});
+			let endedAtMs: number | undefined;
+			finalizer.saveNextStream.mockImplementation(
+				async (target: RecordingTarget) => {
+					// Transcoding a part takes real time, and a pause landing
+					// in that window folds it into the session clock
+					advanceMinutes(3);
+					controller.markPaused();
+					endedAtMs = target.unsavedStreams.shift()?.endedAtMs;
+				},
+			);
 
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
@@ -364,12 +383,7 @@ describe('PartRotationController', () => {
 			// The part holds the audio up to the boundary. The span after it
 			// belongs to the next part, and counting it here would offer an
 			// interrupted session more length than its files carry.
-			expect(journal.addPart).toHaveBeenCalledWith(
-				createSession().sessionId,
-				expect.any(String),
-				'/part1.webm',
-				15 * MS_PER_MINUTE,
-			);
+			expect(endedAtMs).toBe(15 * MS_PER_MINUTE);
 		});
 
 		it('does not restart when a stop arrived mid-rotation but still finalize', async () => {
@@ -391,10 +405,10 @@ describe('PartRotationController', () => {
 			await controller.waitForPendingRotation();
 
 			expect(hooks.restartRecorders).not.toHaveBeenCalled();
-			expect(finalizer.finalizeSegmentsToFile).toHaveBeenCalled();
+			expect(finalizer.saveNextStream).toHaveBeenCalled();
 		});
 
-		it('keeps buffered chunks and restart when the boundary flush fails', async () => {
+		it('sets the chunks aside with their stream when the boundary flush fails', async () => {
 			writeQueue.flushChunkBuffer.mockRejectedValue(
 				new Error('disk full'),
 			);
@@ -403,32 +417,47 @@ describe('PartRotationController', () => {
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
 
-			expect(at(targets, 0).bufferedChunks).toHaveLength(1);
+			const target = at(targets, 0);
+			expect(at(target.unsavedStreams, 0).bufferedChunks).toHaveLength(1);
+			expect(target.bufferedChunks).toEqual([]);
 			expect(hooks.restartRecorders).toHaveBeenCalled();
-			expect(finalizer.finalizeSegmentsToFile).not.toHaveBeenCalled();
+			expect(finalizer.saveNextStream).not.toHaveBeenCalled();
 		});
 
-		it('rolls back and re-attach the snapshot when finalization fails', async () => {
+		it('keeps a part that cannot be saved apart from the next stream', async () => {
 			writeQueue.flushChunkBuffer.mockImplementation(
 				async (target: RecordingTarget) => {
 					target.segmentPaths = ['seg1.tmp'];
 				},
 			);
-			finalizer.finalizeSegmentsToFile.mockRejectedValue(
+			finalizer.saveNextStream.mockRejectedValue(
 				new Error('encode failed'),
 			);
 
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
 
-			expect(at(targets, 0).partIndex).toBe(0);
-			// Snapshot segments are re-attached in front of newer data
-			expect(at(targets, 0).segmentPaths).toEqual(['seg1.tmp']);
+			const target = at(targets, 0);
+			expect(at(target.unsavedStreams, 0).segmentPaths).toEqual([
+				'seg1.tmp',
+			]);
+			expect(target.segmentPaths).toEqual([]);
 			expect(
 				noticeMessages().some((message) =>
 					message.includes('Failed to save recording part'),
 				),
 			).toBe(true);
+		});
+
+		it('still ends the stream when the recorders fail to stop', async () => {
+			hooks.stopRecorders.mockRejectedValue(new Error('boom'));
+			at(targets, 0).segmentPaths = ['seg1.tmp'];
+
+			controller.maybeRotate();
+			await controller.waitForPendingRotation();
+
+			expect(finalizer.saveNextStream).toHaveBeenCalledTimes(1);
+			expect(at(targets, 0).segmentPaths).toEqual([]);
 		});
 
 		it('contains an unexpected rotation rejection', async () => {
