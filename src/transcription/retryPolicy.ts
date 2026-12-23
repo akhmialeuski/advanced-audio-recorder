@@ -5,7 +5,8 @@
  *
  * Only a failure the classifier calls retryable is sent again. A timeout or a
  * dropped connection never is: `requestUrl` cannot stop a request, so it may
- * still be running and billed.
+ * still be running and billed. A gateway that reports the timeout says the
+ * same about the server behind it.
  *
  * One layer retries. The clients below renegotiate fields an endpoint refuses,
  * which is another status, and nothing above sends a failed call again.
@@ -26,6 +27,13 @@ import {
 } from '../utils/cancellation';
 import { delay } from '../utils/TimeUtils';
 import { HttpError } from './httpClient';
+
+/**
+ * A gateway gave up waiting for the server behind it: 504, and Cloudflare's
+ * 524. The classifier still calls both temporary, because a status read, which
+ * is billed nothing, is safe to send again.
+ */
+const GATEWAY_TIMEOUTS: ReadonlySet<number> = new Set([504, 524]);
 
 /** Follows a request through its pauses, so a waiting run does not look stuck. */
 export interface RetryObserver {
@@ -99,6 +107,7 @@ export async function sendWithRetries<T>(
 			if (waitMs === null) {
 				throw error;
 			}
+
 			// The refusal is only ever shown as a passing progress line,
 			// and the error a run ends with is the last attempt's. Written
 			// here so the cause that started the retries is on record even
@@ -109,6 +118,7 @@ export async function sendWithRetries<T>(
 					`${String(attempt)}; sending it again in ${inSeconds(waitMs)}.`,
 				error,
 			);
+
 			observer?.onWait(waitMs);
 			await delay(waitMs, token.signal);
 			// A token with no signal is only noticed here.
@@ -130,13 +140,19 @@ function grantedWaitMs(
 	attempt: number,
 	budget: RetryBudget,
 ): number | null {
-	if (!(error instanceof HttpError) || !error.retryable) {
+	if (
+		!(error instanceof HttpError) ||
+		!error.retryable ||
+		GATEWAY_TIMEOUTS.has(error.status)
+	) {
 		return null;
 	}
+
 	const waitMs = retryWaitMs(error, attempt);
 	if (waitMs !== null && budget.claim(waitMs)) {
 		return waitMs;
 	}
+
 	budget.close();
 	return null;
 }
