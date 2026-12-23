@@ -69,8 +69,14 @@ function answer(format: Format, body: object): Promise<Outcome<LlmCompletion>> {
 	);
 }
 
-const { ContextWindow, Interrupted, OutputLimit, Refused, SchemaUnmet } =
-	AnswerEnding;
+const {
+	ContextWindow,
+	Interrupted,
+	OutputLimit,
+	Refused,
+	RequestLimit,
+	SchemaUnmet,
+} = AnswerEnding;
 
 describe('an answer that did not end on its own', () => {
 	it.each([
@@ -98,7 +104,7 @@ describe('an answer that did not end on its own', () => {
 			ending: SchemaUnmet,
 		},
 		{ format: 'gemini', reason: 'MAX_TOKENS', ending: OutputLimit },
-		{ format: 'gemini', reason: 'CONTINUATION', ending: OutputLimit },
+		{ format: 'gemini', reason: 'CONTINUATION', ending: RequestLimit },
 		{ format: 'gemini', reason: 'SAFETY', ending: Refused },
 		{ format: 'gemini', reason: 'LANGUAGE', ending: Refused },
 		{ format: 'gemini', reason: 'OTHER', ending: Interrupted },
@@ -194,6 +200,13 @@ describe('an answer that did not end on its own', () => {
 			message: /context window.*Use a shorter recording/,
 		},
 		{
+			name: 'the limit of one request without advising a higher one',
+			format: 'gemini',
+			body: { candidates: [{ finishReason: 'CONTINUATION' }] },
+			message:
+				/^(?!.*Max output tokens).*in one request.*Use a shorter recording/,
+		},
+		{
 			name: 'an interruption with the advice to try again',
 			format: 'openAi',
 			body: { choices: [{ finish_reason: 'aborted' }] },
@@ -211,4 +224,19 @@ describe('an answer that did not end on its own', () => {
 			}),
 		});
 	});
+
+	it.each([
+		{ ending: OutputLimit, billed: true },
+		{ ending: ContextWindow, billed: true },
+		{ ending: RequestLimit, billed: true },
+		{ ending: Refused, billed: false },
+		{ ending: Interrupted, billed: false },
+	])(
+		'counts as billed: $billed when it ended as $ending without usage',
+		({ ending, billed }) => {
+			expect(new LlmIncompleteAnswerError('', {}, ending).billed).toBe(
+				billed,
+			);
+		},
+	);
 });
