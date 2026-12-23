@@ -23,7 +23,8 @@ interface Sut {
 	live: () => AudioRecorderSettings;
 	loadData: jest.Mock;
 	saveData: jest.Mock;
-	readBackup: jest.Mock;
+	/** Reads a file of the plugin folder as text; the backup by default. */
+	readText: jest.Mock;
 	writeBackup: jest.Mock;
 	/** Files removed from the plugin folder. */
 	remove: jest.Mock;
@@ -50,7 +51,7 @@ function createSut(options: {
 		loadData.mockResolvedValueOnce(answer);
 	}
 
-	const readBackup = jest.fn(() =>
+	const readText = jest.fn(() =>
 		options.backup === undefined
 			? Promise.reject(new Error('EBUSY'))
 			: Promise.resolve(options.backup),
@@ -60,7 +61,7 @@ function createSut(options: {
 
 	app.vault.adapter.exists = (path: string): Promise<boolean> =>
 		Promise.resolve((options.existing ?? []).includes(path));
-	app.vault.adapter.read = readBackup;
+	app.vault.adapter.read = readText;
 	app.vault.adapter.write = writeBackup;
 	app.vault.adapter.remove = remove;
 
@@ -84,7 +85,7 @@ function createSut(options: {
 		live: () => settings as AudioRecorderSettings,
 		loadData,
 		saveData,
-		readBackup,
+		readText,
 		writeBackup,
 		remove,
 		load: async (): Promise<void> => {
@@ -178,7 +179,13 @@ describe('SettingsFile', () => {
 				backup: '{"filePrefix":"kept"}',
 			});
 
-			// A full disk, the way Obsidian reports one: not at all.
+			// A full disk, the way Obsidian reports one: not at all. The file
+			// is there afterwards, cut off.
+			sut.readText.mockImplementation((path: string) =>
+				Promise.resolve(
+					path === DATA_PATH ? '{"fileP' : '{"filePrefix":"kept"}',
+				),
+			);
 			sut.saveData.mockImplementation(() => {
 				existing.push(DATA_PATH);
 				sut.loadData.mockResolvedValue(undefined);
