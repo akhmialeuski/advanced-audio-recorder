@@ -14,7 +14,7 @@
  */
 
 import path from 'node:path';
-import { untypedEslint } from './untyped-eslint.mjs';
+import { rulesEslint } from './rules-eslint.mjs';
 
 /** The rules, each with the ceiling the suite currently sits at or under. */
 const CEILINGS = [
@@ -44,7 +44,7 @@ const CEILINGS = [
 	},
 ];
 
-const eslint = untypedEslint(
+const eslint = rulesEslint(
 	['no-restricted-syntax', 'jest/prefer-called-with'],
 	{
 		'jest/prefer-called-with': 'error',
@@ -77,9 +77,11 @@ for (const ceiling of CEILINGS) {
 		.sort((a, b) => b.count - a.count);
 	const total = worst.reduce((sum, { count }) => sum + count, 0);
 	const status = total <= ceiling.limit ? 'ok  ' : 'OVER';
+
 	console.log(
 		`${status} ${String(total).padStart(4)} / ${String(ceiling.limit).padEnd(4)} ${ceiling.name}`,
 	);
+
 	if (total > ceiling.limit) {
 		problems.push(
 			`${ceiling.name}: ${String(total)} > ${String(ceiling.limit)} - ${ceiling.fix}\n` +

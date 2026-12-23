@@ -189,16 +189,6 @@ export default tseslint.config(
         },
     },
     {
-        // Ban banner/divider comments in plugin source. Scoped to src/ so the
-        // pre-existing banner comments in some test files do not have to be
-        // cleaned up in the same change; production code stays free of them.
-        files: ['src/**/*.ts'],
-        plugins: { local: localRules },
-        rules: {
-            'local/no-dashes-in-comments': 'error',
-        },
-    },
-    {
         // The size limits of src/, the only place these numbers are set. Code
         // lines only, so JSDoc never pushes a function or a file over. Debt
         // that predates the gate is recorded in .config/eslint-suppressions.json and
@@ -245,12 +235,13 @@ export default tseslint.config(
     },
     {
         // Non-ASCII typography is banned everywhere (source and tests),
-        // in comments and user-facing strings alike, and so is what makes
-        // git show a file as binary.
+        // in comments and user-facing strings alike, and so are banner
+        // comments and what makes git show a file as binary.
         files: ['src/**/*.ts', 'tests/**/*.ts'],
         plugins: { local: localRules },
         rules: {
             'local/no-non-ascii-typography': 'error',
+            'local/no-dashes-in-comments': 'error',
             'local/no-control-characters': 'error',
             'local/no-stranded-doc-comment': 'error',
         },
@@ -364,6 +355,7 @@ export default tseslint.config(
             // a stub answering what the real one never would compiles.
             // jest.mocked() keeps the type and refuses such an answer.
             'jest/prefer-jest-mocked': 'error',
+            'local/no-untyped-require-mock': 'error',
             // Guards the parametrisation pass: a run of tests that differ
             // only by their inputs belongs in a table.
             'jest/prefer-each': 'warn',

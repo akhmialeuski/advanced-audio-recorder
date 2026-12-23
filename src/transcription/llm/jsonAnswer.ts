@@ -18,8 +18,12 @@ const BRACKETS = {
 /** Which kind of JSON value an answer should hold. */
 export type JsonAnswerKind = keyof typeof BRACKETS;
 
-/** A code fence a model wrapped its answer in, and what it holds. */
-const FENCE = /```(?:json)?\s*([\s\S]*?)```/;
+/**
+ * A code fence a model wrapped its answer in, and what it holds. Only one on
+ * lines of its own counts: a JSON string holds no raw line break, so such a
+ * fence never sits inside a value.
+ */
+const FENCE = /^[ \t]*```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```[ \t]*$/m;
 
 /**
  * A text cut from its first opening bracket of a kind to its last closing one.
@@ -55,18 +59,17 @@ export function parseJsonAnswer(
 	output: string,
 	kind: JsonAnswerKind,
 ): Record<string, unknown> | unknown[] | undefined {
-	// The whole answer goes first. A fence may sit inside a string value - a
-	// summary holding a code block - and what it holds can be JSON of its own,
-	// which would then pass for the answer. The fence is for an answer whose
-	// text around the JSON has brackets too.
+	// The fence is for an answer whose text around the JSON has brackets too.
 	const fenced = FENCE.exec(output)?.[1];
 	const candidates = fenced === undefined ? [output] : [output, fenced];
+
 	for (const candidate of candidates) {
 		const parsed = parsedJson(bracketed(candidate, kind));
 		if (kind === 'array' ? Array.isArray(parsed) : isRecord(parsed)) {
 			return parsed as Record<string, unknown> | unknown[];
 		}
 	}
+
 	return undefined;
 }
 

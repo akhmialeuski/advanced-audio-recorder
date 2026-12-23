@@ -1684,11 +1684,13 @@ describe('EnhancedPlayerRegistrar forgetting a finished playback', () => {
 		jest.spyOn(AudioPlayerRegistry.prototype, 'seek').mockReturnValue(
 			false,
 		);
+
 		const first = detachedStubOfPath('rec.mp4');
 		const second = detachedStubOfPath('rec.mp4');
 		detachedStartMock
 			.mockReturnValueOnce(partial<DetachedPlayback>(first))
 			.mockReturnValueOnce(partial<DetachedPlayback>(second));
+
 		setup(true);
 		const click = at(
 			jest
@@ -1696,9 +1698,11 @@ describe('EnhancedPlayerRegistrar forgetting a finished playback', () => {
 				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
+
 		const anchor = document.createElement('a');
 		anchor.className = 'internal-link';
 		anchor.setAttribute('data-href', 'rec.mp4#t=30');
+
 		const event = new MouseEvent('click', { bubbles: true });
 		Object.defineProperty(event, 'target', { value: anchor });
 

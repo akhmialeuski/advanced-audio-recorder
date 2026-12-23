@@ -391,12 +391,14 @@ describe('ContextMenu', () => {
 					},
 				},
 			).register();
+
 			const menu = new Menu();
 			menuHandler(mockWorkspace, 'file-menu')(
 				menu,
 				folder(),
 				'file-explorer-context-menu',
 			);
+
 			return { menu, queueFolder };
 		}
 
@@ -502,6 +504,7 @@ describe('ContextMenu', () => {
 				// recording's own chapters
 				expect.anything(),
 			);
+
 			// Every dialog takes an accessor rather than a snapshot, so it reads
 			// the settings that are current when it opens.
 			const getSettings = at(jest.mocked(SplitModal).mock.calls, 0)[2];
@@ -749,6 +752,7 @@ describe('ContextMenu', () => {
 
 		it('reports a deletion failure from the editor menu', async () => {
 			const menu = new Menu();
+
 			jest.mocked(mockEditor.getLine).mockReturnValue('[[audio.mp3]]');
 			jest.mocked(mockEditor.getCursor).mockReturnValue({
 				line: 0,
@@ -760,6 +764,7 @@ describe('ContextMenu', () => {
 			jest.mocked(mockFileManager.trashFile).mockRejectedValue(
 				new Error('Delete failed'),
 			);
+
 			const consoleSpy = jest
 				.spyOn(console, 'error')
 				.mockImplementation();
@@ -851,6 +856,7 @@ describe('ContextMenu', () => {
 				audio,
 			);
 			transcriptMenu.register();
+
 			const editor = partial<Editor>({
 				somethingSelected: () => toLine > 0 || from !== to,
 				getCursor: (which?: string) =>
@@ -859,11 +865,13 @@ describe('ContextMenu', () => {
 						: { line: 0, ch: from },
 				getLine: () => line,
 			});
+
 			menuHandler(mockWorkspace, 'editor-menu')(
 				menu,
 				editor,
 				createMarkdownView({ file: createFile('Notes/meeting.md') }),
 			);
+
 			return menu;
 		}
 
@@ -1223,6 +1231,7 @@ describe('ContextMenu', () => {
 				'![[other.mp3]]',
 				'audio.mp3',
 			);
+
 			const files: Record<string, TFile> = {
 				'audio.mp3': createFile('Recordings/audio.mp3'),
 				'other.mp3': createFile('Recordings/other.mp3'),
@@ -1270,6 +1279,7 @@ describe('ContextMenu', () => {
 			linkMenu = menuHandler(mockWorkspace, 'file-menu');
 			editorMenu = menuHandler(mockWorkspace, 'editor-menu');
 			rightClick = playerMenuHandler();
+
 			recording = makeAudioFile();
 			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
 				recording,
@@ -1314,9 +1324,11 @@ describe('ContextMenu', () => {
 			});
 			// Obsidian puts the cursor where the right-click landed.
 			live.editor.setCursor({ line: 0, ch: 2 });
+
 			rightClick(
 				partial<MouseEvent>({ target: at(live.linkTokens(), 0) }),
 			);
+
 			const menu = new Menu();
 			const raiseEditorMenu = (): void => {
 				editorMenu(
@@ -1325,6 +1337,7 @@ describe('ContextMenu', () => {
 					createMarkdownView({ file: note }),
 				);
 			};
+
 			if (order === 'editor first') {
 				raiseEditorMenu();
 			}
@@ -1332,6 +1345,7 @@ describe('ContextMenu', () => {
 			if (order === 'link first') {
 				raiseEditorMenu();
 			}
+
 			return { menu, live };
 		}
 
@@ -1410,11 +1424,6 @@ describe('ContextMenu', () => {
 	});
 
 	describe('ContextMenu over an enhanced player', () => {
-		/** The contextmenu handler the menu installed on every window. */
-		function playerMenu(): (event: MouseEvent) => void {
-			return playerMenuHandler();
-		}
-
 		/**
 		 * A right-click on an embed carrying the given player actions.
 		 * @param actions - What the player published on its container
@@ -1468,6 +1477,7 @@ describe('ContextMenu', () => {
 					Promise.resolve(update([])),
 			);
 			onMarkersChanged = jest.fn();
+
 			menuWith(
 				{ playerEnableMarkers: true },
 				{
@@ -1479,6 +1489,7 @@ describe('ContextMenu', () => {
 					onMarkersChanged,
 				},
 			).register();
+
 			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
 				makeAudioFile(),
 			);
@@ -1499,7 +1510,7 @@ describe('ContextMenu', () => {
 		it('offers the position-aware actions of an editable player', () => {
 			// "Add marker here" has to mean where the user right-clicked, which
 			// is the whole reason these live on the player rather than the file.
-			playerMenu()(rightClickOnPlayer({}));
+			playerMenuHandler()(rightClickOnPlayer({}));
 
 			expect(menuTitles()).toEqual(
 				expect.arrayContaining([
@@ -1516,7 +1527,7 @@ describe('ContextMenu', () => {
 		])(
 			'$title drops one at the clicked position',
 			async ({ title, kind }) => {
-				playerMenu()(rightClickOnPlayer({}));
+				playerMenuHandler()(rightClickOnPlayer({}));
 
 				await clickPlayerItem(title);
 
@@ -1546,7 +1557,7 @@ describe('ContextMenu', () => {
 				value: { writeText },
 				configurable: true,
 			});
-			playerMenu()(event);
+			playerMenuHandler()(event);
 			await clickPlayerItem('Copy timestamp link here');
 			return writeText;
 		}
@@ -1593,7 +1604,7 @@ describe('ContextMenu', () => {
 
 		it('keeps the plain delete out of a player menu in a note, past file-menu', () => {
 			showActiveNote('Meetings/standup.md');
-			playerMenu()(rightClickOnPlayer({}));
+			playerMenuHandler()(rightClickOnPlayer({}));
 			const [, menu, file, source] = defined(
 				jest
 					.mocked(mockWorkspace.trigger)
@@ -1619,11 +1630,13 @@ describe('ContextMenu', () => {
 			transclusion.appendChild(
 				(event.target as HTMLElement).parentElement as HTMLElement,
 			);
+
 			const recording = makeAudioFile();
 			const meeting = Object.assign(Object.create(TFile.prototype), {
 				path: 'Meetings/Meeting.md',
 				extension: 'md',
 			}) as TFile;
+
 			jest.mocked(
 				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string) =>
@@ -1654,6 +1667,7 @@ describe('ContextMenu', () => {
 			gone.appendChild(
 				(event.target as HTMLElement).parentElement as HTMLElement,
 			);
+
 			const recording = makeAudioFile();
 			jest.mocked(
 				mockMetadataCache.getFirstLinkpathDest,
@@ -1682,16 +1696,19 @@ describe('ContextMenu', () => {
 			inner.appendChild(
 				(event.target as HTMLElement).parentElement as HTMLElement,
 			);
+
 			const outer = document.createElement('div');
 			outer.className = 'internal-embed markdown-embed';
 			outer.setAttribute('src', 'B');
 			outer.appendChild(inner);
+
 			const note = (path: string): TFile =>
 				Object.assign(Object.create(TFile.prototype), {
 					path,
 					extension: 'md',
 				}) as TFile;
 			const recording = makeAudioFile();
+
 			jest.mocked(
 				mockMetadataCache.getFirstLinkpathDest,
 			).mockImplementation((path: string, from: string) => {
@@ -1720,7 +1737,7 @@ describe('ContextMenu', () => {
 			);
 			showNoteIn(containerEl, null);
 
-			playerMenu()(event);
+			playerMenuHandler()(event);
 
 			expect(mockMetadataCache.getFirstLinkpathDest).toHaveBeenCalledWith(
 				'audio.mp3',
@@ -1731,7 +1748,7 @@ describe('ContextMenu', () => {
 
 		it('offers no marker actions in a read-only note', () => {
 			// Reading view has no way to undo an accidental marker.
-			playerMenu()(rightClickOnPlayer({ markersEnabled: false }));
+			playerMenuHandler()(rightClickOnPlayer({ markersEnabled: false }));
 
 			expect(menuTitles()).not.toContain('Add marker here');
 			expect(menuTitles()).toContain('Copy timestamp link here');
@@ -1740,7 +1757,9 @@ describe('ContextMenu', () => {
 		it('offers no position-aware action when the click was off the seek area', () => {
 			// Without a position "here" means nothing, and adding a marker at an
 			// arbitrary time would be worse than offering nothing.
-			playerMenu()(rightClickOnPlayer({ timeAtClientX: () => null }));
+			playerMenuHandler()(
+				rightClickOnPlayer({ timeAtClientX: () => null }),
+			);
 
 			expect(menuTitles()).not.toContain('Add marker here');
 			expect(menuTitles()).not.toContain('Copy timestamp link here');
@@ -1753,7 +1772,7 @@ describe('ContextMenu', () => {
 			const target = document.createElement('span');
 			embed.appendChild(target);
 
-			playerMenu()(
+			playerMenuHandler()(
 				partial<MouseEvent>({
 					target,
 					clientX: 120,

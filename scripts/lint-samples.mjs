@@ -9,11 +9,25 @@
  * Usage: node scripts/lint-samples.mjs < samples.json
  */
 
+import { existsSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
-import { untypedEslint } from './untyped-eslint.mjs';
+import { rulesEslint } from './rules-eslint.mjs';
 
 const samples = JSON.parse(await text(process.stdin));
-const eslint = untypedEslint(samples.map(({ rule }) => rule));
+const eslint = rulesEslint(
+	samples.map(({ rule }) => rule),
+	{},
+	{
+		// The rules on a member of an Obsidian class ask for its type. A sample
+		// that stands where there is no file belongs to no project of its own.
+		projectService: {
+			allowDefaultProject: [
+				...new Set(samples.map(({ file }) => file)),
+			].filter((file) => !existsSync(file)),
+		},
+	},
+);
+
 const counts = [];
 for (const { rule, file, code } of samples) {
 	const [result] = await eslint.lintText(code, { filePath: file });

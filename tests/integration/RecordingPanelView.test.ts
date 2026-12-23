@@ -1308,12 +1308,14 @@ describe('when the panel redraws', () => {
 			b: recording('b.m4a'),
 			renamed: recording('b2.m4a'),
 		};
+
 		const { view, app } = await createSut({
 			active: note('Meeting.md'),
 			cache: embedding('a.m4a', 'b.m4a'),
 			vaultFiles: [files.a, files.b],
 		});
 		await pick(view, 'b.m4a');
+
 		const metadata = asMockApp(app).metadataCache;
 		const resolvable = new Map([
 			['a.m4a', files.a],
@@ -1322,6 +1324,7 @@ describe('when the panel redraws', () => {
 		metadata.getFirstLinkpathDest.mockImplementation(
 			(link: string) => resolvable.get(link) ?? null,
 		);
+
 		// The rename is seen first, while the note still links the old name.
 		app.vault.trigger('rename', files.renamed, 'b.m4a');
 		await drainPromises();
