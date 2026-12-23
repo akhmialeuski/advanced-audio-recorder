@@ -316,12 +316,14 @@ export class RecordingFinalizer {
 		const fileName = `${renderRecordingFileName(session, {
 			source: MERGED_FILE_SOURCE_NAME,
 		})}.${targetFormat}`;
+
 		if (session.isWavPcm && targetFormat === FORMAT_WAV) {
 			const streamed = await this.tryStreamMixToWav(targets, fileName);
 			if (streamed !== null) {
 				return streamed;
 			}
 		}
+
 		const mergedAudio = await mergeAudioTracks(
 			targets,
 			targetFormat,
@@ -334,6 +336,7 @@ export class RecordingFinalizer {
 			},
 			mergePlacement(session.trackMix, session.alignTrackLevels),
 		);
+
 		this.reportProgress(60, 'Writing file...');
 		return saveAudioFile(mergedAudio, fileName, this.app, this.settings);
 	}

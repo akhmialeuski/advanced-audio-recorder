@@ -466,6 +466,7 @@ describe('a second pass that is adopted', () => {
 
 	it('pins the second pass to the language the first pass detected', async () => {
 		mockGenerateContext.mockResolvedValue(usableContext());
+
 		const transcribePass = jest.fn<Promise<void>, [PassPlan]>(
 			async ({ results }) => {
 				results.push({
@@ -476,6 +477,7 @@ describe('a second pass that is adopted', () => {
 				});
 			},
 		);
+
 		const { runner } = createSut({}, transcribePass);
 
 		await runner.run();

@@ -682,6 +682,7 @@ export async function* mixPcmTracksToWav(
 	const report = reportPass(1);
 
 	let frameOffset = 0;
+
 	while (frameOffset < totalFrames) {
 		const frames = Math.min(windowFrames, totalFrames - frameOffset);
 		accumulator.fill(0, 0, frames * outChannels);
@@ -705,6 +706,7 @@ export async function* mixPcmTracksToWav(
 		frameOffset += frames;
 		report(frameOffset);
 	}
+
 	console.debug(
 		`${PLUGIN_LOG_PREFIX} Mixed ${String(tracks.length)} tracks at ${String(sampleRate)} Hz, output scaled by ${scale.toFixed(3)}.`,
 	);
