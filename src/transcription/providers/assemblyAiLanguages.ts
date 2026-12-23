@@ -96,6 +96,7 @@ export function assemblyAiLanguageFields(
 					},
 				};
 	}
+
 	return language
 		? { language_code: assemblyAiCode(language) }
 		: { language_detection: true };

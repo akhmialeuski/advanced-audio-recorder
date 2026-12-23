@@ -84,6 +84,10 @@ import { errorMessage } from '../errors';
 /** File-name part standing in for a device on a system-audio track. */
 const SYSTEM_AUDIO_SOURCE_NAME = 'SystemAudio';
 
+/** What a start answers when the plugin was unloaded under it. */
+const UNLOADED_DURING_START =
+	'The plugin was turned off before the recording started.';
+
 /**
  * Manages the audio recording lifecycle.
  */
@@ -99,6 +103,8 @@ export class RecordingManager {
 	private streams: MediaStream[] = [];
 	private trackOrder: TrackAudioSource[] = [];
 	private status: RecordingStatus = RecordingStatus.Idle;
+	/** True once the plugin is unloaded, after which no session may start. */
+	private unloaded = false;
 	private onStatusChange: (status: RecordingStatus) => void;
 	private debugLogger: DebugLogger;
 	private recordingStartTime: number = 0;
@@ -346,7 +352,10 @@ export class RecordingManager {
 			new Notice(busy);
 			return busy;
 		}
+
 		try {
+			this.refuseAfterUnload();
+
 			// The streams come first so the layout the encoder is asked about
 			// is the one the tracks were captured with, not one a settings
 			// edit made while permission was pending could describe.
@@ -356,6 +365,8 @@ export class RecordingManager {
 			);
 			this.streams = streams;
 			this.trackOrder = trackOrder;
+			this.refuseAfterUnload();
+
 			const encoding = recordingEncodingFor(this.settings, trackOrder);
 
 			// Resolve the format this session actually records in: the
@@ -469,6 +480,7 @@ export class RecordingManager {
 			this.startLevelMonitor();
 
 			await this.buildCaptureTracks();
+			this.refuseAfterUnload();
 
 			// Every session is journaled. What differs per platform is what
 			// the journal points at: raw mid-stream segments to concatenate
@@ -526,6 +538,19 @@ export class RecordingManager {
 		} catch (error) {
 			this.releasePartialSession();
 			return this.handleStartRecordingError(error);
+		}
+	}
+
+	/**
+	 * Ends a start that finds the plugin unloaded, for the failure path to give
+	 * back what it acquired. The unload releases only what the session held at
+	 * that moment, and a microphone prompt can stay open for as long as the
+	 * user leaves it.
+	 * @throws When the plugin was unloaded
+	 */
+	private refuseAfterUnload(): void {
+		if (this.unloaded) {
+			throw new Error(UNLOADED_DURING_START);
 		}
 	}
 
@@ -862,6 +887,11 @@ export class RecordingManager {
 	 * @returns The sentence the user was shown, for a caller to answer with
 	 */
 	private handleStartRecordingError(error: unknown): string {
+		if (this.unloaded) {
+			// Whatever ended the start, nobody asked for this recorder any more
+			return UNLOADED_DURING_START;
+		}
+
 		const message = describeRecordingError(error);
 		new Notice(message);
 		console.error(`${PLUGIN_LOG_PREFIX} Error in startRecording:`, error);
@@ -1083,6 +1113,8 @@ export class RecordingManager {
 	 * may be lost; everything flushed to disk stays recoverable.
 	 */
 	cleanup(): void {
+		// First, for a start still waiting on the microphone to end by
+		this.unloaded = true;
 		// Prevent an in-flight part rotation from recreating recorders
 		// on the released streams after unload
 		this.rotation.requestStop();
@@ -1092,6 +1124,7 @@ export class RecordingManager {
 		this.session = IDLE_CAPTURE_SESSION;
 		this.stopRecordersNow('on unload');
 		void this.flushRemainingBuffers();
+
 		this.releaseSessionResources();
 		this.saves.abandon();
 	}

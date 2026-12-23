@@ -691,8 +691,10 @@ describe('AudioRecorderSettingTab', () => {
 			// check has to reach it without looking it up there.
 			const page = createDiv();
 			page.appendChild(row);
+
 			const desc = el(row, SETTING.description);
 			jest.useFakeTimers();
+
 			try {
 				void tab.setControlValue(
 					'profile.chapterPrompt.body#a',
@@ -1524,6 +1526,7 @@ describe('AudioRecorderSettingTab', () => {
 			jest.useFakeTimers();
 			const testPromise = runTestOn(target, container);
 			await jest.advanceTimersByTimeAsync(0);
+
 			recorder.ondataavailable?.({ data: new Blob(['audio-data']) });
 			await jest.advanceTimersByTimeAsync(5000);
 			await testPromise;
@@ -2196,6 +2199,7 @@ describe('AudioRecorderSettingTab', () => {
 
 				it('moves the text of settings that arrived while the question was open', async () => {
 					await pickOverTyped('');
+
 					const arrived = {
 						...mockSettings,
 						profiles: mockSettings.profiles.map((stored) => ({
@@ -2206,6 +2210,7 @@ describe('AudioRecorderSettingTab', () => {
 									: stored.body,
 						})),
 					};
+
 					tab.plugin.settings = arrived;
 
 					await answer('Move text');
@@ -4137,6 +4142,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 	} {
 		const settings = { ...defaultSettings(), ...fields };
 		const saveSettings = jest.fn().mockResolvedValue(undefined);
+
 		const tab = new AudioRecorderSettingTab(
 			new App(),
 			partial<AudioRecorderPluginInterface>({

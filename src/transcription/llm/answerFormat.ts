@@ -141,6 +141,7 @@ function closedItems(schema: AnswerSchema): AnswerSchema {
 					: items,
 		};
 	}
+
 	if (schema.type === 'object') {
 		return {
 			type: 'object',
@@ -152,6 +153,7 @@ function closedItems(schema: AnswerSchema): AnswerSchema {
 			),
 		};
 	}
+
 	return schema;
 }
 

@@ -99,10 +99,12 @@ async function createSut(
 	const files = new Map(
 		(options.vaultFiles ?? []).map((file) => [file.path, file]),
 	);
+
 	mockApp.metadataCache.getFirstLinkpathDest.mockImplementation(
 		(link: string) => files.get(link) ?? null,
 	);
 	const listeners: Array<(path: string) => void> = [];
+
 	const getTranscript = options.sidecarFails
 		? jest.fn().mockRejectedValue(new Error('unreadable'))
 		: jest
@@ -110,11 +112,13 @@ async function createSut(
 				.mockResolvedValue(
 					options.transcript ?? emptyTranscriptSection(),
 				);
+
 	const settings: Record<string, unknown> = {
 		profiles: options.profiles ?? [],
 		transcriptionEnabled: true,
 	};
 	const toggleRecording = jest.fn().mockResolvedValue(undefined);
+
 	const services = partial<ActionServices>({
 		app,
 		getSettings: () => settings,
@@ -130,9 +134,11 @@ async function createSut(
 			},
 		},
 	});
+
 	// Registered as the plugin registers the file actions, with the ones the
 	// test chose, so the panel offers what their own gates allow.
 	const registry = new ActionRegistry(mockPluginHost(app), jest.fn());
+
 	const host: RecordingPanelHost = {
 		displayName: 'Advanced Audio Recorder',
 		services,
@@ -154,9 +160,11 @@ async function createSut(
 		openSettings: jest.fn(),
 		openTranscriptionQueue: jest.fn(),
 	};
+
 	const view = new RecordingPanelView(leafOver(app), host);
 	await view.onOpen();
 	await drainPromises();
+
 	return {
 		view,
 		app,
