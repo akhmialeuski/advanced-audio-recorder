@@ -422,6 +422,7 @@ export class SpeakerRenameModal extends PluginModal {
 	private async createProfile(): Promise<void> {
 		const name = this.newProfileInput?.value.trim() ?? '';
 		const settings = this.options.getSettings();
+
 		// The same rule the settings catalogue applies: a profile is a page
 		// addressed by its name, so a roster created here may no more repeat a
 		// name than one created there.
@@ -439,9 +440,11 @@ export class SpeakerRenameModal extends PluginModal {
 			}
 			return;
 		}
+
 		const created = createProfile(ProfileKindId.Participants, name);
 		settings.profiles = addProfile(settings.profiles, created);
 		await this.options.saveSettingsInBackground();
+
 		this.selectedProfileId = created.id;
 		this.profileDropdown?.addOption(created.id, created.name);
 		this.profileDropdown?.setValue(created.id);
@@ -449,6 +452,7 @@ export class SpeakerRenameModal extends PluginModal {
 		if (this.newProfileInput) {
 			this.newProfileInput.value = '';
 		}
+
 		new Notice(`Profile "${created.name}" created.`);
 	}
 

@@ -198,6 +198,9 @@ function checkedTemplate(
 		: null;
 }
 
+/** Text typed into a field: the field's name, and how to write it again. */
+export type TextEdit = readonly [field: string, write: () => void];
+
 /**
  * Settings tab for the Audio Recorder plugin.
  */
@@ -250,9 +253,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
-	 * Text typed and not on disk yet, by field: how to write it into the live
-	 * settings again. Settings that arrive from outside replace the object the
-	 * text was typed into, and with it the text.
+	 * Text typed and not on disk yet, by field. Settings that arrive from
+	 * outside replace the object the text was typed into, and with it the text.
+	 * A save that failed leaves it here.
 	 */
 	private readonly unsavedText = new Map<string, () => void>();
 
@@ -623,17 +626,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (option) {
 			return this.writePresetOption(key, option, value);
 		}
+
 		const field = this.profileTextFieldFor(key);
 		if (field) {
 			this.writeProfileText(key, field, String(value));
 			return;
 		}
+
 		const source = this.profileFieldFor(key, this.profileNotes);
 		if (source) {
 			return source.profile
 				? this.bindProfileNote(source.profile, String(value))
 				: this.commit();
 		}
+
 		const choice = this.profileFieldFor(key, this.profileChoices);
 		if (choice) {
 			const chosen = profileTextChoiceOf(value);
@@ -657,6 +663,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				this.update();
 			});
 		}
+
 		const selection = this.profileSelectionFor(key);
 		if (selection) {
 			const settings = this.plugin.settings;
@@ -674,6 +681,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// so the tree is read again rather than re-evaluated in place.
 			return this.commit();
 		}
+
 		const picker = this.profileSelections.get(key);
 		if (picker) {
 			// The dropdown picks among the kind's profiles, so it writes the
@@ -681,6 +689,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			setSelectedProfileId(this.plugin.settings, picker, String(value));
 			return this.commit();
 		}
+
 		const track = parseTrackControlKey(key);
 		if (track) {
 			this.writeTrackSource(track.track, track.field, value);
@@ -693,12 +702,14 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				? this.commit()
 				: this.plugin.saveSettingsInBackground();
 		}
+
 		const effect = CONTROL_WRITE_EFFECTS[key];
 		const settings = this.plugin.settings as unknown as Record<
 			string,
 			unknown
 		>;
 		const stored = controlValue.write(key, value, settings[key]);
+
 		// A field an engine owns is written by that engine rather than into the
 		// settings object behind its back, so a row on an engine's page and an
 		// edit from a dialog go through the same writer and the same rules -
@@ -709,16 +720,19 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		} else {
 			settings[key] = stored;
 		}
+
 		if (this.debouncedControlKeys.has(key)) {
 			// A text field changes on every keystroke. The value is live in
 			// memory either way; only the write to disk waits.
 			this.saveControlTextLater(key, value);
 			return;
 		}
+
 		const saved = this.plugin.saveSettingsInBackground();
 		if (!effect?.reshapesTree) {
 			return saved;
 		}
+
 		// The rows this write changed are the rows already on screen, holding
 		// something else now, so they are read again rather than re-evaluated.
 		return saved.then(() => {
@@ -882,13 +896,27 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Saves the text typed so far. It counts as unsaved until the save has
-	 * ended, and text typed meanwhile keeps counting after it.
+	 * Saves the text typed so far, unless another save has already taken it to
+	 * the disk.
 	 */
 	private async saveTextEdits(): Promise<void> {
-		const saving = [...this.unsavedText];
-		await this.plugin.saveSettingsInBackground();
-		for (const [field, write] of saving) {
+		if (this.unsavedText.size > 0) {
+			await this.plugin.saveSettingsInBackground();
+		}
+	}
+
+	/** The text not on disk yet, for a save that is about to write it. */
+	pendingTextEdits(): readonly TextEdit[] {
+		return [...this.unsavedText];
+	}
+
+	/**
+	 * Drops text that reached the disk. A field typed into since then holds
+	 * another edit, which stays.
+	 * @param saved - The text that was pending when the save started
+	 */
+	forgetTextEdits(saved: readonly TextEdit[]): void {
+		for (const [field, write] of saved) {
 			if (this.unsavedText.get(field) === write) {
 				this.unsavedText.delete(field);
 			}
@@ -896,24 +924,19 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Holds the save of text just typed while the settings are read again from
-	 * disk. The settings it would write are about to be replaced, and written
-	 * now they would replace what is being read.
-	 */
-	holdTextEdits(): void {
-		this.saveTextSettingDebounced.cancel();
-	}
-
-	/**
-	 * Writes the text not saved yet into the live settings, and saves it after
-	 * the usual pause. Called once a read replaced them.
+	 * Writes the text not on disk yet into the live settings, and saves it
+	 * after the usual pause. Called once a load replaced them.
 	 */
 	restoreTextEdits(): void {
-		const writes = [...this.unsavedText.values()];
-		for (const write of writes) {
+		const edits = this.pendingTextEdits();
+		for (const [field, write] of edits) {
 			write();
+			// Writing registers the text as a new edit. It is the same one, and
+			// a save already waiting has to be able to say that it is on disk.
+			this.unsavedText.set(field, write);
 		}
-		if (writes.length > 0) {
+
+		if (edits.length > 0) {
 			this.saveTextSettingDebounced();
 		}
 	}
@@ -929,9 +952,11 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.update();
 			return;
 		}
+
 		if (this.redrawWaitsFor === activeElement) {
 			return;
 		}
+
 		this.redrawWaitsFor = activeElement;
 		activeElement.addEventListener(
 			'blur',
@@ -990,6 +1015,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.saveControlTextLater(key, value);
 			return;
 		}
+
 		return this.commit();
 	}
 
@@ -1285,6 +1311,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				if (!profile) {
 					return;
 				}
+
 				new ProfileNameModal(this.app, {
 					title: 'Rename profile',
 					confirmText: 'Rename',
@@ -1297,6 +1324,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 						if (!renamed) {
 							return;
 						}
+
 						// A preset names a profile by its name, so the ones
 						// naming this one follow it to the new name.
 						followProfileInPresets(
@@ -1306,6 +1334,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 							name,
 						);
 						renamed.name = name;
+
 						void this.commit().then(() => {
 							// The page is addressed by the name it just lost,
 							// so it cannot stay open on it.
@@ -1398,6 +1427,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.update();
 			return;
 		}
+
 		const question =
 			note === null
 				? null
@@ -1406,30 +1436,20 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			this.profileText.bindNote(profile, path);
 			return this.commit();
 		}
+
 		// The field holds the path just picked. Drawn again, the page holds
 		// what is stored, which is what stays when the question is cancelled.
 		this.update();
+
 		new ConfirmModal(this.app, {
 			title: question.title,
 			message: question.message,
 			confirmText: question.confirmText,
 			onConfirm: () => {
-				const moved = question.moveIntoNote
-					? appendTextToNote(this.app.vault, note, profile.body)
-					: Promise.resolve();
-				void moved.then(
-					() => this.bindLiveProfile(profile.id, path),
-					(error: unknown) => {
-						// Pointed at the note without the text, the profile
-						// would lose it, so it stays as it is.
-						const message =
-							error instanceof Error
-								? error.message
-								: String(error);
-						new Notice(
-							`The typed text was not added to ${path}: ${message}`,
-						);
-					},
+				void this.bindAskedNote(
+					profile.id,
+					note,
+					question.moveIntoNote,
 				);
 			},
 		}).open();
@@ -1437,17 +1457,37 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
 	/**
 	 * Points a profile at a note after a question about it was answered. The
-	 * profile is found again by its id: settings that arrived while the
-	 * question was open hold a profile object of their own.
+	 * profile is found again by its id, before the text is moved and after:
+	 * settings that arrive meanwhile hold a profile object of their own, with
+	 * the text to move.
 	 * @param id - The profile
-	 * @param path - The note's vault path
+	 * @param note - The note
+	 * @param moveText - Whether the typed text goes into the note first
 	 */
-	private bindLiveProfile(id: string, path: string): Promise<void> {
+	private async bindAskedNote(
+		id: string,
+		note: TFile,
+		moveText: boolean,
+	): Promise<void> {
+		const typed = findProfile(this.plugin.settings.profiles, id);
+		if (typed && moveText && !isNoteBacked(typed)) {
+			try {
+				await appendTextToNote(this.app.vault, note, typed.body);
+			} catch (error) {
+				// Pointed at the note without the text, the profile would lose
+				// it, so it stays as it is.
+				new Notice(
+					`The typed text was not added to ${note.path}: ${errorMessage(error)}`,
+				);
+				return;
+			}
+		}
+
 		const profile = findProfile(this.plugin.settings.profiles, id);
 		if (profile) {
-			this.profileText.bindNote(profile, path);
+			this.profileText.bindNote(profile, note.path);
+			await this.commit();
 		}
-		return this.commit();
 	}
 
 	/**
@@ -1547,6 +1587,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				},
 			});
 		};
+
 		draw();
 	}
 
@@ -1625,6 +1666,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (encodedAt === null) {
 			return;
 		}
+
 		setting.addDropdown((dropdown) => {
 			// The stored value is left alone: drawing a row is not an edit,
 			// and the summary line below reads the same effectiveBitrate this
@@ -1633,6 +1675,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// bumps: an answer arriving after the tab was left must not write
 			// into a tree nobody is looking at.
 			const generation = this.formatAvailabilityGeneration;
+
 			// The file the recording will really produce: the rate the
 			// encoder writes at, which is the device's own rather than the
 			// requested one, and the layout the capture has. The summary
@@ -1641,6 +1684,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// at the requested rate, the row offered 24 kbps for MP3 while
 			// the line beneath it said 32.
 			const encoding = recordingEncodingFor(settings);
+
 			fillBitrateDropdown(dropdown, {
 				format: encodedAt,
 				sampleRate: encoding.sampleRate,
@@ -1674,6 +1718,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					setting.setDesc(`${BITRATE_ROW_DESC} ${note}`);
 				},
 			});
+
 			dropdown.onChange(async (value) => {
 				this.plugin.settings.bitrate = parseInt(value, 10);
 				// The summary row beneath reads this, so the tree is rebuilt
