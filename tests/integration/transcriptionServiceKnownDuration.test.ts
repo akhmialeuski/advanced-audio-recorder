@@ -46,6 +46,7 @@ describe('the length of a recording read before it is prepared', () => {
 					),
 				},
 			});
+
 			const provider = fakeProvider({
 				id: TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
 				capabilities,
