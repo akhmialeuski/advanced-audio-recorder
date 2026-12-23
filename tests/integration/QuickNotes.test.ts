@@ -21,6 +21,7 @@ import {
 } from 'src/settings/profiles';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
 import { LlmIncompleteAnswerError } from 'src/transcription/llm/llmResponse';
+import { TranscriptIncompleteError } from 'src/transcription/transcriptionErrors';
 import { AnswerEnding } from 'src/transcription/answerEnding';
 import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { RecordingStatus } from 'src/types';
@@ -790,6 +791,31 @@ describe('quick notes that go wrong', () => {
 		);
 		expect(h.note.text()).toBe(NOTE);
 		expect(h.controller.getStatus()).toBe(RecordingStatus.Idle);
+	});
+
+	it('counts a dictation that was billed and then failed', async () => {
+		silenceConsole('error');
+		const h = harness();
+		h.provider.transcribe.mockRejectedValue(
+			new TranscriptIncompleteError('broken off', { inputTokens: 19200 }),
+		);
+
+		await dictate(h.controller);
+
+		expect(h.note.text()).toBe(NOTE);
+		expect(callsPerEngine(h.costs)).toEqual([
+			{ engineId: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API, calls: 1 },
+		]);
+	});
+
+	it('counts nothing for a dictation the engine refused unbilled', async () => {
+		silenceConsole('error');
+		const h = harness();
+		h.provider.transcribe.mockRejectedValue(new Error('401 bad key'));
+
+		await dictate(h.controller);
+
+		expect(callsPerEngine(h.costs)).toEqual([]);
 	});
 
 	it('says nothing was recognized rather than inserting an empty string', async () => {
