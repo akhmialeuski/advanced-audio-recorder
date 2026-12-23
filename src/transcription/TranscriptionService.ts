@@ -1561,11 +1561,11 @@ export class TranscriptionService {
 		};
 
 		await runBounded(
-			partCount,
+			context.payloads,
 			provider.capabilities.maxParallelRequests,
-			async (index) => {
+			async (payload, index) => {
 				try {
-					await this.sendPart(context, pass, index);
+					await this.sendPart(context, pass, payload, index);
 					done++;
 				} finally {
 					// Also when the run ends here: a failed run has no result
@@ -1585,22 +1585,20 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * Transcribes the part at one position of a pass.
+	 * Transcribes one part of a pass.
 	 * @param context - What does not change between the two passes
 	 * @param pass - The pass the part belongs to
+	 * @param payload - The part
 	 * @param index - Zero-based position of the part
 	 */
 	private async sendPart(
 		context: PassContext,
 		pass: PassRun,
+		payload: PreparedPayload,
 		index: number,
 	): Promise<void> {
 		const { partCount, token } = context;
 		throwIfRunCancelled(token);
-		const payload = context.payloads[index];
-		if (!payload) {
-			return;
-		}
 
 		const partLabel =
 			partCount > 1 ? describePart(payload, index, partCount) : '';
