@@ -58,5 +58,6 @@ export async function encodeSegments(
 		// bitrate, so a codec-matching remux preserves it
 		{ allowRemux: true, workerClient },
 	);
+
 	return data;
 }
