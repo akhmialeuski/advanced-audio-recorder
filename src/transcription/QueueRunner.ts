@@ -123,7 +123,9 @@ export class QueueRunner {
 			);
 			return;
 		}
+
 		this.deps.queue.setState(path, QueueEntryState.Running);
+
 		const outcome = await this.deps.transcriber.transcribe({
 			file,
 			settings: this.runSettings(),
@@ -139,6 +141,7 @@ export class QueueRunner {
 			// outliving the plugin that started it.
 			token: this.cancellation.token,
 		});
+
 		if (outcome.status === 'done') {
 			// Recorded before the chapters, which an unload can end: the
 			// transcript is written and paid for, so the recording must not be
@@ -150,6 +153,7 @@ export class QueueRunner {
 			await outcome.chapters;
 			return;
 		}
+
 		if (
 			outcome.status === 'cancelled' ||
 			this.cancellation.token.isCancelled()
@@ -161,6 +165,7 @@ export class QueueRunner {
 			this.deps.queue.setState(path, QueueEntryState.Waiting);
 			return;
 		}
+
 		new Notice(`Could not transcribe ${file.name}: ${outcome.message}`);
 		this.deps.queue.setState(path, QueueEntryState.Failed, outcome.message);
 	}

@@ -340,6 +340,7 @@ describe('unloading a plugin whose load failed', () => {
 		const plugin = new AudioRecorderPlugin(app, MANIFEST);
 		const fault = new Error('load failed');
 		fail(fault);
+
 		await expect(startPlugin(plugin)).rejects.toBe(fault);
 		const ran = watchReleases();
 		plugin.unload();
@@ -563,6 +564,7 @@ describe('paid runs still going when the plugin unloads', () => {
 		if (!file) {
 			throw new Error('The recording was not seeded.');
 		}
+
 		const services = internalsOf<{
 			createActionServices(): ActionServices;
 		}>(plugin).createActionServices();

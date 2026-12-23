@@ -626,6 +626,7 @@ describe('the chapters that follow a queued run', () => {
 		await queue.load();
 		queue.add(['a.webm']);
 		const chapters = deferred<void>();
+
 		const { runner } = createSut({
 			queue,
 			settings: CHAPTERS_AFTER_RUN,

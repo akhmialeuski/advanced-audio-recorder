@@ -1054,6 +1054,7 @@ export class RecordingManager {
 		this.session = IDLE_CAPTURE_SESSION;
 		this.stopRecordersNow('on unload');
 		void this.flushRemainingBuffers();
+
 		this.releaseSessionResources();
 		this.saves.abandon();
 	}

@@ -468,12 +468,14 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			harness.adapterRead.mockResolvedValue(
 				JSON.stringify({ filePrefix: 'from-backup' }),
 			);
+
 			harness.adapterExists.mockImplementation((path: string) =>
 				Promise.resolve(
 					path === BACKUP_PATH ||
 						harness.saveData.mock.calls.length > 0,
 				),
 			);
+
 			jest.spyOn(console, 'warn').mockImplementation();
 			return harness;
 		}
@@ -544,6 +546,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			const start = async (): Promise<PluginHarness> => {
 				const harness = createPlugin([]);
 				Object.assign(harness.plugin.app.vault.adapter, adapter);
+
 				harness.loadData.mockImplementation(() => {
 					const text = disk.get(DATA_PATH);
 					return Promise.resolve(
@@ -554,6 +557,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 								: JSON.parse(text),
 					);
 				});
+
 				harness.saveData.mockImplementation((data: unknown) => {
 					disk.set(DATA_PATH, full ? '' : JSON.stringify(data));
 					return Promise.resolve();

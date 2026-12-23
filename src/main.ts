@@ -1027,6 +1027,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				);
 			}
 		});
+
 		this.dataFileWrites = write.catch(() => undefined);
 		return write;
 	}

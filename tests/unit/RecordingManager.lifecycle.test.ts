@@ -486,6 +486,7 @@ describe('RecordingManager', () => {
 				const streams = stubAudioStreams();
 				const opened = await getAudioStreams(mockSettings);
 				const answer = deferred<typeof opened>();
+
 				jest.mocked(getAudioStreams).mockReturnValue(
 					granted
 						? answer.promise
@@ -493,6 +494,7 @@ describe('RecordingManager', () => {
 								Promise.reject(new Error('Permission denied')),
 							),
 				);
+
 				const started = manager.startRecording();
 				await flushMicrotasks();
 
