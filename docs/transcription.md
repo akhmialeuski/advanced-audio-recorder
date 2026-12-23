@@ -298,6 +298,7 @@ The dialog shows a progress bar, elapsed time and the current stage.
 
 - **Cancel** stops the run. Nothing is saved. Requests go through Obsidian's own channel (no CORS refusals, no duplicate bodies) which cannot be aborted mid-flight, so a request already sent finishes in the background, its answer is dropped, and the provider may bill it. No further request is sent. Cancel also ends post-processing, context agents and retry pauses.
 - **Minimize** moves the job to the status bar. Click it (or focus it and press Enter/Space, screen readers announce **Restore transcription window**) to reopen. **Closing** the dialog cancels the job. A live recording's status takes precedence in the status bar.
+- **Disabling or updating the plugin cancels** a transcription in progress, a minimized one included, and chapters or a note template still being generated. The provider may bill the requests already sent. A recording from the queue goes back to waiting.
 - **Request timeout** (default 10 minutes, 1-60) bounds each request. A whole-file upload scales its own timeout with size up to that ceiling.
 - **Partial failures:** when a long recording is split, failed parts are reported in a `> [!warning]` callout and a notice while the rest is kept. Only if every part fails does the run fail.
 - A part that overruns the model's output-token limit (dense speech on Gemini) is split in halves and retried, down to one minute. Each retry is billed.

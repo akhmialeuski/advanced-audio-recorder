@@ -41,6 +41,28 @@ function makeApp(): {
 	return { app, files, trash, unindexed };
 }
 
+/**
+ * Deletes a file behind the vault, as sync and git do: the index goes on
+ * listing it, and the trash answers for it as for one it refused.
+ * @param app - The app whose vault lists the file
+ * @param files - What is on the disk
+ * @param path - The file to lose
+ */
+function loseFromDisk(
+	app: App,
+	files: Map<string, string>,
+	path: string,
+): void {
+	const listed = app.vault.getFileByPath(path);
+	const lookUp = jest.mocked(app.vault.getFileByPath);
+	const indexed = lookUp.getMockImplementation();
+	files.delete(path);
+	lookUp.mockImplementation((asked) =>
+		asked === path ? listed : (indexed?.(asked) ?? null),
+	);
+	refuseTrash(app);
+}
+
 function marker(id: string, time: number): PlayerMarker {
 	return { id, time, label: id, kind: 'bookmark' };
 }
@@ -619,6 +641,35 @@ describe('RecordingSidecarStore', () => {
 			await store.handleDelete('rec.wav');
 
 			expect(app.fileManager.trashFile).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([]);
+		});
+
+		it('moves the sidecar over an orphan that is gone from the disk already', async () => {
+			const { app, files } = makeApp();
+			files.set('renamed.wav.markers.json', storedSidecar([]));
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const stored = rawSidecar(files);
+			loseFromDisk(app, files, 'renamed.wav.markers.json');
+
+			await store.handleRename('rec.wav', 'renamed.wav');
+
+			expect([...files.keys()]).toEqual(['renamed.wav.markers.json']);
+			expect(rawSidecar(files, 'renamed.wav.markers.json')).toEqual(
+				stored,
+			);
+			expect(noticeMessages()).toEqual([]);
+		});
+
+		it('does not write back an emptied sidecar that is gone from the disk already', async () => {
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			loseFromDisk(app, files, 'rec.wav.markers.json');
+
+			await store.setMarkers('rec.wav', []);
+
+			expect(files.size).toBe(0);
 			expect(noticeMessages()).toEqual([]);
 		});
 
