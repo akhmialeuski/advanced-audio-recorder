@@ -17,6 +17,9 @@ import { createFile } from '../helpers/createApp';
 import { allEls, el, textOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
+import { openSettingTab } from '../helpers/declarativeSettings';
+import { useDesktopPlatform } from '../helpers/platform';
+import { rowInput, settingRow } from '../helpers/settingRows';
 import {
 	asMockPlugin,
 	asMockVault,
@@ -1140,6 +1143,43 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 			expect(whileTyping).toBe(0);
 			expect(update).toHaveBeenCalledTimes(1);
+		});
+
+		// Obsidian draws the tab itself once the hook has ended, without
+		// asking whether a field is in use.
+		it('leave the field being typed in on the screen when Obsidian redraws the tab', async () => {
+			useDesktopPlatform();
+			const { plugin, loadData } = createPlugin([
+				{ transcriptionEnabled: true },
+			]);
+			await onloadWithTimers(plugin);
+
+			const { tab } = tabOf(plugin);
+			document.body.appendChild(tab.containerEl);
+			openSettingTab(tab);
+			const field = rowInput(settingRow(tab.containerEl, 'Model path'));
+			field.focus();
+			field.value = '/models/typed.bin';
+			field.dispatchEvent(new Event('input'));
+			loadData.mockResolvedValueOnce({
+				transcriptionEnabled: true,
+				localWhisperBinaryPath: '/bin/synced',
+			});
+
+			await plugin.onExternalSettingsChange();
+			tab.update();
+			const inUse = document.activeElement;
+			field.blur();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(inUse).toBe(field);
+			expect(field.isConnected).toBe(false);
+			expect(
+				['whisper.cpp binary path', 'Model path'].map(
+					(name) => rowInput(settingRow(tab.containerEl, name)).value,
+				),
+			).toEqual(['/bin/synced', '/models/typed.bin']);
+			tab.containerEl.remove();
 		});
 	});
 
