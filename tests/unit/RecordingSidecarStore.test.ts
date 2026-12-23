@@ -581,15 +581,24 @@ describe('RecordingSidecarStore', () => {
 		});
 	});
 
+	/** A store that has saved one marker of `rec.wav`. */
+	async function storedMarker(): Promise<
+		ReturnType<typeof makeApp> & { store: RecordingSidecarStore }
+	> {
+		const made = makeApp();
+		const store = new RecordingSidecarStore(made.app);
+		await store.setMarkers('rec.wav', [marker('a', 1)]);
+
+		return { ...made, store };
+	}
+
 	describe('a trash that refuses the sidecar', () => {
 		beforeEach(() => {
 			jest.spyOn(console, 'warn').mockImplementation();
 		});
 
 		it('tells the user the sidecar of a deleted recording stayed', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 
 			await store.handleDelete('rec.wav');
@@ -603,9 +612,7 @@ describe('RecordingSidecarStore', () => {
 		// Sync removes both files at once, and the vault reports them one by
 		// one: the index lists the sidecar the disk has already lost.
 		it('says nothing about a sidecar that is gone from the disk already', async () => {
-			const { app } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, store } = await storedMarker();
 			refuseTrash(app);
 			jest.spyOn(app.vault.adapter, 'exists').mockResolvedValue(false);
 
@@ -656,9 +663,7 @@ describe('RecordingSidecarStore', () => {
 
 		// What the user cleared must not come back on the next start.
 		it('empties the file of a cleared document where it is', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 
 			await store.setMarkers('rec.wav', []);
@@ -675,9 +680,7 @@ describe('RecordingSidecarStore', () => {
 		// file that stayed, take it for one sync had delivered, and bring back
 		// what the user cleared along with the next change.
 		it('goes on saving into the file that stayed', async () => {
-			const { app, files } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, files, store } = await storedMarker();
 			refuseTrash(app);
 			await store.setMarkers('rec.wav', []);
 
@@ -690,9 +693,7 @@ describe('RecordingSidecarStore', () => {
 		});
 
 		it('says once that an emptied file stayed, however often it is emptied', async () => {
-			const { app } = makeApp();
-			const store = new RecordingSidecarStore(app);
-			await store.setMarkers('rec.wav', [marker('a', 1)]);
+			const { app, store } = await storedMarker();
 			jest.mocked(app.fileManager.trashFile).mockRejectedValue(
 				new Error('EBUSY'),
 			);
@@ -708,9 +709,7 @@ describe('RecordingSidecarStore', () => {
 
 	it('names an emptied file that can be neither trashed nor written', async () => {
 		jest.spyOn(console, 'warn').mockImplementation();
-		const { app } = makeApp();
-		const store = new RecordingSidecarStore(app);
-		await store.setMarkers('rec.wav', [marker('a', 1)]);
+		const { app, store } = await storedMarker();
 		jest.mocked(app.fileManager.trashFile).mockRejectedValue(
 			new Error('EBUSY'),
 		);
