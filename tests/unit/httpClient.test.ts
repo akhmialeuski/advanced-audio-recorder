@@ -825,6 +825,27 @@ describe('a failure the run could try again', () => {
 	});
 
 	it.each([
+		{ name: 'alone', headers: { 'Retry-After-Ms': '9000' }, waitMs: 9000 },
+		{
+			name: 'beside the seconds it rounds up to',
+			headers: { 'retry-after-ms': '1200', 'retry-after': '2' },
+			waitMs: 1200,
+		},
+		{
+			name: 'unless it names none',
+			headers: { 'retry-after-ms': 'soon', 'retry-after': '2' },
+			waitMs: 2000,
+		},
+	])(
+		'reads the pause given in milliseconds, $name',
+		async ({ headers, waitMs }) => {
+			const failure = await failureFor(503, '', headers);
+
+			expect(failure.retryAfterMs).toBe(waitMs);
+		},
+	);
+
+	it.each([
 		{ name: 'no header at all', headers: {} },
 		{ name: 'a value that is neither', headers: { 'Retry-After': 'soon' } },
 		{
