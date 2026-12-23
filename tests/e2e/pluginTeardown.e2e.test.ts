@@ -10,8 +10,9 @@
  * @module tests/e2e/pluginTeardown.e2e.test
  */
 
-import { App } from 'obsidian';
+import { App, type TFile } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
+import type { ActionServices } from 'src/actions/core/actionServices';
 import { EncodingWorkerClient } from 'src/audio/EncodingWorkerClient';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
 import { QuickNoteController } from 'src/quicknotes/QuickNoteController';
@@ -21,10 +22,13 @@ import type { JournalSession } from 'src/recording/SessionJournal';
 import { detectSilentChannel } from 'src/recording/silentChannelDetector';
 import { QueueCoordinator } from 'src/transcription/QueueCoordinator';
 import { TranscriptionQueue } from 'src/transcription/TranscriptionQueue';
+import { TranscriptionService } from 'src/transcription/TranscriptionService';
 import { RecordingStatus } from 'src/types';
 import { RecordingBanner } from 'src/ui/RecordingBanner';
+import { TranscriptionModal } from 'src/ui/TranscriptionModal';
+import { getDefaultDeviceId } from 'src/utils/DeviceUtils';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, flushMicrotasks, waitFor } from '../helpers/async';
 import { internalsOf, partial } from '../helpers/doubles';
 import {
 	asMockApp,
@@ -34,7 +38,11 @@ import {
 } from '../helpers/obsidianMock';
 import { useMobilePlatform } from '../helpers/platform';
 import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
-import { modalInstances, noticeInstances } from '../mocks/obsidian';
+import {
+	modalInstances,
+	noticeInstances,
+	noticeMessages,
+} from '../mocks/obsidian';
 
 jest.mock('src/recording/RecordingManager', () =>
 	jest.requireActual<object>('src/recording/RecordingManager'),
@@ -47,6 +55,11 @@ jest.mock('src/actions/ContextMenu', () =>
 );
 jest.mock('src/recording/silentChannelDetector', () => ({
 	detectSilentChannel: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock('src/utils/DeviceUtils', () => ({
+	...jest.requireActual<object>('src/utils/DeviceUtils'),
+	getDefaultDeviceId: jest.fn().mockResolvedValue(''),
 }));
 
 /** Quick notes on, so their button and their controller are both in play. */
@@ -442,9 +455,12 @@ describe('work the plugin put off that comes due after the unload', () => {
 	});
 
 	it('adds no ribbon button for a settings save that ends afterwards', async () => {
-		const { plugin, saveData } = await loadPlugin();
+		const { plugin, loadData, saveData } = await loadPlugin();
 		const write = deferred<void>();
-		saveData.mockReturnValue(write.promise);
+		saveData.mockImplementation((data: unknown) => {
+			loadData.mockResolvedValue(data);
+			return write.promise;
+		});
 		Object.assign(plugin.settings, QUICK_NOTES_ON);
 		const saving = plugin.saveSettings();
 
@@ -467,5 +483,105 @@ describe('work the plugin put off that comes due after the unload', () => {
 		await reloading;
 
 		expect(update).not.toHaveBeenCalled();
+	});
+
+	it('writes nothing when the default microphone is known only then', async () => {
+		// The settings hold no device, so the load asks for one, and the answer
+		// can wait behind a microphone prompt.
+		const probe = deferred<string>();
+		jest.mocked(getDefaultDeviceId).mockReturnValue(probe.promise);
+		const { plugin, app, saveData, loading, answer } = createLoadingSut();
+		const write = jest.spyOn(app.vault.adapter, 'write');
+		answer({ whisperApiKey: 'sk-plain' });
+		await flushMicrotasks(20);
+
+		plugin.unload();
+		probe.resolve('mic');
+		await loading;
+
+		expect(getDefaultDeviceId).toHaveBeenCalled();
+		expect(saveData).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
+		expect(asMockApp(app).secretStorage.listSecrets()).toEqual([]);
+	});
+});
+
+describe('paid runs still going when the plugin unloads', () => {
+	/** The recording every run here is of. */
+	const RECORDING = 'take.wav';
+
+	/**
+	 * A loaded plugin with a recording, whose engine never answers.
+	 * @returns The plugin, its app, the recording and the engine's runs
+	 */
+	async function createRunSut(): Promise<{
+		plugin: AudioRecorderPlugin;
+		app: App;
+		file: TFile;
+		run: jest.SpyInstance;
+		services: ActionServices;
+	}> {
+		const app = new App();
+		asMockVault(app.vault).seed([{ path: RECORDING }]);
+		const run = jest
+			.spyOn(TranscriptionService.prototype, 'run')
+			.mockReturnValue(new Promise(() => undefined));
+		const { plugin } = await loadPlugin(
+			{ transcriptionEnabled: true, whisperApiKey: 'sk-test' },
+			app,
+		);
+		const file = app.vault.getFileByPath(RECORDING);
+		if (!file) {
+			throw new Error('The recording was not seeded.');
+		}
+		const services = internalsOf<{
+			createActionServices(): ActionServices;
+		}>(plugin).createActionServices();
+		return { plugin, app, file, run, services };
+	}
+
+	/** Whether the engine's latest run was told to stop. */
+	function stopped(run: jest.SpyInstance): boolean | undefined {
+		const [, options] = at(run.mock.calls, 0) as Parameters<
+			TranscriptionService['run']
+		>;
+		return options.token?.isCancelled();
+	}
+
+	it('stops a minimized transcription', async () => {
+		const { plugin, app, file, run, services } = await createRunSut();
+		new TranscriptionModal(app, file, () => plugin.settings, {
+			...services.createTranscriptionModalOptions(),
+			autoStart: true,
+			startMinimized: true,
+		}).open();
+		await waitFor(() => run.mock.calls.length > 0);
+		expect(stopped(run)).toBe(false);
+
+		plugin.unload();
+
+		expect(stopped(run)).toBe(true);
+	});
+
+	it('hands every action the cancellation the unload pulls', async () => {
+		const { plugin, services } = await createRunSut();
+		expect(services.unloadToken?.isCancelled()).toBe(false);
+
+		plugin.unload();
+
+		expect(services.unloadToken?.isCancelled()).toBe(true);
+	});
+
+	it('generates no chapters from a dialog left open', async () => {
+		const { plugin, file, services } = await createRunSut();
+		plugin.unload();
+		noticeInstances.length = 0;
+
+		const written = await services.autoChapters.generate(file, undefined, {
+			runSettings: plugin.settings,
+		});
+
+		expect(written).toBe(false);
+		expect(noticeMessages()).toEqual(['Chapter generation cancelled.']);
 	});
 });

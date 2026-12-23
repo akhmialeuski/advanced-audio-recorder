@@ -14,7 +14,10 @@ import type { CliData, CliFlags } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import { errorMessage } from '../../errors';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
-import { TranscriptionService } from '../../transcription/TranscriptionService';
+import {
+	TranscriptionCancelledError,
+	TranscriptionService,
+} from '../../transcription/TranscriptionService';
 import { answerOnDefaultPreset } from '../../transcription/runPreset';
 import {
 	FailedPartRetry,
@@ -135,6 +138,7 @@ async function retryOnSettings(
 			// recovered segments come back under the speaker names the user
 			// assigned rather than the engine's own labels.
 			services.recordingSidecar,
+			services.unloadToken,
 		),
 		settings,
 	);
@@ -171,6 +175,9 @@ async function retryOnSettings(
 		}
 		return describeRetryOutcome(outcome);
 	} catch (error) {
+		if (error instanceof TranscriptionCancelledError) {
+			return 'Transcribing the missing parts was cancelled.';
+		}
 		console.error(
 			`${PLUGIN_LOG_PREFIX} Failed to transcribe the missing parts of ${file.path}:`,
 			error,

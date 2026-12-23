@@ -121,6 +121,7 @@ import {
 import type { MarkerKind } from './markers/markerModel';
 import type { PlaybackControlsState } from './player/playbackControls';
 import { delay } from './utils/TimeUtils';
+import { CancellationSource } from './utils/cancellation';
 import { QueueCoordinator } from './transcription/QueueCoordinator';
 import { QueueRunner } from './transcription/QueueRunner';
 import {
@@ -305,6 +306,11 @@ export default class AudioRecorderPlugin extends Plugin {
 		keychainDeviceId(this.app),
 	);
 
+	/** Settles when the last write of data.json has, however it ended. */
+	private dataFileWrites: Promise<void> = Promise.resolve();
+	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
+	private readonly unloading = new CancellationSource();
+
 	/**
 	 * Called when the plugin is loaded.
 	 */
@@ -351,6 +357,11 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.encodingWorker?.terminate();
 			this.encodingWorker = null;
 		});
+		// Every run that calls a paid engine or an LLM carries this token, a
+		// minimized one and one started from a dialog left open included.
+		this.releaseOnUnload(() => {
+			this.unloading.cancel();
+		});
 
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
@@ -375,7 +386,10 @@ export default class AudioRecorderPlugin extends Plugin {
 			},
 			// Chapter generation bills the LLM provider, so its estimated cost
 			// joins the same session counter the transcription runs report to.
-			{ costSink: this.transcriptionCostTracker },
+			{
+				costSink: this.transcriptionCostTracker,
+				unloadToken: this.unloading.token,
+			},
 		);
 
 		this.recordingTranscriber = new RecordingTranscriber({
@@ -383,6 +397,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
 			costs: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 			generateChapters: async (
 				file,
 				transcript,
@@ -857,37 +872,64 @@ export default class AudioRecorderPlugin extends Plugin {
 			return;
 		}
 
+		const settings = await mergeSettingsAsync(data ?? {});
+		// The merge asks the system for the default input device, which can wait
+		// on a microphone prompt for as long as the user leaves it open.
+		if (this.unloaded) {
+			return;
+		}
+
 		this.settingsLoadFailed = false;
-		this.settings = await mergeSettingsAsync(data ?? {});
+		this.settings = settings;
 		this.settingsInitialized = true;
 
 		const migration = this.apiKeyMigration.migrate(this.settings);
 		resolveApiKeys(this.settings, this.app.secretStorage);
 
-		if (restoredFromBackup) {
-			new Notice('Settings were restored from the backup file.');
-
-			// Complete the recovery: recreate the missing data.json
-			// right away instead of leaving the backup as the only
-			// copy until the user happens to change a setting.
-			// saveSettings() is not usable here: loadSettings() runs
-			// before the RecordingManager is constructed in onload.
-			const recreated = await this.tryWriteLoadedSettings(
-				'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
-			);
-
-			if (!recreated) {
-				// The backup is still the only copy on disk, so it is not
-				// written over by a disk that has just refused a write.
-				return;
-			}
+		// After a refused write the backup may be the only whole copy on disk,
+		// so it is not written over.
+		if (!restoredFromBackup || (await this.recreateDataFile())) {
+			await this.settleLoadedSettings(migration);
 		}
+	}
 
-		// After the restore's own write rather than instead of it: a backup
-		// written by an earlier version holds the keys in plain text too, and
-		// the move is announced only by the write that records it.
-		if (migration.changed) {
-			await this.persistApiKeyMigration(migration.linked);
+	/**
+	 * Completes a restore from the backup: recreates the missing data.json
+	 * right away instead of leaving the backup as the only copy until the user
+	 * happens to change a setting. saveSettings() is not usable here, because
+	 * loadSettings() runs before the RecordingManager is constructed in onload.
+	 * @returns Whether data.json was written
+	 */
+	private async recreateDataFile(): Promise<boolean> {
+		new Notice('Settings were restored from the backup file.');
+
+		const recreated = await this.tryWriteLoadedSettings(
+			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
+		);
+		if (!recreated) {
+			await this.removeUnreadableDataFile();
+		}
+		return recreated;
+	}
+
+	/**
+	 * Writes what loading the settings changed about them, then the backup.
+	 *
+	 * After the restore's own write rather than instead of it: a backup written
+	 * by an earlier version holds the keys in plain text too, and the move is
+	 * announced only by the write that records it.
+	 * @param migration - What the move of the API keys changed
+	 */
+	private async settleLoadedSettings(
+		migration: ReturnType<ApiKeyMigration['migrate']>,
+	): Promise<void> {
+		if (
+			migration.changed &&
+			!(await this.persistApiKeyMigration(migration.linked))
+		) {
+			// Whatever the refused write left of data.json, the backup may be
+			// the only whole copy now.
+			return;
 		}
 
 		await this.backupSettings();
@@ -947,11 +989,61 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private async tryWriteLoadedSettings(failure: string): Promise<boolean> {
 		try {
-			await this.saveData(serializeSettings(this.settings));
+			await this.writeDataFile();
 			return true;
 		} catch (error) {
 			console.warn(`${PLUGIN_LOG_PREFIX} ${failure}`, error);
 			return false;
+		}
+	}
+
+	/**
+	 * Writes the live settings to data.json and proves that they are there.
+	 *
+	 * Every write of data.json goes through here. Obsidian catches a failed
+	 * write itself and saveData() resolves all the same, on a full disk after
+	 * truncating the file, so only the file read back shows what became of it.
+	 * Writes run one after another, because a second one landing between a
+	 * write and its reading back would read as a failure of the first.
+	 * @throws When data.json does not hold the settings afterwards
+	 */
+	private writeDataFile(): Promise<void> {
+		const write = this.dataFileWrites.then(async () => {
+			const settings = serializeSettings(this.settings);
+			await this.saveData(settings);
+
+			const stored = await this.tryLoadData();
+			if (JSON.stringify(stored) !== JSON.stringify(settings)) {
+				throw new Error(
+					'data.json does not hold the settings written to it.',
+				);
+			}
+		});
+		this.dataFileWrites = write.catch(() => undefined);
+		return write;
+	}
+
+	/**
+	 * Removes what a refused write left of a data.json that was missing before
+	 * it. The next load takes a data.json that exists and cannot be read for a
+	 * locked one, and blocks saving instead of restoring the backup again. A
+	 * file that reads is somebody else's, such as sync's, and stays.
+	 */
+	private async removeUnreadableDataFile(): Promise<void> {
+		const path = this.getPluginFilePath(SETTINGS_DATA_FILE);
+		if (!path || (await this.tryLoadData())) {
+			return;
+		}
+
+		try {
+			if (await this.app.vault.adapter.exists(path)) {
+				await this.app.vault.adapter.remove(path);
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} The unfinished data.json could not be removed:`,
+				error,
+			);
 		}
 	}
 
@@ -968,13 +1060,16 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * announced until a write has succeeded, so the notice never claims a move
 	 * that the file on disk does not show.
 	 * @param linked - The accounts linked to a secret by this load
+	 * @returns Whether data.json was written
 	 */
-	private async persistApiKeyMigration(linked: AccountId[]): Promise<void> {
+	private async persistApiKeyMigration(
+		linked: AccountId[],
+	): Promise<boolean> {
 		const written = await this.tryWriteLoadedSettings(
 			"The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:",
 		);
 		if (!written || linked.length === 0) {
-			return;
+			return written;
 		}
 
 		const names = linked.map((id) => ACCOUNTS[id].keyFieldName);
@@ -984,6 +1079,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				'Secrets are kept on each device, and on the desktop in each vault, and are not synced, so enter the key once on your other devices and vaults.',
 			0,
 		);
+		return true;
 	}
 
 	/**
@@ -1024,6 +1120,8 @@ export default class AudioRecorderPlugin extends Plugin {
 
 	/**
 	 * Saves plugin settings to storage.
+	 * @throws When data.json could not be written; the subsystems are told
+	 *   about the settings all the same, because the session runs on them
 	 */
 	async saveSettings(): Promise<void> {
 		// First, because the change being saved may be a newly linked secret:
@@ -1045,22 +1143,27 @@ export default class AudioRecorderPlugin extends Plugin {
 			// calling saveSettings: propagate them so every subsystem
 			// sees the same session state even though nothing is
 			// persisted
-			this.applySavedSettings();
+			this.applySettings();
 			return;
 		}
 
-		await this.saveData(serializeSettings(this.settings));
-		await this.backupSettings();
-		this.applySavedSettings();
+		try {
+			await this.writeDataFile();
+			// Only after a data.json known to be whole: until then the backup
+			// can be the last good copy.
+			await this.backupSettings();
+		} finally {
+			this.applySettings();
+		}
 	}
 
 	/**
-	 * Tells every subsystem about the settings a save left. A save that was
-	 * still writing when the plugin unloaded finishes its write and stops
-	 * there: the subsystems are released, and a quick note button added now
-	 * would stay in the ribbon.
+	 * Tells every subsystem about the settings a save or a load from outside
+	 * left. One that was still waiting for the disk when the plugin unloaded
+	 * stops there: the subsystems are released, and a quick note button added
+	 * now would stay in the ribbon.
 	 */
-	private applySavedSettings(): void {
+	private applySettings(): void {
 		if (this.unloaded) {
 			return;
 		}
@@ -1088,14 +1191,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		// would send data.json straight back to the device it came from.
 		await this.profileNotes.reconcile();
 
-		if (this.unloaded) {
-			return;
-		}
-
-		this.recordingManager.updateSettings(this.settings);
-		this.applyQuickNoteSettings();
-		this.renderRecordingBanner();
-		this.refreshRecordingPanels();
+		this.applySettings();
 	}
 
 	/**
@@ -1333,6 +1429,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			recordingSidecar: this.sidecarStore,
 			transcriber: this.recordingTranscriber,
 			transcriptionCosts: this.transcriptionCostTracker,
+			unloadToken: this.unloading.token,
 		};
 	}
 
@@ -1925,7 +2022,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private renderStatusBar(): void {
 		// Releasing the player ends its playback, and a minimized transcription
-		// outlives the plugin. Both report here, for an item that is gone.
+		// ends with the plugin. Both report here, for an item that is gone.
 		if (this.unloaded) {
 			return;
 		}

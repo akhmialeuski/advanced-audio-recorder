@@ -25,7 +25,7 @@ flowchart TD
     C2 --> C3[QuickNoteController.cancel:<br/>close the microphone, drop the run]
     C3 --> C4[RecordingManager.cleanup]
     C4 --> C5[Hide recording banner]
-    C5 --> C6[Terminate encoding worker]
+    C5 --> C6[Cancel paid runs in flight,<br/>then terminate the encoding worker]
     C6 --> C7([onunload])
 ```
 
@@ -37,4 +37,5 @@ flowchart TD
 - **Recovery runs after layout is ready**, never during load, and its failures are caught and logged.
 - **The unload order is the load order reversed.** Obsidian unloads the child components, runs everything registered on the plugin from the last registration to the first, and calls `onunload()` after that. So the encoding worker, built first, outlives everything that converts through it, and the queue is stopped before it is written. A load that threw releases exactly what it had built. A release that throws is logged and the rest still run.
 - **Nothing starts after an unload.** The first release marks the plugin unloaded, and work in flight checks that mark before it touches the UI. `onload()` stops after its only `await`, the settings load, when the plugin was unloaded meanwhile. Work put off until the layout is ready goes through `onLayoutReadyWhileLoaded`, because Obsidian has no way to take such a callback back.
+- **Paid runs end with the plugin.** One cancellation, pulled on unload, is joined into every transcription, chapter generation, structuring and top-up of failed parts. A run started from a dialog left open is refused, and a minimized dialog does not come back for a run the unload ended.
 - **Unload restores Obsidian's native embeds first**, then flushes recording buffers best-effort. The crash-recovery journal is deliberately _not_ ended on unload: an unload mid-recording is exactly what the next launch should offer to recover.

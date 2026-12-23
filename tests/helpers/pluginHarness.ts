@@ -25,6 +25,30 @@ export const MANIFEST: PluginManifest = partial<PluginManifest>({
 	dir: 'config-dir/plugins/advanced-audio-recorder',
 });
 
+/** Obsidian's reader and writer of data.json, over one file. */
+export interface DataFile {
+	loadData: jest.Mock<Promise<unknown>, []>;
+	saveData: jest.Mock<Promise<void>, [unknown]>;
+}
+
+/**
+ * Stands in for data.json: what is saved is what is read next, which the
+ * plugin relies on to tell a write that worked from one Obsidian swallowed.
+ * @param stored - What the file holds, null for a missing file, undefined for
+ *   one that cannot be read
+ * @returns The reader and the writer, as spies
+ */
+export function createDataFile(stored: unknown): DataFile {
+	let held = stored;
+	return {
+		loadData: jest.fn(() => Promise.resolve(held)),
+		saveData: jest.fn((data: unknown) => {
+			held = JSON.parse(JSON.stringify(data)) as unknown;
+			return Promise.resolve();
+		}),
+	};
+}
+
 /** A loaded plugin, with the persistence calls Obsidian owns as spies. */
 export interface LoadedPlugin {
 	plugin: AudioRecorderPlugin;
@@ -44,8 +68,7 @@ export async function loadPlugin(
 	app: App = new App(),
 ): Promise<LoadedPlugin> {
 	const plugin = new AudioRecorderPlugin(app, MANIFEST);
-	const loadData = jest.fn().mockResolvedValue(stored);
-	const saveData = jest.fn().mockResolvedValue(undefined);
+	const { loadData, saveData } = createDataFile(stored);
 
 	const persistence = plugin as unknown as Record<string, unknown>;
 	persistence.loadData = loadData;
