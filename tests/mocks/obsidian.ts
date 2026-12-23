@@ -455,7 +455,7 @@ export class Plugin extends Component {
 		viewId: string,
 		registration: BasesViewRegistration,
 	): boolean {
-		const { bases } = this.app.internalPlugins;
+		const { bases } = this.app;
 		if (!bases.enabled) {
 			return false;
 		}
@@ -694,13 +694,13 @@ export class App {
 	 */
 	setting?: SettingsModal;
 
+	/** The Bases core plugin, which a test turns off. */
+	readonly bases = new BasesCorePlugin();
+
 	/** The core plugins, internal API too, of which Bases alone is here. */
-	internalPlugins: InternalPlugins & { bases: BasesCorePlugin } = {
-		bases: new BasesCorePlugin(),
+	internalPlugins?: InternalPlugins = {
 		getEnabledPluginById: (id) =>
-			id === 'bases' && this.internalPlugins.bases.enabled
-				? this.internalPlugins.bases
-				: null,
+			id === 'bases' && this.bases.enabled ? this.bases : null,
 	};
 
 	constructor() {

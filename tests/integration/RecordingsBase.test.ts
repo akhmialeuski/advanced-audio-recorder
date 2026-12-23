@@ -30,7 +30,7 @@ function createSut(options: { basesOff?: boolean; folder?: string } = {}): {
 	const app = new App();
 	const host = mockPluginHost(app);
 	const plugin = asMockPlugin(host);
-	const { bases } = asMockApp(app).internalPlugins;
+	const { bases } = asMockApp(app);
 	bases.enabled = !options.basesOff;
 
 	const base = new RecordingsBase(host, {
