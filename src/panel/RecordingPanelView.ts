@@ -798,6 +798,7 @@ export class RecordingPanelView extends ItemView {
 			event.preventDefault();
 			void this.app.workspace.getLeaf(false).openFile(file);
 		});
+
 		const duration = this.property(
 			list,
 			'clock',
@@ -809,6 +810,7 @@ export class RecordingPanelView extends ItemView {
 				seconds === null ? UNKNOWN_VALUE : formatTimecode(seconds),
 			);
 		});
+
 		this.property(
 			list,
 			'hard-drive',

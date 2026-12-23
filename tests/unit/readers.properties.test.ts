@@ -67,11 +67,13 @@ describe('the engine response mappers', () => {
 	const junk = fc.jsonValue({ maxDepth: 2 });
 	const orJunk = <T>(value: fc.Arbitrary<T>): fc.Arbitrary<unknown> =>
 		fc.oneof({ weight: 4, arbitrary: value }, junk);
+
 	const timed = {
 		start: orJunk(fc.double()),
 		end: orJunk(fc.double()),
 		speaker: orJunk(fc.oneof(fc.nat(3), fc.constantFrom('A', ''))),
 	};
+
 	const word = fc.record(
 		{ ...timed, word: orJunk(fc.string()), text: orJunk(fc.string()) },
 		{ requiredKeys: [] },
@@ -85,6 +87,7 @@ describe('the engine response mappers', () => {
 		},
 		{ requiredKeys: [] },
 	);
+
 	const entries = orJunk(fc.array(orJunk(entry), { maxLength: 4 }));
 
 	it.each([

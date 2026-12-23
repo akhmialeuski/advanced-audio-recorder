@@ -11,11 +11,15 @@ import {
 	BasesQueryResult,
 	BasesEntryGroup,
 	Keymap,
+	noticeMessages,
 	parseYaml,
 	stringifyYaml,
 	TFile,
 } from '../../mocks/obsidian';
-import type { BasesViewRegistration } from '../../mocks/obsidian';
+import type {
+	BasesCorePlugin,
+	BasesViewRegistration,
+} from '../../mocks/obsidian';
 import { internalsOf, partial } from '../../helpers/doubles';
 import {
 	asMockPlugin,
@@ -26,6 +30,7 @@ import {
 /** A plugin that registers a view, over Bases on or off. */
 function createSut(basesEnabled: boolean): {
 	plugin: ReturnType<typeof asMockPlugin>;
+	bases: BasesCorePlugin;
 	registered: boolean;
 } {
 	const plugin = asMockPlugin(
@@ -33,12 +38,15 @@ function createSut(basesEnabled: boolean): {
 			internalsOf<Parameters<typeof mockPluginHost>[0]>(new App()),
 		),
 	);
-	plugin.basesEnabled = basesEnabled;
+	const { bases } = plugin.app;
+	bases.enabled = basesEnabled;
+
 	const registered = plugin.registerBasesView(
 		'list',
 		partial<BasesViewRegistration>({ name: 'List' }),
 	);
-	return { plugin, registered };
+
+	return { plugin, bases, registered };
 }
 
 describe('registerBasesView', () => {
@@ -46,21 +54,43 @@ describe('registerBasesView', () => {
 		{ state: 'on', enabled: true },
 		{ state: 'off', enabled: false },
 	])('answers $enabled while Bases is $state', ({ enabled }) => {
-		const { plugin, registered } = createSut(enabled);
+		const { bases, registered } = createSut(enabled);
 
 		expect(registered).toBe(enabled);
-		expect(plugin.registeredBasesViews.has('list')).toBe(enabled);
+		expect(bases.registrations.has('list')).toBe(enabled);
 	});
 
 	it('forgets the view when the plugin unloads', async () => {
-		const { plugin } = createSut(true);
+		const { plugin, bases } = createSut(true);
 		await startPlugin(
 			internalsOf<Parameters<typeof startPlugin>[0]>(plugin),
 		);
 
 		plugin.unload();
 
-		expect(plugin.registeredBasesViews.size).toBe(0);
+		expect(bases.registrations.size).toBe(0);
+	});
+
+	it('forgets the view when Bases is turned off, also once it is on again', () => {
+		const { bases } = createSut(true);
+
+		bases.enabled = false;
+		bases.enabled = true;
+
+		expect(bases.getRegistration('list')).toBeNull();
+	});
+
+	it('keeps the first view of a type and tells the user of a second', () => {
+		const { plugin, bases } = createSut(true);
+		const first = bases.getRegistration('list');
+
+		plugin.registerBasesView(
+			'list',
+			partial<BasesViewRegistration>({ name: 'Other' }),
+		);
+
+		expect(bases.getRegistration('list')).toBe(first);
+		expect(noticeMessages()).toHaveLength(1);
 	});
 });
 

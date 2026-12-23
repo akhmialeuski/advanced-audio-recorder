@@ -79,7 +79,7 @@ describe('AudioEncoder', () => {
 
 		it('encodes WAV using Mediabunny with the pcm-s16 codec', async () => {
 			const { WavOutputFormat, AudioBufferSource } =
-				jest.requireMock('mediabunny');
+				jest.requireMock<typeof import('mediabunny')>('mediabunny');
 			const buffer = createMockAudioBuffer(1, 1024, 44100);
 
 			const result = await encodeAudioBuffer(buffer, {
@@ -98,7 +98,7 @@ describe('AudioEncoder', () => {
 
 		it('encodes MP3 using Mediabunny with the MP3 codec', async () => {
 			const { Mp3OutputFormat, AudioBufferSource } =
-				jest.requireMock('mediabunny');
+				jest.requireMock<typeof import('mediabunny')>('mediabunny');
 			const buffer = createMockAudioBuffer(1, 2304, 44100);
 
 			const result = await encodeAudioBuffer(buffer, {
@@ -162,7 +162,7 @@ describe('AudioEncoder', () => {
 
 		it('encodes WebM using Mediabunny', async () => {
 			const { Output, AudioBufferSource, WebMOutputFormat } =
-				jest.requireMock('mediabunny');
+				jest.requireMock<typeof import('mediabunny')>('mediabunny');
 			const buffer = createMockAudioBuffer(2, 4096, 48000);
 
 			const result = await encodeAudioBuffer(buffer, {
@@ -242,7 +242,8 @@ describe('AudioEncoder', () => {
 		);
 
 		it('encodes AAC as AAC-LC where the encoder takes it, on the buffer it is handed', async () => {
-			const { AudioBufferSource } = jest.requireMock('mediabunny');
+			const { AudioBufferSource } =
+				jest.requireMock<typeof import('mediabunny')>('mediabunny');
 			jest.mocked(canEncodeAudio).mockImplementation((_codec, options) =>
 				Promise.resolve(options?.fullCodecString === 'mp4a.40.2'),
 			);
@@ -271,7 +272,8 @@ describe('AudioEncoder', () => {
 		});
 
 		it('leaves the AAC profile to mediabunny where AAC-LC is refused', async () => {
-			const { AudioBufferSource } = jest.requireMock('mediabunny');
+			const { AudioBufferSource } =
+				jest.requireMock<typeof import('mediabunny')>('mediabunny');
 			jest.mocked(canEncodeAudio).mockResolvedValue(false);
 			const buffer = createMockAudioBuffer(2, 4096, 22050);
 

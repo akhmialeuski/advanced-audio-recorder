@@ -14,7 +14,7 @@
  */
 export interface TestHooks {
 	AbstractTextComponent: 'value' | 'changeCallback';
-	App: 'localStorage';
+	App: 'bases' | 'localStorage';
 	ConfirmationButton: 'handler';
 	DropdownComponent: 'value' | 'changeCallback';
 	Events: 'countHandlers';
@@ -38,12 +38,10 @@ export interface TestHooks {
 		| 'title';
 	Notice: 'initialMessage' | 'message' | 'timeout';
 	Plugin:
-		| 'basesEnabled'
 		| 'editorExtensions'
 		| 'invokeCliCommand'
 		| 'invokeCommand'
 		| 'markdownPostProcessors'
-		| 'registeredBasesViews'
 		| 'registeredCliCommands'
 		| 'registeredCommands'
 		| 'registeredEvents'
@@ -68,6 +66,7 @@ export interface TestHooks {
 export type TestHookExports =
 	| 'DEFAULT_MOCK_API_VERSION'
 	| 'SECRET_ID_INVALID_MESSAGE'
+	| 'BasesCorePlugin'
 	| '__openSettingTab'
 	| '__setApiVersion'
 	| '__setRequestUrlHandler'

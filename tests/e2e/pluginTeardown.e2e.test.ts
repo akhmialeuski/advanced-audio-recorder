@@ -110,6 +110,7 @@ function watchReleases(): Release[] {
 	watch(QueueCoordinator.prototype, 'stop', 'queue run');
 	watch(TranscriptionQueue.prototype, 'flush', 'queue write');
 	watch(RecordingsBase.prototype, 'release', 'recordings base');
+
 	watch(QuickNoteController.prototype, 'cancel', 'dictation');
 	watch(RecordingManager.prototype, 'cleanup', 'recorder');
 	watch(RecordingBanner.prototype, 'hide', 'banner');

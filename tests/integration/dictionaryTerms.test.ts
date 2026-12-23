@@ -187,10 +187,12 @@ describe('the dialog picking the terms', () => {
 			throw new Error('The dialog did not open.');
 		}
 		expect(addButton(modal).disabled).toBe(true);
+
 		rowToggle(settingRow(modal.contentEl, 'SLO')).click();
 		rowToggle(settingRow(modal.contentEl, 'meeting')).click();
 		rowToggle(settingRow(modal.contentEl, 'meeting')).click();
 		rowToggle(settingRow(modal.contentEl, 'Argo CD')).click();
+
 		expect(addButton(modal).disabled).toBe(false);
 		addButton(modal).click();
 		await drainPromises();

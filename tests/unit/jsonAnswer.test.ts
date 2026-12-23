@@ -28,6 +28,21 @@ describe('parseJsonAnswer', () => {
 		expect(parseJsonAnswer('nothing', 'object')).toBeUndefined();
 	});
 
+	it('never answers with a code block quoted inside the answer', () => {
+		expect(
+			parseJsonAnswer(
+				'For {date}: {"summary": "Send ```{}``` to reset."}',
+				'object',
+			),
+		).toBeUndefined();
+		expect(
+			parseJsonAnswer(
+				'Chapters [draft]: [{"time": 0, "title": "Use ```[1]```"}]',
+				'array',
+			),
+		).toBeUndefined();
+	});
+
 	it('reads the one object a model wrapped in an array', () => {
 		expect(parseJsonAnswer('[{"a": 1}]', 'object')).toEqual({ a: 1 });
 	});
@@ -55,6 +70,11 @@ describe('parseJsonAnswer', () => {
 			'a fenced answer after a sentence with brackets',
 			'For {date}:\n```json\n{"a": 1}\n```',
 			{ a: 1 },
+		],
+		[
+			'a fenced answer whose value holds a fence, after such a sentence',
+			'For {date}:\n```json\n{"summary": "Run ```npm test``` first."}\n```',
+			{ summary: 'Run ```npm test``` first.' },
 		],
 	])('reads %s', (_title, output, expected) => {
 		expect(parseJsonAnswer(output, 'object')).toEqual(expected);

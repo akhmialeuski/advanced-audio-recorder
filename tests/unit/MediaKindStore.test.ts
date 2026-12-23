@@ -53,8 +53,10 @@ describe('MediaKindStore', () => {
 	it('persists entries and loads them back in a later session', async () => {
 		const { app, files } = makeApp();
 		const first = new MediaKindStore(app, STORE_PATH);
+
 		first.set(fileWithStat('a.webm', 111, 5), 'audio');
 		first.set(fileWithStat('b.mp4', 222, 9), 'video');
+
 		first.flush();
 		await drainPromises();
 		expect(files.has(STORE_PATH)).toBe(true);

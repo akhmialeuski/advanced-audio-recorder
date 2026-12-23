@@ -22,7 +22,9 @@ jest.mock('src/utils/AudioFileAnalyzer', () => ({
 	probeAudioMetadata: jest.fn(),
 }));
 
-const { probeAudioMetadata } = jest.requireMock('src/utils/AudioFileAnalyzer');
+const { probeAudioMetadata } = jest.requireMock<
+	typeof import('src/utils/AudioFileAnalyzer')
+>('src/utils/AudioFileAnalyzer');
 
 /** Full-scale-ish tone; RMS ~0.35 (about -9 dBFS). */
 function loud(length = 2048): Float32Array {

@@ -60,9 +60,7 @@ describe('RecordingFileManager', () => {
 		};
 	});
 
-	// -----------------------------------------------------------------------
 	// getActiveFileDirectory
-	// -----------------------------------------------------------------------
 	describe('getActiveFileDirectory', () => {
 		it.each([
 			{
@@ -99,9 +97,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// getBaseSaveDirectory
-	// -----------------------------------------------------------------------
 	describe('getBaseSaveDirectory', () => {
 		it('returns saveFolder when saveNearActiveFile is false', () => {
 			mockSettings.saveNearActiveFile = false;
@@ -160,9 +156,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// ensureFolderExists
-	// -----------------------------------------------------------------------
 	describe('ensureFolderExists', () => {
 		it('does not create folder if it already exists', async () => {
 			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(true);
@@ -217,9 +211,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// resolveUniquePathInDirectory
-	// -----------------------------------------------------------------------
 	describe('resolveUniquePathInDirectory', () => {
 		it('returns the path directly when free', async () => {
 			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
@@ -274,9 +266,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// resolveUniquePath
-	// -----------------------------------------------------------------------
 	describe('resolveUniquePath', () => {
 		it('returns the path directly when no collision', async () => {
 			mockSettings.saveFolder = 'Recordings';
@@ -381,9 +371,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// saveAudioFile
-	// -----------------------------------------------------------------------
 	describe('saveAudioFile', () => {
 		it('saves a non-empty blob and return the file path', async () => {
 			mockSettings.saveFolder = 'Recordings';
@@ -462,9 +450,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// removeTemporaryArtifacts
-	// -----------------------------------------------------------------------
 	describe('removeTemporaryArtifacts', () => {
 		it('removes all paths successfully and return empty array', async () => {
 			jest.mocked(mockApp.vault.adapter.remove).mockResolvedValue(

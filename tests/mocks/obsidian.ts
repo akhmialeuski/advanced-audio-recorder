@@ -57,6 +57,7 @@ import { createRequire } from 'node:module';
 // By the file rather than by the package's name, because tests/tsconfig.mock.json
 // compiles src/ with the name pointing here.
 import type * as Api from 'obsidian/obsidian';
+import type { InternalPlugins } from 'src/obsidian/basesViews';
 import type { SettingsModal } from 'src/obsidian/settingsNavigation';
 import { StateField } from '@codemirror/state';
 import { parse as parseYamlText, stringify as yamlTextOf } from 'yaml';
@@ -448,25 +449,22 @@ export class Plugin extends Component {
 		this.registeredViews.set(type, factory);
 	}
 
-	/** Whether the Bases core plugin is on, which a test turns off. */
-	basesEnabled = true;
-
-	/** Bases views the plugin registered, by view type. */
-	readonly registeredBasesViews = new Map<string, BasesViewRegistration>();
-
-	// Bases keeps the registration until the plugin unloads, and refuses it
-	// by its answer while the core plugin is off.
+	// Bases keeps the registration until the plugin unloads or Bases itself is
+	// turned off, and refuses it by its answer while it is off.
 	registerBasesView(
 		viewId: string,
 		registration: BasesViewRegistration,
 	): boolean {
-		if (!this.basesEnabled) {
+		const { bases } = this.app;
+		if (!bases.enabled) {
 			return false;
 		}
-		this.registeredBasesViews.set(viewId, registration);
+
+		bases.registerView(viewId, registration);
 		this.register(() => {
-			this.registeredBasesViews.delete(viewId);
+			bases.registrations.delete(viewId);
 		});
+
 		return true;
 	}
 
@@ -646,6 +644,41 @@ export class SecretStorage extends Events {
 }
 
 /**
+ * Mock Bases core plugin, which holds the views plugins registered. Turned off
+ * it forgets them all, and turned on again it starts with none.
+ */
+export class BasesCorePlugin {
+	/** The views plugins registered, by view type. */
+	readonly registrations = new Map<string, BasesViewRegistration>();
+	private on = true;
+
+	get enabled(): boolean {
+		return this.on;
+	}
+
+	set enabled(on: boolean) {
+		this.on = on;
+		if (!on) {
+			this.registrations.clear();
+		}
+	}
+
+	// Obsidian keeps the first view of a type, and tells the user about the
+	// second.
+	registerView(viewId: string, registration: BasesViewRegistration): void {
+		if (this.registrations.has(viewId)) {
+			new Notice(`Failed to register the Bases view "${viewId}"`);
+			return;
+		}
+		this.registrations.set(viewId, registration);
+	}
+
+	getRegistration(viewId: string): BasesViewRegistration | null {
+		return this.registrations.get(viewId) ?? null;
+	}
+}
+
+/**
  * Mock App class.
  */
 export class App {
@@ -660,6 +693,15 @@ export class App {
 	 * unless a test stands one up (see obsidian/settingsNavigation).
 	 */
 	setting?: SettingsModal;
+
+	/** The Bases core plugin, which a test turns off. */
+	readonly bases = new BasesCorePlugin();
+
+	/** The core plugins, internal API too, of which Bases alone is here. */
+	internalPlugins?: InternalPlugins = {
+		getEnabledPluginById: (id) =>
+			id === 'bases' && this.bases.enabled ? this.bases : null,
+	};
 
 	constructor() {
 		// The workspace builds leaves, and a leaf hands its view the app.

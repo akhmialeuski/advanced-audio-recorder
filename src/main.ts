@@ -447,6 +447,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					this.createRecordingPanelHost(registry, menuFamilies.file),
 				),
 		);
+
 		this.recordingsBase = this.createRecordingsBase();
 		this.recordingsBase.register();
 		this.releaseOnUnload(() => {
@@ -1023,10 +1024,12 @@ export default class AudioRecorderPlugin extends Plugin {
 		// built once here; they read live state through their closures.
 		const services = this.createActionServices();
 		registry.add(sessionActionFamily(this.createSessionServices()));
+
 		const file = registry.add(fileActionFamily(services));
 		// A transcript action acts on a selection inside a transcript line,
 		// which the active editor's selection resolves to (or does not).
 		const transcript = registry.add(transcriptActionFamily(services));
+
 		// The player registrar is created after this method runs, so the
 		// resolvers reach it through the field it later fills. They pull the
 		// live playback rather than reusing the snapshot the status bar was
@@ -1035,8 +1038,10 @@ export default class AudioRecorderPlugin extends Plugin {
 		const playback = (): PlaybackControlsState | null =>
 			this.playerRegistrar.currentPlaybackState();
 		registry.add(playbackActionFamily(playback));
+
 		const position = registry.add(positionActionFamily(services, playback));
 		const folder = registry.add(folderActionFamily(services));
+
 		// A vault-wide search is bound to no file and no playback, so its
 		// context always resolves and the command is always offered.
 		registry.add(
@@ -1048,6 +1053,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				openRecordingsBase: () => this.recordingsBase.open(),
 			}),
 		);
+
 		// Asked for deliberately rather than met after an update, so it shows
 		// every release the bundle carries notes for instead of only the ones
 		// since the last announcement.
@@ -1061,6 +1067,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				},
 			}),
 		);
+
 		return { file, transcript, position, folder };
 	}
 

@@ -396,7 +396,9 @@ describe('AudioFormatConverter', () => {
 				new Error('unreadable container'),
 			);
 			const { downmixAudioBuffer } =
-				jest.requireMock('src/audio/downmix');
+				jest.requireMock<typeof import('src/audio/downmix')>(
+					'src/audio/downmix',
+				);
 
 			const inputBlob = new Blob(['audio-data'], { type: 'audio/webm' });
 			await convertBlobToFormat(inputBlob, 'wav', 0, undefined, {
@@ -644,7 +646,9 @@ describe('AudioFormatConverter', () => {
 				new Error('unreadable container'),
 			);
 			const { downmixAudioBuffer } =
-				jest.requireMock('src/audio/downmix');
+				jest.requireMock<typeof import('src/audio/downmix')>(
+					'src/audio/downmix',
+				);
 
 			await convertBlobToFormatBuffer(
 				new Blob(['audio-data'], { type: 'audio/webm' }),

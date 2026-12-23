@@ -1072,6 +1072,7 @@ describe('RecordingSidecarStore', () => {
 			// Drain microtasks until both loads sit inside their read().
 			await drainPromises();
 			expect(reads).toHaveLength(2);
+
 			// A resolves first and caches; B then fails its read.
 			reads[0]?.();
 			await loadA;
