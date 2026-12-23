@@ -50,6 +50,7 @@ export function storedDetails(sources: StoredSources): StoredDetails {
 	const chapters = markers.filter(
 		(marker) => marker.kind === MARKER_KIND.chapter,
 	).length;
+
 	return {
 		transcript: transcriptText(transcript, failedParts),
 		speakers: transcript.speakers

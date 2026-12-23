@@ -44,10 +44,12 @@ export class DurationCache {
 		if (known?.mtime === mtime) {
 			return known.seconds;
 		}
+
 		const entry: CachedDuration = { mtime, seconds: this.ask(file) };
 		this.entries.delete(path);
 		this.entries.set(path, entry);
 		this.dropOldest();
+
 		void entry.seconds.then((seconds) => {
 			// A failed read may be a passing one - a file synced in a moment
 			// ago - so the next one to ask reads again.
@@ -55,6 +57,7 @@ export class DurationCache {
 				this.entries.delete(path);
 			}
 		});
+
 		return entry.seconds;
 	}
 

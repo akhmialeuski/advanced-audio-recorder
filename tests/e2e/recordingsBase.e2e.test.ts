@@ -11,7 +11,11 @@ import { probeDurationSeconds } from 'src/utils/AudioFileAnalyzer';
 import { defined } from '../helpers/assertions';
 import { drainPromises } from '../helpers/async';
 import { textOf } from '../helpers/dom';
-import { asMockPlugin, asMockWorkspace } from '../helpers/obsidianMock';
+import {
+	asMockApp,
+	asMockPlugin,
+	asMockWorkspace,
+} from '../helpers/obsidianMock';
 import { loadPlugin, type LoadedPlugin } from '../helpers/pluginHarness';
 import { openBase, seedFiles, type OpenBase } from '../helpers/recordingsBase';
 import { RECORDINGS_BASE } from '../helpers/selectors';
@@ -32,9 +36,7 @@ async function createSut(): Promise<LoadedPlugin & { base: OpenBase }> {
 	seedFiles(app, [TAKE]);
 	const loaded = await loadPlugin({ saveFolder: 'Recordings' }, app);
 	const { factory } = defined(
-		asMockPlugin(loaded.plugin).registeredBasesViews.get(
-			RECORDINGS_BASES_VIEW_TYPE,
-		),
+		asMockApp(app).bases.getRegistration(RECORDINGS_BASES_VIEW_TYPE),
 		'the view',
 	);
 	return { ...loaded, base: openBase(app, factory) };

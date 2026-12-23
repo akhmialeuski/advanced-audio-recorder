@@ -62,6 +62,7 @@ export function notesLinking(
 ): Map<string, TFile[]> {
 	const notes = new Map<string, TFile[]>();
 	const links = Object.entries(app.metadataCache.resolvedLinks);
+
 	for (const [source, targets] of links) {
 		const linked = Object.keys(targets).filter((target) =>
 			recordings.has(target),
@@ -71,12 +72,15 @@ export function notesLinking(
 		if (note?.extension !== 'md') {
 			continue;
 		}
+
 		for (const target of linked) {
 			notes.set(target, [...(notes.get(target) ?? []), note]);
 		}
 	}
+
 	for (const found of notes.values()) {
 		found.sort((a, b) => a.path.localeCompare(b.path));
 	}
+
 	return notes;
 }

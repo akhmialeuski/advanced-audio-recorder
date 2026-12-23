@@ -15,6 +15,7 @@ import {
 	asMockPlugin,
 	mockPluginHost,
 } from '../helpers/obsidianMock';
+import type { BasesCorePlugin } from '../mocks/obsidian';
 import { openBase, seedFiles } from '../helpers/recordingsBase';
 import { RECORDINGS_BASE } from '../helpers/selectors';
 
@@ -23,18 +24,23 @@ function createSut(options: { basesOff?: boolean; folder?: string } = {}): {
 	base: RecordingsBase;
 	app: App;
 	plugin: ReturnType<typeof asMockPlugin>;
+	/** The Bases core plugin of the app. */
+	bases: BasesCorePlugin;
 } {
 	const app = new App();
 	const host = mockPluginHost(app);
 	const plugin = asMockPlugin(host);
-	plugin.basesEnabled = !options.basesOff;
+	const { bases } = asMockApp(app);
+	bases.enabled = !options.basesOff;
+
 	const base = new RecordingsBase(host, {
 		app,
 		sidecar: new RecordingSidecarStore(app),
 		readDuration: () => Promise.resolve(null),
 		recordingsFolder: () => options.folder ?? 'Recordings',
 	});
-	return { base, app, plugin };
+
+	return { base, app, plugin, bases };
 }
 
 describe('the base the command writes', () => {
@@ -85,15 +91,30 @@ describe('opening the recordings base', () => {
 	});
 
 	it('writes nothing while Bases is off, and works once it is on', async () => {
-		const { base, app, plugin } = createSut({ basesOff: true });
+		const { base, app, bases } = createSut({ basesOff: true });
 
 		await expect(base.open()).resolves.toEqual({
 			refusal: expect.stringContaining('Bases core plugin is off'),
 		});
 		expect(app.vault.create).not.toHaveBeenCalled();
 
-		plugin.basesEnabled = true;
+		bases.enabled = true;
 		await expect(base.open()).resolves.toHaveProperty('value');
+	});
+
+	it('follows Bases being turned off and on again', async () => {
+		const { base, app, bases } = createSut();
+		base.register();
+
+		bases.enabled = false;
+		await expect(base.open()).resolves.toHaveProperty('refusal');
+		expect(app.vault.create).not.toHaveBeenCalled();
+
+		bases.enabled = true;
+		await expect(base.open()).resolves.toHaveProperty('value');
+		expect(
+			bases.getRegistration(RECORDINGS_BASES_VIEW_TYPE),
+		).not.toBeNull();
 	});
 
 	it('says why the base could not be made', async () => {
@@ -119,13 +140,15 @@ describe('the view in Bases', () => {
 	});
 
 	it('is taken out of the open bases on release, and only of those', async () => {
-		const { base, app, plugin } = createSut();
+		const { base, app, bases } = createSut();
 		base.register();
 		seedFiles(app, ['a.webm']);
+
 		const { factory } = defined(
-			plugin.registeredBasesViews.get(RECORDINGS_BASES_VIEW_TYPE),
+			bases.getRegistration(RECORDINGS_BASES_VIEW_TYPE),
 			'the view',
 		);
+
 		const closed = openBase(app, factory);
 		closed.close();
 		const open = openBase(app, factory);

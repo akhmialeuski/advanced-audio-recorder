@@ -336,7 +336,8 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 		// it. One reached through a note - its link in the editor, its player,
 		// the palette in that note - has links there that a plain delete
 		// would leave broken, so the link-aware delete is offered instead.
-		// A file menu with Obsidian's own Delete in it offers neither. A moment of the recording offers neither delete.
+		// A file menu with Obsidian's own Delete in it gets no second plain
+		// delete. A moment of the recording offers neither delete.
 		isAvailable: ({ origin }: FileContext): boolean =>
 			origin.offersPlainDelete(),
 		run: async ({ file, services }: FileContext): Promise<void> => {
