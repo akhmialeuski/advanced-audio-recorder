@@ -659,17 +659,17 @@ export const VOXTRAL_MODEL_SUGGESTIONS = [
 
 /** Authoritative, current list of Mistral audio models. */
 export const VOXTRAL_MODELS_DOC_URL =
-	'https://docs.mistral.ai/studio/audio/speech_to_text/offline_transcription';
+	'https://docs.mistral.ai/studio/audio/speech-to-text';
 
 /**
  * Hard per-request upload ceiling for Voxtral, in bytes (1 GB, the size the
- * Mistral audio guide documents per audio file). Voxtral transcribes about
- * three hours in one request with consistent speaker numbering, so a recording
- * under this is sent in one piece instead of chunked.
+ * Mistral audio guide documents per audio file). Voxtral Transcribe 2 takes
+ * about three hours in one request with consistent speaker numbering, so a
+ * recording under this is sent in one piece instead of chunked.
  *
  * Mistral's general "Known limitations" page still says 500 MB and 60 minutes.
  * That page describes the endpoint before Voxtral Transcribe 2, which is the
- * model this engine runs and whose own page states three hours per request, so
+ * default model of this engine and whose own page states three hours per request, so
  * the smaller pair is read as the stale one rather than as a second limit.
  * Worth re-checking against a live key: being wrong here costs a full upload
  * before the endpoint refuses it.
@@ -677,7 +677,7 @@ export const VOXTRAL_MODELS_DOC_URL =
 export const VOXTRAL_MAX_REQUEST_BYTES = 1024 * 1024 * 1024;
 
 /**
- * Hard per-request duration ceiling for Voxtral, in seconds: three hours, the
+ * Hard per-request duration ceiling for Voxtral Transcribe 2, in seconds: three hours, the
  * length the Voxtral Transcribe 2 announcement documents for one request.
  *
  * Held two ways, by `VOXTRAL_CAPABILITIES`. A container the endpoint reads is
@@ -689,6 +689,19 @@ export const VOXTRAL_MAX_REQUEST_BYTES = 1024 * 1024 * 1024;
  * uploaded rather than after several hundred megabytes the endpoint declines.
  */
 export const VOXTRAL_MAX_REQUEST_SECONDS = 3 * 60 * 60;
+
+/**
+ * Per-request duration ceiling for Voxtral Transcribe 3, in seconds: one hour,
+ * the length its announcement gives for the Mini model
+ * (https://mistral.ai/news/voxtral-transcribe-3-tech-deep-dive/).
+ *
+ * Audio and `context_bias` share one context window of 65,536 tokens, and a
+ * request over it is refused whole
+ * (https://docs.mistral.ai/studio/audio/specs-and-limits/limits). At the 12.5
+ * tokens per second of audio Mistral gives, that is about 87 minutes, so the
+ * three hours of {@link VOXTRAL_MAX_REQUEST_SECONDS} cannot be asked of it.
+ */
+export const VOXTRAL_3_MAX_REQUEST_SECONDS = 60 * 60;
 
 /**
  * Floor for the Voxtral transcription request timeout, in milliseconds.

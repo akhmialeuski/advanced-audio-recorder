@@ -126,7 +126,8 @@ Key: [Gemini API key](use-cases/gemini-api-key.md).
 Mistral's batch transcription (Voxtral Mini Transcribe). One Mistral account serves this engine and the [Mistral chat models](llm-post-processing.md), so endpoint and key are entered once. Base URL `https://api.mistral.ai/v1`, default model `voxtral-mini-latest`.
 
 - **Models.** `voxtral-mini-latest` (Voxtral Mini Transcribe 2, [retires on April 30, 2027](#models-that-shut-down)) and `voxtral-mini-transcribe-latest` (Voxtral Mini Transcribe 3, which Mistral calls a public preview). The second takes multi-word dictionary terms as you write them.
-- **Up to three hours and 1 GB in one request**, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Up to three hours and 1 GB in one request** on `voxtral-mini-latest`, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Up to an hour in one request** on `voxtral-mini-transcribe-latest`, because more audio does not fit the context window of that model. A longer recording is decoded and split, and each later part includes the last 30 seconds of the previous one, which speakers are matched on.
 - **Containers:** MP3, WAV, M4A, FLAC and OGG go untouched. Others, including the default `webm`, are decoded first, which costs time on long recordings. Recording in MP3 or M4A avoids it.
 - **Detects the language itself.** Mistral refuses a language hint together with the timestamp granularity, so **Language** is not sent (it stays editable because auto chapters fall back to it).
 - **Segment timing only**, so **Word-level timestamps** is disabled (word-only answers would turn the transcript into a column of single words).
