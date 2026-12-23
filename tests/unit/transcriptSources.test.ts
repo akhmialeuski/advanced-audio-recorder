@@ -568,4 +568,70 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 		);
 		expect(found?.origin).toBe('rec.txt');
 	});
+
+	it('puts the lines of a recorded file in the order of the recording', async () => {
+		const app = makeApp(
+			new Map([
+				['rec.wav', ''],
+				['rec.txt', '[0:09] moved up by hand\n[0:05] spoken first'],
+			]),
+		);
+		const section: TranscriptSection = {
+			...emptyTranscriptSection(),
+			fileOutputs: [{ path: 'rec.txt', format: 'txt', writtenAt: 't' }],
+		};
+
+		const found = await loadTranscriptLines(
+			app,
+			createFile('rec.wav'),
+			sidecarWith(section),
+		);
+
+		expect(found?.lines.map(({ time }) => time)).toEqual([5, 9]);
+	});
+
+	it.each([
+		{
+			by: 'recorded',
+			fileOutputs: [
+				{ path: 'rec.srt', format: 'srt', writtenAt: 't' },
+				{ path: 'rec.txt', format: 'txt', writtenAt: 't' },
+			],
+		},
+		{ by: 'found beside the recording', fileOutputs: [] },
+	] satisfies {
+		by: string;
+		fileOutputs: TranscriptSection['fileOutputs'];
+	}[])(
+		'reads the next transcript when one $by cannot be read',
+		async ({ fileOutputs }) => {
+			const app = makeApp(
+				new Map([
+					['rec.wav', ''],
+					['rec.srt', '1\n00:00:01,000 --> 00:00:02,000\nlost'],
+					['rec.txt', '[0:05] still here'],
+				]),
+			);
+			const read = app.vault.cachedRead;
+			app.vault.cachedRead = (file) =>
+				file.path === 'rec.srt'
+					? Promise.reject(new Error('io error'))
+					: read(file);
+			const warn = jest
+				.spyOn(console, 'warn')
+				.mockImplementation(() => undefined);
+
+			const found = await loadTranscriptLines(
+				app,
+				createFile('rec.wav'),
+				sidecarWith({ ...emptyTranscriptSection(), fileOutputs }),
+			);
+
+			expect(found?.origin).toBe('rec.txt');
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('rec.srt'),
+				expect.any(Error),
+			);
+		},
+	);
 });
