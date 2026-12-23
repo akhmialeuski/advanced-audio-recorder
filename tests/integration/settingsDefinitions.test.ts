@@ -2907,6 +2907,10 @@ describe('settings definitions', () => {
 							control: { type: 'textarea', key: 'llmPrompt' },
 						},
 						{
+							name: 'Folder',
+							control: { type: 'folder', key: 'saveFolder' },
+						},
+						{
 							name: 'Enabled',
 							control: {
 								type: 'toggle',
@@ -2917,7 +2921,9 @@ describe('settings definitions', () => {
 				},
 			]);
 
-			expect(keys).toEqual(new Set(['filePrefix', 'llmPrompt']));
+			expect(keys).toEqual(
+				new Set(['filePrefix', 'llmPrompt', 'saveFolder']),
+			);
 		});
 
 		it('walks past a group that declares no children', () => {

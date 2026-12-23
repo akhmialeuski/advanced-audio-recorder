@@ -270,11 +270,11 @@ describe('SettingsFramework', () => {
 			const input = rowInput(rowFor('Part duration'));
 			expect(input.value).toBe('10');
 			input.value = '120';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).not.toHaveBeenCalled();
 
 			input.value = '20';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).toHaveBeenCalledWith('splitMinutes', 20);
 		});
 
@@ -298,14 +298,14 @@ describe('SettingsFramework', () => {
 
 			const input = rowInput(rowFor('High-pass cutoff'));
 			input.value = '137';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).not.toHaveBeenCalled();
 			expect(
 				input.classList.contains(FRAMEWORK_INVALID_INPUT_CLASS),
 			).toBe(true);
 
 			input.value = '135';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 
 			expect(setControlValue).toHaveBeenCalledWith('cutoffHz', 135);
 			expect(
@@ -565,7 +565,7 @@ describe('SettingsFramework', () => {
 
 			const input = rowInput(rowFor('Upload chunk size'));
 			input.value = '40';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 
 			expect(setControlValue).not.toHaveBeenCalled();
 			expect(rejectionOn('Upload chunk size')).toBe(

@@ -364,6 +364,30 @@ function fillDisk(
 	});
 }
 
+/** Settings that arrive while {@link typeEdits} are not on disk yet. */
+const ARRIVED = {
+	filePrefix: 'synced',
+	saveFolder: 'Synced',
+	splitChunkMinutes: 44,
+	splitPartSuffix: 'synced',
+};
+
+/** What holds then: every typed field, and the rest as it arrived. */
+const KEPT = {
+	...ARRIVED,
+	filePrefix: 'typed',
+	saveFolder: 'Typed',
+	splitChunkMinutes: 33,
+};
+
+/** Edits a text, a folder and a number field, as their rows write them. */
+function typeEdits(tab: AudioRecorderSettingTab): void {
+	openSettingTab(tab);
+	void tab.setControlValue('filePrefix', 'typed');
+	void tab.setControlValue('saveFolder', 'Typed');
+	void tab.setControlValue('splitChunkMinutes', 33);
+}
+
 describe('AudioRecorderPlugin settings persistence', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
@@ -1167,19 +1191,18 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			const { plugin, saveData, reload, arrived } =
 				await createReloadingSut();
 
-			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
+			typeEdits(tabOf(plugin).tab);
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 			const whileReading = saveData.mock.calls.length;
-			arrived.resolve({ filePrefix: 'synced', saveFolder: 'New' });
+			arrived.resolve(ARRIVED);
 			await reload;
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 
 			expect(whileReading).toBe(0);
-			expect(saveData).toHaveBeenCalledTimes(1);
-			expect(plugin.settings).toMatchObject({
-				filePrefix: 'typed',
-				saveFolder: 'New',
-			});
+			expect(saveData).toHaveBeenLastCalledWith(
+				expect.objectContaining(KEPT),
+			);
+			expect(plugin.settings).toMatchObject(KEPT);
 		});
 
 		it('are not overwritten when the plugin is unloaded while they are read', async () => {
@@ -1226,16 +1249,22 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		 * The settings tab of a loaded plugin, on screen and with a path being
 		 * typed into one of its fields.
 		 */
-		const createTypingSut = async (): Promise<
+		const createTypingSut = async (
+			stored: Partial<AudioRecorderSettings> = {},
+		): Promise<
 			PluginHarness & {
 				tab: AudioRecorderSettingTab;
 				field: HTMLInputElement;
+				/** The field of a named row, as it is on the screen now. */
+				inputOf: (name: string) => HTMLInputElement;
 				/** What the named fields hold on the screen. */
 				shown: (...names: string[]) => string[];
 			}
 		> => {
 			useDesktopPlatform();
-			const harness = createPlugin([{ transcriptionEnabled: true }]);
+			const harness = createPlugin([
+				{ transcriptionEnabled: true, ...stored },
+			]);
 			await onloadWithTimers(harness.plugin);
 
 			const { tab } = tabOf(harness.plugin);
@@ -1253,6 +1282,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				...harness,
 				tab,
 				field,
+				inputOf,
 				shown: (...names) => names.map((name) => inputOf(name).value),
 			};
 		};
@@ -1281,6 +1311,37 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			]);
 			tab.containerEl.remove();
 		});
+
+		it.each([
+			{ name: 'left as it was drawn', typed: null, expected: 50 },
+			{ name: 'edited', typed: '40', expected: 40 },
+		])(
+			'take the place of a number field $name before the redraw',
+			async ({ typed, expected }) => {
+				const { plugin, loadData, tab, field, inputOf } =
+					await createTypingSut({ splitChunkMinutes: 30 });
+				loadData.mockResolvedValueOnce({
+					transcriptionEnabled: true,
+					splitChunkMinutes: 50,
+				});
+				await plugin.onExternalSettingsChange();
+
+				// The redraw is still waiting, so the row shows the old number.
+				field.blur();
+				const number = inputOf('Part duration');
+				number.focus();
+				const drawn = number.value;
+				number.value = typed ?? drawn;
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+				number.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				expect(drawn).toBe('30');
+				expect(plugin.settings.splitChunkMinutes).toBe(expected);
+				expect(inputOf('Part duration').value).toBe(String(expected));
+				tab.containerEl.remove();
+			},
+		);
 
 		it('leave that field on the screen also when the file cannot be read', async () => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -1378,19 +1439,13 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 		it('keeps the typed text for settings that arrive later', async () => {
 			const { plugin, tab, loadData } = await createRefusedSut();
-			await tab.setControlValue('filePrefix', 'typed');
+			typeEdits(tab);
 			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
-			loadData.mockResolvedValueOnce({
-				filePrefix: 'synced',
-				saveFolder: 'Synced',
-			});
+			loadData.mockResolvedValueOnce(ARRIVED);
 
 			await plugin.onExternalSettingsChange();
 
-			expect(plugin.settings).toMatchObject({
-				filePrefix: 'typed',
-				saveFolder: 'Synced',
-			});
+			expect(plugin.settings).toMatchObject(KEPT);
 		});
 
 		it('is left to a caller that waits for it', async () => {
