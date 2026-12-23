@@ -1012,17 +1012,15 @@ export class RecordingManager {
 
 	/**
 	 * Puts audio that waited long enough on disk, and all of it while the
-	 * capture is paused. Only where a flush may write a raw mid-stream
-	 * segment: where every flush has to be a file that plays on its own,
-	 * flushing means a part rotation, and those come at their own boundaries.
+	 * capture is paused. Where every flush has to be a file that plays on its
+	 * own, the running stream waits for a part rotation, and only finished
+	 * parts whose write failed are tried again here.
 	 */
 	private flushDueBuffers(): void {
-		if (this.rotation.sizeRotationBytes() !== null) {
-			return;
-		}
 		this.writeQueue.flushDue(
 			this.chunkTargets,
 			this.status === RecordingStatus.Paused,
+			this.rotation.sizeRotationBytes() !== null,
 		);
 	}
 

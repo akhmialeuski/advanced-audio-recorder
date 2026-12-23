@@ -14,6 +14,7 @@ import { ABANDONED_AFTER_MS } from 'src/recording/orphanedSegments';
 import { parseSegmentFileName } from 'src/recording/segmentFiles';
 import { fileNameOf } from 'src/utils/paths';
 import { at } from '../helpers/assertions';
+import { deferred, tick, waitFor } from '../helpers/async';
 import {
 	JOURNAL_PATH,
 	recoverNextLaunch,
@@ -268,6 +269,47 @@ describe('a crash while a finished part is still encoded', () => {
 			[1, 2, 3],
 			[4, 5],
 		]);
+	});
+});
+
+describe('a crash while a saved part still leaves its segments', () => {
+	it('gives back all of the next part', async () => {
+		useDesktopPlatform();
+		const startedAt = Date.now();
+		const rig = await startCrashRig({
+			settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
+		});
+		rig.at(30);
+		await rig.capture([1]);
+
+		// The second segment goes at once and the first is slow, so a name
+		// the next part would use is free before the part is cleaned up
+		const { remove } = rig.app.vault.adapter;
+		const removeNow = jest.mocked(remove).getMockImplementation();
+		const slow = deferred<undefined>();
+		jest.mocked(remove).mockImplementation(async (path) => {
+			if (parseSegmentFileName(fileNameOf(path))?.index === 1) {
+				await slow.promise;
+			}
+			await removeNow?.(path);
+		});
+
+		jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
+		void rig.capture([2]);
+		await waitFor(() => jest.mocked(remove).mock.calls.length === 2);
+		jest.mocked(remove).mockImplementation(removeNow);
+
+		for (const [index, byte] of [3, 4].entries()) {
+			rig.at((index + 3) * 30);
+			void rig.capture([byte]);
+			await tick();
+		}
+		slow.resolve(undefined);
+		await rig.settle();
+		rig.at(150);
+		await rig.capture([5]);
+
+		expect(await recoverNextLaunch(rig)).toEqual([[3, 4, 5]]);
 	});
 });
 

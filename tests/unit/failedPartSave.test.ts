@@ -6,6 +6,7 @@
  * @module tests/unit/failedPartSave.test
  */
 
+import { getPlatformCapabilities } from 'src/platform/capabilities';
 import type { PartRotationController } from 'src/recording/PartRotationController';
 import {
 	recoverNextLaunch,
@@ -13,7 +14,7 @@ import {
 	type CrashRig,
 } from '../helpers/crashRig';
 import { internalsOf } from '../helpers/doubles';
-import { useDesktopPlatform } from '../helpers/platform';
+import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import { installRecordingMediaStubs } from '../helpers/recordingManagerTestKit';
 
 jest.mock('src/recording/AudioStreamHandler', () =>
@@ -140,5 +141,35 @@ describe('a part that cannot be saved at its boundary', () => {
 		await rig.capture([2]);
 
 		expect(await recoverNextLaunch(rig)).toEqual([[1], [2]]);
+	});
+
+	it('is written on its own half a minute later on mobile', async () => {
+		useMobilePlatform();
+		jest.replaceProperty(
+			getPlatformCapabilities(),
+			'chunkFlushThresholdBytes',
+			2,
+		);
+		const rig = await startCrashRig();
+		const { rotation } = internalsOf<ManagerInternals>(rig.manager);
+		refuse['the flush'](rig);
+		await rig.capture([1, 1]);
+		await rotation.waitForPendingRotation();
+		await rig.settle();
+		expect(rig.segments()).toEqual([]);
+
+		// Too little for the next boundary, so only the clock asks for it
+		rig.at(30);
+		await rig.capture([2]);
+
+		expect(
+			rig
+				.segments()
+				.map((path) => [
+					...new Uint8Array(
+						rig.files.binary.get(path) ?? new ArrayBuffer(0),
+					),
+				]),
+		).toEqual([[1, 1]]);
 	});
 });
