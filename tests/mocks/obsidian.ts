@@ -521,12 +521,15 @@ export class Plugin extends Component {
 	/** Event handles passed to {@link registerEvent}, in order. */
 	readonly registeredEvents: EventRef[] = [];
 
+	/** What data.json holds: the last thing saved, as the real app keeps it. */
+	private dataFile = '{}';
+
 	async loadData(): Promise<unknown> {
-		return {};
+		return JSON.parse(this.dataFile) as unknown;
 	}
 
-	async saveData(_data: unknown): Promise<void> {
-		// Mock implementation
+	async saveData(data: unknown): Promise<void> {
+		this.dataFile = JSON.stringify(data);
 	}
 
 	/**
