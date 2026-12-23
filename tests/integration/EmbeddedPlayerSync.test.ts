@@ -84,6 +84,7 @@ async function mountedEmbed(): Promise<Sut> {
 	const recording = fileAt(RECORDING);
 	const note = fileAt('note.md');
 	const embedByExtension: Record<string, unknown> = { mp4: jest.fn() };
+
 	const app: App = createMockApp({
 		embedRegistry: { embedByExtension },
 		vault: {
@@ -107,6 +108,7 @@ async function mountedEmbed(): Promise<Sut> {
 			iterateAllLeaves: jest.fn(),
 		},
 	}).app;
+
 	// What the registrar registers on load. A child is loaded as Obsidian
 	// loads one added to a loaded plugin, which is what puts the timecode
 	// click listener on the document, and unloaded with the plugin when the
@@ -123,6 +125,7 @@ async function mountedEmbed(): Promise<Sut> {
 		},
 		removeChild: jest.fn(),
 	});
+
 	const registrar = new EnhancedPlayerRegistrar(
 		plugin,
 		app,
@@ -144,6 +147,7 @@ async function mountedEmbed(): Promise<Sut> {
 			flush: jest.fn(),
 		}),
 	);
+
 	registrar.register();
 	cleanups.push(() => {
 		registrar.dispose();
@@ -154,16 +158,19 @@ async function mountedEmbed(): Promise<Sut> {
 	});
 
 	const container = makePlayerContainer();
+
 	const create = embedByExtension['mp4'] as (
 		info: EmbedInfo,
 		file: TFile,
 		subpath: string,
 	) => { load(): void; unload(): void };
+
 	const player = create(
 		partial<EmbedInfo>({ containerEl: container, sourcePath: 'note.md' }),
 		recording,
 		'',
 	);
+
 	player.load();
 	await tick();
 	shared.audio.setReady(1);

@@ -93,9 +93,11 @@ export class TranscriptMergeModal extends TranscriptLineModal<PreparedMerge> {
 					.map((row) => row.speaker ?? 'no speaker')
 					.join(', ')}.`,
 			);
+
 		new Setting(contentEl)
 			.setName('Merged text')
 			.setDesc(quote(mergedLineText(rows.map((row) => row.text))));
+
 		this.addSpeakerRow(
 			{
 				name: 'Spoken by',
@@ -107,6 +109,7 @@ export class TranscriptMergeModal extends TranscriptLineModal<PreparedMerge> {
 				this.speaker = dropdown;
 			},
 		);
+
 		this.renderPassage(timing);
 	}
 

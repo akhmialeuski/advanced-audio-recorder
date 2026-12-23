@@ -129,6 +129,7 @@ function templateFileForm(
 	const stated = presetArgs(preset.body);
 	const inFile = new Set(isRefusal(stated) ? [] : Object.keys(stated.value));
 	const byTemplate = new Set(presetTemplateOptions(preset));
+
 	const run = presetRun(settings, preset.body);
 	const values = Object.fromEntries(
 		currentRunOptions(
@@ -138,6 +139,7 @@ function templateFileForm(
 			),
 		),
 	);
+
 	return presetFieldGroups(settings, values).map((group) => ({
 		heading: group.heading,
 		fields: group.fields.map((field) => ({

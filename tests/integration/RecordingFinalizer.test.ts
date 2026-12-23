@@ -170,6 +170,7 @@ describe('RecordingFinalizer', () => {
 	describe('finalizeSegmentsToFile', () => {
 		it('returns null for an empty segment list', async () => {
 			const result = await finalizer.finalizeSegmentsToFile(
+				createTarget(),
 				[],
 				'final.webm',
 			);
@@ -180,6 +181,7 @@ describe('RecordingFinalizer', () => {
 
 		it('passes segments through unchanged for the recorder format', async () => {
 			const result = await finalizer.finalizeSegmentsToFile(
+				createTarget(),
 				['seg1.tmp', 'seg2.tmp'],
 				'final.webm',
 			);
@@ -195,7 +197,11 @@ describe('RecordingFinalizer', () => {
 		it('converts to WAV when the output format is wav', async () => {
 			buildFinalizer(createSession({ outputFormat: 'wav' }));
 
-			await finalizer.finalizeSegmentsToFile(['seg1.tmp'], 'final.wav');
+			await finalizer.finalizeSegmentsToFile(
+				createTarget(),
+				['seg1.tmp'],
+				'final.wav',
+			);
 
 			expect(jest.mocked(convertBlobToWavBuffer)).toHaveBeenCalled();
 		});
@@ -210,6 +216,7 @@ describe('RecordingFinalizer', () => {
 
 				expect(
 					await finalizer.finalizeSegmentsToFile(
+						createTarget(),
 						['seg1.tmp'],
 						`final.${outputFormat}`,
 					),
@@ -234,7 +241,11 @@ describe('RecordingFinalizer', () => {
 				}),
 			);
 
-			await finalizer.finalizeSegmentsToFile(['seg1.tmp'], 'final.mp3');
+			await finalizer.finalizeSegmentsToFile(
+				createTarget(),
+				['seg1.tmp'],
+				'final.mp3',
+			);
 
 			expect(jest.mocked(convertBlobToFormatBuffer)).toHaveBeenCalledWith(
 				expect.objectContaining({ type: 'audio/mp4' }),
@@ -249,6 +260,7 @@ describe('RecordingFinalizer', () => {
 			buildFinalizer(createSession({ outputFormat: 'mp3' }));
 
 			await finalizer.finalizeSegmentsToFile(
+				createTarget(),
 				['seg1.tmp'],
 				'final.mp3',
 				true,
@@ -281,6 +293,7 @@ describe('RecordingFinalizer', () => {
 			jest.spyOn(console, 'warn').mockImplementation();
 
 			const result = await finalizer.finalizeSegmentsToFile(
+				createTarget(),
 				['seg1.tmp'],
 				'final.webm',
 			);
@@ -671,6 +684,7 @@ describe('RecordingFinalizer', () => {
 
 		it('falls back to the Web Audio mix when streaming is not possible', async () => {
 			jest.mocked(canStreamMix).mockReturnValueOnce(false);
+
 			buildFinalizer(
 				createSession({
 					isWavPcm: true,
@@ -678,6 +692,7 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'wav',
 				}),
 			);
+
 			const targets = [
 				createTarget({ segmentPaths: ['a-pcm.tmp'] }),
 				createTarget({ segmentPaths: ['b-pcm.tmp'] }),

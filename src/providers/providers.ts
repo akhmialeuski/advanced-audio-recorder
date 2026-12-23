@@ -767,6 +767,7 @@ export function reachesVendorEndpoint(
 		// A cleared field is the default endpoint, which is a cloud one.
 		return true;
 	}
+
 	try {
 		const vendor = new URL(connection.defaultBaseUrl).host.replace(
 			/^api\./,

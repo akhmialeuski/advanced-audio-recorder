@@ -612,6 +612,7 @@ describe('loadTranscriptLines with a recorded sidecar section', () => {
 					['rec.txt', '[0:05] still here'],
 				]),
 			);
+
 			const read = app.vault.cachedRead;
 			app.vault.cachedRead = (file) =>
 				file.path === 'rec.srt'

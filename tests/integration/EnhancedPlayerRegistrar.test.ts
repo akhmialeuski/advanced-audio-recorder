@@ -1313,6 +1313,7 @@ describe('EnhancedPlayerRegistrar rebuilding open views', () => {
 			.mockImplementation(() => undefined);
 		const good = jest.fn();
 		const { registrar, settings, open } = setup(true);
+
 		open.markdown = [
 			leafStub({
 				view: viewStub('preview'),

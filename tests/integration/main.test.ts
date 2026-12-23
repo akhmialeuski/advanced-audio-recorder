@@ -13,7 +13,7 @@ import type { SaveProgress } from 'src/types';
 import type { PlaybackControlsState } from 'src/player/playbackControls';
 import type { TranscriptionModalOptions } from 'src/ui/TranscriptionModal';
 import type { PluginManifest, TFile } from 'obsidian';
-import { createFile } from '../helpers/createApp';
+import { createFile, fakeVaultFiles } from '../helpers/createApp';
 import { allEls, el, textOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
@@ -347,10 +347,19 @@ function readsBeforeWriting({
  * Obsidian's own answer to a full disk: the file is truncated and the promise
  * of the write resolves all the same.
  * @param harness - The plugin's persistence spies
+ * @param readCutOff - What reading the truncated file answers
  */
-function fillDisk({ loadData, saveData }: PluginHarness): void {
+function fillDisk(
+	harness: PluginHarness,
+	readCutOff: () => Promise<string> = () => Promise.resolve(''),
+): void {
+	const { loadData, saveData, adapterRead } = harness;
+	const readFile = adapterRead.getMockImplementation();
 	saveData.mockImplementation(() => {
 		loadData.mockResolvedValue(undefined);
+		adapterRead.mockImplementation((path: string) =>
+			path === DATA_PATH ? readCutOff() : readFile?.(path),
+		);
 		return Promise.resolve();
 	});
 }
@@ -524,12 +533,14 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			harness.adapterRead.mockResolvedValue(
 				JSON.stringify({ filePrefix: 'from-backup' }),
 			);
+
 			harness.adapterExists.mockImplementation((path: string) =>
 				Promise.resolve(
 					path === BACKUP_PATH ||
 						harness.saveData.mock.calls.length > 0,
 				),
 			);
+
 			jest.spyOn(console, 'warn').mockImplementation();
 			return harness;
 		}
@@ -588,6 +599,63 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				expect.stringContaining('could not be removed'),
 				refused,
 			);
+		});
+
+		it('restores the backup on the start after a save that was cut off', async () => {
+			const { files: disk, adapter } = fakeVaultFiles([
+				[DATA_PATH, JSON.stringify({ filePrefix: 'stored' })],
+			]);
+			let full = false;
+
+			/** One start of the plugin over the same disk. */
+			const start = async (): Promise<PluginHarness> => {
+				const harness = createPlugin([]);
+				Object.assign(harness.plugin.app.vault.adapter, adapter);
+
+				harness.loadData.mockImplementation(() => {
+					const text = disk.get(DATA_PATH);
+					return Promise.resolve(
+						text === undefined
+							? null
+							: text === ''
+								? undefined
+								: JSON.parse(text),
+					);
+				});
+
+				harness.saveData.mockImplementation((data: unknown) => {
+					disk.set(DATA_PATH, full ? '' : JSON.stringify(data));
+					return Promise.resolve();
+				});
+				await onloadWithTimers(harness.plugin);
+				return harness;
+			};
+
+			const { plugin } = await start();
+			full = true;
+			plugin.settings.filePrefix = 'changed';
+			await expect(plugin.saveSettings()).rejects.toThrow();
+			full = false;
+
+			const next = (await start()).plugin;
+
+			expect(next.settings.filePrefix).toBe('stored');
+			next.settings.filePrefix = 'saved again';
+			await next.saveSettings();
+			expect(disk.get(DATA_PATH)).toContain('saved again');
+		});
+
+		it('leaves a data.json that is locked after the write where it is', async () => {
+			const harness = createRestoring();
+			const remove = jest.spyOn(
+				harness.plugin.app.vault.adapter,
+				'remove',
+			);
+			fillDisk(harness, () => Promise.reject(new Error('EBUSY')));
+
+			await harness.plugin.loadSettings();
+
+			expect(remove).not.toHaveBeenCalled();
 		});
 
 		it('fails a save and leaves the last good backup alone', async () => {
@@ -1154,22 +1222,46 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			expect(update).toHaveBeenCalledTimes(1);
 		});
 
-		// Obsidian draws the tab itself once the hook has ended, without
-		// asking whether a field is in use.
-		it('leave the field being typed in on the screen when Obsidian redraws the tab', async () => {
+		/**
+		 * The settings tab of a loaded plugin, on screen and with a path being
+		 * typed into one of its fields.
+		 */
+		const createTypingSut = async (): Promise<
+			PluginHarness & {
+				tab: AudioRecorderSettingTab;
+				field: HTMLInputElement;
+				/** What the named fields hold on the screen. */
+				shown: (...names: string[]) => string[];
+			}
+		> => {
 			useDesktopPlatform();
-			const { plugin, loadData } = createPlugin([
-				{ transcriptionEnabled: true },
-			]);
-			await onloadWithTimers(plugin);
+			const harness = createPlugin([{ transcriptionEnabled: true }]);
+			await onloadWithTimers(harness.plugin);
 
-			const { tab } = tabOf(plugin);
+			const { tab } = tabOf(harness.plugin);
 			document.body.appendChild(tab.containerEl);
 			openSettingTab(tab);
-			const field = rowInput(settingRow(tab.containerEl, 'Model path'));
+
+			const inputOf = (name: string): HTMLInputElement =>
+				rowInput(settingRow(tab.containerEl, name));
+			const field = inputOf('Model path');
 			field.focus();
 			field.value = '/models/typed.bin';
 			field.dispatchEvent(new Event('input'));
+
+			return {
+				...harness,
+				tab,
+				field,
+				shown: (...names) => names.map((name) => inputOf(name).value),
+			};
+		};
+
+		// Obsidian draws the tab itself once the hook has ended, without
+		// asking whether a field is in use.
+		it('leave the field being typed in on the screen when Obsidian redraws the tab', async () => {
+			const { plugin, loadData, tab, field, shown } =
+				await createTypingSut();
 			loadData.mockResolvedValueOnce({
 				transcriptionEnabled: true,
 				localWhisperBinaryPath: '/bin/synced',
@@ -1183,11 +1275,29 @@ describe('AudioRecorderPlugin settings persistence', () => {
 
 			expect(inUse).toBe(field);
 			expect(field.isConnected).toBe(false);
-			expect(
-				['whisper.cpp binary path', 'Model path'].map(
-					(name) => rowInput(settingRow(tab.containerEl, name)).value,
-				),
-			).toEqual(['/bin/synced', '/models/typed.bin']);
+			expect(shown('whisper.cpp binary path', 'Model path')).toEqual([
+				'/bin/synced',
+				'/models/typed.bin',
+			]);
+			tab.containerEl.remove();
+		});
+
+		it('leave that field on the screen also when the file cannot be read', async () => {
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+			const { plugin, loadData, adapterExists, tab, field } =
+				await createTypingSut();
+			adapterExists.mockResolvedValue(true);
+			loadData
+				.mockResolvedValueOnce(undefined)
+				.mockResolvedValueOnce(undefined);
+
+			const reload = plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+			await reload;
+			tab.update();
+
+			expect(document.activeElement).toBe(field);
+			expect(field.isConnected).toBe(true);
 			tab.containerEl.remove();
 		});
 	});

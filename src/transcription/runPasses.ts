@@ -240,23 +240,28 @@ export async function transcribePass(
 		progress: () => progressBase + (done / partCount) * progressSpan,
 	};
 
-	await runBounded(
-		partCount,
-		provider.capabilities.maxParallelRequests,
-		async (index) => {
-			try {
-				await sendPart(context, pass, index);
-			} catch (error) {
-				// The run ends here, and what its answers were billed for is
-				// reported first: a failed run has no result to carry it.
-				if (context.discardedUsage.length > 0) {
-					context.onCost?.(context.runCost());
-				}
-				throw error;
-			}
-
-			done++;
+	// A part that failed unbilled is recorded and ends no run, so a part
+	// having ended does not mean that anything was charged. A cost without
+	// usage is estimated over all the audio, so none is reported before
+	// something was answered or billed.
+	const reportCost = (): void => {
+		if (results.length > 0 || context.discardedUsage.length > 0) {
 			context.onCost?.(context.runCost());
+		}
+	};
+
+	await runBounded(
+		context.payloads,
+		provider.capabilities.maxParallelRequests,
+		async (payload, index) => {
+			try {
+				await sendPart(context, pass, payload, index);
+				done++;
+			} finally {
+				// Also when the run ends here: a failed run has no result to
+				// carry what its answers were billed for.
+				reportCost();
+			}
 		},
 	);
 
@@ -271,22 +276,20 @@ export async function transcribePass(
 }
 
 /**
- * Transcribes the part at one position of a pass.
+ * Transcribes one part of a pass.
  * @param context - What does not change between the two passes
  * @param pass - The pass the part belongs to
+ * @param payload - The part
  * @param index - Zero-based position of the part
  */
 async function sendPart(
 	context: PassContext,
 	pass: PassRun,
+	payload: PreparedPayload,
 	index: number,
 ): Promise<void> {
 	const { partCount, token } = context;
 	throwIfRunCancelled(token);
-	const payload = context.payloads[index];
-	if (!payload) {
-		return;
-	}
 
 	const partLabel =
 		partCount > 1 ? describePart(payload, index, partCount) : '';

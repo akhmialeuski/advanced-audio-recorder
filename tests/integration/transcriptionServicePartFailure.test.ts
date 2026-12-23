@@ -670,11 +670,13 @@ describe('a part that cannot be subdivided any further', () => {
 
 	it('reports what the only part was billed for before it fails the run', async () => {
 		prepareOnlyPart();
+
 		const usage = {
 			inputTokens: 19200,
 			audioInputTokens: 19200,
 			outputTokens: 4000,
 		};
+
 		const service = serviceOver(
 			jest
 				.fn()
@@ -682,6 +684,7 @@ describe('a part that cannot be subdivided any further', () => {
 					new TranscriptIncompleteError('Gemini broke off', usage),
 				),
 		);
+
 		const onCost = jest.fn();
 
 		await expect(runToCompletion(service, { onCost })).rejects.toThrow(
@@ -690,6 +693,20 @@ describe('a part that cannot be subdivided any further', () => {
 
 		expect(onCost).toHaveBeenCalledTimes(1);
 		expect(onCost).toHaveBeenCalledWith(expect.objectContaining({ usage }));
+	});
+
+	it('reports no cost for parts that all failed unbilled', async () => {
+		prepareTwoParts();
+		const service = serviceOver(
+			jest.fn().mockRejectedValue(new Error('the key is invalid')),
+		);
+		const onCost = jest.fn();
+
+		await expect(runToCompletion(service, { onCost })).rejects.toThrow(
+			'the key is invalid',
+		);
+
+		expect(onCost).not.toHaveBeenCalled();
 	});
 
 	it('names a failure that threw something other than an Error', async () => {

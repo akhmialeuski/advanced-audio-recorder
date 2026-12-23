@@ -188,6 +188,7 @@ describe('recovering the interrupted session', () => {
 		};
 		await loadWithSessions([merging]);
 		let shownDuringRecovery: string[] = [];
+
 		jest.mocked(recoverSession).mockImplementation(() => {
 			shownDuringRecovery = noticeMessages();
 			return Promise.resolve({

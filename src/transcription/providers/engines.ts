@@ -620,6 +620,7 @@ export function billedRunFeatures(
 ): BilledRunFeatures {
 	const engine = selectedTranscriptionEngine(settings);
 	const model = engine.model(settings);
+
 	return {
 		diarize: effectiveDiarize(engine.id, run.diarize, settings),
 		multilingual:
