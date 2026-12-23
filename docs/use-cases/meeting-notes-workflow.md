@@ -52,7 +52,7 @@ Diarization (splitting the transcript by speaker) is what makes a meeting transc
 
 The **Whisper API** does not diarize through OpenAI or Groq, and **local whisper.cpp** never does. A self-hosted Whisper server that diarizes is the exception: turn on **Endpoint returns speaker labels** on its page (see [Whisper API](../transcription.md#whisper-api-openai-compatible)).
 
-Deepgram, Voxtral and AssemblyAI send the recording whole, so speaker numbering holds from start to end. Gemini transcribes a recording over **10 minutes** in parts, and Voxtral Mini Transcribe 3 one over an hour. Their speakers are matched on the 30 seconds neighbouring parts share, which fails when nobody speaks there. For a very long meeting, prefer the other three. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
+Deepgram and AssemblyAI send the recording whole, and so does Voxtral on `voxtral-mini-latest`, so speaker numbering holds from start to end. Gemini transcribes a recording over **10 minutes** in parts, and Voxtral on `voxtral-mini-transcribe-latest` one over an hour. Their speakers are matched on the 30 seconds neighbouring parts share, which fails when nobody speaks there. For a very long meeting, prefer Deepgram or AssemblyAI. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
 
 1. Set **Transcription engine** to one of the four.
 2. Open **Engines**, then that engine's page, and link its **API key** with **Link...** (follow the set-up guide).
