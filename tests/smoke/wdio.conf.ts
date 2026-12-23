@@ -24,10 +24,19 @@ fs.mkdirSync(process.env.XDG_DATA_HOME, { recursive: true });
 const FAILURES = path.join(ROOT, 'smoke-failures');
 
 /**
- * Keeps what the window showed when a check or a hook failed.
- * @param title - What failed
+ * Keeps what the window showed when a check or a hook failed. One that skips
+ * itself has not passed either, but nothing went wrong in it.
+ * @param title - What ran
+ * @param result - How it ended
  */
-async function keepScreenshot(title: string): Promise<void> {
+async function keepFailure(
+	title: string,
+	{ passed, skipped }: { passed: boolean; skipped?: boolean },
+): Promise<void> {
+	if (passed || skipped) {
+		return;
+	}
+
 	fs.mkdirSync(FAILURES, { recursive: true });
 	const name = `${browser.getObsidianVersion()} ${title}`;
 	await browser.saveScreenshot(
@@ -71,16 +80,8 @@ export const config: WebdriverIO.Config = {
 	cacheDir: path.join(ROOT, '.obsidian-cache'),
 	mochaOpts: { ui: 'bdd', timeout: 120_000 },
 	logLevel: 'error',
-	afterTest: async (test, _context, { passed }) => {
-		if (!passed) {
-			await keepScreenshot(test.title);
-		}
-	},
+	afterTest: (test, _context, result) => keepFailure(test.title, result),
 	// The hooks start the app and record, so most of what a new Obsidian
 	// breaks fails in one of them, and afterTest hears nothing of it.
-	afterHook: async (hook, _context, { passed }) => {
-		if (!passed) {
-			await keepScreenshot(hook.title);
-		}
-	},
+	afterHook: (hook, _context, result) => keepFailure(hook.title, result),
 };
