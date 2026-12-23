@@ -41,7 +41,11 @@ import {
 	AdvancedTwoPassRunner,
 	reportAdvancedSkip,
 } from './advanced/AdvancedTwoPassRunner';
-import { audioContainerFromExtension, type PreparedPayload } from './audioPrep';
+import {
+	audioContainerFromExtension,
+	needsKnownDuration,
+	type PreparedPayload,
+} from './audioPrep';
 import {
 	type DictateOptions,
 	type DictationAudio,
@@ -591,10 +595,11 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * The recording's length, for an engine that plans its parts from it.
+	 * The recording's length, for an engine whose preparation starts from it.
 	 *
 	 * Read only when it will be used: the engine cuts its parts out of the
-	 * file it is sent once, and it reads the file's container as it stands.
+	 * file it is sent once, or takes a file whole only when it is known to be
+	 * within its cap, and it reads the file's container as it stands.
 	 * Any other run measures the recording by decoding it, or never needs its
 	 * length at all. The read is the cheap one, the container's headers and
 	 * then the browser, and never a decode. A read that fails leaves the
@@ -609,7 +614,7 @@ export class TranscriptionService {
 	): Promise<number | undefined> {
 		const { capabilities } = provider;
 		if (
-			!capabilities.clipsUploadedFile ||
+			!needsKnownDuration(capabilities) ||
 			!capabilities.originalContainers.accepts(
 				audioContainerFromExtension(file.extension),
 			)

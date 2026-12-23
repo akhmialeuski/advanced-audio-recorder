@@ -14,7 +14,7 @@ import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { drainPromises } from '../helpers/async';
+import { drainPromises, tick } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { noticeMessages, type SecretStorage } from '../mocks/obsidian';
 import { EngineLabel } from 'src/providers/providers';
@@ -255,12 +255,16 @@ describe('loading a data.json that holds API keys in plain text', () => {
 
 		// Obsidian swallows a refused write: the promise resolves and the file
 		// holds what it held.
-		saveData.mockResolvedValueOnce(undefined);
+		const accept = saveData.getMockImplementation();
+		saveData.mockResolvedValue(undefined);
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
+		jest.spyOn(console, 'error').mockImplementation(() => {});
 
 		await startPlugin(plugin);
+		await tick();
 		expect(keychainNotices()).toEqual([]);
 
+		saveData.mockImplementation(accept);
 		await plugin.loadSettings();
 
 		// The secrets the failed load created are linked, not copied.

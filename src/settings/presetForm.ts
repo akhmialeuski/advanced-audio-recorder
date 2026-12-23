@@ -264,6 +264,7 @@ function fieldDesc(
 	const option = MODELS.find(({ param }) => param === row.param);
 	const named = option ? statedEngine(option, settings, values) : undefined;
 	const engine = !named || isRefusal(named) ? undefined : named.value.engine;
+
 	const retirement =
 		engine &&
 		retirementOf(settings, {
@@ -271,6 +272,7 @@ function fieldDesc(
 			model: values[row.param] ?? '',
 			translatesSpeech: false,
 		});
+
 	return retirement
 		? `${desc} ${retirementMessage(retirement)}`.trim()
 		: desc;

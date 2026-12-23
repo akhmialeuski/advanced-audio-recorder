@@ -165,6 +165,7 @@ export function addText(
 	if (config.helpLink) {
 		appendHelpLink(setting, config.helpLink);
 	}
+
 	setting.addText((text) => {
 		text.setValue(config.get()).onChange((value) => {
 			const rejection = config.validate?.(value);
@@ -172,16 +173,19 @@ export function addText(
 			if (rejection !== undefined) {
 				return;
 			}
+
 			config.set(value);
 			ctx.onValueChanged?.();
 			ctx.saveDebounced(config.name, () => {
 				config.set(value);
 			});
 		});
+
 		if (config.disabled) {
 			text.setDisabled(true);
 		}
 	});
+
 	if (config.disabled) {
 		// Dim the whole row so a non-interactive input reads as unavailable, not
 		// merely empty - mirrors the disabled rendering used by addToggle.
