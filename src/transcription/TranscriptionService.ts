@@ -1003,6 +1003,7 @@ export class TranscriptionService {
 				translateToEnglish: false,
 			},
 		);
+
 		const instruction = resolveQuickNotePrompt(settings);
 
 		const lostSourceNotice = new ProfileTextSource(
@@ -1014,6 +1015,7 @@ export class TranscriptionService {
 				: []),
 			...(instruction ? ([ProfileKindId.QuickNote] as const) : []),
 		]);
+
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
