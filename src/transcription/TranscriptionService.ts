@@ -538,24 +538,33 @@ export interface DictationAudio {
 	readonly extension: string;
 }
 
+/** What a dictation was charged for, with what prices it. */
+export interface DictationCharge {
+	/** Cost of the transcription, from provider-reported usage. */
+	readonly cost: TranscribeRunCost;
+	/** Seconds of audio sent; see {@link sentSeconds}. */
+	readonly sentSeconds: number | null;
+	/** The settings the run used, for pricing what it recorded. */
+	readonly settings: AudioRecorderSettings;
+}
+
 /** Options for a dictation run. */
 export interface DictateOptions {
 	/** Progress callback: fraction 0..1 and a short stage label. */
 	onProgress?: ((fraction: number, label: string) => void) | undefined;
+	/**
+	 * Told the charge so far as the run is billed, so a dictation that fails
+	 * or is cancelled afterwards is still counted.
+	 */
+	onCharge?: ((charge: DictationCharge) => void) | undefined;
 	/** Cancellation token. */
 	token?: CancellationToken | undefined;
 }
 
 /** Result of a dictation run. */
-export interface DictationResult {
+export interface DictationResult extends DictationCharge {
 	/** The text to insert: rewritten by the quick note profile, or as heard. */
-	text: string;
-	/** Cost of the transcription, from provider-reported usage. */
-	cost: TranscribeRunCost;
-	/** Seconds of audio sent; see {@link sentSeconds}. */
-	sentSeconds: number | null;
-	/** The settings the run used, for pricing what it recorded. */
-	settings: AudioRecorderSettings;
+	readonly text: string;
 }
 
 /** File name a dictation is uploaded under, before its extension. */
@@ -1252,13 +1261,21 @@ export class TranscriptionService {
 				jobVendorId(settings, LlmJobId.QuickNote),
 			) &&
 			prepared.payloads.length === 1;
+		const chargeOf = (cost: TranscribeRunCost): DictationCharge => ({
+			cost,
+			sentSeconds: sentSeconds(prepared.payloads),
+			settings,
+		});
 		const ledger = this.openLedger(
 			settings,
 			provider,
 			prepared.payloads,
 			prepared.payloads,
 			token,
-			{ onProgress: options.onProgress },
+			{
+				onProgress: options.onProgress,
+				onCost: (cost) => options.onCharge?.(chargeOf(cost)),
+			},
 			// A dictation is one plain pass with no speakers, whatever the
 			// transcription settings say about either.
 			billedRunFeatures(settings, {
@@ -1306,9 +1323,7 @@ export class TranscriptionService {
 		options.onProgress?.(1, 'Done');
 		return {
 			text,
-			cost: ledger.context.runCost(),
-			sentSeconds: sentSeconds(prepared.payloads),
-			settings,
+			...chargeOf(ledger.context.runCost()),
 		};
 	}
 
@@ -1713,7 +1728,17 @@ export class TranscriptionService {
 			partCount,
 			provider.capabilities.maxParallelRequests,
 			async (index) => {
-				await this.sendPart(context, pass, index);
+				try {
+					await this.sendPart(context, pass, index);
+				} catch (error) {
+					// The run ends here, and what its answers were billed for
+					// is reported first: a failed run has no result to carry it.
+					if (context.discardedUsage.length > 0) {
+						context.onCost?.(context.runCost());
+					}
+					throw error;
+				}
+
 				done++;
 				context.onCost?.(context.runCost());
 			},
@@ -1907,14 +1932,17 @@ export class TranscriptionService {
 		const { prepared, token, label, results, failedParts, discardedUsage } =
 			part;
 		this.throwIfCancelled(token);
+
 		// Materialize this payload's bytes only now, so a multi-chunk job never
 		// holds more than one chunk's WAV in memory at a time.
 		const payload = payloadOf(prepared, await prepared.createData());
+
 		try {
 			let chunkResult = await this.transcribeWithRetries(part, payload);
 			const span = estimatedSpan(part);
 			const firstFault =
 				span && judgePartTimeline(chunkResult.segments, span);
+
 			if (span && firstFault) {
 				// The timecodes are the model's estimate and drift from one
 				// request to the next, so the same part sent once more usually
@@ -1927,8 +1955,10 @@ export class TranscriptionService {
 				if (chunkResult.usage) {
 					discardedUsage.push(chunkResult.usage);
 				}
+
 				const rejected = chunkResult;
 				let retryFailure: string | undefined;
+
 				try {
 					chunkResult = await this.transcribeWithRetries(
 						part,
@@ -1944,6 +1974,7 @@ export class TranscriptionService {
 					// answer's usage is already counted with the discarded
 					// requests, so it is not carried again.
 					this.rethrowIfCancelled(error, token);
+
 					discardedUsage.push(...billedUsageOf(error));
 					retryFailure = errorMessage(error);
 					chunkResult = {
@@ -1951,6 +1982,7 @@ export class TranscriptionService {
 						language: rejected.language,
 					};
 				}
+
 				const fault = judgePartTimeline(chunkResult.segments, span);
 				if (fault) {
 					// What fits the part is kept, and the part is recorded as
@@ -1972,6 +2004,7 @@ export class TranscriptionService {
 					});
 				}
 			}
+
 			chunkResult = fittedToPart(chunkResult, span);
 			results.push({
 				offsetSeconds: payload.offsetSeconds,

@@ -551,6 +551,7 @@ async function buildBiasSentence(
 		// Nothing fits, or only the topic does (already a natural sentence).
 		return fit.prompt;
 	}
+
 	const builtRaw = await agent(
 		'sentence',
 		SENTENCE_SYSTEM_PREFIX +
@@ -559,6 +560,7 @@ async function buildBiasSentence(
 		`Topic: ${topic || '(unknown)'}\n\nTerms in ascending order of importance:\n${fit.terms.join('\n')}`,
 		CONTEXT_SENTENCE_ANSWER_TOKENS,
 	);
+
 	const built = firstLine(builtRaw ?? '');
 	const accepted =
 		Boolean(built) &&
@@ -685,9 +687,11 @@ export async function generateContext(
 		sample,
 		CONTEXT_LIST_ANSWER_TOKENS,
 	);
+
 	if (namesRaw === null && jargonRaw === null) {
 		return null;
 	}
+
 	const acronymsRaw = await agent(
 		'acronyms',
 		ACRONYMS_SYSTEM,
@@ -720,6 +724,7 @@ export async function generateContext(
 		...(options.glossary ?? []),
 	]);
 	let vetted = unverified;
+
 	if (unverified.length > 0) {
 		const decidedRaw = await agent(
 			'decider',
@@ -734,6 +739,7 @@ export async function generateContext(
 		// mode's main payoff - costs more than the over-correction risk the
 		// length safeguard already bounds.
 	}
+
 	const acronymCandidates = new Set(
 		parseTermList(acronymsRaw ?? '').map((term) => term.toLowerCase()),
 	);
@@ -759,6 +765,7 @@ export async function generateContext(
 	// both agents rather than pay for output it would discard.
 	let topic = '';
 	let promptSentence = '';
+
 	if (buildPromptSentence) {
 		const topicRaw = await agent(
 			'topic',
@@ -766,6 +773,7 @@ export async function generateContext(
 			sample,
 			CONTEXT_TOPIC_ANSWER_TOKENS,
 		);
+
 		topic = firstLine(topicRaw ?? '');
 		promptSentence = await buildBiasSentence(
 			topic,
