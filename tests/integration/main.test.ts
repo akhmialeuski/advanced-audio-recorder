@@ -1072,7 +1072,9 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			await onloadWithTimers(harness.plugin);
 			await jest.advanceTimersByTimeAsync(0);
 			const { saveData } = harness;
-			const accept = saveData.getMockImplementation();
+			const accept = saveData.getMockImplementation() as (
+				data: unknown,
+			) => Promise<void>;
 			saveData.mockRejectedValue(new Error('ENOSPC'));
 			const tab = settingsTabOf(harness.plugin);
 			return {
