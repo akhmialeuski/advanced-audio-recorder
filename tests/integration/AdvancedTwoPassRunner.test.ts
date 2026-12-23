@@ -276,6 +276,7 @@ describe('a second pass that is declined', () => {
 		// recording in one language. Another listed one is a wrong transcript.
 		mockGenerateContext.mockResolvedValue(usableContext());
 		const transcribePass = jest.fn(secondPassIn('en_us'));
+
 		const { runner } = createSut(
 			{
 				settings: mergeSettings({
