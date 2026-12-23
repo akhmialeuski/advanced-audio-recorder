@@ -159,10 +159,12 @@ export class QuickNoteController {
 			return false;
 		}
 		this.releaseAnchor();
+
 		this.anchor = DictationAnchor.place(this.deps.app);
 		// Shown before the microphone opens, so a second press during the
 		// permission prompt stops this dictation instead of starting another.
 		this.setStatus(RecordingStatus.Recording);
+
 		try {
 			const started = await this.deps.recorder.start(settings, {
 				meter: settings.showInputLevelMeter,

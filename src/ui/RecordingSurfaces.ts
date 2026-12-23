@@ -209,6 +209,7 @@ export class RecordingSurfaces {
 			},
 			onAnchorChange: host.onBannerAnchorChange,
 		});
+
 		host.releaseOnUnload(() => {
 			this.banner.hide();
 		});
