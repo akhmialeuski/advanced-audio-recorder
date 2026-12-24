@@ -1361,6 +1361,91 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			},
 		);
 
+		// Obsidian passes over the field in use, so it still shows the value
+		// that was replaced, and an edit would start from it.
+		it.each([
+			{
+				name: 'File name template',
+				key: 'fileNameTemplate',
+				old: '{{prefix}}-old',
+				synced: '{{prefix}}-synced',
+				edited: '{{prefix}}-syncedX',
+			},
+			{
+				name: 'Part duration',
+				key: 'splitChunkMinutes',
+				old: 30,
+				synced: 50,
+				edited: 30,
+			},
+		])(
+			'are shown and edited in $name once it was left',
+			async ({ name, key, old, synced, edited }) => {
+				const { plugin, tab, field, inputOf, sync } =
+					await createFocusedSut(name, { [key]: old });
+
+				await sync({ transcriptionEnabled: true, [key]: synced });
+				field.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				const redrawn = inputOf(name);
+				expect(redrawn.value).toBe(String(synced));
+
+				typeInto(redrawn, String(edited));
+				redrawn.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				expect(plugin.settings).toMatchObject({ [key]: edited });
+				tab.containerEl.remove();
+			},
+		);
+
+		it('wait for a field the user came back to at once', async () => {
+			const { tab, field, inputOf, sync } =
+				await createFocusedSut('Model path');
+			await sync({
+				transcriptionEnabled: true,
+				localWhisperModelPath: '/models/synced.bin',
+			});
+
+			field.blur();
+			field.focus();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(document.activeElement).toBe(field);
+
+			field.blur();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(inputOf('Model path').value).toBe('/models/synced.bin');
+			tab.containerEl.remove();
+		});
+
+		it('leave the field alone when only the window lost the focus', async () => {
+			const { tab, field, sync } = await createFocusedSut('Model path');
+			await sync({ transcriptionEnabled: true });
+			const update = jest.mocked(tab.update).mockClear();
+
+			field.dispatchEvent(new FocusEvent('blur'));
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(update).not.toHaveBeenCalled();
+			tab.containerEl.remove();
+		});
+
+		it('do not draw a tab that was closed right after the field was left', async () => {
+			const { tab, field, sync } = await createFocusedSut('Model path');
+			await sync({ transcriptionEnabled: true });
+			const update = jest.mocked(tab.update).mockClear();
+
+			field.blur();
+			tab.hide();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(update).not.toHaveBeenCalled();
+			tab.containerEl.remove();
+		});
+
 		it('leave the field in use on the screen also when the file cannot be read', async () => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
 			const { plugin, loadData, adapterExists, tab, field } =
