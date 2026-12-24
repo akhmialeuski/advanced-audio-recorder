@@ -7,6 +7,7 @@
 import type { App } from 'obsidian';
 import {
 	AssembledFileError,
+	followAssemblyRename,
 	removeAbandonedAssemblies,
 	writeAssembledFile,
 } from 'src/recording/assembledFile';
@@ -84,7 +85,7 @@ describe('writeAssembledFile', () => {
 			piecesOf([[1, 2], [], [3]]),
 		);
 
-		expect(written).toBe(true);
+		expect(written).toBe(TARGET.path);
 		expect([...files.keys()]).toEqual([TARGET.path]);
 		expect([...new Uint8Array(defined(files.get(TARGET.path)))]).toEqual([
 			1, 2, 3,
@@ -121,10 +122,49 @@ describe('writeAssembledFile', () => {
 	it('makes no file of pieces that hold nothing', async () => {
 		const { app, files } = createSut();
 
-		expect(await writeAssembledFile(app, TARGET, piecesOf([[]]))).toBe(
-			false,
-		);
+		expect(
+			await writeAssembledFile(app, TARGET, piecesOf([[]])),
+		).toBeNull();
 		expect(files.size).toBe(0);
+	});
+
+	it('goes on in a folder that is renamed while it writes', async () => {
+		const { app, files } = createSut();
+		const pieces = async function* (): AsyncGenerator<ArrayBuffer> {
+			yield* megabytes(9);
+
+			// What was written so far moves with the folder
+			files.set(
+				TEMPORARY.replace('Audio/', 'Archive/'),
+				defined(files.get(TEMPORARY)),
+			);
+			files.delete(TEMPORARY);
+			followAssemblyRename('Audio', 'Archive');
+
+			yield* megabytes(9);
+		};
+
+		const written = await writeAssembledFile(app, TARGET, pieces());
+
+		expect(written).toBe('Archive/take.wav');
+		expect([...files.keys()]).toEqual(['Archive/take.wav']);
+		expect(files.get('Archive/take.wav')?.byteLength).toBe(18 * MEGABYTE);
+	});
+
+	it('does not take its own last step for a rename by the user', async () => {
+		const { app, adapter, files } = createSut();
+		const rename = defined(adapter.rename.getMockImplementation());
+		adapter.rename.mockImplementationOnce(async (from, to) => {
+			// Obsidian tells of the rename, and a sync client refuses it after
+			followAssemblyRename(from, to);
+			await Promise.reject(new Error('EBUSY'));
+		});
+		adapter.rename.mockImplementation(rename);
+
+		await writeAssembledFile(app, TARGET, piecesOf([[1]]));
+
+		expect(adapter.rename).toHaveBeenLastCalledWith(TEMPORARY, TARGET.path);
+		expect([...files.keys()]).toEqual([TARGET.path]);
 	});
 
 	it('writes beside a temporary file that is already there', async () => {
