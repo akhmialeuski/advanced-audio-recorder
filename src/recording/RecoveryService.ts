@@ -87,8 +87,8 @@ interface RecoveredTrack {
  * @param alignLevels - Whether the tracks are brought to one level first
  * @param target - Where the mixed file is written
  * @param app - Obsidian App instance
- * @returns Whether the file was written; not when the session is not PCM or
- * the streaming mixer does not take it
+ * @returns Path of the file, or null when the session is not PCM or the
+ * streaming mixer does not take it
  * @throws WavSizeLimitError when the mix would pass the WAV container ceiling
  */
 async function streamMixPcmSegments(
@@ -97,10 +97,11 @@ async function streamMixPcmSegments(
 	alignLevels: boolean,
 	target: AssemblyTarget,
 	app: App,
-): Promise<boolean> {
+): Promise<string | null> {
 	if (!tracks.every(({ track }) => track.isPcm)) {
-		return false;
+		return null;
 	}
+
 	return streamMixToWav(
 		tracks.map(({ track }, index) => ({
 			segmentPaths: track.segmentPaths,
@@ -132,6 +133,7 @@ async function streamMixPcmSegments(
  * @param tracks - Tracks recovered from segments, in track order
  * @param target - Where the merged file is written
  * @param app - Obsidian App instance
+ * @returns Path of the merged file
  */
 async function mergeRecoveredTracks(
 	session: JournalSession,
@@ -139,18 +141,25 @@ async function mergeRecoveredTracks(
 	tracks: readonly RecoveredTrack[],
 	target: AssemblyTarget,
 	app: App,
-): Promise<void> {
+): Promise<string> {
 	const mixes = tracks.map(({ track }): TrackMix => ({
 		gainDb: track.gainDb ?? 0,
 		pan: track.pan ?? 0,
 	}));
 	const alignLevels = session.alignTrackLevels ?? false;
 
-	if (
-		format === FORMAT_WAV &&
-		(await streamMixPcmSegments(tracks, mixes, alignLevels, target, app))
-	) {
-		return;
+	const streamed =
+		format === FORMAT_WAV
+			? await streamMixPcmSegments(
+					tracks,
+					mixes,
+					alignLevels,
+					target,
+					app,
+				)
+			: null;
+	if (streamed !== null) {
+		return streamed;
 	}
 
 	const readTrack = async (track: RecoveredTrack): Promise<Blob> =>
@@ -167,6 +176,7 @@ async function mergeRecoveredTracks(
 	);
 
 	await app.vault.createBinary(target.path, await merged.arrayBuffer());
+	return target.path;
 }
 
 /**
@@ -220,14 +230,15 @@ async function mergeAsStopWould(
 			app,
 		);
 
-		await mergeRecoveredTracks(
-			session,
-			format,
-			tracks,
-			{ path, device },
-			app,
+		result.recoveredPaths.push(
+			await mergeRecoveredTracks(
+				session,
+				format,
+				tracks,
+				{ path, device },
+				app,
+			),
 		);
-		result.recoveredPaths.push(path);
 	} catch (error) {
 		console.error(
 			`${PLUGIN_LOG_PREFIX} Failed to merge recovered tracks:`,
@@ -477,16 +488,16 @@ async function recoverTrackFile(
 			)
 		: segmentPieces(track.segmentPaths, app);
 
-	if (
-		!(await writeAssembledFile(
-			app,
-			{ path, device: target.device },
-			pieces,
-		))
-	) {
+	const written = await writeAssembledFile(
+		app,
+		{ path, device: target.device },
+		pieces,
+	);
+	if (written === null) {
 		throw new Error('The segments hold no audio');
 	}
-	return path;
+
+	return written;
 }
 
 /**

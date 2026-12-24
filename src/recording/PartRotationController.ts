@@ -11,10 +11,8 @@ import { Notice } from 'obsidian';
 import type { App } from 'obsidian';
 import { RecordingStatus } from '../types';
 import type { RecordingSessionConfig, RecordingTarget } from '../types';
-import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import { PLUGIN_LOG_PREFIX, MS_PER_MINUTE, FORMAT_WAV } from '../constants';
 import { DebugLogger } from '../utils/DebugLogger';
-import { resolveUniquePath } from '../audio/RecordingFileManager';
 import {
 	buildPartFileName,
 	detachTrailingBytes,
@@ -63,7 +61,6 @@ export class PartRotationController {
 	/**
 	 * Creates a new PartRotationController.
 	 * @param app - The Obsidian App instance
-	 * @param settings - Plugin settings (live reference)
 	 * @param writeQueue - Write queue used to flush buffers at boundaries
 	 * @param finalizer - Finalizer producing the part files
 	 * @param debugLogger - Debug logger
@@ -71,8 +68,7 @@ export class PartRotationController {
 	 * @param journal - Crash-recovery journal tracking part files
 	 */
 	constructor(
-		private readonly app: App,
-		private settings: AudioRecorderSettings,
+		app: App,
 		private readonly writeQueue: TrackWriteQueue,
 		private readonly finalizer: RecordingFinalizer,
 		private readonly debugLogger: DebugLogger,
@@ -82,14 +78,6 @@ export class PartRotationController {
 			app,
 		),
 	) {}
-
-	/**
-	 * Updates the live settings reference.
-	 * @param settings - New settings
-	 */
-	updateSettings(settings: AudioRecorderSettings): void {
-		this.settings = settings;
-	}
 
 	/**
 	 * Starts a new recording session: stores the session snapshot and
@@ -292,15 +280,15 @@ export class PartRotationController {
 				target.partIndex,
 				FORMAT_WAV,
 			);
-			const filePath = await resolveUniquePath(
-				fileName,
-				this.app,
-				this.settings,
-			);
 			await this.writeQueue.flushPcmBuffer(target);
+
+			const savedBefore = target.partPaths.length;
 			if (target.segmentPaths.length > 0) {
-				await this.finalizer.assembleWavFile(target, filePath);
-				target.partPaths.push(filePath);
+				await this.finalizer.assembleWavFile(target, fileName);
+			}
+
+			const filePath = target.partPaths[savedBefore];
+			if (filePath) {
 				this.journal.addPart(
 					session.sessionId,
 					target.fileBaseName,
@@ -309,6 +297,7 @@ export class PartRotationController {
 				this.debugLogger.log('Auto-split part saved', { filePath });
 				new Notice(`Recording part ${String(target.partIndex)} saved`);
 			}
+
 			target.segmentPaths = [];
 			target.segmentIndex = 0;
 		} catch (error) {
