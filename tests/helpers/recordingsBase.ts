@@ -13,6 +13,7 @@ import {
 	BasesEntryGroup,
 	BasesQueryResult,
 	BasesViewConfig,
+	NullValue,
 	QueryController,
 	Value,
 } from '../mocks/obsidian';
@@ -24,8 +25,8 @@ import { asMockApp } from './obsidianMock';
 
 /** The entries of a base, in order, by the value they are grouped under. */
 export interface GroupSeed {
-	/** The shared value; absent for entries that have none. */
-	key?: string;
+	/** The shared value, null for none; absent in a base without grouping. */
+	key?: string | null;
 	paths: readonly string[];
 }
 
@@ -88,7 +89,7 @@ export function openBase(
 					({ key, paths }) =>
 						new BasesEntryGroup(
 							paths.map((path) => entryAt(app, path)),
-							key === undefined ? undefined : new Value(key),
+							groupKey(key),
 						),
 				),
 			);
@@ -101,6 +102,15 @@ export function openBase(
 			el.remove();
 		},
 	};
+}
+
+/** The key Bases gives a group. */
+function groupKey(key: GroupSeed['key']): Value | undefined {
+	if (key === undefined) {
+		return undefined;
+	}
+
+	return key === null ? NullValue.value : new Value(key);
 }
 
 /** The entry of a vault file, which has file properties and no others. */
