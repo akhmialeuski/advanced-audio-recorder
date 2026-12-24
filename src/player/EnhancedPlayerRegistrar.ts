@@ -745,6 +745,7 @@ export class EnhancedPlayerRegistrar {
 				rebuildable.rebuildView();
 				return;
 			}
+
 			if (view instanceof MarkdownView && view.getMode() === 'preview') {
 				view.previewMode.rerender(true);
 			}

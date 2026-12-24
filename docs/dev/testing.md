@@ -19,11 +19,11 @@ file shows: a ceiling over the suite, duplication, coverage.
 
 ## 1. Three layers, and what decides which one a test belongs to
 
-| Layer       | Directory            | What it covers                               |
-| ----------- | -------------------- | -------------------------------------------- |
-| unit        | `tests/unit/`        | One module, its collaborators stubbed        |
-| integration | `tests/integration/` | A handful of real modules wired together     |
-| e2e         | `tests/e2e/`         | The plugin driven the way Obsidian drives it |
+| Layer | Directory | What it covers |
+| --- | --- | --- |
+| unit | `tests/unit/` | One module, its collaborators stubbed |
+| integration | `tests/integration/` | A handful of real modules wired together |
+| e2e | `tests/e2e/` | The plugin driven the way Obsidian drives it |
 
 A fourth, small suite runs the built plugin in the real app, see
 [§12](#12-the-smoke-suite-the-plugin-in-real-obsidian).
@@ -230,14 +230,14 @@ apology: "nothing was written" is a strong claim with no arguments to name.
 `clearMocks` and `restoreMocks` are on, and Jest 30 applies both before every
 test. They cover less than their names suggest:
 
-| What a test did                                 | What the next test finds                      |
-| ----------------------------------------------- | --------------------------------------------- |
-| `jest.spyOn(object, 'method')`                  | The original method: `restoreMocks`           |
-| `jest.replaceProperty(object, 'key', value)`    | The original value: `restoreMocks`            |
-| Called a `jest.fn()`                            | An empty call record: `clearMocks`            |
-| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too    |
-| Assigned a property directly                    | The assigned value                            |
-| `jest.useFakeTimers()`                          | Real timers, but only through `setupAfterEnv` |
+| What a test did | What the next test finds |
+| --- | --- |
+| `jest.spyOn(object, 'method')` | The original method: `restoreMocks` |
+| `jest.replaceProperty(object, 'key', value)` | The original value: `restoreMocks` |
+| Called a `jest.fn()` | An empty call record: `clearMocks` |
+| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too |
+| Assigned a property directly | The assigned value |
+| `jest.useFakeTimers()` | Real timers, but only through `setupAfterEnv` |
 
 `jest.restoreAllMocks()`, which `restoreMocks` stands for, reaches only what
 `jest.spyOn` and `jest.replaceProperty` made. Some Jest 29 releases (29.4.3 among them) also reset
@@ -533,7 +533,7 @@ file menu has the plugin's items, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
 offered for recovery, a recording the system trash refuses stays with its link and
 is reported once, and disabling and enabling the plugin changes the open
-note at once and leaves nothing behind.
+note and board at once and leaves nothing behind.
 
 The check of a refused trash runs on Linux only, and is skipped in an app before
 1.15.1, `earliest` included, which never refuses. It breaks the trash in

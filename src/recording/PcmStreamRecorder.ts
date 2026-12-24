@@ -271,6 +271,7 @@ export class PcmStreamRecorder {
 			this.sourceNode = this.audioContext.createMediaStreamSource(
 				this.stream,
 			);
+
 			// MediaStreamAudioSourceNode.channelCount is an input-mixing
 			// attribute and stays at its default (commonly 2) even when
 			// the source track is mono, so the negotiated track setting
