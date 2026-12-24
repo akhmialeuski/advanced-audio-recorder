@@ -283,6 +283,28 @@ describe('RecordingFinalizer', () => {
 		});
 	});
 
+	describe('saveNextStream', () => {
+		it('drops a finished part that holds no audio and gives it no number', async () => {
+			const target = createTarget({
+				unsavedStreams: [
+					{
+						bufferedChunks: [],
+						bufferedBytes: 0,
+						segmentIndex: 0,
+						segmentPaths: [],
+						endedAtMs: 60_000,
+					},
+				],
+			});
+
+			expect(await finalizer.saveNextStream(target)).toBeNull();
+
+			expect(target.unsavedStreams).toEqual([]);
+			expect(target.partPaths).toEqual([]);
+			expect(target.partIndex).toBe(0);
+		});
+	});
+
 	describe('assembleWavFile', () => {
 		it('delegates assembly to the shared single-allocation helper', async () => {
 			const target = createTarget({
