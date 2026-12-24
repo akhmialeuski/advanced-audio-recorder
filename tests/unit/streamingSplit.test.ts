@@ -21,10 +21,10 @@ import {
 	MkvOutputFormat,
 	Output,
 } from 'mediabunny';
-import { assembleWavFromPcmSegments } from 'src/audio/WavEncoder';
 import { parseWavLayout } from 'src/recording/AudioSplitter';
 import { defined } from '../helpers/assertions';
 import { internalsOf } from '../helpers/doubles';
+import { int16Wav } from '../helpers/pcmFixtures';
 import { flushMicrotasks } from '../helpers/async';
 import {
 	AAC_LC_STREAM,
@@ -46,7 +46,7 @@ function sourceWav(): ArrayBuffer {
 	for (let frame = 0; frame < FRAMES; frame++) {
 		pcm[frame] = (frame % 60000) - 30000;
 	}
-	return assembleWavFromPcmSegments([pcm.buffer], 1, SAMPLE_RATE);
+	return int16Wav(pcm.buffer, 1, SAMPLE_RATE);
 }
 
 /**
@@ -187,7 +187,7 @@ describe('a streamed split', () => {
 
 	it('answers null for a recording that decodes to nothing', async () => {
 		const split = await StreamedSplit.open(
-			assembleWavFromPcmSegments([], 1, SAMPLE_RATE),
+			int16Wav(new ArrayBuffer(0), 1, SAMPLE_RATE),
 			'wav',
 			0,
 		);
