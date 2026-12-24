@@ -190,7 +190,6 @@ export class RecordingManager {
 		);
 		this.rotation = new PartRotationController(
 			app,
-			settings,
 			this.writeQueue,
 			this.partFinalizer,
 			this.debugLogger,
@@ -318,7 +317,6 @@ export class RecordingManager {
 		this.debugLogger.updateSettings(settings);
 		this.writeQueue.updateSettings(settings);
 		this.partFinalizer.updateSettings(settings);
-		this.rotation.updateSettings(settings);
 		this.saves.updateSettings(settings);
 	}
 

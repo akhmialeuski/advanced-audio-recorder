@@ -69,6 +69,24 @@ const NAMED_FIRST = part(0, [
 ]);
 
 describe('joinSeams', () => {
+	it('keeps a line another speaker talks over just before the seam', () => {
+		const shared: Parameters<typeof part>[1] = [
+			[574, 586, 'speaker_1', 'Anna names the deadline.'],
+			[579, 592, 'speaker_2', 'Ben objects while she speaks.'],
+		];
+
+		const joined = joinSeams([
+			part(0, [...shared, [592, 600, 'speaker_1', 'Anna answers him.']]),
+			part(1, [...shared, [592, 606, 'speaker_1', 'Anna answers him.']]),
+		]);
+
+		expect(spoken(joined)).toEqual([
+			'speaker_1: Anna names the deadline.',
+			'speaker_2: Ben objects while she speaks.',
+			'speaker_1: Anna answers him.',
+		]);
+	});
+
 	it('gives a later part the names its speakers had in the part before', () => {
 		const joined = joinSeams([
 			NAMED_FIRST,

@@ -136,6 +136,8 @@ export class RecordingSaveQueue {
 	private readonly unsaved = new Set<RecordingSnapshot>();
 	/** The write queue of the running save. */
 	private writeQueue: TrackWriteQueue | null = null;
+	/** The finalizer of the running save. */
+	private finalizer: RecordingFinalizer | null = null;
 	private abandoned = false;
 	private settings: AudioRecorderSettings;
 
@@ -169,6 +171,7 @@ export class RecordingSaveQueue {
 		}
 
 		this.writeQueue?.followRename(oldPath, newPath);
+		this.finalizer?.followRename(oldPath, newPath);
 	}
 
 	/** What the queue is doing right now. */
@@ -194,9 +197,11 @@ export class RecordingSaveQueue {
 			startedAt: snapshot.startedAt,
 			durationSeconds: snapshot.durationSeconds,
 		};
+
 		this.waiting.push(recording);
 		this.unsaved.add(snapshot);
 		this.report();
+
 		const save = this.tail
 			.then(() => this.run(snapshot, recording))
 			.finally(() => this.unsaved.delete(snapshot));
@@ -256,6 +261,7 @@ export class RecordingSaveQueue {
 			getWorkerClient,
 		);
 		finalizer.beginSession(snapshot.session);
+		this.finalizer = finalizer;
 
 		try {
 			finalizer.reportProgress(0, 'Saving...');
@@ -310,6 +316,7 @@ export class RecordingSaveQueue {
 		} finally {
 			this.running = null;
 			this.writeQueue = null;
+			this.finalizer = null;
 			this.report();
 		}
 	}
