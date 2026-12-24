@@ -104,14 +104,11 @@ export interface DeviceOptions {
 }
 
 /**
- * What the transcription sections need from the tab: the local engine's paths,
- * rendered by hand into the row their section keeps for them, and the edits
- * behind the add and delete affordances of the model lists, which the
- * framework draws but the tab owns.
+ * What the transcription sections need from the tab: the edits behind the add
+ * and delete affordances of the model lists, which the framework draws but the
+ * tab owns.
  */
 export interface TranscriptionBlocks {
-	/** The local engine's binary and model paths, which are file pickers. */
-	readonly renderLocalWhisperFields: (host: HTMLElement) => void;
 	/**
 	 * The three edits a model catalogue takes, named by the engine whose
 	 * catalogue it is: one mechanism for every provider and both capabilities.

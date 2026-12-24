@@ -232,14 +232,16 @@ export interface ContainerSupport {
 
 /**
  * How a per-request duration cap is held against a recording the engine reads
- * as it stands, whose length is not known without decoding it.
+ * as it stands, whose length is not known from the file's size alone.
  */
 export const DurationCapCheck = {
 	/**
-	 * The file is sent whole only when its byte size proves it is within the
-	 * cap (see `withinDurationCap`); any other is decoded, which measures it,
-	 * and split at the cap. For a cap that is about how much one request can
-	 * answer reliably, where sending too much fails the run.
+	 * The file is sent whole only when it is known to be within the cap: its
+	 * byte size proves it (see `withinDurationCap`), or its container states a
+	 * length within it, which the service reads for this (see
+	 * `needsKnownDuration`). Any other is decoded, which measures it, and split
+	 * at the cap. For a cap that is about how much one request can answer
+	 * reliably, where sending too much fails the run.
 	 */
 	ProvenByBytes: 'proven-by-bytes',
 	/**
