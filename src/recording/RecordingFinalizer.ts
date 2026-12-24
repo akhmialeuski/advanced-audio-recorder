@@ -555,6 +555,7 @@ export class RecordingFinalizer {
 		fileName: string,
 	): Promise<boolean> {
 		const path = await resolveUniquePath(fileName, this.app, this.settings);
+
 		const written = await writeAssembledFile(
 			this.app,
 			{ path, device: this.journal.device },
