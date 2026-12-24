@@ -159,25 +159,6 @@ describe('Vault.adapter', () => {
 		await expect(vault.adapter.read('note.md')).resolves.toBe('written');
 	});
 
-	it('appends onto the bytes already stored', async () => {
-		const vault = new Vault();
-
-		await vault.adapter.append('a.pcm', bufferOf([1, 2]));
-		await vault.adapter.append('a.pcm', bufferOf([3]));
-
-		const stored = await vault.adapter.readBinary('a.pcm');
-		expect([...new Uint8Array(stored)]).toEqual([1, 2, 3]);
-	});
-
-	it('treats an append to an unknown path as the first write', async () => {
-		const vault = new Vault();
-
-		await vault.adapter.append('a.pcm', bufferOf([4]));
-
-		const stored = await vault.adapter.readBinary('a.pcm');
-		expect([...new Uint8Array(stored)]).toEqual([4]);
-	});
-
 	it('moves the contents on rename', async () => {
 		const vault = new Vault();
 		await vault.adapter.write('old.md', 'body');

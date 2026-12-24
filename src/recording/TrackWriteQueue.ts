@@ -29,7 +29,7 @@ import { SessionJournal } from './SessionJournal';
 
 /**
  * Follows a rename in every path a track keeps: the segments of each of its
- * recorder streams and the parts already saved.
+ * recorder streams and the files already saved.
  * @param target - The track
  * @param oldPath - Path of the renamed file or folder before the rename
  * @param newPath - Path after it
@@ -374,6 +374,7 @@ export class TrackWriteQueue {
 		const bytes = await read();
 		const segment = { path: segmentPath };
 		this.writing.add(segment);
+
 		try {
 			// Temporary segment: a plain adapter write skips
 			// createBinary's synchronous vault-index update and event
