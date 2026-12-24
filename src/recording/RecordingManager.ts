@@ -45,6 +45,7 @@ import {
 	resolveEffectiveOutputFormat,
 } from '../audio/AudioCapabilityDetector';
 import { ChannelMode } from '../audio/downmix';
+import { followAssemblyRename } from './assembledFile';
 import { CaptureLossWatcher } from './CaptureLossWatcher';
 import { createPcmRecorders } from './RecorderFactory';
 import { describeRecordingError } from './recordingErrors';
@@ -190,7 +191,6 @@ export class RecordingManager {
 		);
 		this.rotation = new PartRotationController(
 			app,
-			settings,
 			this.writeQueue,
 			this.partFinalizer,
 			this.debugLogger,
@@ -318,7 +318,6 @@ export class RecordingManager {
 		this.debugLogger.updateSettings(settings);
 		this.writeQueue.updateSettings(settings);
 		this.partFinalizer.updateSettings(settings);
-		this.rotation.updateSettings(settings);
 		this.saves.updateSettings(settings);
 	}
 
@@ -336,6 +335,7 @@ export class RecordingManager {
 		}
 		moveInsertionContext(this.insertionContext, oldPath, newPath);
 
+		followAssemblyRename(oldPath, newPath);
 		this.saves.followRename(oldPath, newPath);
 		this.journal.followRename(oldPath, newPath);
 	}

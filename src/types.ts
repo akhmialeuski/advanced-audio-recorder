@@ -270,7 +270,11 @@ export type RecordingTarget = RecorderStream & {
 	pcmFormat: PcmSampleFormat;
 	/** Number of auto-split parts already finalized for this track. */
 	partIndex: number;
-	/** Saved auto-split part file paths in order of creation. */
+	/**
+	 * The files saved of this track, in order of creation: its auto-split
+	 * parts and, at the end of its save, the rest. A rename is followed here,
+	 * so the paths are read from this list and never kept as a copy.
+	 */
 	partPaths: string[];
 	/** Bytes of PCM data accumulated toward the current auto-split part. */
 	partPcmBytes: number;
