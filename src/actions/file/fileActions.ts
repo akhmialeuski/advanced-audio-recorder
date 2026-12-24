@@ -406,6 +406,7 @@ function reportFailedDelete(file: TFile, error: unknown): void {
 	if (!(error instanceof FileNotTrashedError)) {
 		new Notice(`Failed to delete recording: ${errorMessage(error)}`);
 	}
+
 	console.error(`${PLUGIN_LOG_PREFIX} Failed to delete ${file.path}:`, error);
 }
 
