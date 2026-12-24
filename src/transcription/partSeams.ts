@@ -269,7 +269,11 @@ function cutLineStart(
 }
 
 /**
- * The later part's lines from the first one that reaches a point on.
+ * The later part's lines from the first one that reaches a point on: those
+ * that mostly lie after the start of that line. The earlier part gives its
+ * lines up by the same rule (see {@link acrossSeam}). Lines of two speakers can
+ * overlap, and one that starts before the takeover and mostly lies after it
+ * would otherwise be dropped by both parts.
  * @param lines - The later part's lines
  * @param point - Where the earlier part stops being trusted
  * @returns Where the later part takes over, and the lines it keeps
@@ -281,7 +285,11 @@ function takenOver(
 	const takeover =
 		lines.find((line) => line.end > point - SEAM_REACH_SECONDS)?.start ??
 		point;
-	return { takeover, kept: lines.filter((line) => line.start >= takeover) };
+
+	return {
+		takeover,
+		kept: lines.filter((line) => (line.start + line.end) / 2 >= takeover),
+	};
 }
 
 /**
