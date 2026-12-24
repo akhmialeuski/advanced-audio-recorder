@@ -52,8 +52,9 @@ describe('PartRotationController', () => {
 	/** addPart is the only journal call the controller makes. */
 	let journal: { addPart: jest.Mock };
 
-	const buildController = (session: RecordingSessionConfig): void => {
-		controller = new PartRotationController(
+	/** A controller that no session has begun on. */
+	const createController = (): PartRotationController =>
+		new PartRotationController(
 			mockApp,
 			writeQueue as unknown as TrackWriteQueue,
 			finalizer as unknown as RecordingFinalizer,
@@ -61,6 +62,9 @@ describe('PartRotationController', () => {
 			hooks,
 			journal as unknown as SessionJournal,
 		);
+
+	const buildController = (session: RecordingSessionConfig): void => {
+		controller = createController();
 		controller.beginSession(session);
 	};
 
@@ -236,13 +240,7 @@ describe('PartRotationController', () => {
 		});
 
 		it('reports no size boundary outside a session', () => {
-			controller = new PartRotationController(
-				mockApp,
-				writeQueue as unknown as TrackWriteQueue,
-				finalizer as unknown as RecordingFinalizer,
-				new DebugLogger(mockSettings),
-				hooks,
-			);
+			controller = createController();
 			expect(controller.sizeRotationBytes()).toBeNull();
 		});
 
@@ -495,13 +493,7 @@ describe('PartRotationController', () => {
 
 	describe('finalizePcmPart', () => {
 		it('starts no part outside a session', async () => {
-			controller = new PartRotationController(
-				mockApp,
-				writeQueue as unknown as TrackWriteQueue,
-				finalizer as unknown as RecordingFinalizer,
-				new DebugLogger(mockSettings),
-				hooks,
-			);
+			controller = createController();
 			const target = createTarget({ partPcmBytes: 8 });
 
 			await controller.finalizePcmPart(target, 6);
