@@ -6,12 +6,10 @@
  * re-evaluates the `visible`/`disabled` predicates.
  *
  * A handful of rows cannot be declared: the documentation callout, the format
- * list blocked per option by an asynchronous encoder probe, the output summary
- * derived from two other rows, the test capture that reports into its own row,
- * each account's API key, which is a password field the control set has no type
- * for, and the local engine's binary and model paths, which are file pickers.
- * Those use the framework's own escape hatch, a render callback, and nothing
- * else does.
+ * list blocked per option by an asynchronous encoder probe, the bitrate list
+ * that depends on the same probe, the output summary derived from two other
+ * rows, and the test capture that reports into its own row. Those use the
+ * framework's own escape hatch, a render callback, and nothing else does.
  *
  * Each section of the tab describes itself in its own module under
  * `./sections`, and this one only orders them. The sections never call each
