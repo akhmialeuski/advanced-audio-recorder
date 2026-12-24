@@ -56,7 +56,7 @@
 		"src/recording/ConversionService.ts::convert": 18,
 		"src/recording/PartRotationController.ts::getCurrentPartPosition": 11.375,
 		"src/recording/PartRotationController.ts::shouldRotate": 9,
-		"src/recording/RecordingFinalizer.ts::saveRecording": 17.3555,
+		"src/recording/RecordingFinalizer.ts::saveRecording": 16.1165,
 		"src/recording/RecordingManager.ts::handleStreamEnded": 9,
 		"src/recording/RecordingManager.ts::startRecording": 12,
 		"src/recording/RecordingMarkerCoordinator.ts::persistMarkers": 9,
