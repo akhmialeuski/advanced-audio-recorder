@@ -52,16 +52,19 @@ describe('PartRotationController', () => {
 	/** addPart is the only journal call the controller makes. */
 	let journal: { addPart: jest.Mock };
 
-	const buildController = (session: RecordingSessionConfig): void => {
-		controller = new PartRotationController(
+	/** A controller that no session has begun on. */
+	const createController = (): PartRotationController =>
+		new PartRotationController(
 			mockApp,
-			mockSettings,
 			writeQueue as unknown as TrackWriteQueue,
 			finalizer as unknown as RecordingFinalizer,
 			new DebugLogger(mockSettings),
 			hooks,
 			journal as unknown as SessionJournal,
 		);
+
+	const buildController = (session: RecordingSessionConfig): void => {
+		controller = createController();
 		controller.beginSession(session);
 	};
 
@@ -91,7 +94,11 @@ describe('PartRotationController', () => {
 				target.unsavedStreams.shift();
 				return '/part.webm';
 			}),
-			assembleWavFile: jest.fn().mockResolvedValue(undefined),
+			assembleWavFile: jest.fn(
+				async (target: RecordingTarget, fileName: string) => {
+					target.partPaths.push(`Audio/${fileName}`);
+				},
+			),
 		};
 
 		journal = { addPart: jest.fn() };
@@ -233,14 +240,7 @@ describe('PartRotationController', () => {
 		});
 
 		it('reports no size boundary outside a session', () => {
-			controller = new PartRotationController(
-				mockApp,
-				mockSettings,
-				writeQueue as unknown as TrackWriteQueue,
-				finalizer as unknown as RecordingFinalizer,
-				new DebugLogger(mockSettings),
-				hooks,
-			);
+			controller = createController();
 			expect(controller.sizeRotationBytes()).toBeNull();
 		});
 
@@ -464,6 +464,22 @@ describe('PartRotationController', () => {
 			expect(at(targets, 0).segmentPaths).toEqual([]);
 		});
 
+		it('contains the failure to start the recorders of the next part', async () => {
+			hooks.restartRecorders.mockImplementation(() => {
+				throw new Error('no device');
+			});
+
+			controller.maybeRotate();
+
+			await expect(
+				controller.waitForPendingRotation(),
+			).resolves.toBeUndefined();
+			expect(console.error).toHaveBeenCalledWith(
+				expect.stringContaining('during part rotation'),
+				expect.any(Error),
+			);
+		});
+
 		it('contains an unexpected rotation rejection', async () => {
 			hooks.stopRecorders.mockRejectedValue(new Error('boom'));
 			writeQueue.drain.mockRejectedValue(new Error('boom'));
@@ -476,6 +492,16 @@ describe('PartRotationController', () => {
 	});
 
 	describe('finalizePcmPart', () => {
+		it('starts no part outside a session', async () => {
+			controller = createController();
+			const target = createTarget({ partPcmBytes: 8 });
+
+			await controller.finalizePcmPart(target, 6);
+
+			expect(target.partIndex).toBe(0);
+			expect(finalizer.assembleWavFile).not.toHaveBeenCalled();
+		});
+
 		it('carries the overshoot into the next part on success', async () => {
 			const target = createTarget({
 				pcmBuffers: [new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer],
@@ -497,7 +523,11 @@ describe('PartRotationController', () => {
 				expect.stringMatching(/-part1\.wav$/),
 			);
 			expect(target.partIndex).toBe(1);
-			expect(target.partPaths).toHaveLength(1);
+			expect(journal.addPart).toHaveBeenCalledWith(
+				expect.any(String),
+				target.fileBaseName,
+				at(target.partPaths, 0),
+			);
 			expect(target.pcmBufferedBytes).toBe(2);
 			expect(target.partPcmBytes).toBe(2);
 			expect(

@@ -3567,9 +3567,9 @@ export interface PluginManifest {
 	id: string;
 	name: string;
 	version: string;
-	minAppVersion?: string;
-	author?: string;
-	description?: string;
+	minAppVersion: string;
+	author: string;
+	description: string;
 	isDesktopOnly?: boolean;
 	dir?: string;
 }

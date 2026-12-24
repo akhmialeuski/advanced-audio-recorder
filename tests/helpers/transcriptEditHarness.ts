@@ -202,6 +202,7 @@ export class FakeEditor extends MockEditor {
 	/** The links of the note as the metadata cache reports them. */
 	linkCache(): { links: unknown[] } {
 		const links: unknown[] = [];
+
 		this.content.split('\n').forEach((line, index) => {
 			for (const match of line.matchAll(
 				/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
@@ -216,6 +217,7 @@ export class FakeEditor extends MockEditor {
 				);
 			}
 		});
+
 		return { links };
 	}
 }

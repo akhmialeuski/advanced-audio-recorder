@@ -195,6 +195,12 @@ function isValidJournal(value: unknown): value is JournalFile {
 		return false;
 	}
 
+	// What a session of a newer version looks like is not known here, and its
+	// journal must not pass for a damaged one, which is removed.
+	if (value.version > JOURNAL_VERSION) {
+		return true;
+	}
+
 	return value.sessions.every((session: unknown) => {
 		if (!isRecord(session)) {
 			return false;

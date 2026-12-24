@@ -222,6 +222,29 @@ describe('wavPiecesFromPcmSegmentFiles', () => {
 		]);
 	});
 
+	it.each([
+		['where a renamed folder has it now', ['new/pcm1.tmp', 'new/pcm2.tmp']],
+		['where it was measured, once the list is cut short', []],
+	])('reads a segment %s', async (_where, listed) => {
+		const paths = [...PATHS];
+		const app = buildApp(
+			new Map([
+				...SEGMENTS,
+				['new/pcm2.tmp', defined(SEGMENTS.get('pcm2.tmp'))],
+			]),
+		);
+		const pieces = wavPiecesFromPcmSegmentFiles(paths, LAYOUT, app);
+		await pieces.next();
+		await pieces.next();
+
+		paths.splice(0, paths.length, ...listed);
+		await pieces.next();
+
+		expect(app.vault.adapter.readBinary).toHaveBeenLastCalledWith(
+			listed[1] ?? 'pcm2.tmp',
+		);
+	});
+
 	it('makes nothing of segments that hold no sample, not even a header', async () => {
 		const empty = new Map([['pcm1.tmp', new ArrayBuffer(0)]]);
 

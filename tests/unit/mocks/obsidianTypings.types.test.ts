@@ -8,7 +8,8 @@
  * lacks - is the compile of src/ against the mock, `tests/tsconfig.mock.json`.
  *
  * One level is compared: the parameters and the result of a member, with an
- * object in them taken as just an object. Whole classes cannot be compared,
+ * object in them taken as just an object. An object a class holds, as `Vault`
+ * holds its adapter, is compared by its own members as well. Whole classes cannot be compared,
  * because the mock leaves out on purpose what the plugin does not use. Of an
  * overloaded method the compiler offers the last signature only.
  * @module tests/unit/mocks/obsidianTypings.types.test
@@ -74,6 +75,31 @@ type MismatchedMembers = {
 	]: `${K}.${Mismatched<Instance<Double[K]>, Instance<Real[K]>>}`;
 }[SharedClass];
 
+/** The members of a class that are objects, and neither functions nor lists. */
+type HeldObject<K extends SharedClass> = {
+	[
+		M in keyof Instance<Double[K]> & keyof Instance<Real[K]> & string
+	]: NonNullable<Instance<Double[K]>[M]> extends
+		AnyFunction | readonly unknown[] | Node
+		? never
+		: NonNullable<Instance<Double[K]>[M]> extends object
+			? M
+			: never;
+}[keyof Instance<Double[K]> & keyof Instance<Real[K]> & string];
+
+type MismatchedInside = {
+	[K in SharedClass]: {
+		[M in HeldObject<K>]: `${K}.${M}.${Mismatched<
+			NonNullable<Instance<Double[K]>[M]>,
+			NonNullable<Instance<Real[K]>[M & keyof Instance<Real[K]>]>
+		>}`;
+	}[HeldObject<K>];
+}[SharedClass];
+
+/** The one object of the mock that is written out by hand in a class. */
+type OurAdapter = Instance<Double['Vault']>['adapter'];
+type RealAdapter = Instance<Real['Vault']>['adapter'];
+
 /**
  * The exports whose members are read off the export itself: `Platform`,
  * `MarkdownRenderer`, and the statics of a class.
@@ -136,6 +162,16 @@ type AddedExports = Exclude<keyof Double, keyof Real>;
 describe('the Obsidian mock against the published typings', () => {
 	it('types every member it shares with a class the same way', () => {
 		expectTypeOf<never>().toEqualTypeOf<MismatchedMembers>();
+	});
+
+	it('types every member of an object a class holds the same way', () => {
+		expectTypeOf<never>().toEqualTypeOf<MismatchedInside>();
+	});
+
+	it('adds no method to the adapter of the vault', () => {
+		expectTypeOf<never>().toEqualTypeOf<
+			Exclude<keyof OurAdapter, keyof RealAdapter>
+		>();
 	});
 
 	it('types every function and value it shares the same way', () => {
