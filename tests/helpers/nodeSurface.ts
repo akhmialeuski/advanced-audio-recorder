@@ -113,7 +113,7 @@ function killedError(name: string): Error {
 
 /** The default whisper.cpp JSON, for a run that does not script its own. */
 const DEFAULT_OUTPUT = JSON.stringify({
-	language: 'en',
+	result: { language: 'en' },
 	transcription: [{ offsets: { from: 0, to: 1000 }, text: 'hi' }],
 });
 

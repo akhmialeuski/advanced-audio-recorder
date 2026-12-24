@@ -142,7 +142,8 @@ spy's calls carry one overload only.
 **A parser also reads what the vendor published.** A response body written by the
 hand that wrote its parser repeats the same mistake about a field.
 `tests/fixtures/vendorResponses/` holds an example from the documentation of each
-engine and LLM vendor, read through `vendorBody(name)`, with its source and date.
+engine and LLM vendor, read through `vendorBody(name)`, with its source and date;
+the one of whisper.cpp follows the code that writes its JSON, which no page shows.
 They are documentation examples, not recorded answers; the README there says what
 each one leaves out and how to put an anonymised real answer in its place.
 

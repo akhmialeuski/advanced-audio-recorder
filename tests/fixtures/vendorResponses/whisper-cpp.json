@@ -1,0 +1,52 @@
+{
+	"origin": "documentation example",
+	"source": "https://github.com/ggml-org/whisper.cpp/blob/master/examples/cli/cli.cpp",
+	"retrieved": "2026-12-24",
+	"copied": "field by field from output_json(), the code that writes the file",
+	"note": "The program documents its JSON nowhere else. The values are the first lines of the \"-ml 16\" example in the README, which prints them as text. \"systeminfo\" and \"model\" are left out.",
+	"body": {
+		"params": {
+			"model": "./models/ggml-base.en.bin",
+			"language": "en",
+			"translate": false
+		},
+		"result": {
+			"language": "en"
+		},
+		"transcription": [
+			{
+				"timestamps": {
+					"from": "00:00:00,000",
+					"to": "00:00:00,850"
+				},
+				"offsets": {
+					"from": 0,
+					"to": 850
+				},
+				"text": " And so my"
+			},
+			{
+				"timestamps": {
+					"from": "00:00:00,850",
+					"to": "00:00:01,590"
+				},
+				"offsets": {
+					"from": 850,
+					"to": 1590
+				},
+				"text": " fellow"
+			},
+			{
+				"timestamps": {
+					"from": "00:00:01,590",
+					"to": "00:00:04,140"
+				},
+				"offsets": {
+					"from": 1590,
+					"to": 4140
+				},
+				"text": " Americans, ask"
+			}
+		]
+	}
+}
