@@ -167,12 +167,16 @@ export class SettingsFile {
 			return;
 		}
 
+		// Before the settings are live. Putting them in place writes typed
+		// edits back, and a save started there, like a change in the keychain,
+		// resolves the live keys: a plain-text key that is not in the keychain
+		// yet would be emptied.
+		const migration = this.keyMigration.migrate(settings);
+		resolveApiKeys(settings, this.deps.app.secretStorage);
+
 		this.loadFailed = false;
 		this.deps.setSettings(settings);
 		this.initialized = true;
-
-		const migration = this.keyMigration.migrate(settings);
-		resolveApiKeys(settings, this.deps.app.secretStorage);
 
 		// After a refused write the backup may be the only whole copy on disk,
 		// so it is not written over.
