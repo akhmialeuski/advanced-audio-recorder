@@ -188,7 +188,7 @@ Models that answer the [post-processing](llm-post-processing.md) prompts, among 
 | OpenAI                | `o4-mini`                                                           | October 23, 2026 | `gpt-6-luna` or `gpt-6.1-terra` |
 | Mistral               | `mistral-medium-latest`, `mistral-medium-3-5`, `mistral-large-2512` | April 30, 2027   | `mistral-large-latest`          |
 
-While one of these is selected, a **Shutdown notice** row stands under the **Model** row (or under **Translate speech to English**), the Transcribe dialog says it under the engine, and each run shows it once as a notice. For a post-processing model the row on the engine's page and the preset's **Model** row say it, and the Transcribe dialog and the runs do not. After the date the text says the model is gone, and the **Engines** entry warns. Nothing is switched for you and no run is blocked.
+While one of these is selected, a **Shutdown notice** row stands under the **Model** row (or under **Translate speech to English**), the **Transcription model** row of a preset and the Transcribe dialog say it too, and each run shows it once as a notice. For a post-processing model the row on the engine's page says it, and so do the preset's **Post-processing model**, **Chapters model** and **Context agents model** rows. The Transcribe dialog and the runs do not. After the date the text says the model is gone, and the **Engines** entry warns. Nothing is switched for you and no run is blocked.
 
 It appears only while **Base URL** is the vendor's own host. Whisper on Groq, on a self-hosted server or behind any other URL is not affected.
 

@@ -174,14 +174,17 @@ function renameLabels(
 	if (matched.size === 0) {
 		return renamed;
 	}
+
 	const taken = new Set(matched.values());
 	const unmatched = laterLabels.filter((label) => !renamed.has(label));
 	const lone = only(unmatched);
 	const spare = only([...known].filter((label) => !taken.has(label)));
+
 	if (lone !== undefined && spare !== undefined) {
 		renamed.set(lone, spare);
 		return renamed;
 	}
+
 	const used = new Set([...known, ...laterLabels]);
 	for (const label of unmatched) {
 		if (taken.has(label)) {
@@ -190,6 +193,7 @@ function renameLabels(
 			renamed.set(label, fresh);
 		}
 	}
+
 	return renamed;
 }
 

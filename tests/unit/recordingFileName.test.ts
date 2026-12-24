@@ -1,3 +1,9 @@
+/**
+ * Tests for the file name template of a recording: what it renders to, how a
+ * long note name is cut, and which templates are refused.
+ * @module tests/unit/recordingFileName.test
+ */
+
 import {
 	renderRecordingFileName,
 	templateProblem,
