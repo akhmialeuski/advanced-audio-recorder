@@ -838,21 +838,6 @@ export class Vault extends Events {
 		write: jest.fn(async (path: string, data: string): Promise<void> => {
 			this.text.set(path, data);
 		}),
-		append: jest.fn(
-			async (path: string, data: ArrayBuffer): Promise<void> => {
-				const existing = this.binary.get(path);
-				if (!existing) {
-					this.binary.set(path, data);
-					return;
-				}
-				const merged = new Uint8Array(
-					existing.byteLength + data.byteLength,
-				);
-				merged.set(new Uint8Array(existing), 0);
-				merged.set(new Uint8Array(data), existing.byteLength);
-				this.binary.set(path, merged.buffer);
-			},
-		),
 		rename: jest.fn(
 			async (oldPath: string, newPath: string): Promise<void> => {
 				const moveIn = <T>(store: Map<string, T>): void => {
@@ -3341,9 +3326,9 @@ export interface PluginManifest {
 	id: string;
 	name: string;
 	version: string;
-	minAppVersion?: string;
-	author?: string;
-	description?: string;
+	minAppVersion: string;
+	author: string;
+	description: string;
 	isDesktopOnly?: boolean;
 	dir?: string;
 }

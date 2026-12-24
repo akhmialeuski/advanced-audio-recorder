@@ -149,6 +149,7 @@ describe('Plugin.registerEvent', () => {
 			version: '0.0.0',
 			minAppVersion: '1.0.0',
 			author: 'Test',
+			description: 'A plugin of the tests',
 		});
 		void plugin.load();
 		plugin.registerEvent(plugin.app.vault.on('delete', jest.fn()));
@@ -166,6 +167,7 @@ describe('Plugin.registerEvent', () => {
 			version: '0.0.0',
 			minAppVersion: '1.0.0',
 			author: 'Test',
+			description: 'A plugin of the tests',
 		});
 
 		plugin.registerEvent(plugin.app.vault.on('rename', jest.fn()));
