@@ -102,7 +102,6 @@
 		"src/transcription/noteTopUp.ts::spliceTranscriptNote": 10,
 		"src/transcription/providers/DeepgramProvider.ts::transcribe": 9,
 		"src/transcription/providers/GeminiProvider.ts::buildInstruction": 9,
-		"src/transcription/providers/LocalWhisperProvider.ts::mapWhisperCppJson": 11,
 		"src/transcription/providers/deepgramResponse.ts::groupWordsBySpeaker": 11,
 		"src/transcription/providers/deepgramResponse.ts::mapDeepgramResponse": 24,
 		"src/transcription/providers/geminiResponse.ts::mapGeminiResponse": 21,
