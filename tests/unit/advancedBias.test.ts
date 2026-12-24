@@ -109,6 +109,10 @@ describe('keepsConfiguredLanguage', () => {
 		expect(keepsConfiguredLanguage(LISTED, 'pl', 'other')).toBe(false);
 	});
 
+	it('declines such a pass also when the first one reported no language', () => {
+		expect(keepsConfiguredLanguage(LISTED, undefined, 'de')).toBe(false);
+	});
+
 	it('adopts a language outside the list the first pass heard there too', () => {
 		expect(keepsConfiguredLanguage(LISTED, ' Other ', 'other')).toBe(true);
 	});
@@ -119,6 +123,19 @@ describe('keepsConfiguredLanguage', () => {
 
 	it('reads a region as the language it belongs to', () => {
 		expect(keepsConfiguredLanguage(['en-GB', 'es'], 'es', 'en')).toBe(true);
+	});
+
+	it.each(['zh', 'yue', 'zh-HK'])(
+		'takes %s for an answer in a listed zh-HK',
+		(answered) => {
+			expect(
+				keepsConfiguredLanguage(['zh-HK', 'en'], 'en', answered),
+			).toBe(true);
+		},
+	);
+
+	it('tells Cantonese from a listed Chinese', () => {
+		expect(keepsConfiguredLanguage(['zh', 'en'], 'en', 'yue')).toBe(false);
 	});
 
 	it('leaves the judgement to the length guard when the pass reported none', () => {

@@ -771,7 +771,7 @@
 			},
 			"src/recording/RecoveryService.ts": {
 				"statements": 100,
-				"branches": 98.76,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},

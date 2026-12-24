@@ -295,9 +295,11 @@ export const localRules = {
 				const { sourceCode } = context;
 				const isDoc = (comment) =>
 					comment?.type === 'Block' && comment.value.startsWith('*');
+
 				return {
 					Program() {
 						const comments = sourceCode.getAllComments();
+
 						comments.forEach((comment, index) => {
 							const next = comments[index + 1];
 							if (

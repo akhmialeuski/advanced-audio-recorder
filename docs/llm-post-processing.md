@@ -234,7 +234,7 @@ An answer that did not end on its own is never saved, not even in part: the tran
 | The model declined, or a content filter blocked the request or the answer | Change the prompt or choose another model                |
 | The service broke the answer off, for example when overloaded             | Try again or choose another model                        |
 
-A long translation goes in several calls, and there a declined or interrupted call costs only its own segments. It is asked once more, then those segments keep their original text and the rest of the translation is saved, without a notice. A call the provider keeps refusing as busy costs only its segments too, once its [attempts](#behavior-and-reliability) are spent. When no call gave a translation, the step fails with the service's reason as above.
+A long translation goes in several calls, and there a declined or interrupted call costs only its own segments. It is asked once more, then those segments keep their original text and the rest of the translation is saved, without a notice. A call the provider keeps refusing as busy costs only its segments too, once its [attempts](#behavior-and-reliability) are spent. A gateway timeout (504, 524) before anything was translated ends the step at once, because the other calls would meet the same limit. When no call gave a translation, the step fails with the service's reason as above.
 
 What the service billed for such an answer still counts into **Spent this session**.
 

@@ -694,6 +694,7 @@ export class SettingsFramework {
 		setting.addText((text) => {
 			const input = text.inputEl;
 			input.type = 'number';
+
 			if (control.min !== undefined) {
 				input.min = String(control.min);
 			}
@@ -703,11 +704,13 @@ export class SettingsFramework {
 			if (control.step !== undefined) {
 				input.step = String(control.step);
 			}
+
 			const seed =
 				typeof stored === 'number'
 					? stored
 					: (control.defaultValue ?? 0);
 			text.setValue(String(seed));
+
 			const commit = guardedWrite({
 				seed,
 				rejectionOf: (value: number) =>
@@ -716,10 +719,12 @@ export class SettingsFramework {
 				report: markingInput(input, hooks.report),
 				write: hooks.persist,
 			});
+
 			// Obsidian writes a number whenever its field is left, edited or not.
 			input.addEventListener('blur', () => {
 				commit(Number(input.value));
 			});
+
 			hook = (disabled): void => {
 				text.setDisabled(disabled);
 			};

@@ -16,7 +16,7 @@ import { joined } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import { decodePcmSamples, PcmSampleFormat } from 'src/audio/pcm';
 import { encodePcmSamples } from '../helpers/pcmFixtures';
-import { wavHeaderSize } from 'src/audio/WavEncoder';
+import { SegmentChangedError, wavHeaderSize } from 'src/audio/WavEncoder';
 
 const WAV_HEADER_SIZE = 44;
 
@@ -482,6 +482,30 @@ describe('StreamingMixer', () => {
 			expect(long.held).toBe(segmentFrames * 2 * 2);
 			expect(long.captured).toBe(short.captured * 4);
 		});
+
+		it.each([
+			['shrinks', [1000]],
+			['grows', [1000, 1000, 1000, 1000]],
+		])(
+			'ends when a segment %s after it was measured',
+			async (_change, samples) => {
+				storeSegment('a1.tmp', [1000, 1000, 1000]);
+				storeSegment('a2.tmp', [2000, 2000, 2000]);
+				storeSegment('b.tmp', [10, 10, 10, 20, 20, 20]);
+				const pieces = mixPcmTracksToWav(
+					[createTrack(['a1.tmp', 'a2.tmp']), createTrack(['b.tmp'])],
+					mockApp,
+				);
+
+				// The header states the sizes the segments have now
+				await pieces.next();
+				storeSegment('a1.tmp', samples);
+
+				await expect(joined(pieces)).rejects.toThrow(
+					new SegmentChangedError('a1.tmp'),
+				);
+			},
+		);
 
 		it('throws when the adapter cannot report sizes', async () => {
 			(mockApp.vault.adapter as unknown as Record<string, unknown>).stat =

@@ -73,7 +73,7 @@
 	},
 	"src/audio/WavEncoder.ts": {
 		"max-lines-per-function": {
-			"count": 2
+			"count": 1
 		}
 	},
 	"src/audio/downmix.ts": {
@@ -118,7 +118,7 @@
 	},
 	"src/chapters/transcriptSources.ts": {
 		"complexity": {
-			"count": 3
+			"count": 2
 		},
 		"max-lines-per-function": {
 			"count": 1
