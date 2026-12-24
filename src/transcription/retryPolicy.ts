@@ -36,6 +36,15 @@ import { HttpError, NO_HTTP_STATUS } from './httpClient';
  */
 const GATEWAY_TIMEOUTS: ReadonlySet<number> = new Set([504, 524]);
 
+/**
+ * Whether a gateway gave up on a request that may still run behind it, and be
+ * billed.
+ * @param error - What the request threw
+ */
+export function isGatewayTimeout(error: unknown): error is HttpError {
+	return error instanceof HttpError && GATEWAY_TIMEOUTS.has(error.status);
+}
+
 /** Follows a request through its pauses, so a waiting run does not look stuck. */
 export interface RetryObserver {
 	/**
@@ -192,7 +201,7 @@ function grantedWaitMs(
 	if (
 		!(error instanceof HttpError) ||
 		!error.retryable ||
-		GATEWAY_TIMEOUTS.has(error.status)
+		isGatewayTimeout(error)
 	) {
 		return null;
 	}
