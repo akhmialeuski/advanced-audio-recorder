@@ -372,6 +372,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.recordingManager.cleanup();
 		});
 
+		this.registerEvent(
+			this.app.vault.on('rename', (file, oldPath) => {
+				this.recordingManager.followRename(oldPath, file.path);
+			}),
+		);
+
 		this.releaseOnUnload(() => {
 			this.withdrawSilentChannelNotice();
 		});
@@ -801,7 +807,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * outside it, so an open page shows the values as they now are.
 	 */
 	redrawSettings(): void {
-		this.settingTab?.redraw();
+		this.settingTab?.update();
 	}
 
 	/**
@@ -900,6 +906,9 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * Text typed into the settings tab and not on disk yet outlives the
 	 * reload: it is written into the settings that arrived. A save that falls
 	 * due while the file is read waits for them.
+	 *
+	 * Obsidian draws the settings tab again once this has ended, except for
+	 * the control in use, so nothing here asks for it.
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
 		await this.loadSettings();
@@ -910,14 +919,6 @@ export default class AudioRecorderPlugin extends Plugin {
 		await this.profileNotes.reconcile();
 
 		this.applySettings();
-
-		// The rows on screen were built over the settings that were replaced.
-		// Obsidian draws the tab too once this hook has ended, also when the
-		// file could not be read. Asked for here first, the redraw waits for
-		// a text field in use.
-		if (!this.unloaded) {
-			this.redrawSettings();
-		}
 	}
 
 	/**

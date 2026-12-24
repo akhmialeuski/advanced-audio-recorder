@@ -1591,12 +1591,6 @@ button.aar-player-marker-row {
     color: var(--text-warning);
 }
 
-/* "Learn more" link appended to a setting description, one relative step
-   below the description's own text for the same reason as the note above. */
-.aar-doc-link {
-    font-size: var(--font-smaller);
-}
-
 /* Multi-line editors - a glossary, a guidance prompt. Obsidian puts every
    control in the same narrow right-hand column a toggle lives in, and a text
    area is written in paragraphs, so the control moves under the label and fills
