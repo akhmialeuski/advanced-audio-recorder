@@ -30,7 +30,9 @@ jest.mock('src/utils/AudioFileAnalyzer', () => ({
 const TAKE = 'Meetings/take.webm';
 
 /** The plugin loaded over a vault with one recording, its list opened. */
-async function createSut(): Promise<LoadedPlugin & { base: OpenBase }> {
+async function createSut(): Promise<
+	LoadedPlugin & { base: OpenBase; openAnother: () => OpenBase }
+> {
 	jest.mocked(probeDurationSeconds).mockResolvedValue(75);
 	const app = new App();
 	seedFiles(app, [TAKE]);
@@ -39,7 +41,9 @@ async function createSut(): Promise<LoadedPlugin & { base: OpenBase }> {
 		asMockApp(app).bases.getRegistration(RECORDINGS_BASES_VIEW_TYPE),
 		'the view',
 	);
-	return { ...loaded, base: openBase(app, factory) };
+	const openAnother = (): OpenBase => openBase(app, factory);
+
+	return { ...loaded, base: openAnother(), openAnother };
 }
 
 describe('the recordings base', () => {
@@ -57,12 +61,13 @@ describe('the recordings base', () => {
 	});
 
 	it('reads the length of a recording once for every open list', async () => {
-		const { base } = await createSut();
+		const { base, openAnother } = await createSut();
+		const second = openAnother();
 
 		await base.update({ groups: [{ paths: [TAKE] }] });
-		await base.update({ groups: [{ paths: [TAKE] }] });
+		await second.update({ groups: [{ paths: [TAKE] }] });
 
-		expect(textOf(base.el, RECORDINGS_BASE.cell(TAKE, 'length'))).toBe(
+		expect(textOf(second.el, RECORDINGS_BASE.cell(TAKE, 'length'))).toBe(
 			'1:15',
 		);
 		expect(probeDurationSeconds).toHaveBeenCalledTimes(1);

@@ -12,7 +12,7 @@ import {
 } from 'src/bases/RecordingsBasesView';
 import { emptyTranscriptSection } from 'src/sidecar/recordingSidecarModel';
 import { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
-import { at } from '../helpers/assertions';
+import { at, defined } from '../helpers/assertions';
 import { deferred, drainPromises } from '../helpers/async';
 import { allEls, control, el, maybeEl, textOf, textsOf } from '../helpers/dom';
 import { internalsOf, partial } from '../helpers/doubles';
@@ -144,12 +144,24 @@ describe('drawing the recordings of a base', () => {
 			groups: [
 				{ key: 'webm', paths: [A] },
 				{ key: 'md', paths: ['Note.md'] },
-				{ paths: [B] },
+				{ key: null, paths: [B] },
 			],
 		});
 
-		expect(textsOf(sut.el, RECORDINGS_BASE.group)).toEqual(['webm']);
+		expect(textsOf(sut.el, RECORDINGS_BASE.group)).toEqual([
+			'webm',
+			'None',
+		]);
 		expect(names(sut)).toEqual(['a.webm', 'b.webm']);
+	});
+
+	it('draws the heading once the same rows are grouped', async () => {
+		const sut = await createSut({ files: [A] });
+		expect(textsOf(sut.el, RECORDINGS_BASE.group)).toEqual([]);
+
+		await sut.update({ groups: [{ key: null, paths: [A] }] });
+
+		expect(textsOf(sut.el, RECORDINGS_BASE.group)).toEqual(['None']);
 	});
 
 	it('says why a base without recordings shows nothing', async () => {
@@ -181,6 +193,21 @@ describe('what a row adds to the properties of the file', () => {
 		});
 
 		expect(cell(sut, A, 'length')).toBe('unknown');
+	});
+
+	it('asks for such a length again only once the file has changed', async () => {
+		const readDuration = jest.fn().mockResolvedValue(null);
+		const sut = await createSut({ files: [A], readDuration });
+
+		await sut.update({ groups: [{ paths: [A] }] });
+		expect(readDuration).toHaveBeenCalledTimes(1);
+
+		const file = defined(sut.app.vault.getFileByPath(A), A);
+		file.stat = { ...file.stat, mtime: file.stat.mtime + 1 };
+		readDuration.mockResolvedValue(75);
+		await sut.update({ groups: [{ paths: [A] }] });
+
+		expect(cell(sut, A, 'length')).toBe('1:15');
 	});
 
 	it.each([
