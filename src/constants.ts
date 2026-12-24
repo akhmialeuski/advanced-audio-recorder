@@ -721,6 +721,14 @@ export const VOXTRAL_MAX_REQUEST_SECONDS = 3 * 60 * 60;
  * (https://docs.mistral.ai/studio/audio/specs-and-limits/limits). At the 12.5
  * tokens per second of audio Mistral gives, that is about 87 minutes, so the
  * three hours of {@link VOXTRAL_MAX_REQUEST_SECONDS} cannot be asked of it.
+ *
+ * For 3.1 the hour is the plugin's own caution. The same page, read on
+ * December 24, 2026, also lets an offline recording run past an hour, up to the
+ * file size limit, and the release note of 3.1 lists long audio
+ * (https://docs.mistral.ai/resources/release-notes/2026-12-21-voxtral-3-1-audio-family).
+ * That disagrees with the window above 87 minutes, and no live request has
+ * settled it. If a two-hour file on a 3.1 model succeeds, 3.1 needs a ceiling
+ * of its own.
  */
 export const VOXTRAL_3_MAX_REQUEST_SECONDS = 60 * 60;
 
