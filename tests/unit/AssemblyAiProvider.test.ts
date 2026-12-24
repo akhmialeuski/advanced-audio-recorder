@@ -214,11 +214,18 @@ describe('AssemblyAiProvider', () => {
 		{ language: 'en-GB', code: 'en_uk' },
 		{ language: 'pl-PL', code: 'pl' },
 		{ language: 'DE', code: 'de' },
-	])('sends $language as $code, and asks for no detection', async (row) => {
-		expect(await languageFields({ language: row.language })).toEqual({
-			language_code: row.code,
-		});
-	});
+		{ language: 'zh-CN', code: 'zh' },
+		// Cantonese, which only the flagship tells from Mandarin
+		{ language: 'zh-HK', code: 'yue' },
+		{ language: 'zh-HK', code: 'zh', model: 'universal-2' },
+	])(
+		'sends $language as $code, and asks for no detection',
+		async ({ language, code, model }) => {
+			expect(await languageFields({ language }, model)).toEqual({
+				language_code: code,
+			});
+		},
+	);
 
 	/** What a job says when the model cannot switch between the languages. */
 	const expecting = (...codes: string[]): object => ({
@@ -231,6 +238,21 @@ describe('AssemblyAiProvider', () => {
 			model: MODEL,
 			languages: ['en-US', 'es'],
 			fields: { language_codes: ['en', 'es'] },
+		},
+		{
+			model: MODEL,
+			languages: ['zh-HK', 'en'],
+			fields: { language_codes: ['yue', 'en'] },
+		},
+		{
+			model: MODEL,
+			languages: ['zh', 'zh-HK'],
+			fields: { language_codes: ['zh', 'yue'] },
+		},
+		{
+			model: 'universal-2',
+			languages: ['zh', 'zh-HK'],
+			fields: { language_code: 'zh' },
 		},
 		// Ukrainian is on Universal-2 alone
 		{

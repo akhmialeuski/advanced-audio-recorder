@@ -584,12 +584,12 @@ describe('a field naming several languages', () => {
 		{
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 			model: 'nova-3',
-			support: 'per-segment',
+			support: 'all-or-first',
 		},
 		{
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 			model: ' Nova-3-General',
-			support: 'per-segment',
+			support: 'all-or-first',
 		},
 		{
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
@@ -642,6 +642,22 @@ describe('a field naming several languages', () => {
 			hint: 'pl',
 		},
 		{
+			name: 'sends the first code when the mode Deepgram would switch to lacks a language',
+			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			model: 'nova-3',
+			language: 'ur, en',
+			languages: undefined,
+			hint: 'ur',
+		},
+		{
+			name: 'sends every code to an engine that looks for them where it cannot switch',
+			id: TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+			model: 'assemblyai-stt-3-7',
+			language: 'pl, uk',
+			languages: ['pl', 'uk'],
+			hint: 'pl',
+		},
+		{
 			name: 'sends the first code to a Deepgram model that takes one',
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 			model: 'nova-2',
@@ -685,7 +701,7 @@ describe('a field naming several languages', () => {
 		{
 			id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 			model: 'nova-3',
-			says: /each segment is written in its own language/,
+			says: /its own language\. When the model cannot switch between all of them, only the first is sent/,
 		},
 		{
 			id: TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,

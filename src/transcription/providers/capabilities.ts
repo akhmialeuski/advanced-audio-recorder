@@ -38,7 +38,10 @@ import {
 	WordTimestampSupport,
 } from './TranscriptionProvider';
 import { assemblyAiSwitchesBetween } from './assemblyAiLanguages';
-import { deepgramReadsLanguageList } from './deepgramLanguages';
+import {
+	deepgramCoversLanguages,
+	deepgramReadsLanguageList,
+} from './deepgramLanguages';
 import { languageCount } from './languageCodes';
 
 /**
@@ -121,8 +124,9 @@ export const DEEPGRAM_CAPABILITIES: ProviderCapabilities = {
 	readsLanguageHint: true,
 	languageList: (model) =>
 		deepgramReadsLanguageList(model)
-			? LanguageListSupport.PerSegment
+			? LanguageListSupport.AllOrFirst
 			: LanguageListSupport.None,
+	coversLanguages: deepgramCoversLanguages,
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,
@@ -647,8 +651,8 @@ export function effectiveLanguage(
 /**
  * Every language a run tells the engine the recording switches between: the
  * configured codes when they name more than one language and the engine reads
- * a list, so a single language, in whatever regions, keeps the request and the
- * price of one.
+ * this list, so a single language, in whatever regions, keeps the request and
+ * the price of one, and so does a list the model would lose a language of.
  * @param id - Selected transcription engine id
  * @param model - The model selected for that engine
  * @param language - The configured language field
@@ -660,10 +664,11 @@ export function effectiveLanguages(
 	language: string,
 ): string[] | undefined {
 	const codes = configuredLanguages(language);
-	return languageCount(codes) > 1 &&
-		languageListSupport(id, model) !== LanguageListSupport.None
-		? codes
-		: undefined;
+	const readsList =
+		languageListSupport(id, model) === LanguageListSupport.WhereCovered ||
+		switchesBetweenLanguages(id, model, codes);
+
+	return languageCount(codes) > 1 && readsList ? codes : undefined;
 }
 
 /**
@@ -692,6 +697,8 @@ const LANGUAGE_LIST_NOTES: Readonly<Record<LanguageListSupport, string>> = {
 		'This engine takes one language on the selected model, so of several codes separated by commas only the first is sent.',
 	[LanguageListSupport.PerSegment]:
 		'For a recording that switches languages, list them separated by commas (e.g. pl, uk), and each segment is written in its own language.',
+	[LanguageListSupport.AllOrFirst]:
+		'For a recording that switches languages, list them separated by commas (e.g. pl, uk), and each segment is written in its own language. When the model cannot switch between all of them, only the first is sent.',
 	[LanguageListSupport.WhereCovered]:
 		'For a recording that switches languages, list them separated by commas (e.g. en, es). The model writes each as spoken when it covers all of them, and otherwise settles on one language, looking for the listed ones first.',
 };
