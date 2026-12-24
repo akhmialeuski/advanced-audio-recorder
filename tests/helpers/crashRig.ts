@@ -65,6 +65,12 @@ export interface CrashRig {
 	captureSilence(byteLength: number, track?: number): Promise<void>;
 	/** Waits until everything already asked of the disk is on it. */
 	settle(): Promise<void>;
+	/**
+	 * Renames or moves a folder in Obsidian, with everything in it.
+	 * @param oldPath - The folder before
+	 * @param newPath - The folder after
+	 */
+	renameFolder(oldPath: string, newPath: string): void;
 	/** Paths of the segment files on disk, sorted. */
 	segments(): string[];
 	/**
@@ -167,6 +173,18 @@ export async function startCrashRig(
 		capture: (bytes, track = 0) => deliver(new Uint8Array(bytes), track),
 		captureSilence: (byteLength, track = 0) =>
 			deliver(new Uint8Array(byteLength), track),
+		renameFolder: (oldPath, newPath) => {
+			for (const [path, data] of [...files.binary]) {
+				if (path.startsWith(`${oldPath}/`)) {
+					files.binary.delete(path);
+					files.binary.set(
+						`${newPath}${path.slice(oldPath.length)}`,
+						data,
+					);
+				}
+			}
+			manager.followRename(oldPath, newPath);
+		},
 		segments: () =>
 			[...files.binary.keys()]
 				.filter((path) => path.endsWith('.tmp'))

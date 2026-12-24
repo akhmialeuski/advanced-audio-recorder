@@ -2642,7 +2642,7 @@ describe('AudioRecorderSettingTab', () => {
 			const [block] = page.items as GroupDefinition[];
 
 			expect((block?.items ?? []).map((item) => item.name ?? '')).toEqual(
-				['Binary and model paths'],
+				['whisper.cpp binary path', 'Model path', 'Extra arguments'],
 			);
 		});
 	});
