@@ -466,6 +466,22 @@ describe('PartRotationController', () => {
 			expect(at(targets, 0).segmentPaths).toEqual([]);
 		});
 
+		it('contains the failure to start the recorders of the next part', async () => {
+			hooks.restartRecorders.mockImplementation(() => {
+				throw new Error('no device');
+			});
+
+			controller.maybeRotate();
+
+			await expect(
+				controller.waitForPendingRotation(),
+			).resolves.toBeUndefined();
+			expect(console.error).toHaveBeenCalledWith(
+				expect.stringContaining('during part rotation'),
+				expect.any(Error),
+			);
+		});
+
 		it('contains an unexpected rotation rejection', async () => {
 			hooks.stopRecorders.mockRejectedValue(new Error('boom'));
 			writeQueue.drain.mockRejectedValue(new Error('boom'));
@@ -478,6 +494,22 @@ describe('PartRotationController', () => {
 	});
 
 	describe('finalizePcmPart', () => {
+		it('starts no part outside a session', async () => {
+			controller = new PartRotationController(
+				mockApp,
+				writeQueue as unknown as TrackWriteQueue,
+				finalizer as unknown as RecordingFinalizer,
+				new DebugLogger(mockSettings),
+				hooks,
+			);
+			const target = createTarget({ partPcmBytes: 8 });
+
+			await controller.finalizePcmPart(target, 6);
+
+			expect(target.partIndex).toBe(0);
+			expect(finalizer.assembleWavFile).not.toHaveBeenCalled();
+		});
+
 		it('carries the overshoot into the next part on success', async () => {
 			const target = createTarget({
 				pcmBuffers: [new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer],
