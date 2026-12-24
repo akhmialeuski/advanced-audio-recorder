@@ -283,8 +283,11 @@ export class PartRotationController {
 			await this.writeQueue.flushPcmBuffer(target);
 
 			const savedBefore = target.partPaths.length;
-			if (target.segmentPaths.length > 0) {
-				await this.finalizer.assembleWavFile(target, fileName);
+			if (
+				target.segmentPaths.length > 0 &&
+				!(await this.finalizer.assembleWavFile(target, fileName))
+			) {
+				throw new Error('The segments of the part hold no sample');
 			}
 
 			const filePath = target.partPaths[savedBefore];
