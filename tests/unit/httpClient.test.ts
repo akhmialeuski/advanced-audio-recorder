@@ -916,6 +916,10 @@ describe('a failure the run could try again', () => {
 			name: 'a Groq limit that links to its billing page',
 			body: '{"error":{"message":"Rate limit reached for model `whisper-large-v3` on tokens per minute (TPM): Limit 6000. Please try again in 4.77s. Upgrade at https://console.groq.com/settings/billing","code":"rate_limit_exceeded"}}',
 		},
+		{
+			name: 'a Cerebras limit per minute with a quota in its code',
+			body: '{"message":"Tokens per minute limit exceeded - too many tokens processed.","code":"token_quota_exceeded"}',
+		},
 	])('retries $name', async ({ body }) => {
 		expect((await failureFor(429, body)).retryable).toBe(true);
 	});
@@ -952,6 +956,11 @@ describe('a failure the run could try again', () => {
 			name: 'a Gemini spending cap',
 			status: 429,
 			body: '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap.","status":"RESOURCE_EXHAUSTED"}}',
+		},
+		{
+			name: 'a Cerebras limit per day',
+			status: 429,
+			body: '{"message":"Tokens per day limit exceeded - too many tokens processed.","code":"token_quota_exceeded"}',
 		},
 		{
 			name: 'billing switched off, with no word of a rate limit',
