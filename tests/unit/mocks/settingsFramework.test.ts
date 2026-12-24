@@ -5,7 +5,7 @@
  * @module tests/unit/mocks/settingsFramework.test
  */
 
-import type { SettingDefinitionItem } from 'obsidian';
+import type { Setting, SettingDefinitionItem } from 'obsidian';
 import { at } from '../../helpers/assertions';
 import { allEls, clickControl, control, el, maybeEl } from '../../helpers/dom';
 import { SETTING } from '../../helpers/selectors';
@@ -107,6 +107,87 @@ describe('SettingsFramework', () => {
 			renderer.render(containerEl, definitions);
 			renderer.render(containerEl, definitions);
 
+			expect(renderedNames()).toEqual(['Debug mode']);
+		});
+	});
+
+	describe('drawing again while a field is in use', () => {
+		const PREFIX_ROW: SettingDefinitionItem = {
+			name: 'File prefix',
+			control: { type: 'text', key: 'filePrefix' },
+		};
+
+		const DEBUG_ROW: SettingDefinitionItem = {
+			name: 'Debug mode',
+			control: { type: 'toggle', key: 'debug' },
+		};
+
+		const SPLIT_ROW: SettingDefinitionItem = {
+			name: 'Part length',
+			control: { type: 'number', key: 'splitMinutes' },
+		};
+
+		beforeEach(() => {
+			document.body.appendChild(containerEl);
+		});
+
+		afterEach(() => {
+			containerEl.remove();
+		});
+
+		/** Draws the rows with the focus in the first field, then the others. */
+		const redrawn = (
+			first: SettingDefinitionItem,
+			later: SettingDefinitionItem[],
+		): HTMLInputElement => {
+			renderer.render(containerEl, [DEBUG_ROW, first, SPLIT_ROW]);
+			const field = el<HTMLInputElement>(
+				containerEl,
+				'input:not([type="checkbox"])',
+			);
+
+			field.focus();
+
+			renderer.render(containerEl, later);
+			return field;
+		};
+
+		it('keeps the row of a declared control that has the focus', () => {
+			const field = redrawn(PREFIX_ROW, [
+				SPLIT_ROW,
+				PREFIX_ROW,
+				DEBUG_ROW,
+			]);
+
+			expect(document.activeElement).toBe(field);
+			expect(rowInput(rowFor('File prefix'))).toBe(field);
+			expect(renderedNames()).toEqual([
+				'Part length',
+				'File prefix',
+				'Debug mode',
+			]);
+		});
+
+		it.each([
+			{
+				name: 'its control is no longer declared',
+				first: PREFIX_ROW,
+				later: [DEBUG_ROW],
+			},
+			{
+				name: 'a render callback drew it',
+				first: {
+					name: 'By hand',
+					render: (setting: Setting): void => {
+						setting.addText(() => undefined);
+					},
+				},
+				later: [DEBUG_ROW],
+			},
+		])('takes the row away when $name', ({ first, later }) => {
+			const field = redrawn(first, later);
+
+			expect(field.isConnected).toBe(false);
 			expect(renderedNames()).toEqual(['Debug mode']);
 		});
 	});
@@ -270,11 +351,11 @@ describe('SettingsFramework', () => {
 			const input = rowInput(rowFor('Part duration'));
 			expect(input.value).toBe('10');
 			input.value = '120';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).not.toHaveBeenCalled();
 
 			input.value = '20';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).toHaveBeenCalledWith('splitMinutes', 20);
 		});
 
@@ -298,14 +379,14 @@ describe('SettingsFramework', () => {
 
 			const input = rowInput(rowFor('High-pass cutoff'));
 			input.value = '137';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 			expect(setControlValue).not.toHaveBeenCalled();
 			expect(
 				input.classList.contains(FRAMEWORK_INVALID_INPUT_CLASS),
 			).toBe(true);
 
 			input.value = '135';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 
 			expect(setControlValue).toHaveBeenCalledWith('cutoffHz', 135);
 			expect(
@@ -565,7 +646,7 @@ describe('SettingsFramework', () => {
 
 			const input = rowInput(rowFor('Upload chunk size'));
 			input.value = '40';
-			input.dispatchEvent(new Event('change'));
+			input.dispatchEvent(new Event('blur'));
 
 			expect(setControlValue).not.toHaveBeenCalled();
 			expect(rejectionOn('Upload chunk size')).toBe(

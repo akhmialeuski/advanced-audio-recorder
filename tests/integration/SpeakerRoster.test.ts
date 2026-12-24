@@ -207,6 +207,7 @@ describe('speaker roster round trip', () => {
 		});
 
 		const internals = internalsOf<ModalInternals>(modal);
+
 		modal.open();
 		await internals.render();
 

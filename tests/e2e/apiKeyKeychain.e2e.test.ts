@@ -14,7 +14,7 @@ import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
 import { useMobilePlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { flushMicrotasks, tick } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { noticeMessages, type SecretStorage } from '../mocks/obsidian';
 import { EngineLabel } from 'src/providers/providers';
@@ -255,12 +255,16 @@ describe('loading a data.json that holds API keys in plain text', () => {
 
 		// Obsidian swallows a refused write: the promise resolves and the file
 		// holds what it held.
-		saveData.mockResolvedValueOnce(undefined);
+		const accept = saveData.getMockImplementation();
+		saveData.mockResolvedValue(undefined);
 		jest.spyOn(console, 'warn').mockImplementation(() => {});
+		jest.spyOn(console, 'error').mockImplementation(() => {});
 
 		await startPlugin(plugin);
+		await tick();
 		expect(keychainNotices()).toEqual([]);
 
+		saveData.mockImplementation(accept);
 		await plugin.loadSettings();
 
 		// The secrets the failed load created are linked, not copied.
@@ -386,6 +390,56 @@ describe('a data.json synced from another device', () => {
 		expect(plugin.settings.deepgramApiKey).toBe('dg-here');
 		expect(engineEntry(plugin, EngineLabel.Deepgram)).not.toBe('No key');
 	});
+});
+
+describe('a data.json an earlier version wrote, arriving while the plugin runs', () => {
+	/** Keys in plain text beside links to secrets this device does not have. */
+	const LINKED_PLAIN_TEXT_KEYS = {
+		...PLAIN_TEXT_KEYS,
+		whisperApiKeySecret: 'openai-api-key',
+		deepgramApiKeySecret: 'deepgram-api-key',
+	};
+
+	/** What the keychain holds once both are moved. */
+	const MOVED_KEYS = {
+		'openai-api-key': PLAIN_TEXT_KEYS.whisperApiKey,
+		'deepgram-api-key': PLAIN_TEXT_KEYS.deepgramApiKey,
+	};
+
+	it('has every key moved into the keychain', async () => {
+		const { plugin, app, loadData } = await loadPlugin({});
+		loadData.mockResolvedValue({ ...LINKED_PLAIN_TEXT_KEYS });
+
+		await plugin.onExternalSettingsChange();
+
+		expect(secretsOf(app)).toEqual(MOVED_KEYS);
+	});
+
+	it.each([
+		{ field: 'a number', key: 'splitChunkMinutes', value: 33 },
+		{ field: 'a text', key: 'filePrefix', value: 'typed' },
+	])(
+		'has every key moved while $field typed here is not saved yet',
+		async ({ key, value }) => {
+			jest.spyOn(console, 'error').mockImplementation(() => {});
+			const { plugin, app, loadData, saveData } = await loadPlugin({});
+			const tab = at(asMockPlugin(plugin).settingTabs, 0);
+			tab.getSettingDefinitions();
+
+			saveData.mockRejectedValueOnce(new Error('ENOSPC'));
+			await tab.setControlValue(key, value);
+
+			loadData.mockResolvedValue({ ...LINKED_PLAIN_TEXT_KEYS });
+
+			await plugin.onExternalSettingsChange();
+
+			expect(secretsOf(app)).toEqual(MOVED_KEYS);
+			expect(plugin.settings).toMatchObject({
+				...PLAIN_TEXT_KEYS,
+				[key]: value,
+			});
+		},
+	);
 });
 
 describe('a secret changed in the keychain page of Obsidian', () => {

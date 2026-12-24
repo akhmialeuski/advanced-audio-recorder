@@ -49,13 +49,14 @@ import {
 	useDesktopPlatform,
 	useMobilePlatform,
 } from '../helpers/platform';
-import { tick, tickTimes } from '../helpers/async';
+import { deferred, tick, tickTimes } from '../helpers/async';
 import { allEls, el, maybeEl, textsOf } from '../helpers/dom';
 import { SETTING } from '../helpers/selectors';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import {
 	rowButton,
 	rowDescription,
+	rowInput,
 	rowOptionValues,
 	rowSecretId,
 	rowSelect,
@@ -2115,6 +2116,96 @@ describe('AudioRecorderSettingTab', () => {
 				expect(tab.getControlValue(sourceKey(profile.id))).toBe('');
 			});
 
+			/** A glossary, and its note held back while it is being read. */
+			const readingNote = async (): Promise<{
+				profile: StoredProfile;
+				note: ReturnType<typeof deferred<string>>;
+			}> => {
+				const profile = await glossaryAndNote();
+				const note = deferred<string>();
+				asMockVault(tab.app.vault).read.mockReturnValueOnce(
+					note.promise,
+				);
+				return { profile, note };
+			};
+
+			/**
+			 * Replaces the settings by a copy, the way a reload does.
+			 * @param change - What the copy says differently of each profile
+			 */
+			const arrive = (
+				change: Partial<StoredProfile> = {},
+			): AudioRecorderSettings => {
+				const arrived = {
+					...mockSettings,
+					profiles: mockSettings.profiles.map((stored) => ({
+						...stored,
+						...change,
+					})),
+				};
+				tab.plugin.settings = arrived;
+				return arrived;
+			};
+
+			it('points the profile of settings that arrived while the note was read', async () => {
+				const { profile, note } = await readingNote();
+
+				const picking = tab.setControlValue(
+					sourceKey(profile.id),
+					NOTE,
+				);
+				const arrived = arrive();
+				note.resolve('- Kubernetes');
+				await picking;
+
+				expect(at(glossaries(arrived), 0).sourcePath).toBe(NOTE);
+				expect(profile.sourcePath).toBeUndefined();
+			});
+
+			it('detaches the profile of settings that arrived while the note was read', async () => {
+				const { profile, note } = await readingNote();
+				profile.sourcePath = NOTE;
+
+				const choosing = tab.setControlValue(
+					`profile.dictionary.choice#${profile.id}`,
+					'typed',
+				);
+				const arrived = arrive();
+				note.resolve('- Helm');
+				await choosing;
+
+				expect(at(glossaries(arrived), 0)).toMatchObject({
+					body: '- Helm',
+				});
+				expect(at(glossaries(arrived), 0).sourcePath).toBeUndefined();
+				expect(profile.sourcePath).toBe(NOTE);
+			});
+
+			it.each([
+				{ row: 'note', value: NOTE, from: undefined },
+				{ row: 'choice', value: 'typed', from: NOTE },
+			])(
+				'saves nothing when the profile is gone once its $row row has read the note',
+				async ({ row, value, from }) => {
+					const { profile, note } = await readingNote();
+					if (from) {
+						profile.sourcePath = from;
+					}
+					saveSettingsMock.mockClear();
+
+					const change = tab.setControlValue(
+						`profile.dictionary.${row}#${profile.id}`,
+						value,
+					);
+					tab.plugin.settings = { ...mockSettings, profiles: [] };
+					note.resolve('- Helm');
+					await change;
+
+					expect(profile.sourcePath).toBe(from);
+					expect(saveSettingsMock).not.toHaveBeenCalled();
+				},
+			);
+
 			it('picks no note it cannot read, and says so', async () => {
 				// Unread, the note cannot be weighed against the typed text.
 				const profile = await glossaryAndNote();
@@ -2191,6 +2282,75 @@ describe('AudioRecorderSettingTab', () => {
 
 					expect(profile.sourcePath).toBe(PICKED);
 					expect(saveSettingsMock).toHaveBeenCalledTimes(1);
+				});
+
+				it('points the profile of settings that arrived while the question was open', async () => {
+					await pickOverTyped('- Argo');
+					const arrived = {
+						...mockSettings,
+						profiles: mockSettings.profiles.map((stored) => ({
+							...stored,
+						})),
+					};
+					tab.plugin.settings = arrived;
+
+					await answer('Use the note');
+
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
+				});
+
+				it('asks about the text of settings that arrived while the note was read', async () => {
+					const { profile, note } = await readingNote();
+
+					const picking = tab.setControlValue(
+						sourceKey(profile.id),
+						NOTE,
+					);
+					const arrived = arrive({ body: TYPED_TERMS });
+					note.resolve('- Kubernetes');
+					await picking;
+
+					expect(
+						at(glossaries(arrived), 0).sourcePath,
+					).toBeUndefined();
+
+					await answer('Use the note');
+
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(NOTE);
+				});
+
+				it('moves the text of settings that arrived while the question was open', async () => {
+					await pickOverTyped('');
+
+					const arrived = {
+						...mockSettings,
+						profiles: mockSettings.profiles.map((stored) => ({
+							...stored,
+							body:
+								stored.body === TYPED_TERMS
+									? '- Synced'
+									: stored.body,
+						})),
+					};
+
+					tab.plugin.settings = arrived;
+
+					await answer('Move text');
+
+					const note = tab.app.vault.getFileByPath(PICKED);
+					expect(note && (await tab.app.vault.read(note))).toBe(
+						'- Synced\n',
+					);
+					expect(at(glossaries(arrived), 0).sourcePath).toBe(PICKED);
+				});
+
+				it('points nothing at the note when the profile is gone by the answer', async () => {
+					const profile = await pickOverTyped('- Argo');
+					tab.plugin.settings = { ...mockSettings, profiles: [] };
+
+					await answer('Use the note');
+
+					expect(profile.sourcePath).toBeUndefined();
 				});
 
 				it('keeps the typed text when the question is cancelled', async () => {
@@ -2497,7 +2657,7 @@ describe('AudioRecorderSettingTab', () => {
 			const [block] = page.items as GroupDefinition[];
 
 			expect((block?.items ?? []).map((item) => item.name ?? '')).toEqual(
-				['Binary and model paths'],
+				['whisper.cpp binary path', 'Model path', 'Extra arguments'],
 			);
 		});
 	});
@@ -2877,6 +3037,7 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 
 	beforeEach(() => {
 		mockProfileDialogs.length = 0;
+
 		mockSettings = defaultSettings();
 		mockSettings.profiles = [
 			dictionaryProfile('a', 'Legal', 'tort'),
@@ -2906,6 +3067,30 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 
 		expect(lastPrompt().initial).toBe('Legal');
 		expect(lastPrompt().confirmText).toBe('Rename');
+	});
+
+	it('renames the profile of settings that arrived while the dialog was open', async () => {
+		profileAction('Legal', 'Rename profile')();
+		const arrived = {
+			...mockSettings,
+			profiles: mockSettings.profiles.map((profile) => ({ ...profile })),
+		};
+		tab.plugin.settings = arrived;
+
+		lastPrompt().onSubmit('Contracts');
+		await tick();
+
+		expect(at(glossaries(arrived), 0).name).toBe('Contracts');
+	});
+
+	it('leaves the settings alone when the profile being renamed is gone by then', async () => {
+		profileAction('Legal', 'Rename profile')();
+		tab.plugin.settings = { ...mockSettings, profiles: [] };
+
+		lastPrompt().onSubmit('Contracts');
+		await tick();
+
+		expect(saveSettings).not.toHaveBeenCalled();
 	});
 
 	it('stores the new name and leaves the page it just renamed', async () => {
@@ -3333,6 +3518,17 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 				expect(preset.body).toBe('engine: deepgram');
 				expect('noteTemplate' in preset).toBe(false);
 				expect('sourcePath' in preset).toBe(false);
+			});
+
+			it('saves the preset without the file on a switch to a note', async () => {
+				const preset = await pickFile();
+				saveSettings.mockClear();
+
+				await tab.setControlValue(choiceKey, 'note');
+
+				expect(saveSettings).toHaveBeenCalledTimes(1);
+				expect('sourcePath' in preset).toBe(false);
+				expect(tab.getControlValue(choiceKey)).toBe('note');
 			});
 
 			it('keeps the typed options in force, and shows them no form, until a file is picked', async () => {
@@ -3783,6 +3979,33 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		expect(mockSettings.bitrate).toBe(24000);
 	});
 
+	it('does not move the bitrate of settings that arrived during the probe', async () => {
+		// The answer is about the format that was replaced.
+		acceptBitratesFrom(64000);
+		mockSettings.recordingFormat = 'm4a';
+		mockSettings.bitrate = 24000;
+		bitrateRow();
+		const arrived = { ...mockSettings, recordingFormat: 'webm' };
+		tab.plugin.settings = arrived;
+
+		await tick();
+		await tick();
+
+		expect(arrived.bitrate).toBe(24000);
+	});
+
+	it('stores a picked bitrate in settings that arrived under the open row', async () => {
+		const dropdown = await probedBitrateRow();
+		const arrived = { ...mockSettings };
+		tab.plugin.settings = arrived;
+
+		dropdown.value = '192000';
+		dropdown.dispatchEvent(new Event('change'));
+		await tick();
+
+		expect(arrived.bitrate).toBe(192000);
+	});
+
 	it('offers only the bitrates this device can encode', async () => {
 		// The AAC case: WebCodecs hands the limit to the platform encoder, so
 		// only a probe can say where it lies. The values it refuses leave the
@@ -4059,6 +4282,7 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 
 		tab.getSettingDefinitions();
 		const update = jest.spyOn(tab, 'update');
+
 		return { tab, settings, saveSettings, update };
 	}
 
@@ -4113,5 +4337,88 @@ describe('AudioRecorderSettingTab linking a keychain secret', () => {
 
 		expect(settings.deepgramApiKeySecret).toBe('');
 		expect(settings.deepgramApiKey).toBe('');
+	});
+});
+
+describe('AudioRecorderSettingTab text typed while settings arrive', () => {
+	/** The open tab over the given settings, on a desktop. */
+	function createSut(
+		settings: AudioRecorderSettings,
+	): AudioRecorderSettingTab {
+		useDesktopPlatform();
+		const tab = tabOver(settings);
+		openSettingTab(tab);
+		return tab;
+	}
+
+	it.each([
+		{
+			name: 'a declared field',
+			row: 'File prefix',
+			stored: (settings: AudioRecorderSettings) => settings.filePrefix,
+		},
+		{
+			name: 'a field of the local engine',
+			row: 'Model path',
+			stored: (settings: AudioRecorderSettings) =>
+				settings.localWhisperModelPath,
+		},
+	])('is written again into them from $name', ({ row, stored }) => {
+		const tab = createSut({
+			...defaultSettings(),
+			transcriptionEnabled: true,
+		});
+		const input = rowInput(settingRow(tab.containerEl, row));
+		input.value = 'typed';
+		input.dispatchEvent(new Event('input'));
+		const arrived = defaultSettings();
+
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+		tab.hide();
+
+		expect(stored(arrived)).toBe('typed');
+		expect(tab.plugin.saveSettingsInBackground).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays unsaved when it was typed during an earlier save', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'first');
+		const textSaved = tab.startTextSave();
+		await tab.setControlValue('filePrefix', 'second');
+		textSaved();
+		const arrived = defaultSettings();
+
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+
+		expect(arrived.filePrefix).toBe('second');
+	});
+
+	it('is not written again once it is on disk', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'typed');
+		tab.startTextSave()();
+		const arrived = { ...defaultSettings(), filePrefix: 'synced' };
+
+		tab.plugin.settings = arrived;
+		tab.restoreTextEdits();
+		tab.hide();
+
+		expect(arrived.filePrefix).toBe('synced');
+		expect(tab.plugin.saveSettingsInBackground).not.toHaveBeenCalled();
+	});
+
+	it('counts as saved when the save was asked for before they arrived', async () => {
+		const tab = createSut(defaultSettings());
+		await tab.setControlValue('filePrefix', 'typed');
+		const textSaved = tab.startTextSave();
+
+		tab.plugin.settings = defaultSettings();
+		tab.restoreTextEdits();
+		textSaved();
+		tab.hide();
+
+		expect(tab.plugin.saveSettingsInBackground).not.toHaveBeenCalled();
 	});
 });

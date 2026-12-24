@@ -26,21 +26,13 @@ import {
 	setSelectedProfileId,
 } from './settings/profiles';
 import {
-	mergeSettingsAsync,
-	serializeSettings,
-} from './settings/settingsSerialization';
-import {
 	BackgroundSave,
 	SAVING_BLOCKED_NOTICE,
 } from './settings/BackgroundSave';
+import { SettingsFile } from './settings/SettingsFile';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
-import {
-	ApiKeyMigration,
-	keychainDeviceId,
-	resolveApiKeys,
-} from './settings/apiKeySecrets';
-import { ACCOUNTS, type AccountId } from './providers/providers';
+import { resolveApiKeys } from './settings/apiKeySecrets';
 import { RecordingManager } from './recording/RecordingManager';
 import {
 	IDLE_SAVE_STATE,
@@ -124,8 +116,6 @@ import {
 } from './transcription/api';
 import type { MarkerKind } from './markers/markerModel';
 import type { PlaybackControlsState } from './player/playbackControls';
-import { isJson } from './utils/json';
-import { delay } from './utils/TimeUtils';
 import { CancellationSource } from './utils/cancellation';
 import { QueueCoordinator } from './transcription/QueueCoordinator';
 import { QueueRunner } from './transcription/QueueRunner';
@@ -142,44 +132,11 @@ import {
 } from './panel/RecordingPanelView';
 import { probeDurationSeconds } from './utils/AudioFileAnalyzer';
 
-/** Delay before retrying a failed settings read, in milliseconds. */
-const SETTINGS_READ_RETRY_DELAY_MS = 250;
-
-/** Settings file name used by Obsidian's loadData/saveData. */
-const SETTINGS_DATA_FILE = 'data.json';
-
-/** Backup file name for settings, stored next to data.json. */
-const SETTINGS_BACKUP_FILE = 'data.json.bak';
-
 /** Accessible label for the status-bar action that reopens a minimized transcription. */
 const RESTORE_TRANSCRIPTION_LABEL = 'Restore transcription window';
 
 /** Refresh interval, in ms, for the live recording stats and meter. */
 const LIVE_STATS_INTERVAL_MS = 200;
-
-/**
- * Result of reading the stored settings from disk.
- */
-interface StoredSettingsReadResult {
-	/**
-	 * Stored settings, null when no settings exist on disk, or
-	 * undefined when no readable settings source is available.
-	 */
-	data: Partial<AudioRecorderSettings> | null | undefined;
-	/**
-	 * True when data.json is missing and the settings were recovered
-	 * from the backup file: the caller persists them so data.json is
-	 * recreated and the backup stops being the only copy on disk.
-	 */
-	restoredFromBackup: boolean;
-	/**
-	 * True when a settings file exists on disk but could not be
-	 * read: saving stays blocked so the possibly intact (and
-	 * possibly newer) stored settings are never overwritten by
-	 * values derived from this session's fallback.
-	 */
-	blockSaving: boolean;
-}
 
 /**
  * Status-bar state owned by a minimized transcription modal. The owning
@@ -290,34 +247,31 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private unloaded = false;
 	/**
-	 * True when data.json exists on disk but could not be read at load
-	 * time. While set, saveSettings refuses to write so the possibly
-	 * intact file is never overwritten with defaults.
-	 */
-	private settingsLoadFailed = false;
-	/**
-	 * True once settings have been assigned at least once. Lets a
-	 * failed reload keep the current in-memory settings instead of
-	 * replacing them with defaults.
-	 */
-	private settingsInitialized = false;
-	/**
 	 * The settings tab, kept so a change made in Obsidian's keychain page can
 	 * refresh what the tab reports about each engine's key.
 	 */
 	private settingTab: AudioRecorderSettingTab | null = null;
 	/**
-	 * Moves plain-text API keys into Obsidian's keychain. Kept for the life of
-	 * the plugin, because it remembers which secrets this instance wrote, and
-	 * a later load in the same session must not take those as confirmed.
+	 * data.json and its backup: what may be read from them, and when they may
+	 * be written. Kept for the life of the plugin, because it remembers a
+	 * failed read and which keychain secrets this instance wrote.
 	 */
-	private readonly apiKeyMigration = new ApiKeyMigration(
-		this.app.secretStorage,
-		keychainDeviceId(this.app),
-	);
+	private readonly settingsFile = new SettingsFile({
+		app: this.app,
+		resolvePath: (fileName) => this.getPluginFilePath(fileName),
+		loadData: () => this.loadData(),
+		saveData: (data) => this.saveData(data),
+		getSettings: () => this.settings,
+		setSettings: (settings) => {
+			this.settings = settings;
+			// Text typed and not on disk yet went into the settings replaced
+			// here. Put back at once, it is in whatever is written next.
+			this.settingTab?.restoreTextEdits();
+			this.settingTab?.redrawFieldOnceLeft();
+		},
+		isUnloaded: () => this.unloaded,
+	});
 
-	/** Settles when the last write of data.json has, however it ended. */
-	private dataFileWrites: Promise<void> = Promise.resolve();
 	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
 	private readonly unloading = new CancellationSource();
 
@@ -854,243 +808,10 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Loads plugin settings from storage.
-	 * Distinguishes "data.json is missing" (first install, defaults are
-	 * correct) from "data.json exists but could not be read" (transient
-	 * file lock during a plugin update, truncated file): the latter
-	 * keeps the session on the backup copy or defaults in memory and
-	 * blocks saving, so the stored settings are never overwritten by
-	 * the fallback. The two
-	 * cases are told apart by an explicit adapter.exists() check, not
-	 * by the loadData() return value: loadData() maps a missing file
-	 * to null only when the failed read carries an ENOENT error code,
-	 * and on some filesystems the read fails with a different code.
+	 * Loads the settings from disk into {@link AudioRecorderPlugin.settings}.
 	 */
 	async loadSettings(): Promise<void> {
-		const { data, restoredFromBackup, blockSaving } =
-			await this.readStoredSettings();
-		if (this.unloaded) {
-			// Another instance may own the files by now, and nobody is left to
-			// read what a notice says about this one.
-			return;
-		}
-
-		if (blockSaving) {
-			await this.adoptUnsavableSettings(data);
-			return;
-		}
-
-		const settings = await mergeSettingsAsync(data ?? {});
-		// The merge asks the system for the default input device, which can wait
-		// on a microphone prompt for as long as the user leaves it open.
-		if (this.unloaded) {
-			return;
-		}
-
-		this.settingsLoadFailed = false;
-		this.settings = settings;
-		this.settingsInitialized = true;
-
-		const migration = this.apiKeyMigration.migrate(this.settings);
-		resolveApiKeys(this.settings, this.app.secretStorage);
-
-		// After a refused write the backup may be the only whole copy on disk,
-		// so it is not written over.
-		if (!restoredFromBackup || (await this.recreateDataFile())) {
-			await this.settleLoadedSettings(migration);
-		}
-	}
-
-	/**
-	 * Completes a restore from the backup: recreates the missing data.json
-	 * right away instead of leaving the backup as the only copy until the user
-	 * happens to change a setting. saveSettings() is not usable here, because
-	 * loadSettings() runs before the RecordingManager is constructed in onload.
-	 * @returns Whether data.json was written
-	 */
-	private async recreateDataFile(): Promise<boolean> {
-		new Notice('Settings were restored from the backup file.');
-
-		return this.tryWriteLoadedSettings(
-			'The settings restored from the backup could not be written to data.json; the restore is retried on the next load:',
-		);
-	}
-
-	/**
-	 * Writes what loading the settings changed about them, then the backup.
-	 *
-	 * After the restore's own write rather than instead of it: a backup written
-	 * by an earlier version holds the keys in plain text too, and the move is
-	 * announced only by the write that records it.
-	 * @param migration - What the move of the API keys changed
-	 */
-	private async settleLoadedSettings(
-		migration: ReturnType<ApiKeyMigration['migrate']>,
-	): Promise<void> {
-		if (
-			migration.changed &&
-			!(await this.persistApiKeyMigration(migration.linked))
-		) {
-			// Whatever the refused write left of data.json, the backup may be
-			// the only whole copy now.
-			return;
-		}
-
-		await this.backupSettings();
-	}
-
-	/**
-	 * Settles on what the session runs on when a settings file exists on disk
-	 * and could not be read, with saving blocked and the user told why.
-	 * @param data - The backup's settings, when it could be read
-	 */
-	private async adoptUnsavableSettings(
-		data: StoredSettingsReadResult['data'],
-	): Promise<void> {
-		this.settingsLoadFailed = true;
-
-		// A readable backup keeps the session usable on the
-		// initial load; a failed reload keeps the current
-		// in-memory settings (external change while the file is
-		// locked). Saving stays blocked either way so the possibly
-		// intact and possibly newer stored settings are never
-		// overwritten by this session.
-		const backupApplies =
-			!this.settingsInitialized && data !== undefined && data !== null;
-
-		new Notice(
-			backupApplies
-				? 'Advanced Audio Recorder: the settings file could not ' +
-						'be read. Settings from the backup file are used ' +
-						'for this session, and saving is disabled to ' +
-						'protect the stored file. Restart Obsidian to ' +
-						'recover.'
-				: 'Advanced Audio Recorder: the settings file could not ' +
-						'be read. Settings stored on disk are untouched, ' +
-						'and saving is disabled to protect them. Restart ' +
-						'Obsidian to recover.',
-		);
-
-		if (backupApplies) {
-			this.settings = await mergeSettingsAsync(data);
-		} else if (!this.settingsInitialized) {
-			this.settings = await mergeSettingsAsync({});
-		}
-
-		// Resolved but not migrated: a key moved into the keychain is only
-		// out of data.json once data.json is written, and nothing may be
-		// written this session.
-		resolveApiKeys(this.settings, this.app.secretStorage);
-		this.settingsInitialized = true;
-	}
-
-	/**
-	 * Writes data.json as part of loading the settings. A failed write is not a
-	 * failed load: the settings are in memory and whatever was on disk still
-	 * is, so the plugin comes up and the next load does the write again.
-	 * @param failure - What the log says when the write fails
-	 * @returns Whether data.json was written
-	 */
-	private async tryWriteLoadedSettings(failure: string): Promise<boolean> {
-		try {
-			await this.writeDataFile();
-			return true;
-		} catch (error) {
-			console.warn(`${PLUGIN_LOG_PREFIX} ${failure}`, error);
-			return false;
-		}
-	}
-
-	/**
-	 * Writes the live settings to data.json and proves that they are there.
-	 *
-	 * Every write of data.json goes through here. Obsidian catches a failed
-	 * write itself and saveData() resolves all the same, on a full disk after
-	 * truncating the file, so only the file read back shows what became of it.
-	 * Writes run one after another, because a second one landing between a
-	 * write and its reading back would read as a failure of the first.
-	 * @throws When data.json does not hold the settings afterwards
-	 */
-	private writeDataFile(): Promise<void> {
-		const write = this.dataFileWrites.then(async () => {
-			const settings = serializeSettings(this.settings);
-			// Taken before the write: the copy shares its profiles with the
-			// live settings, which can change while the disk answers.
-			const written = JSON.stringify(settings);
-			await this.saveData(settings);
-
-			const stored = await this.tryLoadData();
-			if (JSON.stringify(stored) !== written) {
-				await this.removeCutOffDataFile();
-				throw new Error(
-					'data.json does not hold the settings written to it',
-				);
-			}
-		});
-
-		this.dataFileWrites = write.catch(() => undefined);
-		return write;
-	}
-
-	/**
-	 * Removes a data.json that a failed write cut off. The next load takes a
-	 * data.json that exists and cannot be read for a locked one, and blocks
-	 * saving instead of restoring the backup. Only text that was read and is no
-	 * JSON is removed, and only while the backup is whole: a locked file, and
-	 * one that somebody else wrote meanwhile, such as sync, stay.
-	 */
-	private async removeCutOffDataFile(): Promise<void> {
-		const path = this.getPluginFilePath(SETTINGS_DATA_FILE);
-		if (!path || !(await this.readSettingsBackup())) {
-			return;
-		}
-
-		const { adapter } = this.app.vault;
-		try {
-			if (!isJson(await adapter.read(path))) {
-				await adapter.remove(path);
-			}
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} The unfinished data.json could not be removed:`,
-				error,
-			);
-		}
-	}
-
-	/**
-	 * Writes data.json right after a migration changed what it holds: the
-	 * links of keys just moved into the keychain, or the removal of a
-	 * plain-text copy a later start confirmed is no longer needed. The backup
-	 * written after this follows it the same way.
-	 *
-	 * A failed write is not a failed load. The secrets are in the keychain and
-	 * the settings in memory link them, while data.json still holds what it
-	 * held; the next load finds the same keys, links the secrets that already
-	 * hold them instead of creating new ones, and writes again. Nothing is
-	 * announced until a write has succeeded, so the notice never claims a move
-	 * that the file on disk does not show.
-	 * @param linked - The accounts linked to a secret by this load
-	 * @returns Whether data.json was written
-	 */
-	private async persistApiKeyMigration(
-		linked: AccountId[],
-	): Promise<boolean> {
-		const written = await this.tryWriteLoadedSettings(
-			"The API keys were copied to Obsidian's keychain, but data.json could not be written; the move is retried on the next load:",
-		);
-		if (!written || linked.length === 0) {
-			return written;
-		}
-
-		const names = linked.map((id) => ACCOUNTS[id].keyFieldName);
-		new Notice(
-			`Advanced Audio Recorder: ${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} copied into Obsidian's keychain (Settings > Keychain). ` +
-				"The plain-text copy in the plugin's data.json is removed the next time Obsidian starts on this device and finds the key there. " +
-				'Secrets are kept on each device, and on the desktop in each vault, and are not synced, so enter the key once on your other devices and vaults.',
-			0,
-		);
-		return true;
+		await this.settingsFile.load();
 	}
 
 	/**
@@ -1107,10 +828,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private onKeychainChanged(): void {
 		resolveApiKeys(this.settings, this.app.secretStorage);
-		if (
-			!this.settingsLoadFailed &&
-			this.apiKeyMigration.forgetDeletedMoves(this.settings)
-		) {
+		if (this.settingsFile.forgetDeletedKeyMoves()) {
 			void this.saveSettingsInBackground();
 		}
 		this.redrawSettings();
@@ -1150,8 +868,6 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * instance may own the files by then. A save already under way finishes
 	 * its write.
 	 * @returns False while saving is blocked, which the user has to be told
-	 * @throws When data.json could not be written; the subsystems are told
-	 *   about the settings all the same, because the session runs on them
 	 */
 	private async persistSettings(): Promise<boolean> {
 		if (this.unloaded) {
@@ -1166,37 +882,38 @@ export default class AudioRecorderPlugin extends Plugin {
 		// or redrawn, so the save carries its text and the tab shows it.
 		await this.profileNotes.reconcile();
 
-		if (this.settingsLoadFailed) {
-			// Never overwrite a possibly intact data.json with the
-			// in-memory fallback that replaced the unreadable settings.
-			// The change is in the live settings already, so every
-			// subsystem is told of it even though nothing is persisted.
-			this.applySettings();
-			return false;
-		}
-
+		const typedTextSaved = this.settingTab?.startTextSave();
 		try {
-			await this.writeDataFile();
-			// Only after a data.json known to be whole: until then the backup
-			// can be the last good copy.
-			await this.backupSettings();
-			this.backgroundSave.saved();
-			return true;
+			const written = await this.settingsFile.write();
+			if (written) {
+				this.backgroundSave.saved();
+				typedTextSaved?.();
+			}
+
+			// A write refused because the plugin was unloaded while it waited
+			// is nothing to tell the user about.
+			return written || this.unloaded;
 		} finally {
+			// Whether or not they reached the disk: the change is in the live
+			// settings already, and a subsystem not told of it would run the
+			// session on other settings than the rest.
 			this.applySettings();
 		}
 	}
 
 	/**
-	 * Tells every subsystem about the settings a save or a load from outside
-	 * left. One that was still waiting for the disk when the plugin unloaded
-	 * stops there: the subsystems are released, and a quick note button added
-	 * now would stay in the ribbon.
+	 * Puts the live settings into effect everywhere. The one way there, for a
+	 * change saved here and for one that arrived from outside, so a subsystem
+	 * added to one cannot be missed by the other.
+	 *
+	 * Work still going when the plugin unloaded stops here: the subsystems are
+	 * released, and a quick note button added now would stay in the ribbon.
 	 */
 	private applySettings(): void {
 		if (this.unloaded) {
 			return;
 		}
+
 		this.recordingManager.updateSettings(this.settings);
 		this.applyQuickNoteSettings();
 		// The banner switch and position apply to a recording in progress
@@ -1212,6 +929,13 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * manual edit) while the plugin is loaded. Reloads settings so the
 	 * stale in-memory copy does not overwrite the external change on
 	 * the next save.
+	 *
+	 * Text typed into the settings tab and not on disk yet outlives the
+	 * reload: it is written into the settings that arrived. A save that falls
+	 * due while the file is read waits for them.
+	 *
+	 * Obsidian draws the settings tab again once this has ended, except for
+	 * the control in use, which the tab draws again once it is left.
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
 		await this.loadSettings();
@@ -1257,164 +981,6 @@ export default class AudioRecorderPlugin extends Plugin {
 			);
 		}
 		this.quickNoteRibbonEl?.toggleClass(RIBBON_HIDDEN_CLASS, !available);
-	}
-
-	/**
-	 * Reads settings from disk. loadData() reports a missing data.json
-	 * as null only when the underlying read fails with an ENOENT error
-	 * code; other filesystems surface a different code for the same
-	 * condition and loadData() then returns undefined, exactly like a
-	 * corrupt or locked file. The adapter's exists() check is therefore
-	 * the only reliable discriminator between "file missing" and "file
-	 * exists but could not be read". A failed read of an existing file
-	 * is retried once, then the backup file is tried. The same
-	 * missing-vs-unreadable distinction applies to the backup itself:
-	 * when data.json is missing, the backup is the only copy of the
-	 * settings, so a backup that exists but cannot be read blocks
-	 * saving instead of being overwritten with defaults.
-	 * @returns Read result: stored settings, null when no settings
-	 * exist on disk, or undefined when stored settings could not be
-	 * read; blockSaving is set whenever an existing settings file
-	 * could not be read
-	 */
-	private async readStoredSettings(): Promise<StoredSettingsReadResult> {
-		let data = await this.tryLoadData();
-		if (data !== undefined && data !== null) {
-			return { data, restoredFromBackup: false, blockSaving: false };
-		}
-
-		if (!(await this.pluginFileExists(SETTINGS_DATA_FILE))) {
-			if (!(await this.pluginFileExists(SETTINGS_BACKUP_FILE))) {
-				// First install: no settings anywhere, defaults apply
-				// and saving stays enabled so data.json gets created
-				// on the next change
-				return {
-					data: null,
-					restoredFromBackup: false,
-					blockSaving: false,
-				};
-			}
-			// Missing data.json with a backup present: restore the
-			// lost settings and have the caller persist them. An
-			// unreadable backup is the only remaining copy of the
-			// settings, so it blocks saving instead.
-			const backup = await this.readSettingsBackup();
-			return {
-				data: backup,
-				restoredFromBackup: backup !== undefined,
-				blockSaving: backup === undefined,
-			};
-		}
-
-		await delay(SETTINGS_READ_RETRY_DELAY_MS);
-		data = await this.tryLoadData();
-		if (data !== undefined && data !== null) {
-			return { data, restoredFromBackup: false, blockSaving: false };
-		}
-
-		// data.json exists but is unreadable: a readable backup keeps
-		// the session usable in memory, while saving stays blocked so
-		// the possibly newer data.json is never overwritten with
-		// backup-derived values
-		return {
-			data: await this.readSettingsBackup(),
-			restoredFromBackup: false,
-			blockSaving: true,
-		};
-	}
-
-	/**
-	 * Calls loadData() and maps a rejected read to undefined. The
-	 * current Obsidian implementation never rejects (read and parse
-	 * failures are caught internally and reported as undefined), but
-	 * that behavior is undocumented; mapping a rejection to the
-	 * failed-read result keeps the missing-vs-unreadable
-	 * discrimination independent of Obsidian internals.
-	 * @returns Stored settings, null for a missing file, or undefined
-	 * when the read failed
-	 */
-	private async tryLoadData(): Promise<
-		Partial<AudioRecorderSettings> | null | undefined
-	> {
-		try {
-			return (await this.loadData()) as
-				Partial<AudioRecorderSettings> | null | undefined;
-		} catch {
-			return undefined;
-		}
-	}
-
-	/**
-	 * Checks whether a file in the plugin folder is present on disk.
-	 * @param fileName - File name inside the plugin folder
-	 * @returns True when the file exists, or when its existence cannot
-	 * be determined: the protective assumption treats an unverifiable
-	 * file as present so it is never overwritten while possibly intact
-	 */
-	private async pluginFileExists(fileName: string): Promise<boolean> {
-		const filePath = this.getPluginFilePath(fileName);
-		if (!filePath) {
-			return false;
-		}
-		try {
-			return await this.app.vault.adapter.exists(filePath);
-		} catch {
-			return true;
-		}
-	}
-
-	/**
-	 * Reads and parses the settings backup file written on every
-	 * successful load and save. User-facing messaging is left to the
-	 * callers, which know whether the backup replaces a missing
-	 * data.json or only carries the session over an unreadable one.
-	 * @returns Parsed backup settings, or undefined when the backup is
-	 * missing or unreadable
-	 */
-	private async readSettingsBackup(): Promise<
-		Partial<AudioRecorderSettings> | undefined
-	> {
-		const backupPath = this.getSettingsBackupPath();
-		if (!backupPath) {
-			return undefined;
-		}
-		try {
-			const raw = await this.app.vault.adapter.read(backupPath);
-			return JSON.parse(raw) as Partial<AudioRecorderSettings>;
-		} catch {
-			return undefined;
-		}
-	}
-
-	/**
-	 * Writes the current settings to the backup file next to data.json.
-	 * Failures only log a warning: the backup is a best-effort recovery
-	 * source and must not break loading or saving.
-	 */
-	private async backupSettings(): Promise<void> {
-		const backupPath = this.getSettingsBackupPath();
-		if (!backupPath) {
-			return;
-		}
-		try {
-			await this.app.vault.adapter.write(
-				backupPath,
-				JSON.stringify(serializeSettings(this.settings)),
-			);
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to write settings backup:`,
-				error,
-			);
-		}
-	}
-
-	/**
-	 * Resolves the vault-relative path of the settings backup file.
-	 * @returns Backup path, or null when the plugin directory is unknown
-	 */
-	private getSettingsBackupPath(): string | null {
-		return this.getPluginFilePath(SETTINGS_BACKUP_FILE);
 	}
 
 	/**
@@ -1644,7 +1210,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * from the version it is running rather than from the whole history.
 	 */
 	private announceReleaseNotes(): void {
-		if (this.settingsLoadFailed) {
+		if (this.settingsFile.savingBlocked) {
 			// Recording the version would be refused and would report that
 			// refusal as a Notice, which says nothing about what the user was
 			// doing. The unreadable settings file is reported on its own.
@@ -1670,6 +1236,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		if (announced === '' || !this.settings.showReleaseNotes) {
 			return;
 		}
+
 		const notes = releaseNotesSince(announced);
 		if (notes === '') {
 			// An update with nothing on record to say about it: a build from

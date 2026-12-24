@@ -4,6 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
+import { deferred } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
@@ -16,6 +17,9 @@ import { createFile, fakeVaultFiles } from '../helpers/createApp';
 import { allEls, el, textOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
+import { openSettingTab } from '../helpers/declarativeSettings';
+import { useDesktopPlatform } from '../helpers/platform';
+import { rowInput, rowTextarea, settingRow } from '../helpers/settingRows';
 import {
 	asMockPlugin,
 	asMockVault,
@@ -304,6 +308,19 @@ async function writesDrivenBySave(
 }
 
 /**
+ * The settings tab the plugin added, its definitions read once as Obsidian
+ * reads them for the settings search.
+ * @param plugin - The loaded plugin
+ */
+function settingsTabOf(plugin: AudioRecorderPlugin): AudioRecorderSettingTab {
+	const tab = internalsOf<AudioRecorderSettingTab>(
+		at(asMockPlugin(plugin).settingTabs, 0),
+	);
+	tab.getSettingDefinitions();
+	return tab;
+}
+
+/**
  * How many times data.json was read before anything was written to it, which
  * leaves out the reading back that proves a write.
  * @param harness - The plugin's persistence spies
@@ -339,17 +356,28 @@ function fillDisk(
 	});
 }
 
-/**
- * The settings tab the plugin added, its definitions read once as Obsidian
- * reads them for the settings search.
- * @param plugin - The loaded plugin
- */
-function settingsTabOf(plugin: AudioRecorderPlugin): AudioRecorderSettingTab {
-	const tab = internalsOf<AudioRecorderSettingTab>(
-		at(asMockPlugin(plugin).settingTabs, 0),
-	);
-	tab.getSettingDefinitions();
-	return tab;
+/** Settings that arrive while {@link typeEdits} are not on disk yet. */
+const ARRIVED = {
+	filePrefix: 'synced',
+	saveFolder: 'Synced',
+	splitChunkMinutes: 44,
+	splitPartSuffix: 'synced',
+};
+
+/** What holds then: every typed field, and the rest as it arrived. */
+const KEPT = {
+	...ARRIVED,
+	filePrefix: 'typed',
+	saveFolder: 'Typed',
+	splitChunkMinutes: 33,
+};
+
+/** Edits a text, a folder and a number field, as their rows write them. */
+function typeEdits(tab: AudioRecorderSettingTab): void {
+	openSettingTab(tab);
+	void tab.setControlValue('filePrefix', 'typed');
+	void tab.setControlValue('saveFolder', 'Typed');
+	void tab.setControlValue('splitChunkMinutes', 33);
 }
 
 describe('AudioRecorderPlugin settings persistence', () => {
@@ -951,20 +979,431 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		expect(plugin.settings.filePrefix).toBe('after-sync');
 	});
 
-	it('brings the open players in line with settings that sync delivered', async () => {
-		const { plugin, loadData } = createPlugin([null]);
-		await onloadWithTimers(plugin);
-		const registrar = at(
-			(EnhancedPlayerRegistrar as jest.Mock).mock.results,
-			0,
-		).value as { refresh: jest.Mock };
-		registrar.refresh.mockClear();
-		loadData.mockResolvedValueOnce({ playerShowWaveform: false });
+	describe('new settings in effect', () => {
+		/** The double a mocked manager was built as. */
+		const built = (constructor: unknown): Record<string, jest.Mock> =>
+			at((constructor as jest.Mock).mock.results, 0).value as Record<
+				string,
+				jest.Mock
+			>;
 
-		await plugin.onExternalSettingsChange();
+		/** The settings tab, with a spy on its redraw. */
+		const tabOf = (
+			plugin: AudioRecorderPlugin,
+		): { tab: AudioRecorderSettingTab; update: jest.SpyInstance } => {
+			const tab = settingsTabOf(plugin);
+			return { tab, update: jest.spyOn(tab, 'update') };
+		};
 
-		expect(plugin.settings.playerShowWaveform).toBe(false);
-		expect(registrar.refresh).toHaveBeenCalledTimes(1);
+		it.each([
+			{
+				name: 'a save here',
+				change: (plugin: AudioRecorderPlugin) => plugin.saveSettings(),
+			},
+			{
+				name: 'a change that arrived by sync',
+				change: (plugin: AudioRecorderPlugin) =>
+					plugin.onExternalSettingsChange(),
+			},
+		])(
+			'reach the recorder and the open players after $name',
+			async ({ change }) => {
+				const { plugin } = createPlugin([{ filePrefix: 'before' }]);
+				await onloadWithTimers(plugin);
+				await jest.advanceTimersByTimeAsync(0);
+				const refresh = built(EnhancedPlayerRegistrar)['refresh'];
+				const recorder = built(RecordingManager);
+				refresh?.mockClear();
+
+				await change(plugin);
+
+				expect(refresh).toHaveBeenCalledTimes(1);
+				expect(recorder['updateSettings']).toHaveBeenLastCalledWith(
+					plugin.settings,
+				);
+				expect(recorder['stopRecording']).not.toHaveBeenCalled();
+			},
+		);
+
+		it('leave the settings tab alone after a save here', async () => {
+			const { plugin } = createPlugin([{}]);
+			await onloadWithTimers(plugin);
+			const { update } = tabOf(plugin);
+
+			await plugin.saveSettings();
+
+			expect(update).not.toHaveBeenCalled();
+		});
+
+		it('keep text typed into the tab before they arrived', async () => {
+			const { plugin, loadData, saveData } = createPlugin([
+				{ filePrefix: 'before' },
+			]);
+			await onloadWithTimers(plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			saveData.mockClear();
+			loadData.mockResolvedValueOnce({
+				filePrefix: 'synced',
+				saveFolder: 'Synced',
+			});
+
+			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
+			await plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(saveData.mock.calls).toEqual([
+				[
+					expect.objectContaining({
+						filePrefix: 'typed',
+						saveFolder: 'Synced',
+					}),
+				],
+			]);
+		});
+
+		it('are not overwritten by text saved while they are being read', async () => {
+			const { plugin, loadData, saveData, adapterExists } = createPlugin([
+				{ filePrefix: 'before' },
+			]);
+			await onloadWithTimers(plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			saveData.mockClear();
+
+			// The first read of the reload fails, so the reload waits before
+			// the second one, and the save of the text falls due in that wait.
+			adapterExists.mockResolvedValue(true);
+			loadData.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+				filePrefix: 'before',
+				saveFolder: 'New',
+			});
+
+			await tabOf(plugin).tab.setControlValue('filePrefix', 'typed');
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS - 100);
+
+			const reload = plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+			await reload;
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(saveData.mock.calls).toEqual([
+				[
+					expect.objectContaining({
+						filePrefix: 'typed',
+						saveFolder: 'New',
+					}),
+				],
+			]);
+		});
+
+		/**
+		 * A loaded plugin whose reload is still reading data.json, as it is
+		 * while the merge waits on a microphone prompt.
+		 */
+		const createReloadingSut = async (): Promise<
+			PluginHarness & {
+				reload: Promise<void>;
+				arrived: ReturnType<typeof deferred<unknown>>;
+			}
+		> => {
+			const harness = createPlugin([{ saveFolder: 'Old' }]);
+			await onloadWithTimers(harness.plugin);
+			await jest.advanceTimersByTimeAsync(0);
+			harness.saveData.mockClear();
+
+			const arrived = deferred<unknown>();
+			harness.loadData.mockReturnValueOnce(arrived.promise);
+			const reload = harness.plugin.onExternalSettingsChange();
+
+			return { ...harness, reload, arrived };
+		};
+
+		it('are not overwritten by text typed while they are being read', async () => {
+			const { plugin, saveData, reload, arrived } =
+				await createReloadingSut();
+
+			typeEdits(tabOf(plugin).tab);
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+			const whileReading = saveData.mock.calls.length;
+			arrived.resolve(ARRIVED);
+			await reload;
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(whileReading).toBe(0);
+			expect(saveData).toHaveBeenLastCalledWith(
+				expect.objectContaining(KEPT),
+			);
+			expect(plugin.settings).toMatchObject(KEPT);
+		});
+
+		it('are not overwritten when the plugin is unloaded while they are read', async () => {
+			const { plugin, saveData, reload, arrived } =
+				await createReloadingSut();
+
+			const save = plugin.saveSettings();
+			await jest.advanceTimersByTimeAsync(0);
+			plugin.onunload();
+			arrived.resolve({ saveFolder: 'New' });
+			await Promise.all([reload, save]);
+
+			expect(saveData).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([]);
+		});
+
+		/**
+		 * The settings tab of a loaded plugin, on screen and with the focus in
+		 * one of its fields.
+		 */
+		const createFocusedSut = async (
+			name: string,
+			stored: Partial<AudioRecorderSettings> = {},
+		): Promise<
+			PluginHarness & {
+				tab: AudioRecorderSettingTab;
+				field: HTMLInputElement;
+				/** The field of a named row, as it is on the screen now. */
+				inputOf: (name: string) => HTMLInputElement;
+				/** Settings that arrive, and the redraw Obsidian does then. */
+				sync: (settings: unknown) => Promise<void>;
+			}
+		> => {
+			useDesktopPlatform();
+			const harness = createPlugin([
+				{ transcriptionEnabled: true, ...stored },
+			]);
+			await onloadWithTimers(harness.plugin);
+
+			const { tab } = tabOf(harness.plugin);
+			document.body.appendChild(tab.containerEl);
+			openSettingTab(tab);
+
+			const inputOf = (row: string): HTMLInputElement =>
+				rowInput(settingRow(tab.containerEl, row));
+			const field = inputOf(name);
+			field.focus();
+
+			return {
+				...harness,
+				tab,
+				field,
+				inputOf,
+				sync: async (settings) => {
+					harness.loadData.mockResolvedValueOnce(settings);
+					await harness.plugin.onExternalSettingsChange();
+					tab.update();
+				},
+			};
+		};
+
+		/** Types text into a field, as one edit. */
+		const typeInto = (
+			field: HTMLInputElement | HTMLTextAreaElement,
+			text: string,
+		): void => {
+			field.focus();
+			field.value = text;
+			field.dispatchEvent(new Event('input'));
+		};
+
+		it('leave the field being typed in on the screen when Obsidian redraws the tab', async () => {
+			const { tab, field, inputOf, sync } =
+				await createFocusedSut('Model path');
+
+			typeInto(field, '/models/typed.bin');
+			await sync({
+				transcriptionEnabled: true,
+				localWhisperBinaryPath: '/bin/synced',
+				localWhisperModelPath: '/models/synced.bin',
+			});
+
+			expect(document.activeElement).toBe(field);
+			expect(field.isConnected).toBe(true);
+			expect(field.value).toBe('/models/typed.bin');
+			expect(inputOf('whisper.cpp binary path').value).toBe(
+				'/bin/synced',
+			);
+
+			tab.containerEl.remove();
+		});
+
+		// A text field stores its whole value on each keystroke, so one still
+		// showing the replaced text would write it over the synced one.
+		it('are what the next text field shows and edits', async () => {
+			const glossary = (
+				body: string,
+			): Partial<AudioRecorderSettings> => ({
+				...SHIPPED_PROFILES_GIVEN,
+				profiles: [
+					{
+						...createProfile(
+							ProfileKindId.Dictionary,
+							'Boats',
+							body,
+						),
+						id: 'boats',
+					},
+				],
+			});
+
+			const { plugin, tab, field, inputOf, sync } =
+				await createFocusedSut('File prefix', {
+					fileNameTemplate: '{{prefix}}-old',
+					...glossary('Helm'),
+				});
+
+			typeInto(field, 'typed');
+			await sync({
+				transcriptionEnabled: true,
+				fileNameTemplate: '{{prefix}}-synced',
+				...glossary('Helm\nKeel'),
+			});
+
+			const template = inputOf('File name template');
+			typeInto(template, `${template.value}X`);
+			const terms = rowTextarea(settingRow(tab.containerEl, 'Terms'));
+			typeInto(terms, `${terms.value}\nTyped`);
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(plugin.settings).toMatchObject({
+				filePrefix: 'typed',
+				fileNameTemplate: '{{prefix}}-syncedX',
+				profiles: [{ id: 'boats', body: 'Helm\nKeel\nTyped' }],
+			});
+
+			tab.containerEl.remove();
+		});
+
+		// Obsidian writes a number whenever its field is left, and does not
+		// draw the field in use again, so it still shows the old number.
+		it.each([
+			{ name: 'left as it was drawn', typed: null, expected: 50 },
+			{ name: 'edited', typed: '40', expected: 40 },
+		])(
+			'take the place of the number of a field in use that is $name',
+			async ({ typed, expected }) => {
+				const { plugin, tab, field, sync } = await createFocusedSut(
+					'Part duration',
+					{ splitChunkMinutes: 30 },
+				);
+
+				await sync({
+					transcriptionEnabled: true,
+					splitChunkMinutes: 50,
+				});
+
+				const drawn = field.value;
+				field.value = typed ?? drawn;
+				field.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				expect(drawn).toBe('30');
+				expect(plugin.settings.splitChunkMinutes).toBe(expected);
+				tab.containerEl.remove();
+			},
+		);
+
+		// Obsidian passes over the field in use, so it still shows the value
+		// that was replaced, and an edit would start from it.
+		it.each([
+			{
+				name: 'File name template',
+				key: 'fileNameTemplate',
+				old: '{{prefix}}-old',
+				synced: '{{prefix}}-synced',
+				edited: '{{prefix}}-syncedX',
+			},
+			{
+				name: 'Part duration',
+				key: 'splitChunkMinutes',
+				old: 30,
+				synced: 50,
+				edited: 30,
+			},
+		])(
+			'are shown and edited in $name once it was left',
+			async ({ name, key, old, synced, edited }) => {
+				const { plugin, tab, field, inputOf, sync } =
+					await createFocusedSut(name, { [key]: old });
+
+				await sync({ transcriptionEnabled: true, [key]: synced });
+				field.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				const redrawn = inputOf(name);
+				expect(redrawn.value).toBe(String(synced));
+
+				typeInto(redrawn, String(edited));
+				redrawn.blur();
+				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+				expect(plugin.settings).toMatchObject({ [key]: edited });
+				tab.containerEl.remove();
+			},
+		);
+
+		it('wait for a field the user came back to at once', async () => {
+			const { tab, field, inputOf, sync } =
+				await createFocusedSut('Model path');
+			await sync({
+				transcriptionEnabled: true,
+				localWhisperModelPath: '/models/synced.bin',
+			});
+
+			field.blur();
+			field.focus();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(document.activeElement).toBe(field);
+
+			field.blur();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(inputOf('Model path').value).toBe('/models/synced.bin');
+			tab.containerEl.remove();
+		});
+
+		it('leave the field alone when only the window lost the focus', async () => {
+			const { tab, field, sync } = await createFocusedSut('Model path');
+			await sync({ transcriptionEnabled: true });
+			const update = jest.mocked(tab.update).mockClear();
+
+			field.dispatchEvent(new FocusEvent('blur'));
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(update).not.toHaveBeenCalled();
+			tab.containerEl.remove();
+		});
+
+		it('do not draw a tab that was closed right after the field was left', async () => {
+			const { tab, field, sync } = await createFocusedSut('Model path');
+			await sync({ transcriptionEnabled: true });
+			const update = jest.mocked(tab.update).mockClear();
+
+			field.blur();
+			tab.hide();
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(update).not.toHaveBeenCalled();
+			tab.containerEl.remove();
+		});
+
+		it('leave the field in use on the screen also when the file cannot be read', async () => {
+			jest.spyOn(console, 'error').mockImplementation(() => undefined);
+			const { plugin, loadData, adapterExists, tab, field } =
+				await createFocusedSut('Model path');
+			adapterExists.mockResolvedValue(true);
+			loadData
+				.mockResolvedValueOnce(undefined)
+				.mockResolvedValueOnce(undefined);
+
+			const reload = plugin.onExternalSettingsChange();
+			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+			await reload;
+			tab.update();
+
+			expect(document.activeElement).toBe(field);
+			expect(field.isConnected).toBe(true);
+			tab.containerEl.remove();
+		});
 	});
 
 	describe('a save the disk refuses', () => {
@@ -1039,6 +1478,17 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				'Advanced Audio Recorder: the settings could not be saved: data.json does not hold the settings written to it. ' +
 					'Your changes apply until Obsidian closes and are saved with the next change that can be.',
 			);
+		});
+
+		it('keeps the typed text for settings that arrive later', async () => {
+			const { plugin, tab, loadData } = await createRefusedSut();
+			typeEdits(tab);
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+			loadData.mockResolvedValueOnce(ARRIVED);
+
+			await plugin.onExternalSettingsChange();
+
+			expect(plugin.settings).toMatchObject(KEPT);
 		});
 
 		it('is left to a caller that waits for it', async () => {

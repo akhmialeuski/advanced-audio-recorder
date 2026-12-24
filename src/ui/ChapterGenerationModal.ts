@@ -360,6 +360,7 @@ export class ChapterGenerationModal extends PluginModal {
 				signal: cancellation.token.signal,
 				runSettings: this.runSettings,
 			});
+
 			// Dropped before the close, so the dialog's own teardown does not
 			// cancel a run that has already answered.
 			this.cancellation = null;

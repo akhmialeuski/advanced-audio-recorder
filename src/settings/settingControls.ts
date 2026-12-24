@@ -53,30 +53,6 @@ export const NUMBER_INPUT_CLASS = 'aar-number-input';
 /** Class applied to a text input while the value typed into it is refused. */
 export const INPUT_INVALID_CLASS = 'aar-input-invalid';
 
-/** Class applied to a "learn more" link appended to a setting description. */
-const SETTING_DOC_LINK_CLASS = 'aar-doc-link';
-
-/** A "learn more" link appended to a setting's description. */
-export interface HelpLink {
-	label: string;
-	url: string;
-}
-
-/**
- * Appends a help link to a setting's description. Built with createEl + attr
- * (not setAttr) so it works under both the real API and the test mocks.
- * @param setting - The setting whose description gets the link
- * @param link - The link label and URL
- */
-function appendHelpLink(setting: Setting, link: HelpLink): void {
-	setting.descEl.createEl('br');
-	setting.descEl.createEl('a', {
-		text: link.label,
-		cls: SETTING_DOC_LINK_CLASS,
-		attr: { href: link.url, target: '_blank', rel: 'noopener' },
-	});
-}
-
 /**
  * Shared dependencies a settings section needs: where to render, the live
  * settings object, and the three save/rerender hooks the controls call.
@@ -114,8 +90,6 @@ export interface TextControlConfig {
 	desc?: string;
 	get: () => string;
 	set: (value: string) => void;
-	/** Optional "learn more" link appended to the description. */
-	helpLink?: HelpLink;
 	/**
 	 * Render the input non-interactive and dim the row. Used for a template the
 	 * current selection cannot use (e.g. the speaker label format on a run that
@@ -158,9 +132,7 @@ export function addText(
 	if (config.desc) {
 		setting.setDesc(config.desc);
 	}
-	if (config.helpLink) {
-		appendHelpLink(setting, config.helpLink);
-	}
+
 	setting.addText((text) => {
 		text.setValue(config.get()).onChange((value) => {
 			const rejection = config.validate?.(value);
@@ -168,14 +140,17 @@ export function addText(
 			if (rejection !== undefined) {
 				return;
 			}
+
 			config.set(value);
 			ctx.onValueChanged?.();
 			ctx.saveDebounced();
 		});
+
 		if (config.disabled) {
 			text.setDisabled(true);
 		}
 	});
+
 	if (config.disabled) {
 		// Dim the whole row so a non-interactive input reads as unavailable, not
 		// merely empty - mirrors the disabled rendering used by addToggle.
