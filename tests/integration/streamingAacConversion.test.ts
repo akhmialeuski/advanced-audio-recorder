@@ -13,9 +13,8 @@
 
 import { runStreamingConversion } from 'src/audio/streamingConversion';
 import { ChannelMode } from 'src/audio/downmix';
-import { assembleWavFromPcmSegments } from 'src/audio/WavEncoder';
 import { PcmSampleFormat } from 'src/audio/pcm';
-import { encodePcmSamples } from '../helpers/pcmFixtures';
+import { encodePcmSamples, int16Wav } from '../helpers/pcmFixtures';
 import { registerChromiumAacEncoder } from '../helpers/chromiumAacEncoder';
 import { withPrimaryAudioTrack } from '../helpers/encodedAudioFixtures';
 
@@ -35,10 +34,9 @@ function wav(sampleRate: number, numberOfChannels: number): Blob {
 		}
 	}
 	const pcm = encodePcmSamples(PcmSampleFormat.Int16, interleaved);
-	return new Blob(
-		[assembleWavFromPcmSegments([pcm], numberOfChannels, sampleRate)],
-		{ type: 'audio/wav' },
-	);
+	return new Blob([int16Wav(pcm, numberOfChannels, sampleRate)], {
+		type: 'audio/wav',
+	});
 }
 
 /**

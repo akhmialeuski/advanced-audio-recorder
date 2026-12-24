@@ -76,6 +76,31 @@ describe('parseJsonAnswer', () => {
 			'For {date}:\n```json\n{"summary": "Run ```npm test``` first."}\n```',
 			{ summary: 'Run ```npm test``` first.' },
 		],
+		[
+			'a fence labelled in capitals',
+			'For {date}:\n```JSON\n{"a": 1}\n```',
+			{ a: 1 },
+		],
+		[
+			'a fence with the label of another language',
+			'For {date}:\n```javascript\n{"a": 1}\n```',
+			{ a: 1 },
+		],
+		[
+			'a fence that closes on the last line of the answer',
+			'For {date}:\n```json\n{"a": 1}```',
+			{ a: 1 },
+		],
+		[
+			'a fence that opens on the line of the sentence',
+			'For {date}: ```json\n{"a": 1}\n```',
+			{ a: 1 },
+		],
+		[
+			'a fenced answer after a block that is no answer',
+			'For {date}:\n```bash\necho {}{}\n```\n```json\n{"a": 1}\n```',
+			{ a: 1 },
+		],
 	])('reads %s', (_title, output, expected) => {
 		expect(parseJsonAnswer(output, 'object')).toEqual(expected);
 	});

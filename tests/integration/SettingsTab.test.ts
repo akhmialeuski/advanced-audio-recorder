@@ -3753,6 +3753,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		const { probeOfflineEncodingSupport } = jest.requireMock<
 			typeof import('src/audio/AudioEncoder')
 		>('src/audio/AudioEncoder');
+
 		jest.mocked(probeOfflineEncodingSupport).mockImplementation(
 			(
 				_format: string,
