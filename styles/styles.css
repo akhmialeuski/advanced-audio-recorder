@@ -1939,9 +1939,16 @@ button.aar-notice-action:not(.clickable-icon):focus-visible {
     font-size: var(--bases-table-font-size, var(--font-ui-small));
 }
 
+/* The name of the table is for screen readers. Obsidian shows the label of any element as a
+   tooltip, and this one would stand over every row. The buttons inside keep theirs */
 .aar-recordings-table {
+    --no-tooltip: true;
     min-width: 100%;
     border-collapse: collapse;
+}
+
+.aar-recordings-table > * {
+    --no-tooltip: false;
 }
 
 .aar-recordings-table :is(th, td) {

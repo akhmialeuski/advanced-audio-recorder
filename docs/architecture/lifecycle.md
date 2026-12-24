@@ -22,7 +22,8 @@ flowchart TD
 
     UNLOAD([unload]) --> C1[EnhancedPlayerRegistrar.dispose:<br/>restore native embeds]
     C1 --> C2[Stop the transcription queue,<br/>then write it to disk]
-    C2 --> C3[QuickNoteController.cancel:<br/>close the microphone, drop the run]
+    C2 --> C2B[RecordingsBase.release:<br/>empty the open recordings lists]
+    C2B --> C3[QuickNoteController.cancel:<br/>close the microphone, drop the run]
     C3 --> C4[RecordingManager.cleanup]
     C4 --> C5[RecordingSurfaces: hide the banner<br/>and the quick note's notice]
     C5 --> C6[Cancel paid runs in flight,<br/>then terminate the encoding worker]

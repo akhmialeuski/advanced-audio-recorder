@@ -1714,6 +1714,11 @@ export class Value {
 	}
 }
 
+/** Mock NullValue: the value of a property a file does not have. */
+export class NullValue extends Value {
+	static readonly value = new NullValue();
+}
+
 /** Mock BasesEntry: a file and the values of the properties it has. */
 export class BasesEntry {
 	constructor(
@@ -1727,7 +1732,10 @@ export class BasesEntry {
 	}
 }
 
-/** Mock BasesEntryGroup: entries sharing a value, or all of them without. */
+/**
+ * Mock BasesEntryGroup: entries sharing a value. The key is absent in a base
+ * without grouping, and the null value for the entries without one.
+ */
 export class BasesEntryGroup {
 	constructor(
 		public entries: BasesEntry[] = [],
@@ -1735,7 +1743,7 @@ export class BasesEntryGroup {
 	) {}
 
 	hasKey(): boolean {
-		return this.key !== undefined;
+		return this.key !== undefined && this.key !== NullValue.value;
 	}
 }
 

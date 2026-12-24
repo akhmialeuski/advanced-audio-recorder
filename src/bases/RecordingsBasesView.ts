@@ -51,6 +51,9 @@ const NAME_PROPERTY: BasesPropertyId = 'file.name';
 /** The properties shown while the user has picked none in Bases. */
 const DEFAULT_PROPERTIES: readonly BasesPropertyId[] = ['file.ctime'];
 
+/** The heading over the entries without a value, as Bases words it. */
+const NO_GROUP_VALUE = 'None';
+
 /** The source the row menu raises file-menu with. */
 const ROW_MENU_SOURCE = 'audio-recorder-recordings-view';
 
@@ -89,6 +92,8 @@ interface RowDetails {
 	stored?: StoredDetails;
 	/** Null once reading failed, absent until it ended. */
 	seconds?: number | null;
+	/** The modification time of the file `seconds` was read from. */
+	secondsAt?: number;
 }
 
 /** A drawn row. */
@@ -98,8 +103,8 @@ interface Row {
 	readonly controls: Map<RowControl, HTMLElement>;
 	readonly cells: Record<PluginColumn, HTMLElement>;
 	readonly details: RowDetails;
-	/** The note its cell links to now, '' for none. */
-	notePath: string;
+	/** The paths of the notes its cell shows now, joined, '' for none. */
+	notesKey: string;
 }
 
 /** A group of Bases with only its recordings, as many as are drawn. */
@@ -257,7 +262,9 @@ export class RecordingsBasesView extends BasesView {
 				this.config.getDisplayName(property),
 			]),
 			groups.map(({ group, entries }) => [
-				group.hasKey() ? String(group.key) : null,
+				group.key === undefined
+					? null
+					: [group.hasKey(), String(group.key)],
 				entries.map((entry) => [
 					entry.file.path,
 					...columns.map((property) =>
@@ -299,7 +306,7 @@ export class RecordingsBasesView extends BasesView {
 
 		for (const { group, entries } of groups) {
 			const body = table.createEl('tbody');
-			if (group.hasKey()) {
+			if (group.key !== undefined) {
 				this.drawGroupHeading(body, group, columns.length);
 			}
 			for (const entry of entries) {
@@ -331,7 +338,10 @@ export class RecordingsBasesView extends BasesView {
 		}
 	}
 
-	/** The value a group shares, over the whole width. */
+	/**
+	 * The value a group shares, over the whole width. A grouped base puts the
+	 * entries without a value into a group too, whose key is the null value.
+	 */
 	private drawGroupHeading(
 		body: HTMLElement,
 		group: BasesEntryGroup,
@@ -344,7 +354,12 @@ export class RecordingsBasesView extends BasesView {
 				colspan: String(1 + properties + PLUGIN_COLUMNS.length),
 			},
 		});
-		group.key?.renderTo(heading, this.app.renderContext);
+
+		if (group.hasKey()) {
+			group.key?.renderTo(heading, this.app.renderContext);
+		} else {
+			heading.setText(NO_GROUP_VALUE);
+		}
 	}
 
 	/**
@@ -396,7 +411,7 @@ export class RecordingsBasesView extends BasesView {
 				note: cell('note'),
 			},
 			details: before?.details ?? {},
-			notePath: '',
+			notesKey: '',
 		};
 
 		this.rows.set(file.path, row);
@@ -450,11 +465,11 @@ export class RecordingsBasesView extends BasesView {
 		const [first, ...others] = notes;
 		const key = notes.map((note) => note.path).join('\n');
 
-		if (key === row.notePath) {
+		if (key === row.notesKey) {
 			return;
 		}
 
-		row.notePath = key;
+		row.notesKey = key;
 		row.cells.note.empty();
 		row.controls.delete('note');
 
@@ -502,7 +517,9 @@ export class RecordingsBasesView extends BasesView {
 
 	/**
 	 * Reads what the drawn rows show, the sidecars first: they are small, and
-	 * a length can take a fetch of the recording.
+	 * a length can take a fetch of the recording. So a length is read once per
+	 * version of the file, also when nobody could read it: Bases sends an
+	 * update for every file of the vault that is saved.
 	 */
 	private async readRows(): Promise<void> {
 		const generation = ++this.generation;
@@ -520,7 +537,13 @@ export class RecordingsBasesView extends BasesView {
 
 		await readEach(SIDECAR_READS, (row) => this.readStored(row));
 		await readEach(LENGTH_READS, async (row) => {
+			const { mtime } = row.file.stat;
+			if (row.details.secondsAt === mtime) {
+				return;
+			}
+
 			row.details.seconds = await this.host.readDuration(row.file);
+			row.details.secondsAt = mtime;
 			this.paint(row);
 		});
 	}
