@@ -30,6 +30,7 @@ import {
 } from 'src/audio/AudioFormatConverter';
 import {
 	wavPiecesFromPcmSegmentFiles,
+	SegmentChangedError,
 	WavSizeLimitError,
 } from 'src/audio/WavEncoder';
 import { insertFileLinks } from 'src/recording/NoteInserter';
@@ -788,9 +789,18 @@ describe('RecordingFinalizer', () => {
 		// checks the ceiling at all, and the message naming auto-split - the
 		// one thing that makes a session this long saveable - is lost on the
 		// way to a mix that cannot succeed either.
-		it('refuses a mix past the container ceiling instead of falling back', async () => {
+		//
+		// A segment that changed during the save would be measured afresh
+		// there, and the recording saved without what the segment lost.
+		it.each([
+			['a mix past the container ceiling', new WavSizeLimitError()],
+			[
+				'a segment that changed during the save',
+				new SegmentChangedError('a-pcm.tmp'),
+			],
+		])('refuses %s instead of falling back', async (_case, refusal) => {
 			jest.mocked(mixPcmTracksToWav).mockReturnValueOnce(
-				piecesOf([], new WavSizeLimitError()),
+				piecesOf([], refusal),
 			);
 			buildFinalizer(
 				createSession({
@@ -807,10 +817,11 @@ describe('RecordingFinalizer', () => {
 
 			await expect(
 				finalizer.saveRecording(targets, null),
-			).rejects.toThrow(/cannot exceed 4 GB/);
+			).rejects.toThrow(refusal);
 
 			expect(jest.mocked(mergeAudioTracks)).not.toHaveBeenCalled();
 			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
+			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
 		});
 
 		// The other route decodes every track into memory and then writes to
@@ -869,6 +880,30 @@ describe('RecordingFinalizer', () => {
 				percent: 55,
 				description: 'Encoding audio...',
 			});
+		});
+
+		it('leaves a track whose segments hold no sample out of the Web Audio mix', async () => {
+			buildFinalizer(
+				createSession({
+					isWavPcm: true,
+					outputMode: 'single',
+					outputFormat: 'mp3',
+				}),
+			);
+			const silent = createTarget({ segmentPaths: ['a-pcm.tmp'] });
+			const spoken = createTarget({ segmentPaths: ['b-pcm.tmp'] });
+			await finalizer.saveRecording([silent, spoken], null);
+			const trackAsWav = at(
+				jest.mocked(mergeAudioTracks).mock.calls,
+				0,
+			)[4];
+
+			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+				piecesOf([]),
+			);
+
+			expect(await trackAsWav(silent)).toBeNull();
+			expect((await trackAsWav(spoken))?.type).toBe('audio/wav');
 		});
 
 		it('keeps the merged file when cleanup fails', async () => {

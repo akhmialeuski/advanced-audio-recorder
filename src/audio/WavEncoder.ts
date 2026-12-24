@@ -434,116 +434,71 @@ export async function encodeFloatsAsInt16Wav(
 	return out;
 }
 
-/**
- * Assembles a complete WAV file from raw PCM data segments.
- * Concatenates all segments after a proper WAV header.
- * @param segments - Array of raw interleaved PCM data buffers
- * @param numChannels - Number of audio channels
- * @param sampleRate - Sample rate in Hz
- * @param format - Sample representation the segments hold
- * @returns ArrayBuffer containing the complete WAV file
- * @throws WavSizeLimitError when the segments together are too large for a
- *   WAV container
- */
-export function assembleWavFromPcmSegments(
-	segments: ArrayBuffer[],
-	numChannels: number,
-	sampleRate: number,
-	format: PcmSampleFormat = PcmSampleFormat.Int16,
-): ArrayBuffer {
-	const totalPcmSize = segments.reduce((sum, buf) => sum + buf.byteLength, 0);
-
-	const wavBuffer = createWavFileBuffer(
-		numChannels,
-		sampleRate,
-		totalPcmSize,
-		format,
-	);
-	const wavView = new Uint8Array(wavBuffer);
-
-	// Copy PCM segments
-	let offset = wavHeaderSize(format);
-	for (const segment of segments) {
-		wavView.set(new Uint8Array(segment), offset);
-		offset += segment.byteLength;
+/** A PCM segment that no longer has the size it was measured with. */
+export class SegmentChangedError extends Error {
+	/**
+	 * @param path - The segment
+	 */
+	constructor(path: string) {
+		super(`PCM segment changed while it was being saved: ${path}`);
+		this.name = 'SegmentChangedError';
 	}
+}
 
-	return wavBuffer;
+/** One flushed PCM segment and the size it had before anything was read. */
+export interface MeasuredSegment {
+	readonly path: string;
+	readonly size: number;
 }
 
 /**
- * Assembles a complete WAV file from flushed PCM segment files.
- * When the vault adapter can report file sizes, the final buffer is
- * allocated once and the segments stream into it sequentially - peak
- * memory is the final file plus one segment, instead of two full
- * copies of the recording. Falls back to read-all-then-assemble for
- * adapters without stat support.
+ * Measures PCM segments, for a header that has to state what follows it.
  * @param segmentPaths - Segment files in capture order (vault-relative)
- * @param numChannels - Number of audio channels
- * @param sampleRate - Sample rate in Hz
  * @param app - Obsidian App instance
- * @param format - Sample representation the segments hold
- * @returns ArrayBuffer containing the complete WAV file
- * @throws Error when a segment grew between stat and read
- * @throws WavSizeLimitError when the segments together are too large for a
- *   WAV container
+ * @returns Each segment with its size, in the same order
+ * @throws Error when a segment is gone
  */
-export async function assembleWavFromPcmSegmentFiles(
-	segmentPaths: string[],
-	numChannels: number,
-	sampleRate: number,
+export async function measureSegments(
+	segmentPaths: readonly string[],
 	app: App,
-	format: PcmSampleFormat = PcmSampleFormat.Int16,
-): Promise<ArrayBuffer> {
-	const adapter = app.vault.adapter;
-	const headerSize = wavHeaderSize(format);
-	if (typeof adapter.stat === 'function') {
-		const stats = await Promise.all(
-			segmentPaths.map((path) => adapter.stat(path)),
-		);
-		if (stats.every((stat) => stat != null)) {
-			const totalPcmSize = stats.reduce(
-				(sum, stat) => sum + (stat?.size ?? 0),
-				0,
-			);
-			assertPcmFitsWav(totalPcmSize, format);
-			const wavBuffer = new ArrayBuffer(headerSize + totalPcmSize);
-			const wavView = new Uint8Array(wavBuffer);
-			let offset = headerSize;
-			for (const path of segmentPaths) {
-				const segment = await adapter.readBinary(path);
-				if (offset + segment.byteLength > wavView.byteLength) {
-					throw new Error('PCM segment changed during WAV assembly');
-				}
-				wavView.set(new Uint8Array(segment), offset);
-				offset += segment.byteLength;
-			}
-			// The header is written last with the actual byte count, in
-			// case a segment shrank between stat and read
-			const header = createWavHeader(
-				numChannels,
-				sampleRate,
-				offset - headerSize,
-				format,
-			);
-			wavView.set(new Uint8Array(header), 0);
-			return offset === wavBuffer.byteLength
-				? wavBuffer
-				: wavBuffer.slice(0, offset);
+): Promise<MeasuredSegment[]> {
+	const segments: MeasuredSegment[] = [];
+	for (const path of segmentPaths) {
+		const stat = await app.vault.adapter.stat(path);
+		if (!stat) {
+			throw new Error(`PCM segment is missing: ${path}`);
 		}
+
+		segments.push({ path, size: stat.size });
 	}
 
-	// Fallback for adapters without stat(): read everything, then
-	// assemble (two full copies of the recording in memory)
-	const segments = await Promise.all(
-		segmentPaths.map((path) => adapter.readBinary(path)),
-	);
-	return assembleWavFromPcmSegments(
-		segments,
-		numChannels,
-		sampleRate,
-		format,
-	);
+	return segments;
+}
+
+/**
+ * Reads a segment whose size a header already states.
+ * @param segment - The segment as it was measured
+ * @param app - Obsidian App instance
+ * @returns Its bytes
+ * @throws SegmentChangedError when it has another size by now
+ */
+export async function readMeasuredSegment(
+	{ path, size }: MeasuredSegment,
+	app: App,
+): Promise<ArrayBuffer> {
+	const bytes = await app.vault.adapter.readBinary(path);
+	if (bytes.byteLength !== size) {
+		throw new SegmentChangedError(path);
+	}
+
+	return bytes;
+}
+
+/** The bytes measured segments hold together. */
+export function segmentsByteLength(
+	segments: readonly MeasuredSegment[],
+): number {
+	return segments.reduce((total, { size }) => total + size, 0);
 }
 
 /** How the samples of raw PCM segments are stored. */
@@ -564,7 +519,8 @@ export interface PcmLayout {
  * @param segmentPaths - Segment files in capture order (vault-relative)
  * @param layout - How the samples are stored
  * @param app - Obsidian App instance
- * @throws Error when a segment is gone or changed while it was being read
+ * @throws Error when a segment is gone
+ * @throws SegmentChangedError when one changed after it was measured
  * @throws WavSizeLimitError when the segments together are too large for a WAV
  *   container, before anything is yielded
  */
@@ -573,16 +529,8 @@ export async function* wavPiecesFromPcmSegmentFiles(
 	layout: PcmLayout,
 	app: App,
 ): AsyncGenerator<ArrayBuffer> {
-	const { adapter } = app.vault;
-	let expected = 0;
-	for (const path of segmentPaths) {
-		const stat = await adapter.stat(path);
-		if (!stat) {
-			throw new Error(`PCM segment is missing: ${path}`);
-		}
-		expected += stat.size;
-	}
-
+	const segments = await measureSegments(segmentPaths, app);
+	const expected = segmentsByteLength(segments);
 	if (expected === 0) {
 		return;
 	}
@@ -594,14 +542,7 @@ export async function* wavPiecesFromPcmSegmentFiles(
 		layout.format,
 	);
 
-	let read = 0;
-	for (const path of segmentPaths) {
-		const segment = await adapter.readBinary(path);
-		read += segment.byteLength;
-		yield segment;
-	}
-
-	if (read !== expected) {
-		throw new Error('PCM segment changed during WAV assembly');
+	for (const segment of segments) {
+		yield await readMeasuredSegment(segment, app);
 	}
 }

@@ -13,9 +13,8 @@
 import { AudioSampleSink } from 'mediabunny';
 import { runStreamingConversion } from 'src/audio/streamingConversion';
 import { ChannelMode } from 'src/audio/downmix';
-import { assembleWavFromPcmSegments } from 'src/audio/WavEncoder';
 import { PcmSampleFormat } from 'src/audio/pcm';
-import { encodePcmSamples } from '../helpers/pcmFixtures';
+import { encodePcmSamples, int16Wav } from '../helpers/pcmFixtures';
 import { withPrimaryAudioTrack } from '../helpers/encodedAudioFixtures';
 
 /** Sample rate of the fixture, deliberately not the device's own. */
@@ -34,7 +33,7 @@ function stereoWav(): Blob {
 		interleaved.push((frame % 2000) * 8, 4000);
 	}
 	const pcm = encodePcmSamples(PcmSampleFormat.Int16, interleaved);
-	return new Blob([assembleWavFromPcmSegments([pcm], 2, SAMPLE_RATE)], {
+	return new Blob([int16Wav(pcm, 2, SAMPLE_RATE)], {
 		type: 'audio/wav',
 	});
 }
