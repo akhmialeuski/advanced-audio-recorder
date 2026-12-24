@@ -272,11 +272,13 @@ export class AudioPlayerRegistry {
 
 		entry.resumeOnReacquire = !entry.audio.paused;
 		entry.audio.pause();
+
 		entry.releaseTimer = window.setTimeout(() => {
 			if (this.activePlaybackKey === key) {
 				this.activePlaybackKey = null;
 				this.emitPlaybackState();
 			}
+
 			// Before the source is dropped: a graph holds the element it was
 			// built on, and this is the last moment its nodes can be released.
 			this.voiceBoost.untrack(entry.audio);
