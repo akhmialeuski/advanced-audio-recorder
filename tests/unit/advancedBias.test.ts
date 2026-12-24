@@ -121,6 +121,19 @@ describe('keepsConfiguredLanguage', () => {
 		expect(keepsConfiguredLanguage(['en-GB', 'es'], 'es', 'en')).toBe(true);
 	});
 
+	it.each(['zh', 'yue', 'zh-HK'])(
+		'takes %s for an answer in a listed zh-HK',
+		(answered) => {
+			expect(
+				keepsConfiguredLanguage(['zh-HK', 'en'], 'en', answered),
+			).toBe(true);
+		},
+	);
+
+	it('tells Cantonese from a listed Chinese', () => {
+		expect(keepsConfiguredLanguage(['zh', 'en'], 'en', 'yue')).toBe(false);
+	});
+
 	it('leaves the judgement to the length guard when the pass reported none', () => {
 		expect(keepsConfiguredLanguage(LISTED, 'pl', undefined)).toBe(true);
 	});

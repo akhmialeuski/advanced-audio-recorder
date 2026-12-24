@@ -17,17 +17,23 @@ export function primaryLanguage(code: string | undefined): string {
 }
 
 /**
+ * The language a code names, as {@link primaryLanguage}, except that `zh-HK`
+ * is Cantonese, `yue`, and not the Chinese that `zh` names.
+ * @param code - A language code as typed or as an engine reports it, if any
+ * @returns The language, or an empty text for no code
+ */
+export function spokenLanguage(code: string | undefined): string {
+	return /^zh[-_]hk$/i.test((code ?? '').trim())
+		? 'yue'
+		: primaryLanguage(code);
+}
+
+/**
  * How many languages a list of codes names. Two regions of one language are
- * one, except that `zh-HK` is Cantonese and `zh` is not.
+ * one.
  * @param codes - The codes as typed
  * @returns The number of different languages
  */
 export function languageCount(codes: readonly string[]): number {
-	const isCantonese = (code: string): boolean => /^zh[-_]hk$/i.test(code);
-
-	return new Set(
-		codes.map((code) =>
-			isCantonese(code) ? 'yue' : primaryLanguage(code),
-		),
-	).size;
+	return new Set(codes.map(spokenLanguage)).size;
 }

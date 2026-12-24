@@ -53,6 +53,9 @@ function sessionKey(device: string, sessionId: string): string {
 	return `${device}/${sessionId}`;
 }
 
+/** What shares a key, which is never nothing. */
+type Group<T> = [T, ...T[]];
+
 /**
  * Groups items by a key, in their order.
  * @param items - What to group
@@ -62,8 +65,9 @@ function sessionKey(device: string, sessionId: string): string {
 function groupBy<T>(
 	items: readonly T[],
 	keyOf: (item: T) => string,
-): Map<string, T[]> {
-	const groups = new Map<string, T[]>();
+): Map<string, Group<T>> {
+	const groups = new Map<string, Group<T>>();
+
 	for (const item of items) {
 		const group = groups.get(keyOf(item));
 		if (group) {
@@ -72,6 +76,7 @@ function groupBy<T>(
 			groups.set(keyOf(item), [item]);
 		}
 	}
+
 	return groups;
 }
 
@@ -191,7 +196,7 @@ function splitTrack(
 function tracksFromNames(segments: readonly FoundSegment[]): JournalTrack[] {
 	const byTrack = groupBy(segments, ({ name }) => name.fileBaseName);
 	return [...byTrack].flatMap(([fileBaseName, own]) => {
-		const pcm = own[0]?.name.pcm ?? null;
+		const pcm = own[0].name.pcm;
 		return captureRuns(own).map((run): JournalTrack => ({
 			fileBaseName,
 			isPcm: pcm !== null,
@@ -206,6 +211,32 @@ function tracksFromNames(segments: readonly FoundSegment[]): JournalTrack[] {
 }
 
 /**
+ * Names the segments of a session the way the vault's index does. The journal
+ * spells their folder as the setting did, and on a disk that ignores case the
+ * two may differ in it. A segment's name is its own within the session.
+ * @param session - The journaled session
+ * @param segments - Every segment of it found on disk
+ * @returns Its tracks, each segment by the path it has in the index
+ */
+function tracksByIndexPath(
+	session: JournalSession,
+	segments: readonly FoundSegment[],
+): JournalTrack[] {
+	const paths = new Set(segments.map(({ path }) => path));
+	const byName = new Map(
+		segments.map(({ path }) => [fileNameOf(path), path]),
+	);
+
+	const indexPath = (path: string): string =>
+		paths.has(path) ? path : (byName.get(fileNameOf(path)) ?? path);
+
+	return session.tracks.map((track) => ({
+		...track,
+		segmentPaths: track.segmentPaths.map(indexPath),
+	}));
+}
+
+/**
  * Adds the segments a journaled session does not list to its tracks, and
  * gives each recorder stream a track of its own.
  * @param session - The journaled session
@@ -216,16 +247,15 @@ function withUnlistedSegments(
 	session: JournalSession,
 	segments: readonly FoundSegment[],
 ): JournalSession {
-	const listed = new Set(
-		session.tracks.flatMap((track) => track.segmentPaths),
-	);
+	const journaled = tracksByIndexPath(session, segments);
+	const listed = new Set(journaled.flatMap((track) => track.segmentPaths));
 
 	const unlisted = groupBy(
 		segments.filter(({ path }) => !listed.has(path)),
 		({ name }) => name.fileBaseName,
 	);
 
-	const tracks = session.tracks.flatMap((track) => {
+	const tracks = journaled.flatMap((track) => {
 		const found = unlisted.get(track.fileBaseName) ?? [];
 		// Once each: two tracks may share a name after an earlier launch
 		// split one into the streams it was made of
@@ -250,21 +280,25 @@ function withUnlistedSegments(
 /**
  * Builds a session from the names of its segments.
  * @param segments - Every segment of the session
- * @returns The session the names agree on, or an empty list for no segments
+ * @returns The session
  */
-function sessionFromNames(segments: readonly FoundSegment[]): JournalSession[] {
-	return segments.slice(0, 1).map(({ name }) => ({
-		sessionId: name.sessionId,
-		startedAt: name.startedAt,
-		device: name.device,
+function sessionFromNames(
+	segments: Readonly<Group<FoundSegment>>,
+): JournalSession {
+	const { sessionId, startedAt, device, container } = segments[0].name;
+
+	return {
+		sessionId,
+		startedAt,
+		device,
 		orphaned: true,
 		captureMode: 'stream',
-		outputFormat: name.container ?? FORMAT_WAV,
-		recorderFormat: name.container ?? FORMAT_WEBM,
+		outputFormat: container ?? FORMAT_WAV,
+		recorderFormat: container ?? FORMAT_WEBM,
 		// Read only by a merge, which needs the journal to know there was one
 		bitrate: 0,
 		tracks: tracksFromNames(segments),
-	}));
+	};
 }
 
 /**
@@ -325,11 +359,10 @@ export function sessionsOnDisk(
 		}
 	}
 
-	const orphaned = [...found.values()].flatMap((segments) =>
-		sessionFromNames(segments).filter((session) =>
-			mayOffer(journal, session, segments),
-		),
-	);
+	const orphaned = [...found.values()].flatMap((segments) => {
+		const session = sessionFromNames(segments);
+		return mayOffer(journal, session, segments) ? [session] : [];
+	});
 
 	return { offered, orphaned, withheld };
 }

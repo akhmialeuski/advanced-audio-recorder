@@ -1,3 +1,9 @@
+/**
+ * Tests for the syntax of Obsidian's own templates and how it is rewritten, and
+ * for finding where a template fails to parse.
+ * @module tests/unit/templateSyntax.test
+ */
+
 import {
 	normalizeCoreSyntax,
 	offsetOf,
