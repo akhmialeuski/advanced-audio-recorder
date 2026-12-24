@@ -357,6 +357,19 @@ export class TranscriptionModal extends PluginModal {
 	}
 
 	/**
+	 * What the row of the engine says under its name. It explains the blocked
+	 * run when the stored engine cannot execute here (a local whisper.cpp
+	 * selection synced to mobile), so the disabled Transcribe button is
+	 * self-evident. An engine that can run says only when its model is being
+	 * shut down.
+	 */
+	private engineNote(): string | undefined {
+		return this.isSelectedEngineAvailable()
+			? (transcriptionRetirementNotice(this.runSettings) ?? undefined)
+			: ENGINE_UNAVAILABLE;
+	}
+
+	/**
 	 * Renders the editable per-run option controls into the config container.
 	 * Re-invoked when an option that reveals or hides others changes.
 	 */
@@ -495,13 +508,7 @@ export class TranscriptionModal extends PluginModal {
 
 		addDropdown(advancedCtx, {
 			name: optionLabel(ENGINE_PARAM),
-			// Explain the blocked run when the stored engine cannot execute
-			// here (a local whisper.cpp selection synced to mobile), so the
-			// disabled Transcribe button below is self-evident.
-			// One that can run says only when its model is being shut down.
-			desc: this.isSelectedEngineAvailable()
-				? (transcriptionRetirementNotice(s) ?? undefined)
-				: ENGINE_UNAVAILABLE,
+			desc: this.engineNote(),
 			// Engines the platform cannot run stay listed but blocked,
 			// matching the settings tab.
 			options: TRANSCRIPTION_PROVIDER_OPTIONS.map((option) => ({

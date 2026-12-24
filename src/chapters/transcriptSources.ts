@@ -478,6 +478,38 @@ async function loadFromRecordedOutputs(
 }
 
 /**
+ * Reads the longest transcript of a recording among the notes that link to it.
+ * @param app - Obsidian App
+ * @param audioPath - Vault path of the audio file
+ * @returns The transcript, or null when no note holds one
+ */
+async function longestInNotes(
+	app: App,
+	audioPath: string,
+): Promise<TranscriptLinesSource | null> {
+	let best: TranscriptLinesSource | null = null;
+
+	const notes = notesLinking(app, new Set([audioPath]));
+
+	for (const note of notes.get(audioPath) ?? []) {
+		try {
+			const lines = await linesFromNote(app, note, audioPath);
+			if (lines.length > (best?.lines.length ?? 0)) {
+				lines.sort((a, b) => a.time - b.time);
+				best = { lines, origin: note.path };
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Failed to read transcript from ${note.path}:`,
+				error,
+			);
+		}
+	}
+
+	return best;
+}
+
+/**
  * Legacy discovery for recordings whose sidecar records no outputs
  * (transcribed before outputs were recorded): transcript files next to the
  * audio by canonical name, then every referencing note.
@@ -507,24 +539,6 @@ async function loadByDiscovery(
 			);
 		}
 	}
-	let best: TranscriptLinesSource | null = null;
 
-	const notes = notesLinking(app, new Set([audioFile.path]));
-
-	for (const note of notes.get(audioFile.path) ?? []) {
-		try {
-			const lines = await linesFromNote(app, note, audioFile.path);
-			if (lines.length > (best?.lines.length ?? 0)) {
-				lines.sort((a, b) => a.time - b.time);
-				best = { lines, origin: note.path };
-			}
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to read transcript from ${note.path}:`,
-				error,
-			);
-		}
-	}
-
-	return best;
+	return longestInNotes(app, audioFile.path);
 }
