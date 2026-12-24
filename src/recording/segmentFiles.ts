@@ -14,6 +14,7 @@
  */
 
 import { PCM_SAMPLE_BYTES, type PcmSampleFormat } from '../audio/pcm';
+import type { PcmLayout } from '../audio/WavEncoder';
 import type {
 	RecorderStream,
 	RecordingSessionConfig,
@@ -42,13 +43,6 @@ interface NameParts {
 	readonly format?: PcmSampleFormat;
 }
 
-/** How the samples of a raw PCM segment are stored. */
-export interface SegmentPcmLayout {
-	readonly sampleRate: number;
-	readonly channels: number;
-	readonly format: PcmSampleFormat;
-}
-
 /** What a segment's name says about it. */
 export interface SegmentName {
 	/** Base name of the track it belongs to. */
@@ -64,7 +58,7 @@ export interface SegmentName {
 	/** Container of the recorder stream, null for raw PCM. */
 	readonly container: string | null;
 	/** How its samples are stored, null for a recorder stream. */
-	readonly pcm: SegmentPcmLayout | null;
+	readonly pcm: PcmLayout | null;
 }
 
 /**
@@ -113,7 +107,7 @@ export function segmentFileName(
  * @param groups - The parts of the name
  * @returns The layout, or null for a recorder stream
  */
-function pcmLayout(groups: NameParts): SegmentPcmLayout | null {
+function pcmLayout(groups: NameParts): PcmLayout | null {
 	return groups.format
 		? {
 				sampleRate: Number(groups.rate),

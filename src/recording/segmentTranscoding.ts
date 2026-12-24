@@ -16,7 +16,7 @@ import {
 } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { audioMimeForExtension } from '../audio/formatRegistry';
-import { assembleWavFromPcmSegmentFiles } from '../audio/WavEncoder';
+import { wavPiecesFromPcmSegmentFiles } from '../audio/WavEncoder';
 import { FORMAT_WAV } from '../constants';
 import type { RecordingSessionConfig, RecordingTarget } from '../types';
 import {
@@ -54,20 +54,28 @@ export async function readSegmentsAsBlob(
  * Web Audio mix can read.
  * @param target - Recording target with its buffers flushed
  * @param app - Obsidian App instance
- * @returns The track as one WAV
+ * @returns The track as one WAV, or null when its segments hold no sample
  */
 export async function pcmSegmentsAsWavBlob(
 	target: RecordingTarget,
 	app: App,
-): Promise<Blob> {
-	const bytes = await assembleWavFromPcmSegmentFiles(
+): Promise<Blob | null> {
+	const pieces: ArrayBuffer[] = [];
+	for await (const piece of wavPiecesFromPcmSegmentFiles(
 		target.segmentPaths,
-		target.pcmChannels,
-		target.pcmSampleRate,
+		{
+			channels: target.pcmChannels,
+			sampleRate: target.pcmSampleRate,
+			format: target.pcmFormat,
+		},
 		app,
-		target.pcmFormat,
-	);
-	return new Blob([bytes], { type: audioMimeForExtension(FORMAT_WAV) });
+	)) {
+		pieces.push(piece);
+	}
+
+	return pieces.length > 0
+		? new Blob(pieces, { type: audioMimeForExtension(FORMAT_WAV) })
+		: null;
 }
 
 /**
