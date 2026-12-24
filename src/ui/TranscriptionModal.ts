@@ -384,6 +384,7 @@ export class TranscriptionModal extends PluginModal {
 
 		const s = this.runSettings;
 		const profileText = new ProfileTextSource(this.app.vault);
+
 		const ctx: SettingsSectionContext = {
 			containerEl: container,
 			settings: s,
