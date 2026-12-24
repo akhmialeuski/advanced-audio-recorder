@@ -51,5 +51,5 @@ notebooks. They are Google's examples, not answers to this plugin.
 4. Set `origin` to `recorded answer`, `source` to the page of the endpoint,
    `retrieved` to the day of the request, and say in `note` which model and
    options were asked for and what was replaced. Drop `copied`.
-5. Update the expectations in `tests/unit/engineVendorResponses.test.ts` or
+5. Update the expectations in `tests/integration/engineVendorResponses.test.ts` or
    `tests/integration/llmVendorResponses.test.ts`, and the table above.
