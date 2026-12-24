@@ -1207,7 +1207,9 @@ export class TranscriptionService {
 	/**
 	 * Translates the transcript into the configured language, rendering the
 	 * result with the same Markdown options the original was rendered with so
-	 * the two documents read alike.
+	 * the two documents read alike. A refusal that left lines untranslated is
+	 * told to the user: once the service stops answering, the calls after it
+	 * are refused too, so it may be most of the recording.
 	 * @param settings - The run's settings snapshot
 	 * @param transcript - The transcript to translate
 	 * @param calls - What the run's LLM calls are wired to
@@ -1223,15 +1225,24 @@ export class TranscriptionService {
 		expandPrompt: PromptExpander,
 	): Promise<TranscriptTranslation> {
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
-		const { transcript: translated, language } =
-			await new TranscriptTranslator({
-				transcript,
-				settings,
-				llm: this.createLlm(settings, vendorId),
-				maxTokens: vendorMaxTokens(settings, vendorId),
-				...calls,
-				expandPrompt,
-			}).translate();
+		const {
+			transcript: translated,
+			language,
+			refusal,
+		} = await new TranscriptTranslator({
+			transcript,
+			settings,
+			llm: this.createLlm(settings, vendorId),
+			maxTokens: vendorMaxTokens(settings, vendorId),
+			...calls,
+			expandPrompt,
+		}).translate();
+
+		if (refusal) {
+			new Notice(
+				`Part of the transcript was not translated and keeps its original text. ${refusal.message}`,
+			);
+		}
 
 		return {
 			transcript: translated,
