@@ -52,7 +52,8 @@ export function deepgramCoversLanguages(
 /**
  * What a request says about the language of the recording: the languages it
  * switches between, the one it is in, or that it is to be detected.
- * @param options - The language, or languages, of the run
+ * @param options - The language of the run, or its languages when the model
+ *   covers all of them, see {@link deepgramCoversLanguages}
  * @returns The query parameters, in order
  */
 export function deepgramLanguageParams({
@@ -65,10 +66,12 @@ export function deepgramLanguageParams({
 	if (languages) {
 		return [
 			['language', 'multi'],
-			...languages
-				.filter((code) => HINTED_LANGUAGES.has(primaryLanguage(code)))
-				.map((code): [string, string] => ['language_hint', code]),
+			...languages.map((code): [string, string] => [
+				'language_hint',
+				code,
+			]),
 		];
 	}
+
 	return [language ? ['language', language] : ['detect_language', 'true']];
 }
