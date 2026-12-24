@@ -6,6 +6,7 @@
  * @module tests/unit/timedSegmentFlush.test
  */
 
+import { encodeAudioBuffer } from 'src/audio/AudioEncoder';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { RecordingStatus, type InsertionContext } from 'src/types';
@@ -331,7 +332,7 @@ describe('a recording folder renamed while its segments are in it', () => {
 		];
 
 		expect(others).toEqual([]);
-		expect(path).toMatch(/\.(webm|wav)$/);
+		expect(path).toMatch(/\.(webm|flac|wav)$/);
 		return [...new Uint8Array(data)];
 	};
 
@@ -438,6 +439,92 @@ describe('a recording folder renamed while its segments are in it', () => {
 
 		expect(savedBytes(rig)).toEqual([1, 2]);
 	});
+
+	it('is followed by a FLAC file that is being encoded', async () => {
+		const rig = await startCrashRig({
+			settings: { ...NOTE_FOLDER, recordingFormat: 'flac' },
+			encodedFormat: 'flac',
+		});
+		rig.at(30);
+		await rig.capture([1]);
+
+		jest.mocked(encodeAudioBuffer).mockImplementationOnce(() => {
+			rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+			return Promise.resolve(new Blob([new Uint8Array([7, 8, 9])]));
+		});
+		await rig.manager.stopRecording({ untilSaved: true });
+
+		expect(savedBytes(rig)).toEqual([7, 8, 9]);
+	});
+
+	it.each([
+		{ made: 'a WAV file that is being assembled', tracks: 1, first: 1 },
+		{ made: 'the mix of two tracks', tracks: 2, first: 2 },
+	])('is followed by $made', async ({ tracks, first }) => {
+		const rig = await startCrashRig({
+			tracks,
+			settings: { ...NOTE_FOLDER, recordingFormat: 'wav' },
+		});
+		rig.at(30);
+		for (let track = 0; track < tracks; track += 1) {
+			await rig.capture([1, 0, 1, 0], track);
+		}
+
+		const read = jest.mocked(rig.app.vault.adapter.readBinary);
+		const readFile = read.getMockImplementation();
+		read.mockImplementationOnce(async (path) => {
+			const data = await readFile?.(path);
+			rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+			return data ?? new ArrayBuffer(0);
+		});
+		await rig.manager.stopRecording({ untilSaved: true });
+
+		expect(pcmOf(savedBytes(rig))?.slice(0, 1)).toEqual([first]);
+	});
+
+	/** Notes what a finished save tells the plugin. */
+	const watchSaved = (rig: CrashRig): jest.Mock => {
+		const onRecordingSaved = jest.fn();
+		Object.assign(
+			internalsOf<{ saves: { deps: object } }>(rig.manager).saves.deps,
+			{ onRecordingSaved },
+		);
+		return onRecordingSaved;
+	};
+
+	it.each([
+		{ files: 'one file per track', outputMode: 'multiple', written: 2 },
+		{ files: 'one file for all tracks', outputMode: 'single', written: 1 },
+	] as const)(
+		'is followed by the links of $files, renamed after the first was written',
+		async ({ outputMode, written }) => {
+			const rig = await startCrashRig({
+				tracks: 2,
+				settings: { ...NOTE_FOLDER, outputMode },
+			});
+			const onRecordingSaved = watchSaved(rig);
+			rig.at(30);
+			await rig.capture([1], 0);
+			await rig.capture([2], 1);
+
+			// The first segment goes once the first file is written.
+			const remove = jest.mocked(rig.app.vault.adapter.remove);
+			const removeFile = remove.getMockImplementation();
+			remove.mockImplementationOnce(async (path) => {
+				await removeFile?.(path);
+				rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+			});
+			await rig.manager.stopRecording({ untilSaved: true });
+
+			const { audioPaths } = at(onRecordingSaved.mock.calls, 0)[0] as {
+				audioPaths: string[];
+			};
+			expect(audioPaths).toHaveLength(written);
+			expect(
+				audioPaths.filter((path) => !rig.files.binary.has(path)),
+			).toEqual([]);
+		},
+	);
 
 	it('takes the note that gets the link along', async () => {
 		const rig = await startCrashRig({ settings: NOTE_FOLDER });

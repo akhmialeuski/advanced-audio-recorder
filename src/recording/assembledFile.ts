@@ -28,7 +28,7 @@ import {
 	resolveUniquePathInDirectory,
 } from '../audio/RecordingFileManager';
 import { concatArrayBuffers } from '../utils/buffers';
-import { directoryOf, fileNameOf } from '../utils/paths';
+import { directoryOf, fileNameOf, movedPath } from '../utils/paths';
 import { delay } from '../utils/TimeUtils';
 import { ABANDONED_AFTER_MS } from './orphanedSegments';
 
@@ -46,7 +46,15 @@ const RENAME_RETRY_MS = 200;
 /** The end of a temporary file's name, with the tag of its device. */
 const ASSEMBLY_NAME = /-aar(?<device>[0-9a-z]{8})-saving(?:_\d+)*\.tmp$/;
 
-/** Where a window keeps the names of the files it is writing. */
+/** A file being written. A renamed folder changes both of its paths. */
+interface Assembly {
+	/** The temporary file, as it is on disk now. */
+	temporary: string;
+	/** The name it gets once it is whole. */
+	path: string;
+}
+
+/** Where a window keeps the files it is writing. */
 const IN_PROGRESS: unique symbol = Symbol.for(
 	'advanced-audio-recorder.assemblies',
 );
@@ -57,9 +65,9 @@ const IN_PROGRESS: unique symbol = Symbol.for(
  * the next one must not take that file for a leftover. Kept on the window, so
  * it is gone exactly when a file is abandoned, with a crash or a restart.
  */
-const inProgress = ((window as Window & { [IN_PROGRESS]?: Set<string> })[
+const inProgress = ((window as Window & { [IN_PROGRESS]?: Set<Assembly> })[
 	IN_PROGRESS
-] ??= new Set<string>());
+] ??= new Set<Assembly>());
 
 /** What the console says of a temporary file that stays. */
 const REMOVAL_FAILED = 'Failed to remove an unfinished recording file';
@@ -96,6 +104,26 @@ export function isAssemblyInProgress(path: string): boolean {
 }
 
 /**
+ * Follows a rename in the files being written, which may take minutes: the
+ * next append goes to where the temporary file is now, and the recording gets
+ * its name in the folder as it is called now.
+ * @param oldPath - Path of the renamed file or folder before the rename
+ * @param newPath - Path after it
+ */
+export function followAssemblyRename(oldPath: string, newPath: string): void {
+	for (const assembly of inProgress) {
+		// The last step of an assembly is a rename too, and not one to follow:
+		// a retry would take the finished recording for the temporary file.
+		if (oldPath === assembly.temporary && newPath === assembly.path) {
+			continue;
+		}
+
+		assembly.temporary = movedPath(assembly.temporary, oldPath, newPath);
+		assembly.path = movedPath(assembly.path, oldPath, newPath);
+	}
+}
+
+/**
  * Reads segment files one at a time, as the pieces of the file they make
  * together. For a stream that needs no header but its own.
  * @param paths - Segment files in capture order
@@ -113,14 +141,14 @@ export async function* segmentPieces(
 /**
  * Appends pieces to a file, a few megabytes at a time.
  * @param app - Obsidian App instance
- * @param path - The temporary file, created by the first write
+ * @param assembly - The file, whose temporary one the first write creates
  * @param pieces - The pieces in order; each is kept until it is written
  * @returns How many bytes were written; no file was made when it is 0
  * @throws AssembledFileError when the disk refuses, or the error of the pieces
  */
 async function appendPieces(
 	app: App,
-	path: string,
+	assembly: Assembly,
 	pieces: AsyncIterable<ArrayBuffer>,
 ): Promise<number> {
 	const { adapter } = app.vault;
@@ -143,10 +171,10 @@ async function appendPieces(
 			// The first write makes the file, so nothing is ever added to one
 			// that was already there.
 			await (written === 0
-				? adapter.writeBinary(path, bytes)
-				: adapter.appendBinary(path, bytes));
+				? adapter.writeBinary(assembly.temporary, bytes)
+				: adapter.appendBinary(assembly.temporary, bytes));
 		} catch (error) {
-			throw new AssembledFileError(path, error);
+			throw new AssembledFileError(assembly.temporary, error);
 		}
 		written += bytes.byteLength;
 	};
@@ -178,21 +206,16 @@ async function appendPieces(
  * client or a virus scanner that is reading the new file makes Windows refuse
  * the rename for a moment.
  * @param app - Obsidian App instance
- * @param from - The temporary file
- * @param to - The name of the recording
+ * @param assembly - The file, all of it on disk
  */
-async function renameIntoPlace(
-	app: App,
-	from: string,
-	to: string,
-): Promise<void> {
+async function renameIntoPlace(app: App, assembly: Assembly): Promise<void> {
 	for (let attempt = 1; ; attempt++) {
 		try {
-			await app.vault.adapter.rename(from, to);
+			await app.vault.adapter.rename(assembly.temporary, assembly.path);
 			return;
 		} catch (error) {
 			if (attempt === RENAME_ATTEMPTS) {
-				throw new AssembledFileError(to, error);
+				throw new AssembledFileError(assembly.path, error);
 			}
 			await delay(RENAME_RETRY_MS * attempt);
 		}
@@ -204,7 +227,9 @@ async function renameIntoPlace(
  * @param app - Obsidian App instance
  * @param target - Where to write
  * @param pieces - The pieces in order; the caller hands each one over
- * @returns False when the pieces held nothing and no file was made
+ * @returns Path of the file, which is another one than asked for when its
+ *   folder was renamed meanwhile, or null when the pieces held nothing and no
+ *   file was made
  * @throws AssembledFileError when the disk refuses, or the error of the
  *   pieces; neither leaves a file under the name of the recording
  */
@@ -212,7 +237,7 @@ export async function writeAssembledFile(
 	app: App,
 	target: AssemblyTarget,
 	pieces: AsyncIterable<ArrayBuffer>,
-): Promise<boolean> {
+): Promise<string | null> {
 	const { path, device } = target;
 	const temporary = await resolveUniquePathInDirectory(
 		directoryOf(path),
@@ -220,32 +245,36 @@ export async function writeAssembledFile(
 		app,
 	);
 
-	inProgress.add(temporary);
+	const assembly: Assembly = { temporary, path };
+	inProgress.add(assembly);
+
 	try {
-		const written = await appendPieces(app, temporary, pieces);
+		const written = await appendPieces(app, assembly, pieces);
 		if (written === 0) {
-			return false;
+			return null;
 		}
 
-		const size = (await app.vault.adapter.stat(temporary))?.size;
+		const size = (await app.vault.adapter.stat(assembly.temporary))?.size;
 		if (size !== written) {
 			throw new AssembledFileError(
-				path,
+				assembly.path,
 				`${String(written)} bytes were written and ${String(size ?? 0)} are on disk`,
 			);
 		}
 
-		await renameIntoPlace(app, temporary, path);
-		return true;
+		await renameIntoPlace(app, assembly);
+		return assembly.path;
 	} catch (error) {
 		// Not there yet when the first write failed. What stays is removed at
 		// the next launch.
-		if (await app.vault.adapter.exists(temporary).catch(() => true)) {
-			await removeTemporaryArtifacts([temporary], REMOVAL_FAILED, app);
+		const left = assembly.temporary;
+		if (await app.vault.adapter.exists(left).catch(() => true)) {
+			await removeTemporaryArtifacts([left], REMOVAL_FAILED, app);
 		}
+
 		throw error;
 	} finally {
-		inProgress.delete(temporary);
+		inProgress.delete(assembly);
 	}
 }
 
@@ -263,16 +292,20 @@ export async function removeAbandonedAssemblies(
 	app: App,
 	device: string,
 ): Promise<void> {
+	const writing = new Set([...inProgress].map(({ temporary }) => temporary));
+
 	const abandoned = app.vault.getFiles().filter((file) => {
 		const owner = ASSEMBLY_NAME.exec(file.name)?.groups?.device;
-		if (owner === undefined || inProgress.has(file.path)) {
+		if (owner === undefined || writing.has(file.path)) {
 			return false;
 		}
+
 		return (
 			owner === device ||
 			Date.now() - file.stat.mtime > ABANDONED_AFTER_MS
 		);
 	});
+
 	await removeTemporaryArtifacts(
 		abandoned.map((file) => file.path),
 		REMOVAL_FAILED,

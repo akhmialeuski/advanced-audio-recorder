@@ -21,6 +21,7 @@ import type {
 import type { App } from 'obsidian';
 import { piecesOf, storingAdapter } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
+import { partial } from '../helpers/doubles';
 
 jest.mock('src/audio/WavEncoder', () => require('../mocks/modules/wavEncoder'));
 jest.mock('src/audio/AudioEncoder', () =>
@@ -236,6 +237,24 @@ describe('RecoveryService', () => {
 
 		it('leaves a newer-version journal untouched', async () => {
 			storeJournal([createJournalSession()], JOURNAL_VERSION + 1);
+
+			const sessions = await collectRecoverableSessions(journal, mockApp);
+
+			expect(sessions).toEqual([]);
+			expect(textFiles.has(JOURNAL_PATH)).toBe(true);
+		});
+
+		it('leaves the journal of a newer version whose tracks look different', async () => {
+			storeJournal(
+				[
+					createJournalSession({
+						tracks: [
+							partial<JournalTrack>({ fileBaseName: 'rec' }),
+						],
+					}),
+				],
+				JOURNAL_VERSION + 1,
+			);
 
 			const sessions = await collectRecoverableSessions(journal, mockApp);
 
