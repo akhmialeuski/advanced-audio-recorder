@@ -226,6 +226,23 @@ describe('MemoryRecorder', () => {
 		expect(recorder.isRecording()).toBe(false);
 	});
 
+	it('leaves the capture that replaced it running for its own length', async () => {
+		jest.useFakeTimers();
+		const recorder = new MemoryRecorder();
+		const first = recorder.record(settings, 5000);
+		await jest.advanceTimersByTimeAsync(2000);
+		const second = recorder.record(settings, 5000);
+
+		await jest.advanceTimersByTimeAsync(3000);
+
+		expect(await first).toEqual({ kind: 'cancelled' });
+		expect(recorder.isRecording()).toBe(true);
+
+		await jest.advanceTimersByTimeAsync(2000);
+
+		expect((await second).kind).toBe('recorded');
+	});
+
 	it('ends as cancelled when the microphone refuses to open after the cancel', async () => {
 		// The test recording discards the run before it, and a failure of
 		// that one must not replace the status of the run that followed.
