@@ -1744,8 +1744,7 @@ export class TranscriptionService {
 	 *   which runs apart
 	 * @param transcript - The transcript the pass reads
 	 * @param markdown - The rendered body a cleanup or custom pass replaces
-	 * @param token - Cancellation for the run, so a Cancel pressed here ends
-	 *   the request instead of leaving it to its own timeout and the bill
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into the selected prompt
 	 */
 	private async postProcess(

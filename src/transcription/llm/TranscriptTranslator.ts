@@ -28,7 +28,7 @@ import { HttpError } from '../httpClient';
 import type { LlmProvider } from './LlmProvider';
 import { LlmIncompleteAnswerError } from './llmResponse';
 import { runLlmStep, type LlmCallScope } from './llmStep';
-import { RetryBudget } from '../retryPolicy';
+import { isGatewayTimeout, RetryBudget } from '../retryPolicy';
 import { LlmJobId } from './vendors';
 
 /** Field separator of one wire line: number, speaker, text. */
@@ -142,8 +142,9 @@ function isRefusedOrInterrupted(
 
 /**
  * Whether a call failed on a refusal that passes, which stood after all the
- * attempts the retry rule allows. A bad key, a spent account and a timeout of
- * the client are no such refusal: every other call would meet them too.
+ * attempts the retry rule allows. For a gateway that timed out that is one.
+ * A bad key, a spent account and a timeout of the client are no such refusal:
+ * every other call would meet them too.
  * @param error - What the call threw
  */
 function isPassingRefusal(error: unknown): error is HttpError {
@@ -204,6 +205,12 @@ export class TranscriptTranslator {
 		for (const chunk of this.chunks()) {
 			for (const [index, text] of await this.translateChunk(chunk)) {
 				translated.set(index, text);
+			}
+
+			// The chunks are of one size, so the next would meet the same
+			// limit, and each may be billed behind the gateway.
+			if (translated.size === 0 && isGatewayTimeout(this.lastGap)) {
+				throw this.lastGap;
 			}
 		}
 
