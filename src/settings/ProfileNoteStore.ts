@@ -28,6 +28,7 @@ import {
 } from './profileResolution';
 import { onLayoutReadyWhileLoaded } from '../obsidian/layoutReady';
 import { findNoteView } from '../utils/noteViews';
+import { movedPath } from '../utils/paths';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { isTemplateFile, noteBody, noteFields } from './presetFile';
 
@@ -252,17 +253,18 @@ export class ProfileNoteStore {
 	 * @param newPath - Path after it
 	 */
 	private repoint(oldPath: string, newPath: string): void {
-		const insideFolder = `${oldPath}/`;
 		let moved = false;
 		for (const profile of this.getSettings().profiles) {
 			const path = profile.sourcePath;
-			if (
-				path === undefined ||
-				(path !== oldPath && !path.startsWith(insideFolder))
-			) {
+			if (path === undefined) {
 				continue;
 			}
-			const next = newPath + path.slice(oldPath.length);
+
+			const next = movedPath(path, oldPath, newPath);
+			if (next === path) {
+				continue;
+			}
+
 			profile.sourcePath = next;
 			// The same text under another name: nothing to read again.
 			if (this.readFrom.get(profile) === readKey(profile, path)) {

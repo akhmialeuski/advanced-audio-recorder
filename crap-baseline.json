@@ -27,7 +27,7 @@
 		"src/cleanup/AudioProcessingService.ts::renderOffline": 11.187,
 		"src/cleanup/audioDsp.ts::applyNoiseGateToChannel": 14.352,
 		"src/diagnostics/SystemDiagnostics.ts::collectEnvironment": 19,
-		"src/main.ts::handleRecordingSaved": 9.024,
+		"src/main.ts::handleRecordingSaved": 9,
 		"src/main.ts::maybeSuggestMonoConversion": 14,
 		"src/markers/markerModel.ts::parseMarkers": 13,
 		"src/obsidian/noteRecordings.ts::recordingsInNote": 12,

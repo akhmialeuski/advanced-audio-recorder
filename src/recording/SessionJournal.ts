@@ -14,6 +14,7 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { PcmSampleFormat } from '../audio/pcm';
 import { BACKUP_SUFFIX, JsonBackup } from '../utils/jsonBackup';
 import { isRecord } from '../utils/objects';
+import { movePaths } from '../utils/paths';
 import { deviceTag } from './segmentFiles';
 
 /** Journal file name inside the plugin folder. */
@@ -446,6 +447,29 @@ export class SessionJournal {
 	}
 
 	/**
+	 * Follows a rename in the files of the open sessions, so a recovery finds
+	 * them where they are. A rename that moved none of them writes nothing.
+	 * @param oldPath - Path of the renamed file or folder before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		this.mutate((state) => {
+			const lists = state.sessions
+				.filter(({ sessionId }) => this.openSessionIds.has(sessionId))
+				.flatMap(({ tracks }) => tracks)
+				.flatMap(({ segmentPaths, partPaths }) => [
+					segmentPaths,
+					partPaths,
+				]);
+
+			return (
+				lists.filter((paths) => movePaths(paths, oldPath, newPath))
+					.length > 0
+			);
+		});
+	}
+
+	/**
 	 * Removes consumed segment files from an open session, across all of
 	 * its tracks.
 	 * @param sessionId - The session the segments belonged to
@@ -551,9 +575,10 @@ export class SessionJournal {
 
 	/**
 	 * Enqueues a state mutation followed by a coalesced write.
-	 * @param change - Mutation applied to the loaded journal state
+	 * @param change - Mutation applied to the loaded journal state; one that
+	 *   answers false changed nothing, and nothing is written
 	 */
-	private mutate(change: (state: JournalFile) => void): void {
+	private mutate(change: (state: JournalFile) => boolean | void): void {
 		if (!this.journalPath) {
 			return;
 		}
@@ -562,7 +587,11 @@ export class SessionJournal {
 			if (!this.state) {
 				return;
 			}
-			change(this.state);
+
+			if (change(this.state) === false) {
+				return;
+			}
+
 			this.dirty = true;
 			this.scheduleWrite();
 		});
