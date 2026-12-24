@@ -1,17 +1,18 @@
 /**
  * Reusable settings-control builders and the section context they share.
- * They wrap Obsidian's `Setting` with the plugin's save conventions
- * (immediate save for toggles/dropdowns/sliders, debounced save for text)
- * so individual sections stay declarative and free of repeated wiring.
+ * They wrap Obsidian's `Setting`, so individual sections stay declarative and
+ * free of repeated wiring.
  *
  * Two shapes live here, deliberately. The `ctx`-based builders bind a control
- * to the live settings object and its save hooks, for the settings tab and the
- * per-run dialog that mirrors it. The `containerEl`-based builders at the
- * bottom take an initial value and a change callback instead, for the dialogs
- * whose choices apply to one run and are never persisted. They used to live in
- * a second module (`ui/settingHelpers`), which left two parallel families of
- * builders with no shared option lists - the link-action dropdown, for one, was
- * spelled out separately here and in the settings tab.
+ * to the settings of one run and the hooks of the transcribe dialog. The
+ * settings tab does not use them: its fields are declared controls, which
+ * Obsidian keeps on the screen when it draws the tab again. The
+ * `containerEl`-based builders at the bottom take an initial value and a change
+ * callback instead, for the dialogs whose choices apply to one run and are
+ * never persisted. They used to live in a second module (`ui/settingHelpers`),
+ * which left two parallel families of builders with no shared option lists -
+ * the link-action dropdown, for one, was spelled out separately here and in the
+ * settings tab.
  * @module settings/settingControls
  */
 
@@ -54,34 +55,29 @@ export const NUMBER_INPUT_CLASS = 'aar-number-input';
 export const INPUT_INVALID_CLASS = 'aar-input-invalid';
 
 /**
- * Shared dependencies a settings section needs: where to render, the live
- * settings object, and the three save/rerender hooks the controls call.
+ * What a section of the transcribe dialog needs: where to render, the settings
+ * of the run, and the hooks its controls call. Nothing here saves, because the
+ * choices apply to that run only.
  */
 export interface SettingsSectionContext {
 	/** Element the section appends its settings to. */
 	containerEl: HTMLElement;
-	/** Live settings object being edited. */
+	/** Settings of the run being edited. */
 	settings: AudioRecorderSettings;
-	/** Persists settings immediately (used by toggles, dropdowns, sliders). */
-	save: () => Promise<void>;
-	/** Re-renders the whole tab (used after a value that shows/hides others). */
+	/** Draws the dialog's options again, after a value that shows/hides others. */
 	rerender: () => void;
-	/** Schedules a debounced persist (used by text inputs). */
-	saveDebounced: () => void;
 	/**
-	 * Called after any control writes a new value, before the value is
-	 * persisted. For a surface that renders something derived from the whole
-	 * settings object rather than from one field, such as the transcribe
-	 * dialog's cost estimate, which has to re-price whenever any of the choices
-	 * it is computed from changes.
+	 * Called after any control writes a new value. It refreshes what is derived
+	 * from all the settings rather than from one field, such as the cost
+	 * estimate, which has to re-price whenever any of the choices it is computed
+	 * from changes.
 	 *
 	 * Distinct from {@link SettingsSectionContext.rerender} on purpose: that one
 	 * rebuilds the controls, which a derived figure does not need, and asking
 	 * every price-affecting control to remember it is how the estimate came to
-	 * ignore a changed LLM task. Left out by the settings tab, which renders no
-	 * such figure.
+	 * ignore a changed LLM task.
 	 */
-	onValueChanged?: (() => void) | undefined;
+	onValueChanged: () => void;
 }
 
 /** Configuration for a debounced text control. */
@@ -123,7 +119,7 @@ function showTextRejection(
 	setting.setDesc(rejection ?? desc ?? '');
 }
 
-/** Adds a text input bound to a getter/setter with a debounced save. */
+/** Adds a text input bound to a getter/setter. */
 export function addText(
 	ctx: SettingsSectionContext,
 	config: TextControlConfig,
@@ -142,8 +138,7 @@ export function addText(
 			}
 
 			config.set(value);
-			ctx.onValueChanged?.();
-			ctx.saveDebounced();
+			ctx.onValueChanged();
 		});
 
 		if (config.disabled) {
@@ -164,7 +159,7 @@ export interface ToggleControlConfig {
 	desc?: string | undefined;
 	get: () => boolean;
 	set: (value: boolean) => void;
-	/** Re-render the tab after the change (to reveal/hide dependent settings). */
+	/** Draws the options again after the change, when it shows or hides others. */
 	rerender?: boolean;
 	/**
 	 * Render the toggle non-interactive. Used for an option the current
@@ -174,7 +169,7 @@ export interface ToggleControlConfig {
 	disabled?: boolean;
 }
 
-/** Adds a toggle bound to a getter/setter that saves immediately. */
+/** Adds a toggle bound to a getter/setter. */
 export function addToggle(
 	ctx: SettingsSectionContext,
 	config: ToggleControlConfig,
@@ -183,19 +178,21 @@ export function addToggle(
 	if (config.desc) {
 		setting.setDesc(config.desc);
 	}
+
 	setting.addToggle((toggle) => {
-		toggle.setValue(config.get()).onChange(async (value) => {
+		toggle.setValue(config.get()).onChange((value) => {
 			config.set(value);
-			ctx.onValueChanged?.();
-			await ctx.save();
+			ctx.onValueChanged();
 			if (config.rerender) {
 				ctx.rerender();
 			}
 		});
+
 		if (config.disabled) {
 			toggle.setDisabled(true);
 		}
 	});
+
 	if (config.disabled) {
 		// Dim the whole row so a non-interactive option reads as disabled,
 		// not merely "off" - the toggle's own disabled state is too subtle.
@@ -211,11 +208,11 @@ export interface DropdownControlConfig {
 	options: LabeledOption[];
 	get: () => string;
 	set: (value: string) => void;
-	/** Re-render the tab after the change (to reveal/hide dependent settings). */
+	/** Draws the options again after the change, when it shows or hides others. */
 	rerender?: boolean;
 }
 
-/** Adds a dropdown bound to a getter/setter that saves immediately. */
+/** Adds a dropdown bound to a getter/setter. */
 export function addDropdown(
 	ctx: SettingsSectionContext,
 	config: DropdownControlConfig,
@@ -224,6 +221,7 @@ export function addDropdown(
 	if (config.desc) {
 		setting.setDesc(config.desc);
 	}
+
 	setting.addDropdown((dropdown) => {
 		// Index by value first: the disabled pass below is a lookup per rendered
 		// option, not a linear scan of the option list for each one.
@@ -233,16 +231,17 @@ export function addDropdown(
 		for (const option of config.options) {
 			dropdown.addOption(option.value, option.label);
 		}
+
 		// Block the options the caller marked unavailable: they stay
 		// visible (so every platform shows the same list) but cannot be
 		// selected.
 		for (const optionEl of Array.from(dropdown.selectEl.options)) {
 			optionEl.disabled = byValue.get(optionEl.value)?.disabled ?? false;
 		}
-		dropdown.setValue(config.get()).onChange(async (value) => {
+
+		dropdown.setValue(config.get()).onChange((value) => {
 			config.set(value);
-			ctx.onValueChanged?.();
-			await ctx.save();
+			ctx.onValueChanged();
 			if (config.rerender) {
 				ctx.rerender();
 			}
@@ -336,9 +335,8 @@ export interface StageRowConfig {
  * input is greyed out while the stage is off, so it is clear the parameter only
  * takes effect once the stage is enabled.
  *
- * Shared by the audio-cleanup defaults in the settings tab and the per-run
- * cleanup dialog, which render the same three stages: without one builder the
- * two drifted, and only the dialog disabled the input of a stage that was off.
+ * For the cleanup dialog, whose three stages are the same kind of row. The
+ * settings tab declares its cleanup defaults as controls instead.
  * @param containerEl - Container to render the row into
  * @param config - The stage's label, enabled flag, and numeric parameter
  */
@@ -367,7 +365,7 @@ export function addStageRowTo(
  * the same guard as a counter on itself; this list has three owners, so the
  * count belongs to the dropdown.
  *
- * The guard is per element by design. A whole tab re-render builds a fresh
+ * The guard is per element by design. Drawing the options again builds a fresh
  * dropdown that runs its own probe, and the superseded answer then lands on an
  * element no longer in the document, where writing it changes nothing.
  */
