@@ -76,8 +76,6 @@
 		"src/recording/silentChannelDetector.ts::peakWindowRmsDb": 8.125,
 		"src/recording/systemAudioSupport.ts::macRefusal": 9,
 		"src/settings/SettingsTab.ts::applyFormatAvailability": 12.0525,
-		"src/settings/SettingsTab.ts::getControlValue": 21,
-		"src/settings/SettingsTab.ts::setControlValue": 22.0605,
 		"src/settings/SettingsTab.ts::showTestStatus": 12.6296,
 		"src/settings/SettingsTab.ts::writeTrackSource": 13,
 		"src/settings/apiKeySecrets.ts::migrate": 18,
