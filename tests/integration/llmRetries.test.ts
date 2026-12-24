@@ -92,11 +92,15 @@ function step(
 	};
 }
 
-/** Transcribes a recording whose one line is "hi", with post-processing on. */
+/**
+ * Transcribes a recording with post-processing on. Its one line is "hi" unless
+ * a transcript is given.
+ */
 function transcribe(
 	complete: jest.Mock,
 	settings: Partial<AudioRecorderSettings> = {},
 	source = new CancellationSource(),
+	transcript?: Transcript,
 ): { run: ReturnType<TranscriptionService['run']>; progress: string[] } {
 	const progress: string[] = [];
 	const merged = mergeSettings({
@@ -123,7 +127,10 @@ function transcribe(
 		() => merged,
 		{
 			createProvider: () =>
-				fakeProvider({ capabilities: NO_DIARIZATION }),
+				fakeProvider({
+					capabilities: NO_DIARIZATION,
+					...(transcript ? { transcribe: transcript } : {}),
+				}),
 			createLlm: () => llmOf(complete),
 		},
 	);
@@ -394,6 +401,46 @@ describe('a job of several calls that meets one outage', () => {
 		]);
 		expect(complete).toHaveBeenCalledTimes(3);
 	});
+
+	// Every call after the outage began is refused, so the gap is usually the
+	// rest of the recording. It was saved as a finished translation.
+	it.each([
+		{ how: 'a busy provider', refusal: overloaded() },
+		{ how: 'a gateway timeout', refusal: gatewayTimeout(524) },
+	])(
+		'keeps what was translated before $how and says that the rest was not',
+		async ({ refusal }) => {
+			// Each line is more than half of what one call may hold.
+			const lines = ['one', 'two', 'three'].map((line) =>
+				`${line} `.repeat(4000).trim(),
+			);
+			const complete = jest
+				.fn()
+				.mockResolvedValueOnce(completed('0||uno'))
+				.mockRejectedValue(refusal);
+
+			const { translation } = await settleAcross(
+				transcribe(
+					complete,
+					{
+						llmPostProcessTask: 'translate',
+						llmTranslateTargetLanguage: 'Spanish',
+					},
+					new CancellationSource(),
+					transcriptOf(...lines),
+				).run,
+				PAST_EVERY_PAUSE_MS,
+			);
+
+			expect(
+				translation?.transcript.segments.map(({ text }) => text),
+			).toEqual(['uno', ...lines.slice(1)]);
+			expect(noticeMessages()).toEqual([
+				'Part of the transcript was not translated and keeps its ' +
+					`original text. ${refusal.message}`,
+			]);
+		},
+	);
 
 	it('ends a translation at once on a refusal that does not pass', async () => {
 		const complete = jest
