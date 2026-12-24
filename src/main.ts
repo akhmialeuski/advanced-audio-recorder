@@ -267,6 +267,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			// Text typed and not on disk yet went into the settings replaced
 			// here. Put back at once, it is in whatever is written next.
 			this.settingTab?.restoreTextEdits();
+			this.settingTab?.redrawFieldOnceLeft();
 		},
 		isUnloaded: () => this.unloaded,
 	});
@@ -934,7 +935,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * due while the file is read waits for them.
 	 *
 	 * Obsidian draws the settings tab again once this has ended, except for
-	 * the control in use, so nothing here asks for it.
+	 * the control in use, which the tab draws again once it is left.
 	 */
 	override async onExternalSettingsChange(): Promise<void> {
 		await this.loadSettings();

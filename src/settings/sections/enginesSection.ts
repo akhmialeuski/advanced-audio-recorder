@@ -303,6 +303,7 @@ function enginePage(
 ): SettingGroupItem {
 	const connection = accountOf(engine);
 	const rows: SettingGroupItem[] = [];
+
 	if (connection) {
 		rows.push({
 			name: 'Base URL',
@@ -336,6 +337,7 @@ function enginePage(
 			});
 		}
 	}
+
 	const models = engine.models;
 	if (models) {
 		// Two rows that say different things: the picker is the choice, and
@@ -347,6 +349,7 @@ function enginePage(
 			modelCataloguePage(settings, engine.id, models, blocks),
 		);
 	}
+
 	if (engine.maxTokens) {
 		rows.push({
 			name: 'Max output tokens',
@@ -361,6 +364,7 @@ function enginePage(
 			},
 		});
 	}
+
 	if (engine.uploadChunk) {
 		rows.push({
 			name: 'Upload chunk size',
@@ -374,9 +378,11 @@ function enginePage(
 			},
 		});
 	}
+
 	if (!connection) {
 		rows.push(...localWhisperRows());
 	}
+
 	return {
 		type: 'page',
 		name: engine.label,
