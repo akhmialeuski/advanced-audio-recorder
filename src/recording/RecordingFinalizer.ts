@@ -544,14 +544,16 @@ export class RecordingFinalizer {
 
 	/**
 	 * Assembles the flushed PCM segments of a target into a WAV file
-	 * and removes the consumed segments.
+	 * and removes the consumed segments. Segments without a sample make no
+	 * file, and stay for the recovery to answer for.
 	 * @param target - Recording target whose segments to assemble
 	 * @param fileName - Name of the WAV file to create
+	 * @returns False when the segments hold no sample and no file was written
 	 */
 	async assembleWavFile(
 		target: RecordingTarget,
 		fileName: string,
-	): Promise<void> {
+	): Promise<boolean> {
 		const path = await resolveUniquePath(fileName, this.app, this.settings);
 		const written = await writeAssembledFile(
 			this.app,
@@ -566,11 +568,14 @@ export class RecordingFinalizer {
 				this.app,
 			),
 		);
-		if (written !== null) {
-			target.partPaths.push(written);
+		if (written === null) {
+			return false;
 		}
 
+		target.partPaths.push(written);
 		await this.removeSavedSegments(target.segmentPaths);
+
+		return true;
 	}
 
 	/**
