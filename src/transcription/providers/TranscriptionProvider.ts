@@ -263,6 +263,11 @@ export const LanguageListSupport = {
 	/** Writes each segment in the language it was spoken in. */
 	PerSegment: 'per-segment',
 	/**
+	 * Writes each segment in the language it was spoken in when its model
+	 * covers all of them, and otherwise takes the first alone.
+	 */
+	AllOrFirst: 'all-or-first',
+	/**
 	 * Switches between the languages when its model covers all of them, and
 	 * otherwise settles on one language, looking for the listed ones first.
 	 */
@@ -363,8 +368,8 @@ export interface ProviderCapabilities {
 	languageList: (model: string) => LanguageListSupport;
 	/**
 	 * Whether the engine writes each of the listed languages as spoken, rather
-	 * than settling on one of them. Only {@link LanguageListSupport.WhereCovered}
-	 * leaves that open.
+	 * than settling on one of them. {@link LanguageListSupport.AllOrFirst} and
+	 * {@link LanguageListSupport.WhereCovered} leave that open.
 	 * @param model - The model the run uses
 	 * @param languages - The languages of the recording
 	 */

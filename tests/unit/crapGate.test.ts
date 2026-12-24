@@ -1,3 +1,9 @@
+/**
+ * Tests for the CRAP gate: how a function is scored from its complexity and
+ * coverage, what the gate reports, and what a better run records.
+ * @module tests/unit/crapGate.test
+ */
+
 import type { ESLint } from 'eslint';
 import {
 	CRAP_THRESHOLD,

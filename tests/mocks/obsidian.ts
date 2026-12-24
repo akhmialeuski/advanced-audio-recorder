@@ -812,7 +812,9 @@ export class Vault extends Events {
 	adapter = {
 		exists: jest.fn(
 			async (path: string): Promise<boolean> =>
-				this.text.has(path) || this.binary.has(path),
+				this.folders.has(path) ||
+				this.text.has(path) ||
+				this.binary.has(path),
 		),
 		// Null for a path that holds nothing, as the real one answers.
 		stat: jest.fn(async (path: string): Promise<Api.Stat | null> => {
