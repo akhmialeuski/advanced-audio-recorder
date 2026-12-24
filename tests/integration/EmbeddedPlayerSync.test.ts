@@ -25,6 +25,7 @@ import { createMockApp } from '../helpers/createApp';
 import { fileAt, partialPlugin } from '../helpers/obsidianMock';
 import { partial } from '../helpers/doubles';
 import { at } from '../helpers/assertions';
+import { drainPromises } from '../helpers/async';
 import { mountLiveEditor, rangeOf } from '../helpers/liveEditor';
 import {
 	type ControllableAudio,
@@ -69,14 +70,21 @@ afterEach(() => {
  * Registers the real registrar over a vault holding the recording, mounts the
  * player its embed creator builds for it, and parks playback at the start of
  * a ten-minute file.
+ * @param viewType - The view the recording is embedded in
  * @returns What a case drives and reads
  */
-async function mountedEmbed(): Promise<Sut> {
+async function mountedEmbed(
+	viewType: 'markdown' | 'canvas' = 'markdown',
+): Promise<Sut> {
 	const shared = installSharedAudio();
 	cleanups.push(shared.restore);
 	const store = makeMarkerStore();
-	// Building the view again unloads what was embedded in it
-	const rebuildView = jest.fn(() => {
+	// Building the view again unloads what was embedded in it. A note does it
+	// at once, a board after an await, as `onClose` of Obsidian's does.
+	const rebuildView = jest.fn(async () => {
+		if (viewType === 'canvas') {
+			await drainPromises();
+		}
 		player.unload();
 	});
 	const leaf = partial<WorkspaceLeaf>({ rebuildView });
@@ -104,7 +112,7 @@ async function mountedEmbed(): Promise<Sut> {
 			// The plugin loads with the app, before any note is shown
 			layoutReady: false,
 			getLeavesOfType: (type: string) =>
-				type === 'markdown' ? [leaf] : [],
+				type === viewType ? [leaf] : [],
 			iterateAllLeaves: jest.fn(),
 		},
 	}).app;
@@ -258,24 +266,31 @@ describe('a timecode link clicked in a note', () => {
 });
 
 describe('the plugin turned off while a recording plays', () => {
-	// The note is built again while the registry still knows the playback, or
-	// the player on its way out has no position to save.
-	it('keeps the position the recording was at', async () => {
-		const { audio, positions, registrar, rebuildView } =
-			await mountedEmbed();
-		// A browser reports a pause in a later task, not inside pause(). The
-		// shared double reports it at once, which saves the position in any
-		// order.
-		jest.mocked(audio.pause).mockImplementation(() => {
-			setTimeout(() => audio.dispatchEvent(new Event('pause')), 0);
-		});
+	// The player of a note is unloaded while the registry still knows the
+	// playback, and the one of a board only after it forgot it.
+	it.each([
+		{ where: 'a note', viewType: 'markdown' },
+		{ where: 'a board', viewType: 'canvas' },
+	] as const)(
+		'keeps the position it was at in $where',
+		async ({ viewType }) => {
+			const { audio, positions, registrar, rebuildView } =
+				await mountedEmbed(viewType);
 
-		await audio.play();
-		audio.currentTime = 40;
-		registrar.dispose();
-		await tick();
+			// A browser reports a pause in a later task, not inside pause(). The
+			// shared double reports it at once, which saves the position in any
+			// order.
+			jest.mocked(audio.pause).mockImplementation(() => {
+				setTimeout(() => audio.dispatchEvent(new Event('pause')), 0);
+			});
 
-		expect(rebuildView).toHaveBeenCalledTimes(1);
-		expect(positions.get(RECORDING)).toBe(40);
-	});
+			await audio.play();
+			audio.currentTime = 40;
+			registrar.dispose();
+			await tick();
+
+			expect(rebuildView).toHaveBeenCalledTimes(1);
+			expect(positions.get(RECORDING)).toBe(40);
+		},
+	);
 });
