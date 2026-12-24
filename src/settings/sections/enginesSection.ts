@@ -3,17 +3,20 @@
  * catalogue.
  *
  * An engine's key is a secret control, which Obsidian renders as its own
- * keychain picker. The local engine's paths are file pickers the control set
- * has no type for, so that row comes through the context as a render callback.
+ * keychain picker. The local engine's paths point outside the vault, where
+ * Obsidian's file control cannot look, so they are plain text controls.
  * @module settings/sections/enginesSection
  */
 
 import {
 	LLM_MAX_TOKENS_STEP,
+	LOCAL_WHISPER_MODEL_NAMES,
+	LOCAL_WHISPER_MODELS_DOC_URL,
 	MAX_LLM_MAX_TOKENS,
 	MAX_TRANSCRIBE_CHUNK_MB,
 	MIN_LLM_MAX_TOKENS,
 	MIN_TRANSCRIBE_CHUNK_MB,
+	TRANSCRIPTION_PROVIDER_IDS,
 } from '../../constants';
 import {
 	accountKeyMissing,
@@ -25,6 +28,7 @@ import {
 	ENGINES,
 	type ProviderModels,
 } from '../../providers/providers';
+import { isProviderAvailableOnPlatform } from '../../transcription/providers/capabilities';
 import {
 	enginesStatus,
 	engineStatus,
@@ -33,13 +37,12 @@ import {
 import type { AudioRecorderSettings } from '../settingsSchema';
 import type { SettingsDefinitionContext, TranscriptionBlocks } from './context';
 import {
-	imperativeBlockRow,
 	listClass,
 	nameFilter,
 	sectionItems,
 	transcriptionPageActive,
 } from './rowHelpers';
-import type { SettingGroupItem } from 'obsidian';
+import type { SettingDefinition, SettingGroupItem } from 'obsidian';
 
 /** What an engine can be asked to do, for its entry's description. */
 function engineJobsDesc(engine: EngineDescriptor): string {
@@ -97,26 +100,84 @@ function configuredAccountCount(settings: AudioRecorderSettings): number {
 }
 
 /**
+ * A row's description followed by a link. A description is where Obsidian puts
+ * such a link, which is why this is a fragment rather than a string.
+ * @param text - What the row says
+ * @param link - The label of the link and where it goes
+ * @returns The description, link included
+ */
+function descWithLink(
+	text: string,
+	link: { label: string; url: string },
+): DocumentFragment {
+	return createFragment((fragment) => {
+		fragment.appendChild(createSpan({ text: `${text} ` }));
+		fragment.appendChild(
+			createEl('a', {
+				text: link.label,
+				attr: { href: link.url, target: '_blank', rel: 'noopener' },
+			}),
+		);
+	});
+}
+
+/**
  * What a model catalogue says about itself: how to pick an id, followed by the
- * provider's own list of the ids it serves. A description is where Obsidian
- * puts such a link, which is why this is a fragment rather than a string.
+ * provider's own list of the ids it serves.
  * @param models - The catalogue's own copy and catalogue link
  * @returns The description, link included
  */
 function catalogueDesc(models: ProviderModels): DocumentFragment {
-	return createFragment((fragment) => {
-		fragment.appendChild(createSpan({ text: `${models.pickerDesc} ` }));
-		fragment.appendChild(
-			createEl('a', {
-				text: models.docLabel,
-				attr: {
-					href: models.docUrl,
-					target: '_blank',
-					rel: 'noopener',
-				},
-			}),
-		);
+	return descWithLink(models.pickerDesc, {
+		label: models.docLabel,
+		url: models.docUrl,
 	});
+}
+
+/**
+ * The rows of the local whisper.cpp engine, which is a program on this
+ * computer and has no account: where the program and its model are, and what
+ * else to pass it.
+ *
+ * A selection synced to a platform that cannot run it (mobile) keeps the rows
+ * visible but blocked, so the user sees why transcription will not run instead
+ * of editable settings that quietly do nothing.
+ * @returns The rows, in the order the engine's page shows them
+ */
+function localWhisperRows(): SettingDefinition[] {
+	const disabled = !isProviderAvailableOnPlatform(
+		TRANSCRIPTION_PROVIDER_IDS.LOCAL_WHISPER,
+	);
+	const unavailableHint = disabled
+		? ' Local whisper.cpp is not available on this device; pick a cloud engine to transcribe here.'
+		: '';
+
+	return [
+		{
+			name: 'whisper.cpp binary path',
+			aliases: ['executable', 'offline', 'local'],
+			desc: `Absolute path to the whisper.cpp executable.${unavailableHint}`,
+			control: { type: 'text', key: 'localWhisperBinaryPath', disabled },
+		},
+		{
+			name: 'Model path',
+			aliases: ['whisper.cpp', 'ggml', 'offline', 'local'],
+			desc: descWithLink(
+				`Absolute path to a GGML model file (.bin). Download one of: ${LOCAL_WHISPER_MODEL_NAMES.join(', ')} (names ending in .en are English-only).`,
+				{
+					label: 'Download whisper.cpp models',
+					url: LOCAL_WHISPER_MODELS_DOC_URL,
+				},
+			),
+			control: { type: 'text', key: 'localWhisperModelPath', disabled },
+		},
+		{
+			name: 'Extra arguments',
+			aliases: ['whisper.cpp', 'command line', 'flags', 'local'],
+			desc: 'Optional extra CLI arguments, space-separated.',
+			control: { type: 'text', key: 'localWhisperExtraArgs', disabled },
+		},
+	];
 }
 
 /**
@@ -233,7 +294,7 @@ function modelCataloguePage(
  * endpoint and its key, which is why the key is entered once.
  * @param settings - Live settings, read for the entry's value
  * @param engine - The engine being declared
- * @param blocks - The local paths and the list edits, which the tab owns
+ * @param blocks - The edits of a model list, which the tab owns
  */
 function enginePage(
 	settings: AudioRecorderSettings,
@@ -314,13 +375,7 @@ function enginePage(
 		});
 	}
 	if (!connection) {
-		rows.push(
-			imperativeBlockRow({
-				name: 'Binary and model paths',
-				aliases: ['whisper.cpp', 'offline', 'local'],
-				render: blocks.renderLocalWhisperFields,
-			}),
-		);
+		rows.push(...localWhisperRows());
 	}
 	return {
 		type: 'page',
