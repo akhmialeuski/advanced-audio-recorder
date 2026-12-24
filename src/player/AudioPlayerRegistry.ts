@@ -261,6 +261,7 @@ export class AudioPlayerRegistry {
 		if (!entry) {
 			return;
 		}
+
 		// Clamp at zero so a double release (a defensive caller running its
 		// cleanup twice) cannot push the count negative and make the next
 		// acquire/release pairing skip the actual teardown.
@@ -268,6 +269,7 @@ export class AudioPlayerRegistry {
 		if (entry.refs > 0) {
 			return;
 		}
+
 		entry.resumeOnReacquire = !entry.audio.paused;
 		entry.audio.pause();
 		entry.releaseTimer = window.setTimeout(() => {

@@ -107,7 +107,7 @@ describe('drawing the recordings of a base', () => {
 	});
 
 	it.each([
-		{ name: 'the date while none is picked', order: [], picked: ['Date'] },
+		{ name: 'none of Bases while all are hidden', order: [], picked: [] },
 		{
 			name: 'the ones picked in Bases',
 			order: ['file.folder', 'file.name'] as const,
@@ -319,12 +319,15 @@ describe('following changes', () => {
 	it('keeps the focus and what was read over a redraw', async () => {
 		const sut = await createSut();
 		control(sut.el, 'Actions for a.webm').focus();
+		const focus = jest.spyOn(HTMLElement.prototype, 'focus');
 
 		const update = sut.update({ groups: [{ paths: [B, A] }] });
 
 		expect(document.activeElement).toBe(
 			control(sut.el, 'Actions for a.webm'),
 		);
+		// The list stays where the user scrolled it.
+		expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
 		expect(cell(sut, A, 'length')).toBe('1:15');
 		await update;
 	});

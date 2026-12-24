@@ -169,7 +169,7 @@ The settings are stored on this device. Because the local engine needs nothing e
 
 ## Extra arguments (optional)
 
-The **Extra arguments** field is appended verbatim to the `whisper.cpp` command line, after the model, input, and output flags the plugin already sets. The plugin always passes `-m <model>`, `-f <audio>`, `-oj` (JSON output), and `-of <output>`, it adds `-l <language>` when a language is set, and it adds `--prompt <terms>` when a [dictionary profile](../transcription-dictionary.md#biasing-recognition-toward-your-own-terms) applies to the run - so do **not** repeat those. The plugin places its own `--prompt` before your extra arguments, so a `--prompt` you supply yourself still wins. Use Extra arguments only for flags the plugin does not manage, for example:
+The **Extra arguments** field is appended verbatim to the `whisper.cpp` command line, after the model, input, and output flags the plugin already sets. The plugin always passes `-m <model>`, `-f <audio>`, `-oj` (JSON output), `-of <output>`, and `-l <language>` (`-l auto` when none is set), and it adds `--prompt <terms>` when a [dictionary profile](../transcription-dictionary.md#biasing-recognition-toward-your-own-terms) applies to the run - so do **not** repeat those. The plugin places its own `--prompt` before your extra arguments, so a `--prompt` you supply yourself still wins. Use Extra arguments only for flags the plugin does not manage, for example:
 
 | Example flag | Effect                                                          |
 | ------------ | --------------------------------------------------------------- |

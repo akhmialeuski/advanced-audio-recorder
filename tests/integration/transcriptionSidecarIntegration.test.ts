@@ -681,9 +681,12 @@ describe('transcribeFile output registration', () => {
 		expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
 	});
 
-	it('registers nothing when no output was written', async () => {
+	it('registers the file written in place of a note that refused the transcript', async () => {
 		const sidecar = makeSidecar(emptyTranscriptSection());
 		insertMock.mockResolvedValue(false);
+		writeFileMock.mockResolvedValue(
+			createFile('audio/rec.transcript.json'),
+		);
 		const settings = diarizedSettings({ transcriptDestination: 'note' });
 
 		await transcribeFile(
@@ -694,9 +697,12 @@ describe('transcribeFile output registration', () => {
 			{ createProvider: () => makeProvider(twoSpeakerSegments) },
 		);
 
+		expect(sidecar.recordFileOutput).toHaveBeenCalledWith(
+			'audio/rec.webm',
+			expect.objectContaining({ path: 'audio/rec.transcript.json' }),
+		);
 		expect(sidecar.recordNoteOutput).not.toHaveBeenCalled();
-		expect(sidecar.recordFileOutput).not.toHaveBeenCalled();
-		expect(sidecar.recordProvenance).not.toHaveBeenCalled();
+		expect(sidecar.recordProvenance).toHaveBeenCalledTimes(1);
 	});
 
 	it('does not fail the run when output registration throws', async () => {

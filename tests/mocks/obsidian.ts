@@ -1756,11 +1756,15 @@ export class BasesQueryResult {
 	}
 }
 
-/** Mock BasesViewConfig: a view's name and the properties picked for it. */
+/**
+ * Mock BasesViewConfig: a view's name and the properties picked for it. As in
+ * Obsidian, a view whose properties nobody picked answers with the name, and
+ * an empty list means that the user hid them all.
+ */
 export class BasesViewConfig {
 	constructor(
 		public name = '',
-		private readonly order: BasesPropertyId[] = [],
+		private readonly order: BasesPropertyId[] = ['file.name'],
 		private readonly displayNames: Partial<
 			Record<BasesPropertyId, string>
 		> = {},
