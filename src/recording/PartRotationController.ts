@@ -323,6 +323,7 @@ export class PartRotationController {
 			);
 			return;
 		}
+
 		target.pcmBuffers = carry;
 		target.pcmBufferedBytes = totalByteLength(carry);
 		target.partPcmBytes = target.pcmBufferedBytes;

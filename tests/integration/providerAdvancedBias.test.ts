@@ -277,7 +277,11 @@ describe('LocalWhisperProvider advanced bias', () => {
 		expect(args).not.toContain('Kubernetes, gRPC');
 	});
 
-	it('names the language the run declared with -l', async () => {
+	it.each([
+		{ name: 'the language the run declared', language: 'de', sent: 'de' },
+		// Without -l whisper.cpp takes every recording for English.
+		{ name: 'auto for a run that names none', sent: 'auto' },
+	])('passes $name with -l', async ({ language, sent }) => {
 		const provider = new LocalWhisperProvider({
 			binaryPath: '/bin/whisper',
 			modelPath: '/models/ggml.bin',
@@ -288,11 +292,11 @@ describe('LocalWhisperProvider advanced bias', () => {
 		await provider.transcribe(payload(), {
 			diarize: false,
 			wordTimestamps: false,
-			language: 'de',
+			language,
 		});
 
 		const args = node.lastArgs();
-		expect(args[args.indexOf('-l') + 1]).toBe('de');
+		expect(args[args.indexOf('-l') + 1]).toBe(sent);
 	});
 
 	// extraArgs come last so a user who typed their own --prompt or -l wins;
