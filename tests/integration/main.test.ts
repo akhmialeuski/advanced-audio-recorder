@@ -1272,6 +1272,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				const number = inputOf('Part duration');
 				number.focus();
 				const drawn = number.value;
+
 				number.value = typed ?? drawn;
 				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 				number.blur();
