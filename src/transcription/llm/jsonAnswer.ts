@@ -19,10 +19,9 @@ const BRACKETS = {
 export type JsonAnswerKind = keyof typeof BRACKETS;
 
 /**
- * The code fences of an answer, whatever their label. The
- * opening marks of one end their line and so do its closing ones: a JSON
- * string holds no raw line break, so a fence quoted inside a value never looks
- * like that.
+ * The code fences of an answer, whatever their label. The opening marks of one
+ * end their line and so do its closing ones: a JSON string holds no raw line
+ * break, so a fence quoted inside a value never looks like that.
  */
 const FENCES = /```[\w+-]*[ \t]*\r?\n[\s\S]*?```[ \t]*$/gm;
 
