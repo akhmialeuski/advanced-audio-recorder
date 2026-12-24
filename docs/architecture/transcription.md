@@ -13,6 +13,8 @@
 - starts the chapters the settings ask for after every finished run, under the run's cancellation.
 - ends every run in one `TranscriptionRunOutcome`. A finished outcome carries the chapters in progress: the dialog and command line let them finish in the background, the queue waits for them so its paid calls stay one at a time. `runOutcomeNotice` gives the dialog and command line the same sentence.
 
+The Transcribe dialog draws a run and decides nothing about it. `TranscriptionJob` holds the run in flight (progress, elapsed time, cost so far, cancel) and stays the same while the dialog is minimized, `RunDraft` holds the options over the picked preset, `RecordingProbe` measures the recording at most once for the estimate and hands the run the bytes it read, and `runCostView` words the estimate and the session total. Each is tested without a window.
+
 ## Top-up of failed parts
 
 `FailedPartRetry` runs beside `RecordingTranscriber`, because it sends only the missing stretches and splices them into the transcript already written. It completes the run's JSON transcript and rewrites every transcript file from it, and `TranscriptNoteTopUp` fills in the notes that run inserted into.

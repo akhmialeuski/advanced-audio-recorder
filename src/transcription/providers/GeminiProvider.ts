@@ -326,6 +326,7 @@ export class GeminiProvider implements TranscriptionProvider {
 		if (payload.clip) {
 			return this.transcribeClip(payload, payload.clip, options);
 		}
+
 		// Already in a container Gemini reads (see the capability's
 		// originalContainers), and only read here: the same payload is sent
 		// again when the service waits out a refusal.
@@ -339,58 +340,26 @@ export class GeminiProvider implements TranscriptionProvider {
 				},
 			});
 		}
-		const file = await uploadFile(
-			this.config.baseUrl,
-			this.config.apiKey,
-			payload.data,
-			payload.contentType,
-			payload.filename,
-			this.config.requestTimeoutMs,
-			options.signal,
-		);
+
+		const file = await this.upload(payload, options.signal);
 		try {
-			await waitUntilActive(
-				this.config.baseUrl,
-				this.config.apiKey,
-				file.name,
-				fileProcessingWaitMs(payload.data.byteLength),
-				options.signal,
-			);
 			return await this.generate(payload, options, {
 				fileData: { mimeType: payload.contentType, fileUri: file.uri },
 			});
 		} finally {
-			// Best-effort cleanup; a left-over file expires on Google's side.
-			try {
-				await deleteFile(
-					this.config.baseUrl,
-					this.config.apiKey,
-					file.name,
-				);
-			} catch {
-				// Ignore cleanup failures.
-			}
+			await this.discard(file);
 		}
 	}
 
-	/**
-	 * Deletes the recordings this run uploaded for its parts. Best effort: a
-	 * file that could not be deleted expires on Google's side.
-	 */
+	/** Deletes the recordings this run uploaded for its parts. */
 	async dispose(): Promise<void> {
 		const uploads = [...this.uploads.values()];
 		this.uploads.clear();
 		await Promise.all(
 			uploads.map(async (upload) => {
-				try {
-					const file = await upload;
-					await deleteFile(
-						this.config.baseUrl,
-						this.config.apiKey,
-						file.name,
-					);
-				} catch {
-					// Nothing was uploaded, or the delete failed.
+				const file = await upload.catch(() => null);
+				if (file) {
+					await this.discard(file);
 				}
 			}),
 		);
@@ -444,7 +413,8 @@ export class GeminiProvider implements TranscriptionProvider {
 	}
 
 	/**
-	 * Uploads a recording and waits until Gemini can read it.
+	 * Uploads a recording and waits until Gemini can read it. An upload that
+	 * never became readable is deleted before the failure is reported.
 	 * @param payload - The recording
 	 * @param signal - The run's cancel
 	 * @returns The uploaded file
@@ -462,6 +432,7 @@ export class GeminiProvider implements TranscriptionProvider {
 			this.config.requestTimeoutMs,
 			signal,
 		);
+
 		try {
 			await waitUntilActive(
 				this.config.baseUrl,
@@ -471,18 +442,28 @@ export class GeminiProvider implements TranscriptionProvider {
 				signal,
 			);
 		} catch (error) {
-			try {
-				await deleteFile(
-					this.config.baseUrl,
-					this.config.apiKey,
-					file.name,
-				);
-			} catch {
-				// Ignore cleanup failures.
-			}
+			await this.discard(file);
 			throw error;
 		}
+
 		return file;
+	}
+
+	/**
+	 * Deletes an upload the run is done with. Best effort: a file that could
+	 * not be deleted expires on Google's side.
+	 * @param file - The uploaded file
+	 */
+	private async discard(file: GeminiFile): Promise<void> {
+		try {
+			await deleteFile(
+				this.config.baseUrl,
+				this.config.apiKey,
+				file.name,
+			);
+		} catch {
+			// Nothing the run or the user could do about it.
+		}
 	}
 
 	/**

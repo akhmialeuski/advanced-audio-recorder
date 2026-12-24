@@ -17,7 +17,7 @@ import { allEls, clickControl, control, el } from '../helpers/dom';
 import { MARKER, PLAYBACK, PLAYER } from '../helpers/selectors';
 import { playbackActionFamily } from 'src/actions/playback/playbackActions';
 import { positionActionFamily } from 'src/actions/position/positionActions';
-import { renderPlaybackStatusBar } from 'src/ui/StatusBar';
+import { RecordingStatus } from 'src/types';
 import { registerActionCommands } from 'src/actions/core/registerActionCommands';
 import { AudioPlayer } from 'src/player/AudioPlayer';
 import {
@@ -55,6 +55,7 @@ import { ContextMenu } from 'src/actions/ContextMenu';
 import { registeredMenus } from '../helpers/menuFamilies';
 import { makePopoutWindow } from '../helpers/popoutHarness';
 import { partial } from '../helpers/doubles';
+import { createRecordingSurfaces } from '../helpers/recordingSurfaces';
 import { createMockApp } from '../helpers/createApp';
 import type { ActionServices } from 'src/actions/core/actionServices';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
@@ -244,19 +245,19 @@ async function playingEmbed(
 }
 
 /**
- * Renders every playback the registry publishes into a status bar, as the
- * plugin does, from the moment of the call on.
+ * Shows the playback of the registry in the status bar, through the surfaces
+ * that decide there what the plugin shows, from the moment of the call on.
  * @param registry - The registry publishing the active playback
- * @returns The status bar element
+ * @returns The status bar element, and the surfaces that draw it
  */
-function mountStatusBar(registry: AudioPlayerRegistry): HTMLElement {
-	const statusBarItem = makePlayerContainer();
+function mountStatusBar(
+	registry: AudioPlayerRegistry,
+): Pick<ReturnType<typeof createRecordingSurfaces>, 'bar' | 'surfaces'> {
+	const { surfaces, bar } = createRecordingSurfaces();
 	registry.subscribePlayback((state) => {
-		if (state) {
-			renderPlaybackStatusBar(statusBarItem, state);
-		}
+		surfaces.showPlayback(state);
 	});
-	return statusBarItem;
+	return { surfaces, bar };
 }
 
 /** Starts the shared playback and parks it at a known position. */
@@ -345,6 +346,41 @@ describe('timecode seek stays in sync with the embedded player', () => {
 	});
 });
 
+describe('the playback the status bar shows', () => {
+	it('leaves the bar when the playback is stopped, and the embed with it', async () => {
+		const shared = sharedAudio();
+		const registry = new AudioPlayerRegistry();
+		const { bar } = mountStatusBar(registry);
+		const container = mountPlayer(registry);
+		await tick();
+
+		startPlaybackAt(registry, shared.audio, 30);
+
+		expect(timeText(container)).toContain('0:30');
+
+		clickControl(bar, 'Stop playback');
+
+		expect(bar).not.toHaveControl('Stop playback');
+		expect(timeText(container)).toContain('0:00');
+	});
+
+	it('waits for the end of a recording and shows where playback is then', async () => {
+		const shared = sharedAudio();
+		const registry = new AudioPlayerRegistry();
+		const { bar, surfaces } = mountStatusBar(registry);
+		mountPlayer(registry);
+		await tick();
+		surfaces.showRecording(RecordingStatus.Recording);
+
+		startPlaybackAt(registry, shared.audio, 30);
+		expect(bar).not.toHaveControl('Stop playback');
+		surfaces.showRecording(RecordingStatus.Idle);
+
+		expect(bar).toHaveControl('Stop playback');
+		expect(bar.textContent).toContain('0:30');
+	});
+});
+
 describe('the volume set in the embed', () => {
 	// The status bar draws its volume track filled up to the thumb, from the
 	// snapshot the registry publishes. A volume moved in the embed reaches the
@@ -353,16 +389,17 @@ describe('the volume set in the embed', () => {
 	it('fills the status-bar volume track up to the level set in the embed', async () => {
 		const shared = sharedAudio();
 		const registry = new AudioPlayerRegistry();
-		const statusBarItem = mountStatusBar(registry);
+		const { bar } = mountStatusBar(registry);
 		const container = mountPlayer(registry);
 		await tick();
+
 		startPlaybackAt(registry, shared.audio, 30);
 		const embedVolume = el<HTMLInputElement>(container, PLAYER.volume);
 
 		embedVolume.value = '0.3';
 		embedVolume.dispatchEvent(new Event('input', { bubbles: true }));
 
-		const barVolume = el<HTMLInputElement>(statusBarItem, PLAYBACK.volume);
+		const barVolume = el<HTMLInputElement>(bar, PLAYBACK.volume);
 		expect(barVolume.value).toBe('0.3');
 		expect(barVolume.style.getPropertyValue('--slider-fill-ratio')).toBe(
 			'0.3',
@@ -380,23 +417,21 @@ describe('the volume set in the embed', () => {
 		const container = mountPlayer(registry);
 		await tick();
 		const embedVolume = el<HTMLInputElement>(container, PLAYER.volume);
+
 		embedVolume.value = '0.4';
 		embedVolume.dispatchEvent(new Event('input', { bubbles: true }));
 		clickControl(container, 'Mute / unmute');
+
 		expect(shared.audio.muted).toBe(true);
-		const statusBarItem = mountStatusBar(registry);
+		const { bar } = mountStatusBar(registry);
 
 		startPlaybackAt(registry, shared.audio, 30);
 
 		expect(shared.audio.muted).toBe(true);
-		expect(el<HTMLInputElement>(statusBarItem, PLAYBACK.volume).value).toBe(
-			'0.4',
+		expect(el<HTMLInputElement>(bar, PLAYBACK.volume).value).toBe('0.4');
+		expect(control(bar, 'Mute / unmute').getAttribute('aria-pressed')).toBe(
+			'true',
 		);
-		expect(
-			control(statusBarItem, 'Mute / unmute').getAttribute(
-				'aria-pressed',
-			),
-		).toBe('true');
 		expect(
 			control(container, 'Mute / unmute').getAttribute('aria-pressed'),
 		).toBe('true');

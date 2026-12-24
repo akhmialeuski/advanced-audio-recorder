@@ -29,7 +29,7 @@ import {
 	pickInRow,
 } from '../helpers/settingRows';
 import { setPlatform, useDesktopPlatform } from '../helpers/platform';
-import { tick } from '../helpers/async';
+import { deferred, tick } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { internalsOf, transcriberDouble } from '../helpers/doubles';
 import { asMockApp, asMockVault } from '../helpers/obsidianMock';
@@ -45,16 +45,29 @@ beforeEach(() => {
 	transcriber = transcriberDouble();
 });
 
+/** How a scripted run ends. */
+type RunOutcome = Awaited<ReturnType<typeof transcriber.transcribe>>;
+
 type TranscriptionModalInternals = {
-	setRunning: (running: boolean) => void;
-	updateProgress: (fraction: number, label: string) => void;
 	startRun: (picked: boolean) => Promise<void>;
 	minimize: () => void;
-	restore: () => void;
-	cancellation: { token: { isCancelled: () => boolean } };
 	minimized: boolean;
-	busy: boolean;
+	job: { running: boolean };
 };
+
+/**
+ * Starts a run that stays in flight.
+ * @param modal - The opened dialog
+ * @returns What the dialog asked the transcriber for, whose callbacks drive
+ *   the run from here on
+ */
+function startEndlessRun(
+	modal: TranscriptionModal,
+): Parameters<typeof transcriber.transcribe>[0] {
+	transcriber.transcribe.mockReturnValue(new Promise(() => {}));
+	void internalsOf<TranscriptionModalInternals>(modal).startRun(true);
+	return at(transcriber.transcribe.mock.calls, 0)[0];
+}
 
 function createAudioFile(): TFile {
 	const file = createFile('Audio/meeting.webm');
@@ -96,8 +109,8 @@ describe('TranscriptionModal minimize behavior', () => {
 		const internals = internalsOf<TranscriptionModalInternals>(modal);
 
 		modal.onOpen();
-		internals.setRunning(true);
-		internals.updateProgress(0.42, 'Uploading audio...');
+		const run = startEndlessRun(modal);
+		run.onProgress?.(0.42, 'Uploading audio...');
 		internals.minimize();
 		modal.onClose();
 
@@ -109,7 +122,7 @@ describe('TranscriptionModal minimize behavior', () => {
 			expect.any(Function),
 		);
 		expect(callbacks.clear).not.toHaveBeenCalled();
-		expect(internals.cancellation.token.isCancelled()).toBe(false);
+		expect(run.token?.isCancelled()).toBe(false);
 		expect(internals.minimized).toBe(true);
 		expect(modal.contentEl.textContent).toContain('Source: meeting.webm');
 	});
@@ -123,8 +136,8 @@ describe('TranscriptionModal minimize behavior', () => {
 		const internals = internalsOf<TranscriptionModalInternals>(modal);
 
 		modal.onOpen();
-		internals.setRunning(true);
-		internals.updateProgress(0.25, 'Transcribing chunk...');
+		const run = startEndlessRun(modal);
+		run.onProgress?.(0.25, 'Transcribing chunk...');
 		internals.minimize();
 
 		const lastShowCall =
@@ -145,13 +158,12 @@ describe('TranscriptionModal minimize behavior', () => {
 			clear: jest.fn(),
 		};
 		const modal = createModal(callbacks);
-		const internals = internalsOf<TranscriptionModalInternals>(modal);
 
 		modal.onOpen();
-		internals.setRunning(true);
+		const run = startEndlessRun(modal);
 		modal.onClose();
 
-		expect(internals.cancellation.token.isCancelled()).toBe(true);
+		expect(run.token?.isCancelled()).toBe(true);
 		expect(callbacks.clear).toHaveBeenCalledTimes(1);
 		expect(modal.contentEl.textContent).toBe('');
 	});
@@ -256,7 +268,7 @@ describe('TranscriptionModal platform gating', () => {
 
 		await internals.startRun(true);
 
-		expect(internals.busy).toBe(false);
+		expect(internals.job.running).toBe(false);
 		expect(notice).toHaveBeenCalledWith(
 			expect.stringContaining('not available on this device'),
 		);
@@ -1300,7 +1312,7 @@ describe('TranscriptionModal running the job', () => {
 		await internals.startRun(true);
 
 		expect(noticeMessages()).toContain('Transcription cancelled.');
-		expect(internals.busy).toBe(false);
+		expect(internals.job.running).toBe(false);
 	});
 
 	it('names what went wrong when the run fails', async () => {
@@ -1327,50 +1339,69 @@ describe('TranscriptionModal running the job', () => {
 		expect(transcriber.transcribe).toHaveBeenCalledTimes(1);
 	});
 
-	it('comes back into view when a minimized run fails', async () => {
-		// A notice alone would leave the failure unexplained behind a status
-		// bar the user has stopped watching.
-		transcriber.transcribe.mockResolvedValue({
-			status: 'failed',
-			message: 'no network',
+	// A notice alone would leave a failure unexplained behind a status bar the
+	// user has stopped watching.
+	describe('that ends while the dialog is minimized', () => {
+		/** A run minimized after it began, and what ends it. */
+		function minimizedRun(): {
+			modal: TranscriptionModal;
+			internals: TranscriptionModalInternals;
+			end: (outcome: RunOutcome) => Promise<void>;
+		} {
+			const run = deferred<RunOutcome>();
+			transcriber.transcribe.mockReturnValue(run.promise);
+			const { modal, internals } = openRunnable();
+			const started = internals.startRun(true);
+			internals.minimize();
+
+			return {
+				modal,
+				internals,
+				end: (outcome) => {
+					run.resolve(outcome);
+					return started;
+				},
+			};
+		}
+
+		it('is opened again to show the failure', async () => {
+			const { modal, internals, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
+
+			await end({ status: 'failed', message: 'no network' });
+
+			expect(reopened).toHaveBeenCalledTimes(1);
+			expect(internals.minimized).toBe(false);
+			expect(modal.contentEl.textContent).toContain('Failed: no network');
 		});
-		const { modal, internals } = openRunnable();
-		const open = jest.spyOn(modal, 'open');
-		const run = internals.startRun(true);
-		internals.minimize();
 
-		await run;
+		it('stays out of sight after a run that finished', async () => {
+			const { modal, internals, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
 
-		expect(open).toHaveBeenCalledTimes(1);
-		expect(internals.minimized).toBe(false);
-	});
+			await end({
+				status: 'done',
+				destination: 'file',
+				notePath: 'Notes/meeting.md',
+				missingParts: 0,
+				usd: null,
+				sessionTotalUsd: 0,
+				chapters: null,
+			});
 
-	it('drops what a minimized run drew once it finished', async () => {
-		const { modal, internals } = openRunnable();
-		const open = jest.spyOn(modal, 'open');
-		const run = internals.startRun(true);
-		internals.minimize();
-
-		await run;
-
-		expect(open).not.toHaveBeenCalled();
-		expect(internals.minimized).toBe(false);
-		expect(modal.contentEl.childElementCount).toBe(0);
-	});
-
-	it('stays out of sight when the unload of the plugin ended the run', async () => {
-		transcriber.transcribe.mockResolvedValue({
-			status: 'cancelled',
-			unloaded: true,
+			expect(reopened).not.toHaveBeenCalled();
+			expect(internals.minimized).toBe(false);
+			expect(modal.contentEl.childElementCount).toBe(0);
 		});
-		const { modal, internals } = openRunnable();
-		const open = jest.spyOn(modal, 'open');
-		const run = internals.startRun(true);
-		internals.minimize();
 
-		await run;
+		it('stays out of sight when the unload of the plugin ended the run', async () => {
+			const { modal, end } = minimizedRun();
+			const reopened = jest.spyOn(modal, 'open');
 
-		expect(open).not.toHaveBeenCalled();
+			await end({ status: 'cancelled', unloaded: true });
+
+			expect(reopened).not.toHaveBeenCalled();
+		});
 	});
 
 	// A save that finishes while the next meeting records starts its
@@ -1389,13 +1420,15 @@ describe('TranscriptionModal running the job', () => {
 			},
 		);
 
-		expect(internals.busy).toBe(true);
+		expect(internals.job.running).toBe(true);
 		expect(internals.minimized).toBe(true);
 		expect(show).toHaveBeenCalledWith(
 			{ percent: 0, description: 'Transcribing...' },
 			expect.any(Function),
 		);
-		expect(internals.cancellation.token.isCancelled()).toBe(false);
+		expect(
+			at(transcriber.transcribe.mock.calls, 0)[0].token?.isCancelled(),
+		).toBe(false);
 	});
 
 	// The automatic run of transcribe-on-save starts before anyone saw the
@@ -1520,12 +1553,14 @@ describe('TranscriptionModal buttons', () => {
 	it('cancels the run instead of closing while one is in flight', () => {
 		// Closing on a running job would leave it billing in the background
 		// with nothing left to report to.
-		const { modal, internals } = open();
+		const { modal } = open();
 		button(modal, 'Transcribe').click();
 
 		button(modal, 'Cancel').click();
 
-		expect(internals.cancellation.token.isCancelled()).toBe(true);
+		expect(
+			at(transcriber.transcribe.mock.calls, 0)[0].token?.isCancelled(),
+		).toBe(true);
 	});
 });
 
@@ -1534,10 +1569,7 @@ describe('TranscriptionModal progress', () => {
 	function openWithProgress(fraction: number): TranscriptionModal {
 		const modal = createModal({ show: jest.fn(), clear: jest.fn() });
 		modal.onOpen();
-		internalsOf<TranscriptionModalInternals>(modal).updateProgress(
-			fraction,
-			'Uploading audio...',
-		);
+		startEndlessRun(modal).onProgress?.(fraction, 'Uploading audio...');
 		return modal;
 	}
 

@@ -26,7 +26,11 @@ import {
 } from '../../constants';
 import { isLocalTranscriptionSupported } from '../../platform/capabilities';
 import type { TranscriptionProviderId } from '../../settings/settingsSchema';
-import { engineOfTranscription } from '../../providers/providers';
+import {
+	ENGINE_ORDER,
+	ENGINES,
+	engineOfTranscription,
+} from '../../providers/providers';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import {
 	AdvancedBiasChannel,
@@ -385,7 +389,24 @@ export function diarizationUnavailableNote(
 	) {
 		return 'Off until you declare that your endpoint returns speaker labels: OpenAI\'s own Whisper does not, a self-hosted server may. Turn on "Endpoint returns speaker labels" on this engine\'s page under Settings > Engines.';
 	}
-	return 'Not supported by the selected engine. Use Deepgram for speaker labels.';
+	return `Not supported by the selected engine. Use ${diarizingEngineNames()} for speaker labels.`;
+}
+
+/**
+ * The engines that label speakers whatever the settings say, as a sentence
+ * lists them. Read from the capabilities, so an engine that learns to diarize
+ * is named without anyone remembering this sentence.
+ */
+function diarizingEngineNames(): string {
+	const names = ENGINE_ORDER.map((id) => ENGINES[id])
+		.filter(
+			({ transcriptionId }) =>
+				transcriptionId !== null &&
+				TRANSCRIPTION_PROVIDER_CAPABILITIES[transcriptionId]
+					.diarization === DiarizationSupport.Native,
+		)
+		.map(({ label }) => label);
+	return new Intl.ListFormat('en', { type: 'disjunction' }).format(names);
 }
 
 /**

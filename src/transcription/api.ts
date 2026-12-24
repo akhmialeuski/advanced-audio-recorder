@@ -24,26 +24,16 @@ export {
 	providerSupportsDictionary,
 } from './providers/capabilities';
 export { labelsSpeakers, optionHelp, optionUnsettable } from './runOptionHelp';
-export { effectiveTranscriptDestination } from './transcriptOutput';
-export { TranscriptionCancelledError } from './TranscriptionService';
-export type {
-	CancellationToken,
-	TranscribeRunCost,
-} from './TranscriptionService';
-export {
-	buildCostEstimate,
-	costEstimateNeedsDuration,
-	CostEstimateUnpricedReason,
-	estimateStepCost,
-	formatUsd,
-	selectedEngineModel,
-} from './costs';
-export type { CostEstimate, CostEstimateLine } from './costs';
+export { estimateStepCost, formatUsd, selectedEngineModel } from './costs';
+export { RecordingProbe } from './RecordingProbe';
+export { runCostView, sessionSpendingText } from './runCostView';
+export type { PricedRunView, PricingLink } from './runCostView';
+export { RunDraft } from './RunDraft';
+export { TranscriptionJob } from './TranscriptionJob';
 export { SessionCostTracker } from './SessionCostTracker';
 export { TranscriptDestination } from './TranscriptTypes';
 export type { Transcript, TranscriptFileFormat } from './TranscriptTypes';
 export type { LlmTask } from './llmPostProcess';
-export { writesTemplateNote } from './llmPostProcess';
 export { routedNoteOf } from './runFacts';
 /**
  * The LLM vendor registry, re-exported for the dialogs that let the user pick

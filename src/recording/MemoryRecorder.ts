@@ -144,16 +144,40 @@ export class MemoryRecorder {
 		// Resolve the capture container exactly like a real session (native
 		// format, or the platform's intermediate), so the capture exercises
 		// the same recorder path a recording would use.
-		let recorderFormat: string;
-		let mimeType: string;
+		let container: ReturnType<typeof resolveRecorderFormat>;
 		try {
-			({ recorderFormat, mimeType } = resolveRecorderFormat(
-				settings.recordingFormat,
-			));
+			container = resolveRecorderFormat(settings.recordingFormat);
 		} catch {
 			return CaptureStart.Unsupported;
 		}
 
+		try {
+			return await this.open(settings, options, container, generation);
+		} catch (error) {
+			// Whoever cancelled has moved on, so a device that then refuses to
+			// open is no failure of anything still wanted.
+			if (generation !== this.generation) {
+				return CaptureStart.Cancelled;
+			}
+
+			throw error;
+		}
+	}
+
+	/**
+	 * Opens the microphone and arms the recorder over it.
+	 * @param settings - Plugin settings (device, format, rates)
+	 * @param options - Whether to meter the input level
+	 * @param container - What the recorder is asked to write
+	 * @param generation - The start this belongs to
+	 * @returns How the start ended
+	 */
+	private async open(
+		settings: AudioRecorderSettings,
+		options: CaptureOptions,
+		{ recorderFormat, mimeType }: ReturnType<typeof resolveRecorderFormat>,
+		generation: number,
+	): Promise<CaptureStart> {
 		let stream: MediaStream | null = null;
 		let monoBridge: MonoCaptureBridge | null = null;
 		try {
@@ -297,10 +321,17 @@ export class MemoryRecorder {
 		if (started !== CaptureStart.Started) {
 			return { kind: started };
 		}
+
+		const generation = this.generation;
 		onStarted?.();
 		await delay(durationMs);
-		// A cancel() during the wait already discarded the capture, and stop
-		// then reports it as cancelled: the result has nowhere to go.
+
+		// A cancel() during the wait discarded this capture. One that runs now
+		// belongs to a later start and is not this call's to stop.
+		if (generation !== this.generation) {
+			return { kind: 'cancelled' };
+		}
+
 		return this.stop();
 	}
 

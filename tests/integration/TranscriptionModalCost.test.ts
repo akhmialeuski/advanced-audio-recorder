@@ -33,10 +33,8 @@ import {
 	transcribeFile,
 	type TranscriptOutputSidecar,
 } from 'src/transcription/runTranscription';
-import {
-	RecordingTranscriber,
-	TranscriptionCancelledError,
-} from 'src/transcription/api';
+import { RecordingTranscriber } from 'src/transcription/api';
+import { TranscriptionCancelledError } from 'src/transcription/TranscriptionService';
 import { createFile } from '../helpers/createApp';
 import { tick } from '../helpers/async';
 import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
@@ -46,8 +44,7 @@ type ModalInternals = {
 	updateCostEstimate: () => void;
 	startRun: (picked: boolean) => Promise<void>;
 	costEstimateEl: HTMLElement | null;
-	durationSeconds: number | null;
-	probeFinished: boolean;
+	probe: { durationSeconds: number | null };
 };
 
 const probeMock = readAudioMetadata as jest.Mock;
@@ -224,7 +221,7 @@ describe('TranscriptionModal cost estimate', () => {
 		modal.onOpen();
 		await tick();
 
-		expect(internals.durationSeconds).toBeNull();
+		expect(internals.probe.durationSeconds).toBeNull();
 		expect(internals.costEstimateEl?.textContent).toContain(
 			'estimate unavailable (duration unreadable)',
 		);

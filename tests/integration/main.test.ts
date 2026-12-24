@@ -1873,6 +1873,11 @@ async function pluginWithPlayback(): Promise<{
 	};
 }
 
+/** Where the plugin reports a new state of the capture. */
+interface PluginSurfaces {
+	surfaces: { showRecording(status: RecordingStatus): void };
+}
+
 describe('AudioRecorderPlugin background transcription status bar', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
@@ -1978,10 +1983,8 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 			playbackState,
 		);
 
-		const hooks = plugin as unknown as {
-			handleStatusChange(status: RecordingStatus): void;
-		};
-		hooks.handleStatusChange(RecordingStatus.Recording);
+		const { surfaces } = internalsOf<PluginSurfaces>(plugin);
+		surfaces.showRecording(RecordingStatus.Recording);
 		expect(jest.mocked(updateStatusBar)).toHaveBeenLastCalledWith(
 			expect.anything(),
 			RecordingStatus.Recording,
@@ -1990,7 +1993,7 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 			expect.anything(),
 		);
 
-		hooks.handleStatusChange(RecordingStatus.Idle);
+		surfaces.showRecording(RecordingStatus.Idle);
 		expect(renderPlaybackStatusBar).toHaveBeenLastCalledWith(
 			expect.anything(),
 			playbackState,
@@ -2009,10 +2012,8 @@ describe('AudioRecorderPlugin background transcription status bar', () => {
 		const { renderPlaybackStatusBar, updateStatusBar } =
 			jest.requireMock('src/ui/StatusBar');
 
-		const hooks = plugin as unknown as {
-			handleStatusChange(status: RecordingStatus): void;
-		};
-		hooks.handleStatusChange(RecordingStatus.Recording);
+		const { surfaces } = internalsOf<PluginSurfaces>(plugin);
+		surfaces.showRecording(RecordingStatus.Recording);
 		(updateStatusBar as jest.Mock).mockClear();
 		(renderPlaybackStatusBar as jest.Mock).mockClear();
 
@@ -2272,6 +2273,19 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			expect.objectContaining({ initialChannelMode: 'mono-left' }),
 		);
 		expect(mockConversionModalOpen).toHaveBeenCalled();
+	});
+
+	it('has the dialog read the settings as they are when it converts', () => {
+		const { hooks, file } = primedPlugin();
+		hooks.openMonoConversion(file, 'mono-left');
+		const settings = at(
+			(ConversionModal as jest.Mock).mock.calls,
+			0,
+		)[2] as () => unknown;
+
+		hooks.settings = { ...DEFAULT_SETTINGS };
+
+		expect(settings()).toBe(hooks.settings);
 	});
 
 	it('gives the dialog the encoder the rest of the plugin shares', () => {

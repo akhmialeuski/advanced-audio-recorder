@@ -66,9 +66,11 @@ class MockAudioContext {
 /** Internals the dialog exposes to no one, driven here to start a run. */
 interface ModalInternals {
 	startRun: (picked: boolean) => Promise<void>;
-	probeFinished: boolean;
-	durationSeconds: number | null;
-	probedBytes: ArrayBuffer | null;
+	probe: {
+		finished: boolean;
+		durationSeconds: number | null;
+		bytes: ArrayBuffer | null;
+	};
 }
 
 let audioMock: InstalledMock<AudioElementDouble>;
@@ -81,7 +83,7 @@ let urlMock: InstalledMock<ObjectUrlDouble>;
  * @param internals - The dialog whose probe is being waited on
  */
 async function settle(internals: ModalInternals): Promise<void> {
-	await waitFor(() => internals.probeFinished, {
+	await waitFor(() => internals.probe.finished, {
 		message: 'the duration probe never finished',
 	});
 }
@@ -199,9 +201,9 @@ describe('a probe the vault cannot serve', () => {
 		// The probe is the dialog's own best effort at a cost estimate. A read
 		// it cannot serve degrades the estimate; it must not leave the dialog
 		// waiting on a probe that will never finish.
-		expect(internals.probeFinished).toBe(true);
-		expect(internals.durationSeconds).toBeNull();
-		expect(internals.probedBytes).toBeNull();
+		expect(internals.probe.finished).toBe(true);
+		expect(internals.probe.durationSeconds).toBeNull();
+		expect(internals.probe.bytes).toBeNull();
 	});
 
 	it('still runs, reading the file itself rather than reusing probe bytes', async () => {

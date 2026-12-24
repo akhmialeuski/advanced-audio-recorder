@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.38,
-			"branches": 97,
-			"functions": 99.49,
-			"lines": 99.38
+			"statements": 99.43,
+			"branches": 97.11,
+			"functions": 99.55,
+			"lines": 99.43
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -314,9 +314,9 @@
 				"lines": 100
 			},
 			"src/main.ts": {
-				"statements": 99.8,
-				"branches": 98.2,
-				"functions": 99.37,
+				"statements": 100,
+				"branches": 98.21,
+				"functions": 100,
 				"lines": 100
 			},
 			"src/markers/MarkerSearchIndex.ts": {
@@ -673,6 +673,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/recording/InputDeviceWatch.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/recording/InputLevelMonitor.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -681,7 +687,7 @@
 			},
 			"src/recording/MemoryRecorder.ts": {
 				"statements": 100,
-				"branches": 93.93,
+				"branches": 94.28,
 				"functions": 100,
 				"lines": 100
 			},
@@ -872,10 +878,16 @@
 				"lines": 100
 			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 97.84,
-				"branches": 96.14,
-				"functions": 97.52,
-				"lines": 97.83
+				"statements": 98.99,
+				"branches": 97.81,
+				"functions": 98.29,
+				"lines": 98.99
+			},
+			"src/settings/TestRecording.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/settings/apiKeySecrets.ts": {
 				"statements": 100,
@@ -1357,7 +1369,19 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/RecordingProbe.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/RecordingTranscriber.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/RunDraft.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1376,6 +1400,12 @@
 				"lines": 100
 			},
 			"src/transcription/TranscriptTypes.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/TranscriptionJob.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1647,7 +1677,7 @@
 			},
 			"src/transcription/providers/capabilities.ts": {
 				"statements": 100,
-				"branches": 97.87,
+				"branches": 97.95,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1742,6 +1772,12 @@
 				"lines": 100
 			},
 			"src/transcription/runCost.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runCostView.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1957,6 +1993,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/RecordingSurfaces.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/RecoveryModal.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2017,6 +2059,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/TranscriptLineModal.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/TranscriptMergeModal.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2030,10 +2078,10 @@
 				"lines": 100
 			},
 			"src/ui/TranscriptionModal.ts": {
-				"statements": 98.12,
-				"branches": 92.99,
-				"functions": 98.8,
-				"lines": 98.12
+				"statements": 98.51,
+				"branches": 94.94,
+				"functions": 100,
+				"lines": 98.5
 			},
 			"src/ui/TranscriptionQueueModal.ts": {
 				"statements": 100,
@@ -2072,12 +2120,6 @@
 				"lines": 100
 			},
 			"src/ui/taskProfilePicker.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/ui/transcriptLineDialog.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -2254,9 +2296,9 @@
 		}
 	},
 	"suite": {
-		"suites": 425,
-		"tests": 10281,
-		"passed": 10281,
+		"suites": 432,
+		"tests": 10373,
+		"passed": 10373,
 		"failed": 0,
 		"todo": 0
 	}

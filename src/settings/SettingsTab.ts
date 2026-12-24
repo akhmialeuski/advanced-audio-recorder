@@ -59,15 +59,12 @@ import { ChannelMode, normalizeChannelMode } from '../audio/downmix';
 import { normalizePcmSampleFormat } from '../audio/pcm';
 import { PCM_SAMPLE_FORMAT_LABELS } from './labels';
 import {
-	audioDeviceApi,
 	channelSelectionAvailable,
 	deviceOptionLabel,
-	getAudioInputDeviceSnapshot,
 	recordingEncodingFor,
-	type AudioInputDeviceSnapshot,
 } from '../recording/AudioStreamHandler';
 import { getEncoderDescription } from '../ui/formatDescriptions';
-import { MemoryRecorder } from '../recording/MemoryRecorder';
+import { InputDeviceWatch } from '../recording/InputDeviceWatch';
 import { DOCS_URL, FORMAT_WAV } from '../constants';
 import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
@@ -94,6 +91,7 @@ import {
 	profileKind,
 	type TemplateDialect,
 } from './profileKinds';
+import { TestRecording, type TestRecordingStatus } from './TestRecording';
 import { ProfileTextChoice, ProfileTextSource } from './ProfileTextSource';
 import {
 	presetForm,
@@ -134,8 +132,12 @@ import { TemplateVariablesModal } from '../ui/TemplateVariablesModal';
 /** Debounce delay for saving text settings, in milliseconds. */
 const TEXT_SETTING_SAVE_DEBOUNCE_MS = 500;
 
-/** Duration of the diagnostics test recording, in milliseconds. */
-const TEST_RECORDING_DURATION_MS = 5000;
+/** The class that styles each thing the test recording says. */
+const TEST_STATUS_CLASS: Record<TestRecordingStatus['kind'], string> = {
+	recording: 'aar-test-recording',
+	recorded: 'aar-test-success',
+	failed: 'aar-test-error',
+};
 
 /**
  * Plugin interface for settings tab.
@@ -148,12 +150,6 @@ export interface AudioRecorderPluginInterface extends Plugin {
 	 */
 	saveSettingsInBackground(): Promise<void>;
 }
-
-const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
-	enumerationSucceeded: false,
-	devices: [],
-	channelLimits: new Map(),
-};
 
 /** A field of a profile its page edits as text. */
 type ProfileTextField = 'body' | 'routeTag' | 'routeFolder';
@@ -212,37 +208,15 @@ function checkedTemplate(
  */
 export class AudioRecorderSettingTab extends PluginSettingTab {
 	plugin: AudioRecorderPluginInterface;
-	private readonly testRecorder = new MemoryRecorder();
+	private readonly testRecording = new TestRecording();
 	private testAudioElement: HTMLAudioElement | null = null;
 	/**
-	 * Device-change listener active while the settings tab is open.
-	 * Registered via addEventListener so other consumers of the event
-	 * are not overwritten, and removed in hide() so the handler cannot
-	 * outlive the tab (or the plugin).
+	 * The audio inputs the device rows are built from. Watched while the tab
+	 * is on screen, and drawn again only when the list really changed.
 	 */
-	private deviceChangeHandler: (() => void) | null = null;
-	/**
-	 * Maximum capture channels per device id (null = unknown), read
-	 * from device capabilities without opening the microphone. Channel
-	 * selectors consult this to grey themselves out for devices that
-	 * positively report a single channel.
-	 */
-	private deviceSnapshot: AudioInputDeviceSnapshot = EMPTY_DEVICE_SNAPSHOT;
-	/**
-	 * The device list the tree was last built from, as a comparable string. A
-	 * re-render enumerates again, so only a real change asks for another one.
-	 */
-	private deviceSignature = '';
-	/**
-	 * Latest device refresh generation; older async results are discarded.
-	 *
-	 * This is also what stops a result landing on a tab that has been left:
-	 * `hide()` bumps the generation, so everything in flight at that moment is
-	 * already stale by the time it resolves. A second "is the tab shown" flag
-	 * beside it would be the same guard written twice, and the two could
-	 * disagree.
-	 */
-	private deviceRefreshGeneration = 0;
+	private readonly inputDevices = new InputDeviceWatch(() => {
+		this.update();
+	});
 	/** Latest format-availability probe; older async results are discarded. */
 	private formatAvailabilityGeneration = 0;
 	/**
@@ -398,13 +372,13 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				// a device listener open on a tab nobody opened. A render
 				// callback runs only when rows are actually drawn, which is
 				// exactly the question being asked.
-				this.ensureDeviceWatch();
+				this.inputDevices.start();
 				this.renderDocumentationLink(host);
 			},
 			devices: {
-				enumerated: this.deviceSnapshot.enumerationSucceeded,
+				enumerated: this.inputDevices.snapshot.enumerationSucceeded,
 				inputs: Object.fromEntries(
-					this.deviceSnapshot.devices.map((device) => [
+					this.inputDevices.snapshot.devices.map((device) => [
 						device.deviceId,
 						deviceOptionLabel(device),
 					]),
@@ -413,8 +387,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 					if (!deviceId) {
 						return false;
 					}
+
 					const { enumerationSucceeded, channelLimits } =
-						this.deviceSnapshot;
+						this.inputDevices.snapshot;
 					// An enumeration that failed says nothing about the device,
 					// so the choice stays open rather than silently locked.
 					return (
@@ -1756,28 +1731,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Starts watching the audio inputs while the tab is on screen. The device
-	 * rows are built from the last enumeration, so the tab enumerates once per
-	 * open and again whenever the system reports a change.
-	 */
-	private ensureDeviceWatch(): void {
-		// Absent outside a secure context and in some embedded WebViews. This
-		// runs from the first row the tab renders, so reading through it
-		// unguarded took the whole tab down - every setting, including the ones
-		// that have nothing to do with audio devices. Without a device list
-		// there is nothing to watch; the rows below still report that the
-		// enumeration failed.
-		const devices = audioDeviceApi();
-		if (devices && !this.deviceChangeHandler) {
-			this.deviceChangeHandler = (): void => {
-				void this.refreshDeviceList();
-			};
-			devices.addEventListener('devicechange', this.deviceChangeHandler);
-		}
-		void this.refreshDeviceList();
-	}
-
-	/**
 	 * Fills the recording-format row. The format list is rendered from the
 	 * registry at once and the options this device cannot record are blocked by
 	 * an asynchronous encoder probe, which no control type expresses.
@@ -2041,163 +1994,54 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Re-reads the audio inputs and asks for a re-render when they changed.
-	 *
-	 * The device-bound rows are declarations built from the last snapshot, so
-	 * there is nothing to patch in place: either the list is the one the tree
-	 * was built from, or the tree is stale and the framework rebuilds it.
-	 */
-	private async refreshDeviceList(): Promise<void> {
-		const generation = ++this.deviceRefreshGeneration;
-		const snapshot = await getAudioInputDeviceSnapshot();
-		if (generation !== this.deviceRefreshGeneration) {
-			return;
-		}
-		this.deviceSnapshot = snapshot;
-		// Compared by content, because a render enumerates again and an
-		// unconditional re-render would never settle.
-		const signature = snapshot.devices
-			.map((device) => `${device.deviceId}:${device.label}`)
-			.join('|');
-		if (signature === this.deviceSignature) {
-			return;
-		}
-		this.deviceSignature = signature;
-		this.update();
-	}
-
-	/**
-	 * Runs a short test recording and plays back the result. The
-	 * microphone stream is released in a finally block so an error in
-	 * recorder setup (or the tab being hidden during the wait) can
-	 * never leave the device captured.
-	 * @param container - DOM element to append playback controls to
+	 * Runs the test recording and shows it in its row.
+	 * @param container - The row's element
 	 */
 	private async runTestRecording(container: HTMLElement): Promise<void> {
-		try {
-			this.cleanupTestRecording();
-
-			const result = await this.testRecorder.record(
-				this.plugin.settings,
-				TEST_RECORDING_DURATION_MS,
-				() => {
-					this.showTestStatus(
-						container,
-						'\u25CF Recording... (5 seconds)',
-						false,
-						'aar-test-recording',
-					);
-				},
-			);
-
-			if (result.kind === 'cancelled') {
-				// The tab was hidden during the wait: cleanup already
-				// discarded the recorder and the result has nowhere to go
-				return;
-			}
-			if (result.kind === 'unsupported') {
-				this.showTestStatus(
-					container,
-					`Format "${this.plugin.settings.recordingFormat}" is not supported in this browser.`,
-					true,
-				);
-				return;
-			}
-			if (result.kind === 'empty') {
-				this.showTestStatus(
-					container,
-					'Test recording produced no data. Try a different format or device.',
-					true,
-				);
-				return;
-			}
-
-			const url = URL.createObjectURL(result.blob);
-
-			this.showTestStatus(
-				container,
-				'\u2714 Test recording complete. Listen below:',
-				false,
-				'aar-test-success',
-			);
-
-			this.testAudioElement = container.createEl('audio', {
-				attr: { controls: 'true', src: url },
-			});
-			this.testAudioElement.addClass('aar-test-audio');
-		} catch (error) {
-			const message = errorMessage(error);
-			this.showTestStatus(
-				container,
-				`Test recording failed: ${message}`,
-				true,
-			);
-		}
+		this.cleanupTestRecording();
+		await this.testRecording.run(this.plugin.settings, (status) => {
+			this.showTestStatus(container, status);
+		});
 	}
 
 	/**
-	 * Displays test status message in the container.
+	 * Shows what the test recording says, with the clip to listen to.
+	 * @param container - The row's element
+	 * @param status - What it says
 	 */
 	private showTestStatus(
 		container: HTMLElement,
-		message: string,
-		isError: boolean,
-		extraClass?: string,
+		status: TestRecordingStatus,
 	): void {
-		const existingStatus = container.querySelector('.aar-test-status');
-		if (existingStatus) {
-			existingStatus.remove();
-		}
-		const existingAudio = container.querySelector('.aar-test-audio');
-		if (existingAudio) {
-			// Revoke the element's blob URL before dropping it: repeated
-			// test recordings would otherwise leak one blob per rerun
-			// until the settings tab is closed
-			const src = existingAudio.getAttribute('src');
-			if (src?.startsWith('blob:')) {
-				URL.revokeObjectURL(src);
-			}
-			if (existingAudio === this.testAudioElement) {
-				this.testAudioElement = null;
-			}
-			existingAudio.remove();
-		}
-
-		const statusEl = container.createDiv({ cls: 'aar-test-status' });
-		statusEl.setText(message);
-		if (isError) {
-			statusEl.addClass('aar-test-error');
-		}
-		if (extraClass) {
-			statusEl.addClass(extraClass);
+		container.querySelector('.aar-test-status')?.remove();
+		container.createDiv({
+			cls: ['aar-test-status', TEST_STATUS_CLASS[status.kind]],
+			text: status.message,
+		});
+		if (status.kind === 'recorded') {
+			this.testAudioElement = container.createEl('audio', {
+				cls: 'aar-test-audio',
+				attr: { controls: 'true', src: status.audioUrl },
+			});
 		}
 	}
 
-	/**
-	 * Removes test recording resources.
-	 */
+	/** Ends the test recording and removes the clip it left in its row. */
 	private cleanupTestRecording(): void {
-		this.testRecorder.cancel();
-
-		if (this.testAudioElement) {
-			const src = this.testAudioElement.src;
-			if (src.startsWith('blob:')) {
-				URL.revokeObjectURL(src);
-			}
-			this.testAudioElement.remove();
-			this.testAudioElement = null;
-		}
+		this.testRecording.release();
+		this.testAudioElement?.remove();
+		this.testAudioElement = null;
 	}
 
 	/**
 	 * Cleans up test recording resources when settings tab is hidden,
-	 * flushes a pending debounced text-setting save, and detaches the
-	 * device-change listener the documentation row registered.
+	 * flushes a pending debounced text-setting save, and stops watching the
+	 * audio inputs.
 	 */
 	override hide(): void {
 		// Invalidate every in-flight enumeration and probe before
 		// detaching controls.
-		this.deviceRefreshGeneration++;
+		this.inputDevices.stop();
 		this.formatAvailabilityGeneration++;
 		void this.saveTextNow();
 		this.forgetStaleField();
@@ -2206,16 +2050,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();
 		this.cleanupTestRecording();
-
-		const devices = audioDeviceApi();
-		if (devices && this.deviceChangeHandler) {
-			devices.removeEventListener(
-				'devicechange',
-				this.deviceChangeHandler,
-			);
-		}
-		this.deviceChangeHandler = null;
-
 		// Obsidian's own teardown, which runs the cleanup every render row
 		// returned.
 		super.hide();

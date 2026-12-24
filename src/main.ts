@@ -6,17 +6,12 @@
 import { ButtonComponent, Notice, Plugin, normalizePath } from 'obsidian';
 import type { TFile } from 'obsidian';
 import { RecordingStatus } from './types';
-import type {
-	SaveProgress,
-	RecordingControls,
-	RecordingSaveResult,
-} from './types';
+import type { RecordingSaveResult } from './types';
 import {
 	PLUGIN_LOG_PREFIX,
 	RECORDING_PANEL_PLACED_KEY,
 	RECORDING_PANEL_VIEW_TYPE,
 } from './constants';
-import { isRecordingBannerSupported } from './platform/capabilities';
 import type { AudioRecorderSettings } from './settings/settingsSchema';
 import {
 	addProfile,
@@ -35,7 +30,6 @@ import { isPresetTemplateId } from './settings/presetFile';
 import { keychainDeviceId, resolveApiKeys } from './settings/apiKeySecrets';
 import { RecordingManager } from './recording/RecordingManager';
 import {
-	IDLE_SAVE_STATE,
 	savesInProgress,
 	type RecordingSaveState,
 } from './recording/RecordingSaveQueue';
@@ -54,26 +48,7 @@ import {
 import { RecoveryModal } from './ui/RecoveryModal';
 import { EncodingWorkerClient } from './audio/EncodingWorkerClient';
 import { encodingWorkerScript } from './audio/audioEngine';
-import {
-	updateStatusBar,
-	updateRecordingLiveStats,
-	initializeStatusBar,
-	renderPlaybackStatusBar,
-	renderRecordingSaveStatusBar,
-	renderTranscriptionStatusBar,
-	renderQuickNoteStatusBar,
-} from './ui/StatusBar';
-import { RecordingBanner } from './ui/RecordingBanner';
 import { dictionaryTermsAction } from './ui/DictionaryTermsModal';
-import {
-	ICON_MIC,
-	ICON_QUICK_NOTE,
-	QUICK_NOTE_GLYPHS,
-	RIBBON_HIDDEN_CLASS,
-	recorderRibbonTooltip,
-	updateRecorderRibbonTooltip,
-	updateRibbonIcon,
-} from './ui/RibbonIcon';
 import { ContextMenu, type MenuFamilies } from './actions/ContextMenu';
 import type { ActionServices } from './actions/core/actionServices';
 import type { SessionServices } from './actions/session/sessionActions';
@@ -128,27 +103,13 @@ import {
 } from './transcription/TranscriptionQueue';
 import { QUEUE_ASSUMED_RECORDING_SECONDS } from './constants';
 import { releaseNotesSince } from './release/releaseNotes';
+import { RecordingSurfaces } from './ui/RecordingSurfaces';
 import { ReleaseNotesModal } from './ui/ReleaseNotesModal';
 import {
 	RecordingPanelView,
 	type RecordingPanelHost,
 } from './panel/RecordingPanelView';
 import { probeDurationSeconds } from './utils/AudioFileAnalyzer';
-
-/** Accessible label for the status-bar action that reopens a minimized transcription. */
-const RESTORE_TRANSCRIPTION_LABEL = 'Restore transcription window';
-
-/** Refresh interval, in ms, for the live recording stats and meter. */
-const LIVE_STATS_INTERVAL_MS = 200;
-
-/**
- * Status-bar state owned by a minimized transcription modal. The owning
- * modal id is the map key, so it is not repeated here.
- */
-interface BackgroundTranscriptionProgress {
-	progress: SaveProgress;
-	restore: () => void;
-}
 
 interface SilentChannelSuggestion {
 	file: TFile;
@@ -164,25 +125,10 @@ export default class AudioRecorderPlugin extends Plugin {
 	// to the plugin's own type. Assigned in onload via loadSettings().
 	declare settings: AudioRecorderSettings;
 	private recordingManager!: RecordingManager;
-	private statusBarItem: HTMLElement | null = null;
-	private ribbonIconEl: HTMLElement | null = null;
-	/**
-	 * The quick note button, registered the first time quick notes are on
-	 * and hidden while they are off.
-	 */
-	private quickNoteRibbonEl: HTMLElement | null = null;
+	/** Shows the recorder's state in the status bar, ribbon and banner. */
+	private surfaces!: RecordingSurfaces;
 	private quickNotes!: QuickNoteController;
-	/** What the quick note is doing, as the status bar shows it. */
-	private quickNoteStatus: RecordingStatus = RecordingStatus.Idle;
-	/** The processing stage the quick note reported last. */
-	private quickNoteProgress: SaveProgress | undefined;
-	/**
-	 * Where a quick note says what it is doing on a platform with no status
-	 * bar, which is where the recording banner stands in for it.
-	 */
-	private quickNoteNotice: Notice | null = null;
 	private contextMenu!: ContextMenu;
-	private recordingBanner!: RecordingBanner;
 	private playerRegistrar!: EnhancedPlayerRegistrar;
 	private autoChapterService!: AutoChapterService;
 	/** Shared per-recording sidecar store (markers + transcript data). */
@@ -191,22 +137,6 @@ export default class AudioRecorderPlugin extends Plugin {
 	private recordingTranscriber!: RecordingTranscriber;
 	private journal!: SessionJournal;
 	private encodingWorker: EncodingWorkerClient | null = null;
-	private recordingStatus: RecordingStatus = RecordingStatus.Idle;
-	/** What the background saves of stopped recordings are doing. */
-	private recordingSaves: RecordingSaveState = IDLE_SAVE_STATE;
-	/** Active enhanced-player playback represented in the shared status bar. */
-	private playbackState: PlaybackControlsState | null = null;
-	/**
-	 * Minimized transcriptions reporting progress in the status bar, keyed by
-	 * a per-modal id. Insertion order is preserved, so the most recently
-	 * updated job is the one rendered; clearing it falls back to the previous
-	 * still-minimized job instead of blanking the bar.
-	 */
-	private backgroundTranscriptions = new Map<
-		number,
-		BackgroundTranscriptionProgress
-	>();
-	private nextBackgroundTranscriptionId = 0;
 	/**
 	 * Session-wide per-engine transcription spending. Lives on the plugin
 	 * (transcription services are per-run) so the running totals survive
@@ -385,26 +315,35 @@ export default class AudioRecorderPlugin extends Plugin {
 				});
 			},
 		});
-
-		this.recordingBanner = new RecordingBanner({
-			onStop: () => {
-				void this.recordingManager.stopRecording();
+		this.surfaces = new RecordingSurfaces({
+			plugin: this,
+			pluginName: this.manifest.name,
+			isUnloaded: () => this.unloaded,
+			releaseOnUnload: (release) => {
+				this.releaseOnUnload(release);
 			},
-			onAnchorChange: (anchor) => {
+			getSettings: () => this.settings,
+			recorder: () => this.recordingManager,
+			quickNote: () => this.quickNotes,
+			openMarkerModal: () => {
+				this.openMarkerModal();
+			},
+			onBannerAnchorChange: (anchor) => {
 				this.settings.mobileRecordingBannerPosition = anchor;
 				void this.saveSettingsInBackground();
 			},
-		});
-
-		this.releaseOnUnload(() => {
-			this.recordingBanner.hide();
+			onRecordingStateChange: () => {
+				this.forEachRecordingPanel((panel) => {
+					panel.refreshRecordingState();
+				});
+			},
 		});
 
 		this.recordingManager = new RecordingManager(
 			this.app,
 			this.settings,
 			(status: RecordingStatus) => {
-				this.handleStatusChange(status);
+				this.surfaces.showRecording(status);
 			},
 			this.sidecarStore,
 			this.journal,
@@ -419,7 +358,7 @@ export default class AudioRecorderPlugin extends Plugin {
 					? 'Stop the quick note before starting a recording.'
 					: null,
 			(saves: RecordingSaveState) => {
-				this.handleSavesChange(saves);
+				this.surfaces.showSaves(saves);
 			},
 		);
 
@@ -454,12 +393,8 @@ export default class AudioRecorderPlugin extends Plugin {
 			costs: this.transcriptionCostTracker,
 			recordingActive: () => this.recordingManager.isSessionActive(),
 			onStatusChange: (status, progress) => {
-				this.handleQuickNoteStatus(status, progress);
+				this.surfaces.showQuickNote(status, progress);
 			},
-		});
-
-		this.releaseOnUnload(() => {
-			this.hideQuickNoteNotice();
 		});
 		// A dictation has nowhere to go once the plugin is gone, so its
 		// microphone is closed and its run cancelled rather than finished.
@@ -469,6 +404,7 @@ export default class AudioRecorderPlugin extends Plugin {
 
 		this.settingTab = new AudioRecorderSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
+
 		const registry = new ActionRegistry(this, (targets, describe, run) => {
 			new ActionTargetModal(this.app, targets, describe, run).open();
 		});
@@ -481,23 +417,12 @@ export default class AudioRecorderPlugin extends Plugin {
 		// The desktop command line, where the app has one. Reports whether it
 		// registered, which is what the CLI-less platforms answer.
 		registerCliCommands(this, registry.cliCommands());
-		// Named after the plugin, because Obsidian's own Audio recorder puts a
-		// button with the same job in the same ribbon under the tooltip
-		// "Start/stop recording", and the ribbon's context menu, where a
-		// button is hidden, lists every button by exactly that text. The name
-		// comes from the manifest so it cannot drift from the one Obsidian
-		// shows everywhere else.
-		this.ribbonIconEl = this.addRibbonIcon(
-			ICON_MIC,
-			recorderRibbonTooltip(this.manifest.name, 0),
-			() => {
-				void this.recordingManager.toggleRecording();
-			},
-		);
+
+		this.surfaces.addRecorderButton();
 		// After the recorder's own button, so the two sit side by side with
 		// the recorder first whenever quick notes are on.
 		this.applyQuickNoteSettings();
-		this.setupStatusBar();
+		this.surfaces.addStatusBar();
 
 		this.contextMenu = new ContextMenu(
 			this,
@@ -605,15 +530,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		});
 
 		this.playerRegistrar.subscribePlayback((state) => {
-			this.playbackState = state;
-			// Recording and saving own the status bar and repaint their live
-			// stats on their own cadence. A playback snapshot arrives on every
-			// timeupdate, so rendering it here while recording would rebuild the
-			// recording controls between those updates and flicker the stats.
-			// Store it and let the recording state render it once it goes idle.
-			if (this.recordingStatus === RecordingStatus.Idle) {
-				this.renderStatusBar();
-			}
+			this.surfaces.showPlayback(state);
 		});
 
 		this.playerRegistrar.register();
@@ -961,7 +878,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.recordingManager.updateSettings(this.settings);
 		this.applyQuickNoteSettings();
 		// The banner switch and position apply to a recording in progress
-		this.renderRecordingBanner();
+		this.surfaces.renderBanner();
 		// Apply player-affecting changes (enable toggle, waveform, etc.)
 		// to open embeds immediately, without re-opening the note
 		this.playerRegistrar.refresh();
@@ -993,38 +910,17 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Shows the quick note button while quick notes are available and hides it
-	 * otherwise, at once rather than on the next start. Switching the feature
-	 * off also discards a dictation under way, since its button and its
-	 * command are about to disappear from under it.
-	 *
-	 * The button is registered once, the first time the feature is on, and
-	 * hidden rather than removed afterwards. The plugin API has no way to take
-	 * a ribbon action back short of unloading: detaching the element left its
-	 * registration in the ribbon, and every switch back on added another.
+	 * Offers the quick note while it is available and withdraws it otherwise,
+	 * at once rather than on the next start. Switching the feature off also
+	 * discards a dictation under way, since its button and its command are
+	 * about to disappear from under it.
 	 */
 	private applyQuickNoteSettings(): void {
 		const available = quickNotesAvailable(this.settings);
 		if (!available) {
 			this.quickNotes.cancel();
 		}
-		if (available && !this.quickNoteRibbonEl) {
-			// Named after the plugin for the reason the recorder's button is:
-			// the ribbon's context menu lists every button by this text.
-			this.quickNoteRibbonEl = this.addRibbonIcon(
-				ICON_QUICK_NOTE,
-				`${this.manifest.name}: start/stop quick note`,
-				() => {
-					void this.quickNotes.toggle();
-				},
-			);
-			updateRibbonIcon(
-				this.quickNoteRibbonEl,
-				this.quickNotes.getStatus(),
-				QUICK_NOTE_GLYPHS,
-			);
-		}
-		this.quickNoteRibbonEl?.toggleClass(RIBBON_HIDDEN_CLASS, !available);
+		this.surfaces.offerQuickNote(available);
 	}
 
 	/**
@@ -1603,7 +1499,6 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * @returns Transcription modal options
 	 */
 	private createTranscriptionModalOptions(): TranscriptionModalOptions {
-		const id = ++this.nextBackgroundTranscriptionId;
 		return {
 			// Remember the run's profile choices so they default next time and
 			// apply to what runs from the settings rather than from the dialog:
@@ -1624,153 +1519,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			...this.presetCallbacks(),
 			transcriber: this.recordingTranscriber,
 			costTracker: this.transcriptionCostTracker,
-			backgroundProgress: {
-				show: (progress: SaveProgress, restore: () => void) => {
-					// Re-insert so the most recently updated job sorts last and
-					// becomes the rendered one, even when several are minimized.
-					this.backgroundTranscriptions.delete(id);
-					this.backgroundTranscriptions.set(id, {
-						progress,
-						restore,
-					});
-					this.renderStatusBar();
-				},
-				clear: () => {
-					if (this.backgroundTranscriptions.delete(id)) {
-						this.renderStatusBar();
-					}
-				},
-			},
-		};
-	}
-
-	/**
-	 * Returns the minimized transcription that should currently occupy the
-	 * status bar (the most recently updated one), or undefined when none are
-	 * minimized.
-	 * @returns The active background transcription, if any
-	 */
-	private activeBackgroundTranscription():
-		BackgroundTranscriptionProgress | undefined {
-		let active: BackgroundTranscriptionProgress | undefined;
-		for (const entry of this.backgroundTranscriptions.values()) {
-			active = entry;
-		}
-		return active;
-	}
-
-	/**
-	 * Renders the shared status bar. A live recording takes precedence over
-	 * everything that can run behind it.
-	 */
-	private renderStatusBar(): void {
-		// Releasing the player ends its playback, and a minimized transcription
-		// ends with the plugin. Both report here, for an item that is gone.
-		if (this.unloaded) {
-			return;
-		}
-		if (
-			this.recordingStatus === RecordingStatus.Idle &&
-			this.renderIdleStatusBar()
-		) {
-			return;
-		}
-
-		const controls = this.buildRecordingControls(this.recordingStatus);
-		updateStatusBar(
-			this.statusBarItem,
-			this.recordingStatus,
-			undefined,
-			controls,
-			{
-				showStats: this.settings.showRecordingStats,
-				showMeter: this.settings.showInputLevelMeter,
-			},
-		);
-	}
-
-	/**
-	 * Renders what the status bar shows while nothing is being recorded: a
-	 * quick note, then the background save of a stopped recording, then active
-	 * playback and minimized transcription progress.
-	 * @returns Whether there was anything to show
-	 */
-	private renderIdleStatusBar(): boolean {
-		// A dictation is what the user is doing right now, so it outranks a
-		// save, a playback and a minimized transcription the way a recording
-		// does.
-		if (this.quickNoteStatus !== RecordingStatus.Idle) {
-			renderQuickNoteStatusBar(
-				this.statusBarItem,
-				this.quickNoteStatus,
-				this.quickNoteProgress,
-				() => {
-					void this.quickNotes.toggle();
-				},
-				{
-					showStats: this.settings.showRecordingStats,
-					showMeter: this.settings.showInputLevelMeter,
-				},
-			);
-			return true;
-		}
-
-		if (this.recordingSaves.status !== RecordingStatus.Idle) {
-			renderRecordingSaveStatusBar(
-				this.statusBarItem,
-				this.recordingSaves,
-			);
-			return true;
-		}
-
-		if (this.playbackState) {
-			renderPlaybackStatusBar(this.statusBarItem, this.playbackState);
-			return true;
-		}
-
-		const active = this.activeBackgroundTranscription();
-		if (active) {
-			renderTranscriptionStatusBar(this.statusBarItem, active.progress, {
-				onActivate: active.restore,
-				activationLabel: RESTORE_TRANSCRIPTION_LABEL,
-			});
-			return true;
-		}
-
-		return false;
-	}
-
-	/**
-	 * Builds recording control callbacks for the status bar buttons.
-	 * Returns controls only when recording is active or paused.
-	 * @param status - Current recording status
-	 * @returns RecordingControls or undefined if not in a recording state
-	 */
-	private buildRecordingControls(
-		status: RecordingStatus,
-	): RecordingControls | undefined {
-		if (
-			status !== RecordingStatus.Recording &&
-			status !== RecordingStatus.Paused
-		) {
-			return undefined;
-		}
-
-		return {
-			onPauseResume: () => {
-				this.recordingManager.togglePauseResume();
-			},
-			onStop: () => {
-				void this.recordingManager.stopRecording();
-			},
-			isPaused: status === RecordingStatus.Paused,
-			// Only offered when markers are enabled, since they are surfaced
-			// solely by the enhanced player; absent hides the status-bar button
-			onAddMarker: this.settings.playerEnableMarkers
-				? () => {
-						this.openMarkerModal();
-					}
-				: undefined,
+			backgroundProgress: this.surfaces.backgroundProgress(),
 		};
 	}
 
@@ -1786,112 +1535,6 @@ export default class AudioRecorderPlugin extends Plugin {
 			return;
 		}
 		new RecordingMarkerModal(this.app, handle).open();
-	}
-
-	/**
-	 * Sets up the status bar item and the live-stats refresh interval.
-	 */
-	private setupStatusBar(): void {
-		this.statusBarItem = this.addStatusBarItem();
-		initializeStatusBar(this.statusBarItem);
-		// Refresh the live recording indicators a few times a second so the
-		// timer and meter stay smooth without re-rendering the status bar.
-		this.registerInterval(
-			window.setInterval(() => {
-				this.pumpLiveStats();
-			}, LIVE_STATS_INTERVAL_MS),
-		);
-	}
-
-	/**
-	 * Shows what the quick note is doing: on its ribbon button, in the status
-	 * bar the way a recording shows itself there, and, where there is no
-	 * status bar, in a notice that follows each stage.
-	 * @param status - Recording while it captures, Saving while processed
-	 * @param progress - The processing stage, while it is processed
-	 */
-	private handleQuickNoteStatus(
-		status: RecordingStatus,
-		progress: SaveProgress | undefined,
-	): void {
-		if (this.unloaded) {
-			return;
-		}
-
-		this.quickNoteStatus = status;
-		this.quickNoteProgress = progress;
-		updateRibbonIcon(this.quickNoteRibbonEl, status, QUICK_NOTE_GLYPHS);
-		this.renderStatusBar();
-
-		if (!isRecordingBannerSupported()) {
-			return;
-		}
-		if (status === RecordingStatus.Idle) {
-			this.hideQuickNoteNotice();
-			return;
-		}
-
-		// A processing stage always arrives with its progress, and recording
-		// is the one state that carries none.
-		const message = progress
-			? progress.description
-			: 'Quick note: recording. Run the command again to stop.';
-
-		if (this.quickNoteNotice) {
-			this.quickNoteNotice.setMessage(message);
-		} else {
-			this.quickNoteNotice = new Notice(message, 0);
-		}
-	}
-
-	/** Takes down the notice a quick note reports its stages in. */
-	private hideQuickNoteNotice(): void {
-		this.quickNoteNotice?.hide();
-		this.quickNoteNotice = null;
-	}
-
-	/**
-	 * Renders the background saves: in the status bar while nothing is being
-	 * recorded, and in the tooltips of the recorder's ribbon button and of the
-	 * record button of every recording panel, since their icons show only the
-	 * capture.
-	 * @param saves - What the saves are doing now
-	 */
-	private handleSavesChange(saves: RecordingSaveState): void {
-		if (this.unloaded) {
-			return;
-		}
-		this.recordingSaves = saves;
-		this.renderStatusBar();
-		updateRecorderRibbonTooltip(
-			this.ribbonIconEl,
-			this.manifest.name,
-			savesInProgress(saves),
-		);
-		this.forEachRecordingPanel((panel) => {
-			panel.refreshRecordingState();
-		});
-	}
-
-	/**
-	 * Renders the status bar and the mobile banner for a capture status
-	 * change.
-	 * @param status - New recording status
-	 */
-	private handleStatusChange(status: RecordingStatus): void {
-		if (this.unloaded) {
-			return;
-		}
-		this.recordingStatus = status;
-		// Route through renderStatusBar so a background save and minimized
-		// transcription progress keep their precedence when recording returns
-		// to idle.
-		this.renderStatusBar();
-		updateRibbonIcon(this.ribbonIconEl, status);
-		this.renderRecordingBanner();
-		this.forEachRecordingPanel((panel) => {
-			panel.refreshRecordingState();
-		});
 	}
 
 	/**
@@ -1921,57 +1564,5 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.forEachRecordingPanel((panel) => {
 			void panel.refresh();
 		});
-	}
-
-	/**
-	 * Shows the mobile banner while a recording is active and the user wants
-	 * it, at the anchor the settings name, and hides it otherwise. Driven by
-	 * both the status and the settings, so a change to either applies at once.
-	 */
-	private renderRecordingBanner(): void {
-		const status = this.recordingStatus;
-		const active =
-			status === RecordingStatus.Recording ||
-			status === RecordingStatus.Paused;
-		if (
-			active &&
-			isRecordingBannerSupported() &&
-			this.settings.mobileRecordingBanner
-		) {
-			this.recordingBanner.show(
-				status === RecordingStatus.Paused,
-				this.settings.mobileRecordingBannerPosition,
-			);
-		} else {
-			this.recordingBanner.hide();
-		}
-	}
-
-	/**
-	 * Pushes live elapsed time, recorded size, and input level to the
-	 * status bar and mobile banner while a recording is active.
-	 */
-	private pumpLiveStats(): void {
-		const status = this.recordingManager.getStatus();
-		if (
-			status !== RecordingStatus.Recording &&
-			status !== RecordingStatus.Paused
-		) {
-			const dictation = this.quickNotes.liveStats();
-			if (dictation) {
-				updateRecordingLiveStats(this.statusBarItem, dictation);
-			}
-			return;
-		}
-		const elapsedMs = this.recordingManager.getElapsedMs();
-		updateRecordingLiveStats(this.statusBarItem, {
-			elapsedMs,
-			bytes: this.recordingManager.getRecordedBytes(),
-			level: this.recordingManager.getInputLevel(),
-		});
-		this.recordingBanner.update(
-			elapsedMs,
-			status === RecordingStatus.Paused,
-		);
 	}
 }

@@ -9,7 +9,7 @@ flowchart TD
     START([onload]) --> LS[loadSettings: read data.json,<br/>restore from backup, write backup]
     LS --> EW[Create encoding Web Worker client]
     EW --> JR[Create SessionJournal + RecordingSidecarStore]
-    JR --> MGR[Build RecordingManager, RecordingBanner<br/>+ QuickNoteController]
+    JR --> MGR[Build RecordingSurfaces, RecordingManager<br/>+ QuickNoteController]
     MGR --> TAB[Add settings tab]
     TAB --> CMDS[Register commands]
     CMDS --> RIB[Add ribbon microphone icon,<br/>and the quick note button when on]
@@ -24,7 +24,7 @@ flowchart TD
     C1 --> C2[Stop the transcription queue,<br/>then write it to disk]
     C2 --> C3[QuickNoteController.cancel:<br/>close the microphone, drop the run]
     C3 --> C4[RecordingManager.cleanup]
-    C4 --> C5[Hide recording banner]
+    C4 --> C5[RecordingSurfaces: hide the banner<br/>and the quick note's notice]
     C5 --> C6[Cancel paid runs in flight,<br/>then terminate the encoding worker]
     C6 --> C7([onunload])
 

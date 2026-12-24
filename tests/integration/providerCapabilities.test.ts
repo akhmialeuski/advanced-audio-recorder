@@ -195,7 +195,7 @@ describe('transcription provider capabilities', () => {
 		).toBe(false);
 	});
 
-	it('points an undeclared Whisper API at the declaration, and others at Deepgram', () => {
+	it('points an undeclared Whisper API at the declaration, and others at every engine that labels speakers', () => {
 		expect(
 			diarizationUnavailableNote(TRANSCRIPTION_PROVIDER_IDS.WHISPER_API),
 		).toContain('"Endpoint returns speaker labels"');
@@ -204,7 +204,7 @@ describe('transcription provider capabilities', () => {
 				TRANSCRIPTION_PROVIDER_IDS.LOCAL_WHISPER,
 			),
 		).toBe(
-			'Not supported by the selected engine. Use Deepgram for speaker labels.',
+			'Not supported by the selected engine. Use Deepgram, Google Gemini, Mistral Voxtral, or AssemblyAI for speaker labels.',
 		);
 	});
 

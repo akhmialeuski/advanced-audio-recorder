@@ -72,7 +72,7 @@ Diarization is what separates each voice into a labelled speaker. It is **off by
 1. Still in the **Transcription** section, find **Speaker diarization**.
 2. Turn it **on**.
 
-**Speaker diarization** is enabled only for engines that support it - **Deepgram**, **Google Gemini**, **Mistral Voxtral**, and **AssemblyAI**, and the **Whisper API** once **Endpoint returns speaker labels** is on for a self-hosted server that diarizes. With local whisper.cpp selected, the toggle is greyed out, and in the **Transcribe audio** dialog it reads _"Not supported by the selected engine. Use Deepgram for speaker labels."_ With an undeclared Whisper API it is greyed out too, and names the setting to turn on. Because you selected Deepgram in Step 3, the toggle is active.
+**Speaker diarization** is enabled only for engines that support it - **Deepgram**, **Google Gemini**, **Mistral Voxtral**, and **AssemblyAI**, and the **Whisper API** once **Endpoint returns speaker labels** is on for a self-hosted server that diarizes. With local whisper.cpp selected, the toggle is greyed out, and in the **Transcribe audio** dialog it reads _"Not supported by the selected engine. Use Deepgram, Google Gemini, Mistral Voxtral, or AssemblyAI for speaker labels."_ With an undeclared Whisper API it is greyed out too, and names the setting to turn on. Because you selected Deepgram in Step 3, the toggle is active.
 
 ![Speaker diarization toggle turned on in the Transcription settings](../images/settings-transcription-diarization.png)
 
