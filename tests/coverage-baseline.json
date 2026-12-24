@@ -1081,12 +1081,6 @@
 				"functions": 100,
 				"lines": 100
 			},
-			"src/settings/sections/transcriptionEngineSection.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
 			"src/settings/sections/transcriptionSection.ts": {
 				"statements": 100,
 				"branches": 100,
