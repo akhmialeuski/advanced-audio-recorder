@@ -40,6 +40,8 @@ export interface TranslationResult {
 	transcript: Transcript;
 	/** The language it was translated into; never empty. */
 	language: string;
+	/** The service's refusal that left lines untranslated, if one did. */
+	refusal: HttpError | undefined;
 }
 
 /** What one translation pass needs. */
@@ -172,6 +174,9 @@ export class TranscriptTranslator {
 	/** Why the last call that gave no lines gave none, if one did. */
 	private lastGap: LlmIncompleteAnswerError | HttpError | undefined;
 
+	/** The last refusal of the service that cost a call its lines. */
+	private refusal: HttpError | undefined;
+
 	/**
 	 * @param request - The transcript, the provider, and how to account it
 	 */
@@ -221,6 +226,7 @@ export class TranscriptTranslator {
 		const language = this.targetLanguage();
 		return {
 			language,
+			refusal: this.refusal,
 			transcript: {
 				...this.request.transcript,
 				language,
@@ -345,6 +351,10 @@ export class TranscriptTranslator {
 				error,
 			);
 			this.lastGap = error;
+			if (standing) {
+				this.refusal = error;
+			}
+
 			return { lines: new Map(), mayAskAgain: !standing };
 		}
 	}
