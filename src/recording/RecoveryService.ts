@@ -30,6 +30,7 @@ import {
 	mergePlacement,
 	streamMixToWav,
 } from './mergeOutput';
+import { sessionsOnDisk } from './orphanedSegments';
 import { JOURNAL_VERSION } from './SessionJournal';
 import type {
 	JournalSession,
@@ -50,6 +51,18 @@ export interface RecoveryResult {
 	 * tracks failed. Each track is still recovered as its own file.
 	 */
 	mergeFailed: boolean;
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
+}
+
+/**
+ * Outcome of discarding one session.
+ */
+export interface DiscardResult {
+	/** Paths that could not be removed. */
+	failedPaths: string[];
+	/** What is left to recover or discard, or null when nothing is. */
+	remaining: JournalSession | null;
 }
 
 /** One track recovered from its segments, as the merge takes it. */
@@ -244,16 +257,119 @@ async function survivingPaths(paths: string[], app: App): Promise<string[]> {
 }
 
 /**
- * Collects the sessions that still have recoverable files on disk.
+ * Drops from a track the files that no longer exist.
+ * @param track - Journaled track
+ * @param ownsParts - Whether its part files are the recording
+ * @param app - Obsidian App instance
+ * @returns The track, or null when recovery has nothing left to act on
+ */
+async function pruneTrack(
+	track: JournalTrack,
+	ownsParts: boolean,
+	app: App,
+): Promise<JournalTrack | null> {
+	const segmentPaths = await survivingPaths(track.segmentPaths, app);
+
+	// Part files are pruned on every session, so an entry pointing
+	// at a file the user has since deleted never survives. They
+	// keep a track alive only where recovery acts on them: on the
+	// stream mode they are auto-split output that recovery reports
+	// and never assembles, moves, or removes, so a track holding
+	// nothing else has no answer to give the dialog's buttons.
+	const partPaths = await survivingPaths(track.partPaths, app);
+
+	if (segmentPaths.length === 0 && !(ownsParts && partPaths.length > 0)) {
+		return null;
+	}
+
+	// A MediaRecorder stream is only playable from its first
+	// segment (it carries the container header); losing it makes
+	// the segments discard-only. Once lost it stays lost: the pruned
+	// journal starts at a later segment, which must not pass for the
+	// first one on the launch after a "Decide later".
+	const headerLost =
+		!track.isPcm &&
+		segmentPaths.length > 0 &&
+		(track.headerLost === true ||
+			segmentPaths[0] !== track.segmentPaths[0]);
+
+	return { ...track, segmentPaths, partPaths, headerLost };
+}
+
+/**
+ * Prunes the files of every session, and the sessions left with none.
+ * @param sessions - Sessions as journaled or found
+ * @param app - Obsidian App instance
+ * @returns The sessions recovery can act on
+ */
+async function pruneSessions(
+	sessions: readonly JournalSession[],
+	app: App,
+): Promise<JournalSession[]> {
+	const pruned: JournalSession[] = [];
+
+	for (const session of sessions) {
+		const tracks: JournalTrack[] = [];
+		for (const track of session.tracks) {
+			const kept = await pruneTrack(track, ownsPartFiles(session), app);
+			if (kept) {
+				tracks.push(kept);
+			}
+		}
+
+		if (tracks.length > 0) {
+			pruned.push({ ...session, tracks });
+		}
+	}
+
+	return pruned;
+}
+
+/**
+ * Reads the journaled sessions a recovery may work from.
+ * A corrupt journal is deleted - nothing in it is actionable, and the
+ * segments it named are found by their names. One that could not be read, or
+ * was written by a newer plugin version, is left untouched, and so is every
+ * file it may name.
+ * @param journal - Session journal
+ * @returns The sessions, or null when nothing may be decided from this journal
+ */
+async function readableSessions(
+	journal: SessionJournal,
+): Promise<JournalSession[] | null> {
+	const { data, corrupt, unreadable } = await journal.readJournal();
+
+	if (unreadable) {
+		return null;
+	}
+
+	if (corrupt) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Recording journal is corrupt; removing it`,
+		);
+		await journal.discardJournalFile();
+	}
+
+	if (data && data.version > JOURNAL_VERSION) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} Recording journal was written by a newer plugin version; leaving it untouched`,
+		);
+		return null;
+	}
+
+	return data?.sessions ?? [];
+}
+
+/**
+ * Collects the sessions that still have recoverable files on disk: the
+ * journaled ones, and the ones whose segments no journal entry names.
  * Prunes segments and part files that no longer exist, and drops the
  * tracks (and sessions) left holding nothing recovery can act on,
  * persisting the pruned journal: a crash before the first flush
  * therefore self-clears without prompting, and so does one that left
  * auto-split deliverables and no unfinished stream behind them.
- * A corrupt journal is deleted - nothing in it is
- * actionable. A journal written by a newer plugin version is left
- * untouched so a downgrade never destroys recovery data it cannot
- * interpret.
+ * A session still recording, here or on another device, is neither
+ * offered nor changed.
  * @param journal - Session journal
  * @param app - Obsidian App instance
  * @returns Sessions worth offering recovery for
@@ -262,81 +378,42 @@ export async function collectRecoverableSessions(
 	journal: SessionJournal,
 	app: App,
 ): Promise<JournalSession[]> {
-	const { data, corrupt } = await journal.readJournal();
-	if (corrupt) {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} Recording journal is corrupt; removing it`,
-		);
-		await journal.discardJournalFile();
-		return [];
-	}
-	if (!data || data.sessions.length === 0) {
-		return [];
-	}
-	if (data.version > JOURNAL_VERSION) {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} Recording journal was written by a newer plugin version; leaving it untouched`,
-		);
+	const sessions = await readableSessions(journal);
+	if (!sessions) {
 		return [];
 	}
 
-	const pruned: JournalSession[] = [];
-	for (const session of data.sessions) {
-		const tracks: JournalTrack[] = [];
-		for (const track of session.tracks) {
-			const segmentPaths = await survivingPaths(track.segmentPaths, app);
-			// Part files are pruned on every session, so an entry pointing
-			// at a file the user has since deleted never survives. They
-			// keep a track alive only where recovery acts on them: on the
-			// stream mode they are auto-split output that recovery reports
-			// and never assembles, moves, or removes, so a track holding
-			// nothing else has no answer to give the dialog's buttons.
-			const partPaths = await survivingPaths(track.partPaths, app);
-			const hasRecoverableParts =
-				ownsPartFiles(session) && partPaths.length > 0;
-			if (segmentPaths.length === 0 && !hasRecoverableParts) {
-				continue;
-			}
-			// A MediaRecorder stream is only playable from its first
-			// segment (it carries the container header); losing it makes
-			// the segments discard-only
-			const headerLost =
-				!track.isPcm &&
-				segmentPaths.length > 0 &&
-				segmentPaths[0] !== track.segmentPaths[0];
-			tracks.push({
-				...track,
-				segmentPaths,
-				partPaths,
-				headerLost,
-			});
-		}
-		if (tracks.length > 0) {
-			pruned.push({ ...session, tracks });
-		}
+	const { offered, orphaned, withheld } = sessionsOnDisk(
+		journal,
+		sessions,
+		app,
+	);
+
+	const pruned = await pruneSessions(offered, app);
+	if (sessions.length > 0) {
+		await journal.replaceSessions([...withheld, ...pruned]);
 	}
 
-	await journal.replaceSessions(pruned);
-	return pruned;
+	// Not journaled: the next launch finds them again as long as they exist
+	return [...pruned, ...(await pruneSessions(orphaned, app))];
 }
 
 /**
- * Persists a session update after recovery or discard: the session is
- * replaced (or dropped when it has no tracks left) among the journaled
- * sessions.
+ * Ends an answer to one session: what is left of it goes to the journal, and
+ * back to the caller to be answered again.
  * @param journal - Session journal
- * @param session - Updated session
+ * @param session - The answered session
+ * @param tracks - The tracks that still have files to act on
+ * @returns What is left of the session, or null when it is settled
  */
-async function persistSessionUpdate(
+async function settleAnswer(
 	journal: SessionJournal,
 	session: JournalSession,
-): Promise<void> {
-	const { data } = await journal.readJournal();
-	const others = (data?.sessions ?? []).filter(
-		(entry) => entry.sessionId !== session.sessionId,
-	);
-	const remaining = session.tracks.length > 0 ? [...others, session] : others;
-	await journal.replaceSessions(remaining);
+	tracks: JournalTrack[],
+): Promise<JournalSession | null> {
+	const rest = { ...session, tracks };
+	await journal.settleSession(rest);
+	return tracks.length > 0 ? rest : null;
 }
 
 /**
@@ -354,7 +431,7 @@ async function persistSessionUpdate(
  * @param session - Session to recover (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Recovered file paths and unrecoverable track names
+ * @returns Recovered file paths, unrecoverable track names and what is left
  */
 export async function recoverSession(
 	session: JournalSession,
@@ -365,6 +442,7 @@ export async function recoverSession(
 		recoveredPaths: [],
 		failedTracks: [],
 		mergeFailed: false,
+		remaining: null,
 	};
 	const remainingTracks: JournalTrack[] = [];
 	const adoptsParts = ownsPartFiles(session);
@@ -377,10 +455,13 @@ export async function recoverSession(
 		// An adopted part is settled whatever happens to the segments of
 		// the same track, so a track kept for a retry keeps only those
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
+
 		try {
-			if (track.segmentPaths.length === 0) {
+			const [firstSegmentPath] = track.segmentPaths;
+			if (firstSegmentPath === undefined) {
 				continue;
 			}
+
 			if (!track.isPcm && track.headerLost) {
 				// No container header - the data is not playable
 				result.failedTracks.push(track.fileBaseName);
@@ -414,10 +495,6 @@ export async function recoverSession(
 				extension = session.recorderFormat;
 			}
 
-			const firstSegmentPath = track.segmentPaths[0];
-			if (firstSegmentPath === undefined) {
-				continue;
-			}
 			const directory = directoryOf(firstSegmentPath);
 			const outputPath = await resolveUniquePathInDirectory(
 				directory,
@@ -449,10 +526,7 @@ export async function recoverSession(
 		app,
 	);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
+	result.remaining = await settleAnswer(journal, session, remainingTracks);
 	return result;
 }
 
@@ -466,13 +540,13 @@ export async function recoverSession(
  * @param session - Session to discard (as returned by collect)
  * @param journal - Session journal
  * @param app - Obsidian App instance
- * @returns Paths that could not be removed
+ * @returns Paths that could not be removed, and what is left of the session
  */
 export async function discardSession(
 	session: JournalSession,
 	journal: SessionJournal,
 	app: App,
-): Promise<string[]> {
+): Promise<DiscardResult> {
 	const discardsParts = ownsPartFiles(session);
 	const doomed = session.tracks.flatMap((track) => [
 		...track.segmentPaths,
@@ -499,9 +573,8 @@ export async function discardSession(
 				(discardsParts && track.partPaths.length > 0),
 		);
 
-	await persistSessionUpdate(journal, {
-		...session,
-		tracks: remainingTracks,
-	});
-	return failedPaths;
+	return {
+		failedPaths,
+		remaining: await settleAnswer(journal, session, remainingTracks),
+	};
 }

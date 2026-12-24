@@ -32,7 +32,7 @@ import {
 import { SettingsFile } from './settings/SettingsFile';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
-import { resolveApiKeys } from './settings/apiKeySecrets';
+import { keychainDeviceId, resolveApiKeys } from './settings/apiKeySecrets';
 import { RecordingManager } from './recording/RecordingManager';
 import {
 	IDLE_SAVE_STATE,
@@ -48,6 +48,8 @@ import {
 	collectRecoverableSessions,
 	recoverSession,
 	discardSession,
+	type DiscardResult,
+	type RecoveryResult,
 } from './recording/RecoveryService';
 import { RecoveryModal } from './ui/RecoveryModal';
 import { EncodingWorkerClient } from './audio/EncodingWorkerClient';
@@ -95,6 +97,7 @@ import { RecordingSidecarStore } from './sidecar/RecordingSidecarStore';
 import { AutoChapterService } from './chapters/AutoChapterService';
 import { RecordingMarkerModal } from './ui/MarkerModal';
 import { onLayoutReadyWhileLoaded } from './obsidian/layoutReady';
+import { finishBeforeQuit, RunningWork } from './obsidian/quitTasks';
 import { openPluginSettings } from './obsidian/settingsNavigation';
 import { quickNotesAvailable } from './settings/settingsSchema';
 import { QuickNoteController } from './quicknotes/QuickNoteController';
@@ -221,6 +224,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		() => this.saveSettingsInBackground(),
 	);
 
+	/** Settings saves in progress, which the app waits for when it closes. */
+	private readonly settingsSaves = new RunningWork();
+
 	/** Saves the settings where nobody waits to hear that it failed. */
 	private readonly backgroundSave = new BackgroundSave(() =>
 		this.persistSettings(),
@@ -332,6 +338,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
 			this.app,
+			keychainDeviceId(this.app),
 		);
 
 		// One sidecar store owns every `<recording>.markers.json`: markers and
@@ -388,6 +395,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				void this.saveSettingsInBackground();
 			},
 		});
+
 		this.releaseOnUnload(() => {
 			this.recordingBanner.hide();
 		});
@@ -414,9 +422,16 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.handleSavesChange(saves);
 			},
 		);
+
 		this.releaseOnUnload(() => {
 			this.recordingManager.cleanup();
 		});
+
+		this.registerEvent(
+			this.app.vault.on('rename', (file, oldPath) => {
+				this.recordingManager.followRename(oldPath, file.path);
+			}),
+		);
 
 		this.releaseOnUnload(() => {
 			this.withdrawSilentChannelNotice();
@@ -550,6 +565,25 @@ export default class AudioRecorderPlugin extends Plugin {
 			void coordinator.resumeIfPending();
 		});
 
+		finishBeforeQuit(this, this.app, [
+			{
+				name: 'recording',
+				finish: () => this.recordingManager.secureForQuit(),
+			},
+			{
+				name: 'settings',
+				// Text first: its save is one of those waited for
+				finish: () => {
+					void this.settingTab?.saveTextNow();
+					return this.settingsSaves.settled();
+				},
+			},
+			{
+				name: 'transcription queue',
+				finish: () => queue.pendingFlush(),
+			},
+		]);
+
 		// Media kinds persist across sessions so the first open of a note
 		// never repeats a file's probe (and the embed upgrade behind it)
 		const mediaKindStore = new MediaKindStore(
@@ -637,23 +671,109 @@ export default class AudioRecorderPlugin extends Plugin {
 	/**
 	 * Says that a recovery is mixing tracks, for as long as it runs. The mix
 	 * decodes and encodes the whole session while the recovery dialog shows
-	 * nothing, and before it existed a recovery only moved files. Sessions
-	 * that merge nothing are recovered without a word, as before.
-	 * @param sessions - The sessions about to be recovered
+	 * nothing, and before it existed a recovery only moved files. A session
+	 * that merges nothing is recovered without a word, as before.
+	 * @param session - The session about to be recovered
 	 * @returns The notice to hide once the recovery ends, or null
 	 */
-	private announceRecoveryMix(
-		sessions: readonly JournalSession[],
-	): Notice | null {
-		const mixes = sessions.some(
-			(session) => session.mergedFileBaseName !== undefined,
-		);
-		return mixes
-			? new Notice(
+	private announceRecoveryMix(session: JournalSession): Notice | null {
+		return session.mergedFileBaseName === undefined
+			? null
+			: new Notice(
 					'Recovering audio and mixing the tracks into one file. A long recording can take a few minutes.',
 					0,
-				)
-			: null;
+				);
+	}
+
+	/**
+	 * Recovers one interrupted session and says what came of it.
+	 *
+	 * recoverSession writes the journal back when it is done, and that write
+	 * can fail on a read-only or full vault: the tracks are then reported as
+	 * not recovered, which is what the next launch finds.
+	 * @param session - The session the user chose to recover
+	 * @returns What is left of it to answer again, or null
+	 */
+	private async recoverInterrupted(
+		session: JournalSession,
+	): Promise<JournalSession | null> {
+		const mixing = this.announceRecoveryMix(session);
+
+		const { recoveredPaths, failedTracks, mergeFailed, remaining } =
+			await recoverSession(session, this.journal, this.app).catch(
+				(error: unknown): RecoveryResult => {
+					console.error(
+						`${PLUGIN_LOG_PREFIX} Failed to recover session:`,
+						session.sessionId,
+						error,
+					);
+					return {
+						recoveredPaths: [],
+						failedTracks: session.tracks.map(
+							(track) => track.fileBaseName,
+						),
+						mergeFailed: false,
+						remaining: session,
+					};
+				},
+			);
+
+		mixing?.hide();
+
+		if (recoveredPaths.length > 0) {
+			new Notice(
+				`Recovered ${String(recoveredPaths.length)} audio file(s): ${recoveredPaths.join(', ')}`,
+			);
+		}
+
+		if (failedTracks.length > 0) {
+			new Notice(
+				`Could not recover ${String(failedTracks.length)} track(s); their temporary files were kept for the next attempt.`,
+			);
+		}
+
+		if (mergeFailed) {
+			new Notice(
+				'Could not mix the recovered tracks into one file. Each track was saved as its own file.',
+			);
+		}
+
+		return remaining;
+	}
+
+	/**
+	 * Discards one interrupted session and says whether its files are gone. A
+	 * session that could not be discarded names every file it still has.
+	 * @param session - The session the user chose to discard
+	 * @returns What is left of it to answer again, or null
+	 */
+	private async discardInterrupted(
+		session: JournalSession,
+	): Promise<JournalSession | null> {
+		const { failedPaths, remaining } = await discardSession(
+			session,
+			this.journal,
+			this.app,
+		).catch((error: unknown): DiscardResult => {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Failed to discard session:`,
+				session.sessionId,
+				error,
+			);
+			return {
+				failedPaths: session.tracks.flatMap(
+					(track) => track.segmentPaths,
+				),
+				remaining: session,
+			};
+		});
+
+		new Notice(
+			failedPaths.length > 0
+				? `Some temporary recording files could not be removed: ${failedPaths.join(', ')}`
+				: 'Temporary recording files were discarded.',
+		);
+		return remaining;
 	}
 
 	/**
@@ -676,89 +796,8 @@ export default class AudioRecorderPlugin extends Plugin {
 			}
 
 			new RecoveryModal(this.app, sessions, {
-				onRecover: async () => {
-					const recovered: string[] = [];
-					const failed: string[] = [];
-					let mergeFailed = false;
-					const mixing = this.announceRecoveryMix(sessions);
-					for (const session of sessions) {
-						// Per session, not per run: recoverSession writes the
-						// journal back when it is done, and that write can
-						// fail on a read-only or full vault. One session
-						// failing must not abandon the sessions after it, nor
-						// swallow the report of what was already brought back.
-						try {
-							const result = await recoverSession(
-								session,
-								this.journal,
-								this.app,
-							);
-							recovered.push(...result.recoveredPaths);
-							failed.push(...result.failedTracks);
-							mergeFailed ||= result.mergeFailed;
-						} catch (error) {
-							console.error(
-								`${PLUGIN_LOG_PREFIX} Failed to recover session:`,
-								session.sessionId,
-								error,
-							);
-							failed.push(
-								...session.tracks.map(
-									(track) => track.fileBaseName,
-								),
-							);
-						}
-					}
-					mixing?.hide();
-					if (recovered.length > 0) {
-						new Notice(
-							`Recovered ${String(recovered.length)} audio file(s): ${recovered.join(', ')}`,
-						);
-					}
-					if (failed.length > 0) {
-						new Notice(
-							`Could not recover ${String(failed.length)} track(s); their temporary files were kept for the next attempt.`,
-						);
-					}
-					if (mergeFailed) {
-						new Notice(
-							'Could not mix the recovered tracks into one file. Each track was saved as its own file.',
-						);
-					}
-				},
-				onDiscard: async () => {
-					const failedPaths: string[] = [];
-					for (const session of sessions) {
-						// Same reasoning as the recovery loop above: a
-						// journal write that fails on one session must not
-						// leave the rest of them undiscarded and unreported.
-						try {
-							failedPaths.push(
-								...(await discardSession(
-									session,
-									this.journal,
-									this.app,
-								)),
-							);
-						} catch (error) {
-							console.error(
-								`${PLUGIN_LOG_PREFIX} Failed to discard session:`,
-								session.sessionId,
-								error,
-							);
-							failedPaths.push(
-								...session.tracks.flatMap(
-									(track) => track.segmentPaths,
-								),
-							);
-						}
-					}
-					new Notice(
-						failedPaths.length > 0
-							? `Some temporary recording files could not be removed: ${failedPaths.join(', ')}`
-							: 'Temporary recording files were discarded.',
-					);
-				},
+				onRecover: (session) => this.recoverInterrupted(session),
+				onDiscard: (session) => this.discardInterrupted(session),
 			}).open();
 		} catch (error) {
 			console.error(`${PLUGIN_LOG_PREFIX} Recovery check failed:`, error);
@@ -869,7 +908,12 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * its write.
 	 * @returns False while saving is blocked, which the user has to be told
 	 */
-	private async persistSettings(): Promise<boolean> {
+	private persistSettings(): Promise<boolean> {
+		return this.settingsSaves.track(this.writeSettings());
+	}
+
+	/** Does the work of {@link AudioRecorderPlugin.persistSettings}. */
+	private async writeSettings(): Promise<boolean> {
 		if (this.unloaded) {
 			return true;
 		}

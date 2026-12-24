@@ -36,10 +36,7 @@ import { RecordingManager } from 'src/recording/RecordingManager';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
 import { detectSilentChannel } from 'src/recording/silentChannelDetector';
 import { RecoveryModal } from 'src/ui/RecoveryModal';
-import {
-	collectRecoverableSessions,
-	recoverSession,
-} from 'src/recording/RecoveryService';
+import { collectRecoverableSessions } from 'src/recording/RecoveryService';
 import { updateStatusBar } from 'src/ui/StatusBar';
 import { ConversionModal } from 'src/ui/ConversionModal';
 import type { JournalSession } from 'src/recording/SessionJournal';
@@ -97,6 +94,7 @@ jest.mock('src/recording/RecordingManager', () => ({
 		cleanup: jest.fn(),
 		updateSettings: jest.fn(),
 		getStatus: jest.fn(),
+		followRename: jest.fn(),
 	})),
 }));
 
@@ -165,10 +163,14 @@ jest.mock('src/ui/DeviceSelectionModal', () => ({
 
 jest.mock('src/recording/RecoveryService', () => ({
 	collectRecoverableSessions: jest.fn().mockResolvedValue([]),
-	recoverSession: jest
+	recoverSession: jest.fn().mockResolvedValue({
+		recoveredPaths: [],
+		failedTracks: [],
+		remaining: null,
+	}),
+	discardSession: jest
 		.fn()
-		.mockResolvedValue({ recoveredPaths: [], failedTracks: [] }),
-	discardSession: jest.fn().mockResolvedValue([]),
+		.mockResolvedValue({ failedPaths: [], remaining: null }),
 }));
 
 jest.mock('src/ui/RecoveryModal', () => ({
@@ -1747,6 +1749,26 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 		expect(typeof journalArg.readJournal).toBe('function');
 	});
 
+	it('tells the recorder of a folder that was renamed', async () => {
+		const { plugin } = createPlugin([null]);
+		await onloadWithTimers(plugin);
+
+		plugin.app.vault.trigger(
+			'rename',
+			createFile('Meetings/Final'),
+			'Meetings/Draft',
+		);
+
+		const { followRename } = at(
+			(RecordingManager as jest.Mock).mock.results,
+			0,
+		).value as { followRename: jest.Mock };
+		expect(followRename).toHaveBeenCalledWith(
+			'Meetings/Draft',
+			'Meetings/Final',
+		);
+	});
+
 	it('passes one shared sidecar store to every consumer', async () => {
 		// A second RecordingSidecarStore would mean a second cache and a
 		// second write chain clobbering the same files, so the manager and
@@ -1793,22 +1815,6 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 		const modalInstance = at((RecoveryModal as jest.Mock).mock.results, 0)
 			.value as { open: jest.Mock };
 		expect(modalInstance.open).toHaveBeenCalled();
-	});
-
-	it('recovers every offered session through the callback', async () => {
-		const sessions = [createTestSession(), createTestSession()];
-		jest.mocked(collectRecoverableSessions).mockResolvedValueOnce(sessions);
-		const { plugin } = createPlugin([null]);
-
-		await onloadWithTimers(plugin);
-		await jest.advanceTimersByTimeAsync(0);
-
-		const callbacks = (RecoveryModal as jest.Mock).mock.calls[0][2] as {
-			onRecover: () => Promise<void>;
-		};
-		await callbacks.onRecover();
-
-		expect(jest.mocked(recoverSession)).toHaveBeenCalledTimes(2);
 	});
 
 	it('does not break onload when the recovery check fails', async () => {

@@ -193,25 +193,29 @@ The result is cleaned into a valid path:
 
 - Empty variables vanish and the dashes around them fold (`recording-<timestamp>` outside a note). Double dashes become one. No dash or space at either end.
 - `\ / : * ? " < > |` become dashes. Dots become dashes in the note name only (they would look like an extension).
-- A long note name is trimmed so the whole name stays within 220 bytes (room for part and temp suffixes). Non-Latin letters take more bytes, so Cyrillic titles are cut sooner.
+- A long note name is trimmed so the whole name stays within 194 bytes (room for part and temp suffixes). Non-Latin letters take more bytes, so Cyrillic titles are cut sooner.
 - An empty result falls back to the timestamp. Tracks that would collide are numbered `-2`, `-3`.
 
 Split parts and converted files are named after the recording's file name. Times are local.
 
 ## Crash recovery
 
-While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder) and flushes audio as it goes. After a crash, power loss, disabling the plugin mid-recording, or a phone OS closing the app, the next launch offers recovery for each interrupted session (start time, length on disk, files left):
+While recording, the plugin journals what is on disk in `recording-journal.json` (plugin folder, with a `.bak` copy) and writes audio to temporary `.tmp` files as it goes. After a crash, power loss, disabling the plugin or closing Obsidian mid-recording, or a phone OS closing the app, the next launch lists each interrupted session (start time, length on disk, files left). Every session has its own **Recover audio** and **Discard**, so answering for one leaves the others alone. A session that could not be recovered or removed completely stays in the list to try again:
 
 | Choice            | Effect                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Recover audio** | Reassembles surviving segments into playable files where the recording was being saved. No re-encoding, so a truncated stream still plays    |
 | **Discard**       | Deletes temporary segments, and on mobile the session's part files too (they are the recording). Desktop auto-split parts are never touched. |
-| **Decide later**  | Leaves everything. Asks again next launch                                                                                                    |
+| **Decide later**  | Leaves every session not answered yet. Asks again next launch                                                                                |
 
 - Desktop sessions leave raw segments that are reassembled. Mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …).
 - Output: `<name>-recovered.wav` for WAV (PCM), `<name>-recovered.<ext>` in the raw recorder container otherwise, in the folder the recording was going to (not the current save folder).
 - A multi-track **Single file** session also gets its merged `multitrack` file, mixed with the session's format, levels and positions. The recovered tracks stay beside it. If a track failed or wrote nothing, or the mix fails, there is no mix and a notice says so. Mobile part sets are not mixed.
-- **Audio still in memory** at the crash (below the flush threshold) is lost. Everything flushed is recoverable.
+- **Audio still in memory** at the crash is lost. On desktop that is at most the last 30 seconds or so (about 35 for compressed formats), and nothing while the recording is paused. Everything written before is recoverable.
+- **Closing Obsidian** normally while recording loses no audio: the last of it is written first, and the recording is offered on the next launch instead of being saved then. Markers dropped during a recording that was interrupted, by closing Obsidian or by a crash, are not kept.
+- **Temporary files are found even without the journal**, by their names (`...-aar<device>-...-part1.webm.tmp`). They are offered with a note that nothing records what they belong to: if that recording is already saved in your vault, discard them. Files left by version 2.7.0 or older are not found this way.
+- **Another device's recording is left to that device** when its files reach this vault by sync. It is offered here only after a week without a new file.
+- A session that was being split can come back as several files, one for each part that was not finished.
 - A compressed track needs its first segment (container header). Without it the track is reported as failed.
 - Sessions with no surviving files, and entries whose parts you deleted, are pruned silently.
 - On mobile the part duration bounds what a crash can cost: see [Automatic splitting](splitting.md#automatic-splitting-during-recording).

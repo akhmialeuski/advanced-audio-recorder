@@ -52,7 +52,7 @@ import { InputLevelMonitor } from './InputLevelMonitor';
 import { resolveRecorderFormat } from '../audio/AudioFormatConverter';
 import { WAV_PCM_WARNING_BYTES } from '../audio/WavEncoder';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
-import { TrackWriteQueue } from './TrackWriteQueue';
+import { moveTargetPaths, TrackWriteQueue } from './TrackWriteQueue';
 import { RecordingFinalizer } from './RecordingFinalizer';
 import {
 	RecordingSaveQueue,
@@ -64,7 +64,7 @@ import { PartRotationController } from './PartRotationController';
 import { SessionJournal } from './SessionJournal';
 import type { JournalSession } from './SessionJournal';
 import { computePcmPartLimitBytes } from './AudioSplitter';
-import { captureInsertionContext } from './NoteInserter';
+import { captureInsertionContext, moveInsertionContext } from './NoteInserter';
 import { getActiveNoteName } from '../audio/RecordingFileManager';
 import { renderRecordingFileName } from './recordingFileName';
 import { uniqueName } from '../utils/fileNames';
@@ -190,7 +190,6 @@ export class RecordingManager {
 		);
 		this.rotation = new PartRotationController(
 			app,
-			settings,
 			this.writeQueue,
 			this.partFinalizer,
 			this.debugLogger,
@@ -292,13 +291,11 @@ export class RecordingManager {
 	 */
 	private startLevelMonitor(): void {
 		this.stopLevelMonitor();
-		if (!this.settings.showInputLevelMeter || this.streams.length === 0) {
+		const [primaryStream] = this.streams;
+		if (!this.settings.showInputLevelMeter || !primaryStream) {
 			return;
 		}
-		const primaryStream = this.streams[0];
-		if (!primaryStream) {
-			return;
-		}
+
 		this.levelMonitor = new InputLevelMonitor();
 		this.levelMonitor.start(primaryStream);
 	}
@@ -320,8 +317,25 @@ export class RecordingManager {
 		this.debugLogger.updateSettings(settings);
 		this.writeQueue.updateSettings(settings);
 		this.partFinalizer.updateSettings(settings);
-		this.rotation.updateSettings(settings);
 		this.saves.updateSettings(settings);
+	}
+
+	/**
+	 * Follows a file or folder renamed or moved in the vault, for the session
+	 * recording and for every one still to be saved. Their audio lies in the
+	 * recording folder until the save, and is found there by its full path.
+	 * @param oldPath - Path before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		this.writeQueue.followRename(oldPath, newPath);
+		for (const target of this.chunkTargets) {
+			moveTargetPaths(target, oldPath, newPath);
+		}
+		moveInsertionContext(this.insertionContext, oldPath, newPath);
+
+		this.saves.followRename(oldPath, newPath);
+		this.journal.followRename(oldPath, newPath);
 	}
 
 	/**
@@ -656,6 +670,7 @@ export class RecordingManager {
 				systemAudio: trackInfo?.kind === TrackSourceKind.SystemAudio,
 			};
 		});
+
 		const sourceNames = await Promise.all(
 			trackInfos.map(({ trackNumber, deviceId, systemAudio }) => {
 				if (!this.settings.useSourceNamesForTracks) {
@@ -672,15 +687,18 @@ export class RecordingManager {
 					: Promise.resolve(`Track${String(trackNumber)}`);
 			}),
 		);
+
 		const nameCounts = new Map<string, number>();
 		for (const name of sourceNames) {
 			nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
 		}
+
 		const uniqueNames = sourceNames.map((name, index) =>
 			(nameCounts.get(name) ?? 0) > 1
 				? `${name}-${String(trackInfos[index]?.trackNumber ?? index + 1)}`
 				: name,
 		);
+
 		// A template without {{source}} or {{track}} names every track alike,
 		// and targets with one base name overwrite each other's audio.
 		const takenBaseNames = new Set<string>();
@@ -697,6 +715,7 @@ export class RecordingManager {
 			bufferedBytes: 0,
 			segmentIndex: 0,
 			segmentPaths: [],
+			unsavedStreams: [],
 			pendingWrite: Promise.resolve(),
 			pcmBuffers: [],
 			pcmBufferedBytes: 0,
@@ -991,15 +1010,31 @@ export class RecordingManager {
 	 * track's own write chain so it lands after every write already queued.
 	 * Never rejects: a flush that fails keeps its data buffered for the next
 	 * attempt, which the save makes before reading the segments.
+	 * @param targets - The tracks to write out, the session's by default
 	 */
-	private async flushRemainingBuffers(): Promise<void> {
+	private async flushRemainingBuffers(
+		targets: readonly RecordingTarget[] = this.chunkTargets,
+	): Promise<void> {
 		await Promise.all(
-			this.chunkTargets.map((target) =>
-				this.writeQueue.enqueue(target, async () => {
-					await this.writeQueue.flushChunkBuffer(target);
-					await this.writeQueue.flushPcmBuffer(target);
-				}),
+			targets.map((target) =>
+				this.writeQueue.enqueue(target, () =>
+					this.writeQueue.flushBuffers(target),
+				),
 			),
+		);
+	}
+
+	/**
+	 * Puts audio that waited long enough on disk, and all of it while the
+	 * capture is paused. Where every flush has to be a file that plays on its
+	 * own, the running stream waits for a part rotation, and only finished
+	 * parts whose write failed are tried again here.
+	 */
+	private flushDueBuffers(): void {
+		this.writeQueue.flushDue(
+			this.chunkTargets,
+			this.status === RecordingStatus.Paused,
+			this.rotation.sizeRotationBytes() !== null,
 		);
 	}
 
@@ -1014,9 +1049,14 @@ export class RecordingManager {
 			this.captureTracks.forEach((track) => {
 				track.pause();
 			});
+
 			// Freeze active-time accounting used by auto-split rotation
 			this.rotation.markPaused();
 			this.setStatus(RecordingStatus.Paused);
+
+			// What the recorders still hand over arrives as one more chunk,
+			// which is written out as it comes
+			this.flushDueBuffers();
 			new Notice('Recording paused');
 		} else if (this.status === RecordingStatus.Paused) {
 			// A track stopped by an in-flight part rotation is skipped; it
@@ -1029,6 +1069,48 @@ export class RecordingManager {
 			new Notice('Recording resumed');
 		} else {
 			new Notice('No active recording to pause or resume');
+		}
+	}
+
+	/**
+	 * Puts everything captured on disk because the app is closing.
+	 *
+	 * A recording still running is ended but not saved. Mixing and encoding it
+	 * can take minutes, so its journal entry stays and the next launch offers
+	 * it, as after a crash, only with nothing missing. A session already
+	 * handed to the save queue is on disk and journaled by then.
+	 * @returns Settles once it is on disk, or null when nothing is pending
+	 */
+	secureForQuit(): Promise<void> | null {
+		return this.status === RecordingStatus.Idle
+			? this.journal.pendingFlush()
+			: this.endCaptureForQuit();
+	}
+
+	/**
+	 * Ends the capture and writes out its last audio. The recorders are
+	 * stopped here even when a stop is already under way: that one may be
+	 * waiting for an auto-split part to be encoded, and leaves them running
+	 * meanwhile. Both then flush through the same write chain, where the later
+	 * one finds the buffers empty.
+	 */
+	private async endCaptureForQuit(): Promise<void> {
+		// Also keeps a part rotation from starting the recorders again
+		const endsHere = this.rotation.requestStop();
+		const targets = this.chunkTargets;
+		this.captureLoss.release();
+
+		// A track that fails to stop must not cost the others their audio
+		await Promise.allSettled(
+			this.captureTracks.map((track) => track.stop()),
+		);
+
+		await this.flushRemainingBuffers(targets);
+		await this.journal.flush();
+
+		if (endsHere) {
+			this.releaseSessionResources();
+			this.setStatus(RecordingStatus.Idle);
 		}
 	}
 
@@ -1101,6 +1183,8 @@ export class RecordingManager {
 			}
 		});
 
+		this.flushDueBuffers();
+
 		// Rotation spans all tracks and restarts the recorders, so it
 		// runs outside the per-target pendingWrite chain, guarded
 		// against reentry inside the controller. It fires on the
@@ -1140,6 +1224,8 @@ export class RecordingManager {
 				await this.writeQueue.flushPcmBuffer(target);
 			}
 		});
+
+		this.flushDueBuffers();
 	}
 
 	/**

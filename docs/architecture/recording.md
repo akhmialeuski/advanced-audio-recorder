@@ -32,7 +32,7 @@ sequenceDiagram
     end
 
     loop While recording
-        Cap-->>WQ: buffer + flush .tmp segments
+        Cap-->>WQ: buffer, flush .tmp segments (30 s, size, pause)
         Cap->>RM: maybe rotate auto-split part
     end
 
@@ -52,8 +52,8 @@ sequenceDiagram
 ```
 
 - **Two capture paths.** WAV on desktop uses `PcmStreamRecorder`, which captures raw PCM and streams it to disk, assembling a WAV on save. This handles long recordings reliably. Every other format (and WAV on mobile) uses `MediaRecorder` with a chunk timeslice. See [Formats](../formats.md).
-- **Buffering.** `TrackWriteQueue` serializes per-track writes. Chunks accumulate to a flush threshold and go to `.tmp` segment files, which the crash-recovery journal tracks.
-- **Auto-split rotation.** With auto-split on (desktop, not for a merged multi-track session), `PartRotationController` finalizes a part at each boundary while recording continues: WAV is split sample-exactly, compressed formats restart the recorder. See [Splitting](../splitting.md).
+- **Buffering.** `TrackWriteQueue` serializes per-track writes. Chunks go to `.tmp` segment files, which the crash-recovery journal tracks, once they waited `SEGMENT_FLUSH_INTERVAL_MS` (30 seconds), reach the size threshold or the recording is paused. The time is checked as chunks arrive, not by a timer, which a hidden window slows down. Every flush writes a new file and never the earlier audio again, so its cost does not grow with the recording and a sync client uploads each piece once. The folder is fixed at the start of the session. Without `midStreamSegmentFlush` (mobile) a flush has to be a file that plays on its own, so the running stream has no time or pause flush, only the rotation below. A finished part whose write failed is tried again on the same 30-second clock.
+- **Auto-split rotation.** With auto-split on (desktop, not for a merged multi-track session), `PartRotationController` finalizes a part at each boundary while recording continues: WAV is split sample-exactly, compressed formats restart the recorder. A compressed part that cannot be saved stays a stream of its own (`RecordingTarget.unsavedStreams`): the next boundary or the stop saves it first, as its own part, and never joins it with the audio after it. See [Splitting](../splitting.md).
 - **Finalization.** `RecordingFinalizer` writes the final files and reports the status-bar stages (`Saving > Flushing buffers > Assembling audio > Writing file > Cleaning up > Saved`). Offline formats are re-encoded here. Packets are copied when the codec already matches.
 - **Background saves.** Each save gets its own `RecordingFinalizer` and `TrackWriteQueue` on the snapshot's session, so a new capture cannot change the format, journal entry or progress of a running save. Saves run one at a time because decoding and mixing a long recording expands it to full PCM in memory. Buffers are flushed before the hand-over, so a waiting save has all its audio on disk and in its journal entry. On unload waiting saves are dropped with their entries intact for the next launch. The status bar shows the queue's state below a live recording or quick note.
 - **Multi-track output.** `Single file` mixes the tracks into one file. `Multiple files` saves each track separately, named after its source/device (plus the track number when tracks share a device). Mixing (`StreamingMixer`, `mixMath`) runs in bounded memory: it measures the tracks, resamples to the fastest rate present, applies each track's level and pan, and scales the sum onto the output range. See [Multi-track recording](../multi-track-recording.md).
@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## Crash recovery
 
-While a recording is active or its save has not finished, on either platform, `SessionJournal` records what is already on disk in `recording-journal.json` in the plugin folder. Several sessions can be open at once (the one capturing and every one still saving), and each write names its session. After a crash, power loss, an unload mid-recording, or a mobile OS closing the app, the next launch collects the surviving sessions and offers a choice through `RecoveryService` and a modal.
+While a recording is active or its save has not finished, on either platform, `SessionJournal` records what is already on disk in `recording-journal.json` in the plugin folder. Several sessions can be open at once (the one capturing and every one still saving), and each write names its session. After a crash, power loss, an unload or a quit mid-recording, or a mobile OS closing the app, the next launch collects the surviving sessions and offers a choice through `RecoveryService` and a modal.
 
 Each entry carries a **capture mode**, decided once at session start, because the two pipelines leave different things behind:
 
@@ -71,9 +71,9 @@ Each entry carries a **capture mode**, decided once at session start, because th
 ```mermaid
 flowchart TD
     REC[Recording active] --> JRN[SessionJournal writes<br/>recording-journal.json:<br/>capture mode, recorded length,<br/>segments + parts per track]
-    JRN --> CRASH[Crash / power loss / plugin unload /<br/>mobile OS closes the app]
+    JRN --> CRASH[Crash / power loss / quit /<br/>plugin unload / mobile OS<br/>closes the app]
     CRASH --> LAUNCH[Next launch:<br/>onLayoutReady]
-    LAUNCH --> COLLECT[collectRecoverableSessions:<br/>prune missing segments and parts,<br/>delete corrupt journal,<br/>skip newer-version journal]
+    LAUNCH --> COLLECT[collectRecoverableSessions:<br/>read the journal or its backup,<br/>find segments no entry names,<br/>withhold open and foreign sessions,<br/>prune missing files]
     COLLECT --> ANY{Any recoverable<br/>files?}
     ANY -->|No| NONE[Self-clear silently]
     ANY -->|Yes| MODAL[Recovery modal]
@@ -83,8 +83,13 @@ flowchart TD
     MODAL --> LATER[Decide later:<br/>prompt again next launch]
 ```
 
-- **What can be recovered.** Everything flushed to disk. Audio still buffered below the flush threshold at the crash cannot. Tracks are never transcoded on the way back: a raw reassembled container (or a WAV for PCM sessions) is the safest artifact a truncated stream can give.
+- **What can be recovered.** Everything flushed to disk. Audio buffered since the last flush cannot: up to 30 seconds on desktop, plus up to one MediaRecorder timeslice (5 seconds) for compressed formats. A quit writes it out first (see [Plugin lifecycle](lifecycle.md)). Tracks are never transcoded on the way back: a raw reassembled container (or a WAV for PCM sessions) is the safest artifact a truncated stream can give.
 - **A merging session is merged again.** The journal stores `mergedFileBaseName` (only on a `stream` session that merges), `mergedTrackCount` and `alignTrackLevels`, beside each track's `gainDb` and `pan`. `recoverSession` runs the recovered files through the same `mergeAudioTracks` as `RecordingFinalizer`, with placement and format from `recording/mergeOutput`. A PCM session is mixed from its segments by the bounded-memory `streamMixToWav` before they are removed. A mix past the WAV size ceiling is reported as a failed merge. Raw tracks stay beside the merged file. A failed merge, or fewer tracks than `mergedTrackCount`, is reported and leaves one file per track. Sessions with a failed track, `rotation` sessions and journals written before these fields are not merged.
-- **Pruning self-clears.** `collectRecoverableSessions` drops segments, parts, tracks and sessions whose files are gone and persists the result, so a crash before the first flush never prompts and stale entries do not accumulate. A corrupt journal is deleted. A journal written by a newer plugin version is left alone, so a downgrade never destroys data it cannot read.
+- **Pruning self-clears.** `collectRecoverableSessions` drops segments, parts, tracks and sessions whose files are gone and persists the result, so a crash before the first flush never prompts and stale entries do not accumulate. A journal written by a newer plugin version is left alone, so a downgrade never destroys data it cannot read, and one that cannot be read at all leaves everything for the next launch.
+- **The journal has a backup.** `utils/jsonBackup` writes `recording-journal.json.bak` after every good write, by the same rule as `data.json`, and a missing or damaged journal is read from it. A backup that cannot be read at that moment leaves everything for the next launch. When both are damaged the journal is deleted and the segments are found by name.
+- **Segments name themselves.** `recording/segmentFiles` puts the device tag, the session start and, for PCM, the sample layout into every segment's name. `recording/orphanedSegments` looks through the vault for such names, adds the ones the journal misses to their session and builds a session from the rest. Only names of this format count, so no other `.tmp` file is ever offered or deleted.
+- **A renamed folder is followed.** Segments are kept by full path, so `RecordingManager.followRename` answers every vault `rename`: it moves the paths in the tracks being recorded, in the saves still waiting or running, in the journal's open sessions, and the note that gets the links. The path of a final file is chosen only when its audio is ready to be written, and the paths of the saved files are read from the track's own list, so a rename during a long encode or between two tracks is followed too.
+- **Recordings in progress are withheld.** A session this window has open is never offered. One stamped with another device's tag, whether its journal or its files arrived by sync, is offered only once it has been quiet for `ABANDONED_AFTER_MS` (a week): until then that device may still be recording it.
+- **One stream, one file.** Auto-split starts a new recorder stream, with its own header, for every part. When a crash leaves segments of several streams under one track, each becomes a track of its own.
 - **MediaRecorder header rule.** A compressed track plays only from its first segment, which carries the container header. Without it the track is marked discard-only.
-- **Recover / Discard / Decide later.** Recover reassembles segments, removes the consumed temp files and names the rotation parts it kept (they already carry their final names). Discard deletes temp segments, plus part files of a `rotation` session (never of a `stream` one). Decide later leaves everything for the next launch. See [Crash recovery](../recording.md#crash-recovery).
+- **Recover / Discard / Decide later.** Recover and Discard are buttons of each session, because a leftover of a saved recording and an unfinished one can be listed together. Recover reassembles segments, removes the consumed temp files and names the rotation parts it kept (they already carry their final names). Discard deletes temp segments, plus part files of a `rotation` session (never of a `stream` one). A session with files left after its answer keeps its row, which shows what is left. Decide later leaves every session not answered yet for the next launch. See [Crash recovery](../recording.md#crash-recovery).

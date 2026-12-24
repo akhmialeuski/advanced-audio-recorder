@@ -15,7 +15,10 @@ import {
 	type CaptureTrack,
 } from 'src/recording/CaptureTrack';
 import type { PcmStreamRecorder } from 'src/recording/PcmStreamRecorder';
+import { at } from '../helpers/assertions';
+import { flushMicrotasks } from '../helpers/async';
 import { partial } from '../helpers/doubles';
+import { makeMediaRecorderDouble } from '../helpers/recordingManagerTestKit';
 
 /** A PCM recorder double reporting what the worklet settled on. */
 function makePcmRecorder(
@@ -174,5 +177,32 @@ describe('a browser capture track', () => {
 		expect(() => {
 			track.release('after start failure');
 		}).not.toThrow();
+	});
+
+	it('has a second stop wait for the last chunk as the first does', async () => {
+		// The browser reads inactive as soon as the first stop is asked for
+		const recorder = makeMediaRecorderDouble({
+			stopFiresImmediately: false,
+			state: 'recording',
+			stop: jest.fn(() => {
+				recorder.state = 'inactive';
+			}),
+		});
+		const track = makeBrowserTrack();
+		track.begin();
+		const first = track.stop();
+		const second = jest.fn();
+
+		void track.stop().then(second);
+		await flushMicrotasks();
+
+		expect(second).not.toHaveBeenCalled();
+		const [, stopped] = at(recorder.addEventListener.mock.calls, 0) as [
+			string,
+			() => void,
+		];
+		stopped();
+		await first;
+		expect(second).toHaveBeenCalledTimes(1);
 	});
 });

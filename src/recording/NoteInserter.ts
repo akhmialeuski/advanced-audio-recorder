@@ -8,6 +8,7 @@
 import { getLinkpath } from 'obsidian';
 import type { App, Editor, EmbedCache, TFile } from 'obsidian';
 import type { InsertionContext } from '../types';
+import { movedPath } from '../utils/paths';
 import type { DebugLogSink } from '../utils/DebugLogger';
 import { withLinesInserted } from '../utils/noteText';
 import { activeNote, findNoteEditor } from '../utils/noteViews';
@@ -41,6 +42,22 @@ export function captureInsertionContext(
 		'Could not capture insertion context: no active Markdown view',
 	);
 	return null;
+}
+
+/**
+ * Follows a rename of the note the links of a recording go into.
+ * @param context - Where the links go, when a note was open at the start
+ * @param oldPath - Path of the renamed file or folder before the rename
+ * @param newPath - Path after it
+ */
+export function moveInsertionContext(
+	context: InsertionContext | null,
+	oldPath: string,
+	newPath: string,
+): void {
+	if (context) {
+		context.filePath = movedPath(context.filePath, oldPath, newPath);
+	}
 }
 
 /**

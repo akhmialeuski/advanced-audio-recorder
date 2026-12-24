@@ -22,8 +22,9 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { DebugLogger } from '../utils/DebugLogger';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { errorMessage } from '../errors';
+import { moveInsertionContext } from './NoteInserter';
 import { RecordingFinalizer } from './RecordingFinalizer';
-import { TrackWriteQueue } from './TrackWriteQueue';
+import { moveTargetPaths, TrackWriteQueue } from './TrackWriteQueue';
 import type { SessionJournal } from './SessionJournal';
 import type { RecordingMarkerCoordinator } from './RecordingMarkerCoordinator';
 import type { RecordingMarkerDraft } from './recordingMarkers';
@@ -131,6 +132,12 @@ export class RecordingSaveQueue {
 	/** The saves queued and not started, oldest first, as the chain runs them. */
 	private readonly waiting: QueuedRecording[] = [];
 	private running: RunningSave | null = null;
+	/** The sessions of every save that waits or runs. */
+	private readonly unsaved = new Set<RecordingSnapshot>();
+	/** The write queue of the running save. */
+	private writeQueue: TrackWriteQueue | null = null;
+	/** The finalizer of the running save. */
+	private finalizer: RecordingFinalizer | null = null;
 	private abandoned = false;
 	private settings: AudioRecorderSettings;
 
@@ -148,6 +155,23 @@ export class RecordingSaveQueue {
 	 */
 	updateSettings(settings: AudioRecorderSettings): void {
 		this.settings = settings;
+	}
+
+	/**
+	 * Follows a rename in the sessions still to be saved.
+	 * @param oldPath - Path of the renamed file or folder before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		for (const { targets, insertionContext } of this.unsaved) {
+			for (const target of targets) {
+				moveTargetPaths(target, oldPath, newPath);
+			}
+			moveInsertionContext(insertionContext, oldPath, newPath);
+		}
+
+		this.writeQueue?.followRename(oldPath, newPath);
+		this.finalizer?.followRename(oldPath, newPath);
 	}
 
 	/** What the queue is doing right now. */
@@ -173,9 +197,14 @@ export class RecordingSaveQueue {
 			startedAt: snapshot.startedAt,
 			durationSeconds: snapshot.durationSeconds,
 		};
+
 		this.waiting.push(recording);
+		this.unsaved.add(snapshot);
 		this.report();
-		const save = this.tail.then(() => this.run(snapshot, recording));
+
+		const save = this.tail
+			.then(() => this.run(snapshot, recording))
+			.finally(() => this.unsaved.delete(snapshot));
 		this.tail = save.then(() => undefined);
 		return save;
 	}
@@ -208,13 +237,17 @@ export class RecordingSaveQueue {
 		if (this.abandoned) {
 			return ABANDONED_SAVE_MESSAGE;
 		}
+
 		const { app, journal, debugLogger, getWorkerClient } = this.deps;
 		const status = snapshot.interrupted
 			? RecordingStatus.Interrupted
 			: RecordingStatus.Saving;
 		this.running = { status, progress: undefined, recording };
+
 		const writeQueue = new TrackWriteQueue(app, this.settings, journal);
 		writeQueue.beginSession(snapshot.session);
+		this.writeQueue = writeQueue;
+
 		const finalizer = new RecordingFinalizer(
 			app,
 			this.settings,
@@ -228,22 +261,27 @@ export class RecordingSaveQueue {
 			getWorkerClient,
 		);
 		finalizer.beginSession(snapshot.session);
+		this.finalizer = finalizer;
+
 		try {
 			finalizer.reportProgress(0, 'Saving...');
 			const finalized = await finalizer.saveRecording(
 				snapshot.targets,
 				snapshot.insertionContext,
 			);
+
 			const result: RecordingSaveResult = {
 				...finalized,
 				durationSeconds: snapshot.durationSeconds,
 			};
+
 			// Persisted before the hook, so they are on disk when a post-save
 			// action (opening the player, for one) reads the sidecar
 			await this.deps.markers.persistMarkers(
 				snapshot.markerDrafts,
 				result,
 			);
+
 			if (result.audioPaths.length > 0) {
 				// A hook failure must never fail the save it follows
 				try {
@@ -255,11 +293,14 @@ export class RecordingSaveQueue {
 					);
 				}
 			}
-			// The session finalized cleanly: leftovers already produced their
-			// own Notices, and keeping them journaled would raise misleading
-			// recovery prompts for audio that is in the final files
+
+			// The session finalized cleanly, so the journal has nothing more
+			// to say about it. A segment that could not be removed had its own
+			// Notice, and the next launch finds it by name and offers it with
+			// a note that its recording may be saved already
 			journal.endSession(snapshot.session.sessionId);
 			await journal.flush();
+
 			finalizer.reportProgress(100, 'Saved');
 			return null;
 		} catch (error) {
@@ -274,6 +315,8 @@ export class RecordingSaveQueue {
 			return failure;
 		} finally {
 			this.running = null;
+			this.writeQueue = null;
+			this.finalizer = null;
 			this.report();
 		}
 	}

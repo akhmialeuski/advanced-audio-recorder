@@ -7,16 +7,9 @@ import { RecoveryModal } from 'src/ui/RecoveryModal';
 import { at } from '../helpers/assertions';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { App, Notice } from 'obsidian';
-// The full obsidian mock with only Setting swapped for the recording double,
-// which is what makes the dialog's buttons reachable by label.
-jest.mock('obsidian', () =>
-	require('../mocks/modules/obsidianWithCapturingSetting'),
-);
-import { capturedSettings } from '../helpers/captureSettings';
-import { el } from '../helpers/dom';
+import { deferred, flushMicrotasks } from '../helpers/async';
+import { allEls, el, textsOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
-
-/** Captured action buttons rendered by the modal. */
 
 const createSession = (
 	overrides: Partial<JournalSession> = {},
@@ -56,23 +49,28 @@ describe('RecoveryModal', () => {
 	};
 
 	/**
-	 * Presses the dialog button with the given label.
+	 * Presses a button and lets what it started finish.
+	 * @param root - The dialog, or the row of one session
 	 * @param text - Exact button text
 	 */
-	const clickButton = (text: string): void => {
-		const button = capturedSettings
-			.flatMap((row) => row.buttons)
-			.find((entry) => entry.label === text);
+	const press = async (root: ParentNode, text: string): Promise<void> => {
+		const button = allEls(root, 'button').find(
+			(entry) => entry.textContent === text,
+		);
 		if (!button) {
 			throw new Error(`Button "${text}" not rendered`);
 		}
 		button.click();
+		await flushMicrotasks();
 	};
 
+	/** The row of each session still waiting for an answer. */
+	const rowsOf = (modal: RecoveryModal): HTMLElement[] =>
+		allEls(modal.contentEl, MODAL.recoverySession);
+
 	beforeEach(() => {
-		capturedSettings.length = 0;
-		onRecover = jest.fn().mockResolvedValue(undefined);
-		onDiscard = jest.fn().mockResolvedValue(undefined);
+		onRecover = jest.fn().mockResolvedValue(null);
+		onDiscard = jest.fn().mockResolvedValue(null);
 	});
 
 	it('renders session details with the saved-parts note', () => {
@@ -144,6 +142,16 @@ describe('RecoveryModal', () => {
 		).toContain('1 temporary segment(s), which are recovered too');
 	});
 
+	it('warns that files found without a journal may be saved already', () => {
+		const session = createSession({ orphaned: true });
+
+		const modal = openModal([session]);
+
+		expect(modal.contentEl.textContent).toContain(
+			'with no record of their recording. If this recording is already saved in your vault, discard them.',
+		);
+	});
+
 	it('describes a rotation session that finished no part by its stream', () => {
 		const session = createSession({ captureMode: 'rotation' });
 		at(session.tracks, 0).partPaths = [];
@@ -173,65 +181,106 @@ describe('RecoveryModal', () => {
 		).not.toContain('recorded');
 	});
 
-	it('runs the recover callback and close', async () => {
+	it.each(['Recover audio', 'Discard'])(
+		'answers "%s" for the one session, and closes after the last',
+		async (text) => {
+			const saved = createSession({ orphaned: true });
+			const unfinished = createSession({ sessionId: 'session-2' });
+			const modal = openModal([saved, unfinished]);
+			const [chosen, other] =
+				text === 'Discard'
+					? [onDiscard, onRecover]
+					: [onRecover, onDiscard];
+
+			await press(at(rowsOf(modal), 0), text);
+
+			// The files of the session beside it exist nowhere else
+			expect(chosen.mock.calls).toEqual([[saved]]);
+			expect(rowsOf(modal)).toHaveLength(1);
+			expect(modal.close).not.toHaveBeenCalled();
+
+			await press(at(rowsOf(modal), 0), text);
+
+			expect(chosen.mock.calls).toEqual([[saved], [unfinished]]);
+			expect(other).not.toHaveBeenCalled();
+			expect(modal.close).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it('has no button that answers for every session at once', () => {
+		const modal = openModal([createSession(), createSession()]);
+
+		for (const row of rowsOf(modal)) {
+			expect(textsOf(row, 'button')).toEqual([
+				'Recover audio',
+				'Discard',
+			]);
+			row.remove();
+		}
+
+		expect(textsOf(modal.contentEl, 'button')).toEqual(['Decide later']);
+	});
+
+	it('closes without callbacks on decide later', async () => {
 		const modal = openModal([createSession()]);
 
-		clickButton('Recover audio');
-		await Promise.resolve();
+		await press(modal.contentEl, 'Decide later');
 
-		expect(onRecover).toHaveBeenCalledTimes(1);
+		expect(onRecover).not.toHaveBeenCalled();
 		expect(onDiscard).not.toHaveBeenCalled();
 		expect(modal.close).toHaveBeenCalled();
 	});
 
-	it('runs the discard callback and close', async () => {
-		const modal = openModal([createSession()]);
+	it('takes no other answer while an action runs', async () => {
+		const recovery = deferred<null>();
+		onRecover.mockReturnValue(recovery.promise);
+		const modal = openModal([createSession(), createSession()]);
+		const first = at(rowsOf(modal), 0);
+		const second = at(rowsOf(modal), 1);
 
-		clickButton('Discard');
-		await Promise.resolve();
+		await press(first, 'Recover audio');
+		const discard = at(allEls<HTMLButtonElement>(second, 'button'), 1);
+		expect(discard.disabled).toBe(true);
 
+		recovery.resolve(null);
+		await flushMicrotasks();
+
+		expect(discard.disabled).toBe(false);
+		await press(second, 'Discard');
+		expect(onRecover).toHaveBeenCalledTimes(1);
 		expect(onDiscard).toHaveBeenCalledTimes(1);
-		expect(onRecover).not.toHaveBeenCalled();
-		expect(modal.close).toHaveBeenCalled();
 	});
 
-	it('closes without callbacks on decide later', () => {
-		const modal = openModal([createSession()]);
+	it('shows what an action left of a session, and answers for that', async () => {
+		const other = createSession({ sessionId: 'session-2' });
+		const session = createSession();
+		const left = createSession({
+			tracks: [{ ...at(session.tracks, 0), segmentPaths: ['b.tmp'] }],
+		});
+		onRecover.mockResolvedValueOnce(left);
+		const modal = openModal([session, other]);
 
-		clickButton('Decide later');
+		await press(at(rowsOf(modal), 0), 'Recover audio');
 
-		expect(onRecover).not.toHaveBeenCalled();
-		expect(onDiscard).not.toHaveBeenCalled();
-		expect(modal.close).toHaveBeenCalled();
-	});
-
-	it('ignores a second click while an action runs', async () => {
-		let release: () => void = () => undefined;
-		onRecover.mockReturnValue(
-			new Promise<void>((resolve) => {
-				release = resolve;
-			}),
+		// In its own place, above the session listed after it
+		expect(rowsOf(modal)).toHaveLength(2);
+		expect(at(rowsOf(modal), 0).textContent).toContain(
+			'1 temporary segment(s)',
 		);
-		openModal([createSession()]);
 
-		clickButton('Recover audio');
-		clickButton('Recover audio');
-		release();
-		await Promise.resolve();
+		await press(at(rowsOf(modal), 0), 'Discard');
 
-		expect(onRecover).toHaveBeenCalledTimes(1);
+		expect(onDiscard.mock.calls).toEqual([[left]]);
+		expect(rowsOf(modal)).toHaveLength(1);
+		expect(modal.close).not.toHaveBeenCalled();
 	});
 
-	it('contains a failing action, notify, and still close', async () => {
+	it('reports a failing action and keeps its session to try again', async () => {
 		const errorSpy = jest.spyOn(console, 'error').mockImplementation();
-		onRecover.mockRejectedValue(new Error('vault unavailable'));
+		onRecover.mockRejectedValueOnce(new Error('vault unavailable'));
 		const modal = openModal([createSession()]);
 
-		clickButton('Recover audio');
-		// Drain the rejected action and the catch/finally microtasks
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await press(modal.contentEl, 'Recover audio');
 
 		// The click handler fires-and-forgets the action: a rejection
 		// must be contained here, not surface as an unhandled rejection
@@ -242,21 +291,11 @@ describe('RecoveryModal', () => {
 		expect(Notice).toHaveBeenCalledWith(
 			'The recovery action failed. Check the console for details.',
 		);
-		expect(modal.close).toHaveBeenCalled();
-	});
+		expect(modal.close).not.toHaveBeenCalled();
 
-	it('accepts a new action after a failed one', async () => {
-		jest.spyOn(console, 'error').mockImplementation();
-		onRecover.mockRejectedValue(new Error('vault unavailable'));
-		openModal([createSession()]);
-
-		clickButton('Recover audio');
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
-		clickButton('Discard');
-		await Promise.resolve();
+		await press(modal.contentEl, 'Discard');
 
 		expect(onDiscard).toHaveBeenCalledTimes(1);
+		expect(modal.close).toHaveBeenCalledTimes(1);
 	});
 });

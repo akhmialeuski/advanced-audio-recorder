@@ -25,6 +25,7 @@ import {
 	MERGED_FILE_SOURCE_NAME,
 } from '../constants';
 import { DebugLogger } from '../utils/DebugLogger';
+import { movePaths } from '../utils/paths';
 import {
 	assembleWavFromPcmSegmentFiles,
 	WAV_SIZE_LIMIT_MESSAGE,
@@ -36,12 +37,7 @@ import {
 	removeTemporaryArtifacts,
 	cleanupIntermediateFiles,
 } from '../audio/RecordingFileManager';
-import {
-	isOfflineOnlyFormat,
-	convertBlobToWavBuffer,
-	convertBlobToFormatBuffer,
-	mergeAudioTracks,
-} from '../audio/AudioFormatConverter';
+import { mergeAudioTracks } from '../audio/AudioFormatConverter';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { audioMimeForExtension } from '../audio/formatRegistry';
 import {
@@ -51,6 +47,7 @@ import {
 } from './mergeOutput';
 import { buildPartFileName } from './AudioSplitter';
 import { insertFileLinks } from './NoteInserter';
+import { encodeSegments } from './segmentEncoding';
 import type { TrackWriteQueue } from './TrackWriteQueue';
 import { SessionJournal } from './SessionJournal';
 
@@ -64,6 +61,8 @@ export class RecordingFinalizer {
 	private lastProgressPercent = -1;
 	/** Last save-progress description reported to the status bar. */
 	private lastProgressDescription = '';
+	/** The one file of tracks that were mixed, once it is written. */
+	private mergedPaths: string[] = [];
 
 	/**
 	 * Creates a new RecordingFinalizer.
@@ -97,6 +96,16 @@ export class RecordingFinalizer {
 	 */
 	updateSettings(settings: AudioRecorderSettings): void {
 		this.settings = settings;
+	}
+
+	/**
+	 * Follows a rename in the file written for all tracks. The tracks' own
+	 * files are followed with the tracks, see `moveTargetPaths`.
+	 * @param oldPath - Path of the renamed file or folder before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		movePaths(this.mergedPaths, oldPath, newPath);
 	}
 
 	/**
@@ -155,7 +164,6 @@ export class RecordingFinalizer {
 		insertionContext: InsertionContext | null,
 	): Promise<RecordingSaveResult> {
 		const session = this.requireSession();
-		const fileLinks: string[] = [];
 		const trackFiles: TrackFileGroup[] = [];
 
 		this.reportProgress(20, 'Flushing buffers...');
@@ -163,10 +171,11 @@ export class RecordingFinalizer {
 		const soloTarget = targets.length === 1 ? targets[0] : undefined;
 		if (session.outputMode === OutputMode.Single) {
 			if (soloTarget) {
-				const paths = await this.finalizeTrackFiles(soloTarget);
-				const files = [...soloTarget.partPaths, ...paths];
-				fileLinks.push(...files);
-				trackFiles.push({ trackIndex: 0, files });
+				await this.finalizeTrackFiles(soloTarget);
+				trackFiles.push({
+					trackIndex: 0,
+					files: soloTarget.partPaths,
+				});
 			} else {
 				if (!session.isWavPcm) {
 					await Promise.all(
@@ -232,15 +241,18 @@ export class RecordingFinalizer {
 					this.settings,
 				);
 				if (filePath) {
+					this.mergedPaths = [filePath];
 					this.reportProgress(80, 'Cleaning up...');
 					await this.cleanupTemporarySegments(
 						targets.flatMap((target) => target.segmentPaths),
 						() => cleanupIntermediateFiles(targets, this.app),
 					);
-					fileLinks.push(filePath);
 					// One merged file carries every track's timeline, so all
 					// markers resolve against this single file (part ordinal 0).
-					trackFiles.push({ trackIndex: 0, files: [filePath] });
+					trackFiles.push({
+						trackIndex: 0,
+						files: this.mergedPaths,
+					});
 				} else {
 					// An empty merged blob writes no final file; the
 					// segment files are the only copy of the captured
@@ -281,10 +293,10 @@ export class RecordingFinalizer {
 				// track: a vault that will not take the write is about the
 				// session and still ends it.
 				try {
-					const paths = await this.finalizeTrackFiles(target);
-					const files = [...target.partPaths, ...paths];
-					fileLinks.push(...files);
-					trackFiles.push({ trackIndex, files });
+					await this.finalizeTrackFiles(target);
+					// The track's own list and no copy: it follows a rename
+					// while the next track is saved.
+					trackFiles.push({ trackIndex, files: target.partPaths });
 				} catch (error) {
 					if (!(error instanceof WavSizeLimitError)) {
 						throw error;
@@ -309,6 +321,7 @@ export class RecordingFinalizer {
 			}
 		}
 
+		const fileLinks = trackFiles.flatMap(({ files }) => files);
 		const saved = fileLinks.length > 0;
 		const notePath = saved
 			? await insertFileLinks(fileLinks, insertionContext, this.app)
@@ -347,72 +360,109 @@ export class RecordingFinalizer {
 	}
 
 	/**
-	 * Finalizes one track into its final file(s) at session stop.
-	 * @param target - Recording target to finalize
-	 * @returns Paths of the created files
+	 * Saves the oldest finished part of a track that no file holds yet, as a
+	 * part file of its own. A part that fails stays first in line, and nothing
+	 * after it may be saved before it: the parts are numbered as they are
+	 * written, and have to follow the recording.
+	 * @param target - Recording target with a finished part waiting, whose
+	 *   chunks are all in segment files
+	 * @param reportProgress - Whether to emit save-progress status updates
+	 * @returns Path of the part file, or null when the part held no audio
 	 */
-	private async finalizeTrackFiles(
+	async saveNextStream(
 		target: RecordingTarget,
-	): Promise<string[]> {
+		reportProgress: boolean = false,
+	): Promise<string | null> {
 		const session = this.requireSession();
-		const fileLinks: string[] = [];
+		const [stream] = target.unsavedStreams;
+		if (!stream) {
+			return null;
+		}
+
+		const savedBefore = target.partPaths.length;
+		await this.finalizeSegmentsToFile(
+			target,
+			stream.segmentPaths,
+			buildPartFileName(
+				target.fileBaseName,
+				session.partSuffix,
+				target.partIndex + 1,
+				session.outputFormat,
+			),
+			reportProgress,
+		);
+
+		target.unsavedStreams.shift();
+
+		const filePath = target.partPaths[savedBefore] ?? null;
+		if (filePath) {
+			target.partIndex += 1;
+			this.journal.addPart(
+				session.sessionId,
+				target.fileBaseName,
+				filePath,
+				stream.endedAtMs,
+			);
+		}
+
+		return filePath;
+	}
+
+	/**
+	 * Finalizes one track into its final file(s) at session stop, which join
+	 * the saved files of the track.
+	 * @param target - Recording target to finalize
+	 */
+	private async finalizeTrackFiles(target: RecordingTarget): Promise<void> {
+		const session = this.requireSession();
 		if (session.isWavPcm) {
 			this.reportProgress(20, 'Flushing buffers...');
 			await this.writeQueue.flushPcmBuffer(target);
 			if (target.segmentPaths.length === 0) {
-				return fileLinks;
+				return;
 			}
+
 			this.reportProgress(40, 'Assembling audio...');
-			const fileName = this.buildTrackFileName(target, FORMAT_WAV);
-			const filePath = await resolveUniquePath(
-				fileName,
-				this.app,
-				this.settings,
-			);
 			this.reportProgress(60, 'Writing file...');
-			await this.assembleWavFile(target, filePath);
-			fileLinks.push(filePath);
-			return fileLinks;
+			await this.assembleWavFile(
+				target,
+				this.buildTrackFileName(target, FORMAT_WAV),
+			);
+			return;
 		}
 
-		const fileName = this.buildTrackFileName(target, session.outputFormat);
-		const filePath = await this.finalizeMediaTrackToFile(
-			target,
-			fileName,
-			true,
-		);
-		if (filePath) {
-			fileLinks.push(filePath);
+		await this.writeQueue.flushChunkBuffer(target);
+		while (target.unsavedStreams.length > 0) {
+			await this.saveNextStream(target, true);
 		}
-		return fileLinks;
+
+		// Named after the parts above, which move its number on
+		const fileName = this.buildTrackFileName(target, session.outputFormat);
+		await this.finalizeMediaTrackToFile(target, fileName, true);
 	}
 
 	/**
-	 * Finalizes buffered MediaRecorder data of one track into a final
-	 * audio file: flushes the chunk buffer to segment files and hands
-	 * them to finalizeSegmentsToFile. Used at stop; part rotation
-	 * finalizes detached snapshots directly instead.
+	 * Finalizes the MediaRecorder data of one track that no part holds into a
+	 * final audio file, at stop. Its chunks are in segment files by then.
 	 * @param target - Recording target to finalize
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status updates
-	 * @returns Final file path, or null when no audio data is buffered
 	 */
 	private async finalizeMediaTrackToFile(
 		target: RecordingTarget,
 		fileName: string,
 		reportProgress: boolean = false,
-	): Promise<string | null> {
-		await this.writeQueue.flushChunkBuffer(target);
-		const filePath = await this.finalizeSegmentsToFile(
+	): Promise<void> {
+		const written = await this.finalizeSegmentsToFile(
+			target,
 			target.segmentPaths,
 			fileName,
 			reportProgress,
 		);
-		if (filePath) {
+		if (written) {
 			target.segmentPaths = [];
 			target.segmentIndex = 0;
 		}
-		return filePath;
 	}
 
 	/**
@@ -422,108 +472,92 @@ export class RecordingFinalizer {
 	 * and left on disk; the final file is always kept). Operates on an
 	 * explicit segment list so part rotation can finalize a detached
 	 * snapshot while the next part is recording.
+	 *
+	 * The segments go as one step of the track's write chain. A flush of the
+	 * next part could otherwise take a name that was just freed, and lose its
+	 * journal entry when the removed segments are struck from the journal.
+	 * Never call this from inside that chain: it would wait for itself.
+	 * @param target - Recording target the segments belong to
 	 * @param segmentPaths - Segment files in capture order
 	 * @param fileName - Final file name
 	 * @param reportProgress - Whether to emit save-progress status
 	 * updates (must stay false during rotation: the Saving status would
 	 * tear down the status bar recording controls)
-	 * @returns Final file path, or null when the segments hold no data
+	 * @returns False when the segments hold no data and no file was written
 	 */
 	async finalizeSegmentsToFile(
+		target: RecordingTarget,
 		segmentPaths: string[],
 		fileName: string,
 		reportProgress: boolean = false,
-	): Promise<string | null> {
+	): Promise<boolean> {
 		const session = this.requireSession();
 		if (segmentPaths.length === 0) {
-			return null;
+			return false;
 		}
 		const blob = await this.readSegmentsAsBlob(
 			segmentPaths,
 			session.recorderMimeType,
 		);
 		if (blob.size === 0) {
-			return null;
+			return false;
 		}
 
-		const outputFormat = session.outputFormat;
+		const report = (percent: number, description: string): void => {
+			if (reportProgress) {
+				this.reportProgress(percent, description);
+			}
+		};
+		const data = await encodeSegments(blob, session, {
+			workerClient: this.getWorkerClient(),
+			report,
+		});
+
+		report(60, 'Writing file...');
+		await this.writeTrackFile(target, fileName, data);
+
+		report(80, 'Cleaning up...');
+		await this.writeQueue.runInChain(target, () =>
+			this.removeSavedSegments(segmentPaths),
+		);
+
+		return true;
+	}
+
+	/**
+	 * Writes a file of a track and adds it to the files saved of that track.
+	 *
+	 * The path is chosen here, once the audio is ready: the folder may be
+	 * renamed while a long recording is encoded or read. It goes straight into
+	 * the track's list, which follows a rename from then on.
+	 * @param target - The track the file belongs to
+	 * @param fileName - Name of the file
+	 * @param data - The whole file
+	 */
+	private async writeTrackFile(
+		target: RecordingTarget,
+		fileName: string,
+		data: ArrayBuffer,
+	): Promise<void> {
 		const filePath = await resolveUniquePath(
 			fileName,
 			this.app,
 			this.settings,
 		);
+		await this.app.vault.createBinary(filePath, data);
 
-		if (outputFormat === FORMAT_WAV) {
-			if (reportProgress) {
-				this.reportProgress(40, 'Assembling audio...');
-			}
-			const wavData = await convertBlobToWavBuffer(blob, {
-				workerClient: this.getWorkerClient(),
-			});
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, wavData);
-		} else if (isOfflineOnlyFormat(outputFormat, session.recorderFormat)) {
-			// Offline-only format: decode intermediate blob, re-encode to target
-			if (reportProgress) {
-				this.reportProgress(40, 'Encoding audio...');
-			}
-			// A rate change is logged where it is made. The intermediate is
-			// recorded at the device's rate, which the encoders here take.
-			const { data: outputData } = await convertBlobToFormatBuffer(
-				blob,
-				outputFormat,
-				session.bitrate,
-				(percent) => {
-					if (reportProgress) {
-						this.reportProgress(
-							40 + Math.round(percent * 0.2),
-							'Encoding audio...',
-						);
-					}
-				},
-				// The intermediate blob was recorded at the session
-				// bitrate, so a codec-matching remux preserves it
-				{ allowRemux: true, workerClient: this.getWorkerClient() },
-			);
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(filePath, outputData);
-		} else {
-			if (reportProgress) {
-				this.reportProgress(60, 'Writing file...');
-			}
-			await this.app.vault.createBinary(
-				filePath,
-				await blob.arrayBuffer(),
-			);
-		}
-
-		if (reportProgress) {
-			this.reportProgress(80, 'Cleaning up...');
-		}
-		await this.cleanupTemporarySegments(segmentPaths, () =>
-			removeTemporaryArtifacts(
-				segmentPaths,
-				'Failed to remove segment file after finalization',
-				this.app,
-			),
-		);
-
-		return filePath;
+		target.partPaths.push(filePath);
 	}
 
 	/**
 	 * Assembles the flushed PCM segments of a target into a WAV file
 	 * and removes the consumed segments.
 	 * @param target - Recording target whose segments to assemble
-	 * @param filePath - Path of the WAV file to create
+	 * @param fileName - Name of the WAV file to create
 	 */
 	async assembleWavFile(
 		target: RecordingTarget,
-		filePath: string,
+		fileName: string,
 	): Promise<void> {
 		const wavBuffer = await assembleWavFromPcmSegmentFiles(
 			target.segmentPaths,
@@ -533,12 +567,20 @@ export class RecordingFinalizer {
 			target.pcmFormat,
 		);
 
-		await this.app.vault.createBinary(filePath, wavBuffer);
+		await this.writeTrackFile(target, fileName, wavBuffer);
 
-		await this.cleanupTemporarySegments(target.segmentPaths, () =>
+		await this.removeSavedSegments(target.segmentPaths);
+	}
+
+	/**
+	 * Removes the segments one saved file was made of.
+	 * @param segmentPaths - Segment files the saved file holds
+	 */
+	private removeSavedSegments(segmentPaths: string[]): Promise<void> {
+		return this.cleanupTemporarySegments(segmentPaths, () =>
 			removeTemporaryArtifacts(
-				target.segmentPaths,
-				'Failed to remove PCM segment file after WAV assembly',
+				segmentPaths,
+				'Failed to remove a segment of a saved file',
 				this.app,
 			),
 		);

@@ -158,7 +158,7 @@
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 2
+			"count": 1
 		}
 	},
 	"src/markers/markerModel.ts": {
@@ -293,10 +293,10 @@
 	},
 	"src/recording/PartRotationController.ts": {
 		"complexity": {
-			"count": 2
+			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 2
+			"count": 1
 		},
 		"max-params": {
 			"count": 1
@@ -309,10 +309,10 @@
 	},
 	"src/recording/RecordingFinalizer.ts": {
 		"complexity": {
-			"count": 2
+			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 2
+			"count": 1
 		},
 		"max-params": {
 			"count": 1
@@ -344,7 +344,7 @@
 	},
 	"src/recording/RecoveryService.ts": {
 		"complexity": {
-			"count": 2
+			"count": 1
 		},
 		"max-lines-per-function": {
 			"count": 1

@@ -16,22 +16,23 @@ import { partial } from '../helpers/doubles';
 let workletPortMessages: Array<{ type: string }> = [];
 let mainPortOnMessage: ((event: MessageEvent) => void) | null = null;
 
+/**
+ * The worklet's side of the port: keeps what it is sent, and answers a flush
+ * with the sentinel that ends it.
+ */
+function answerFlush(msg: { type: string }): void {
+	workletPortMessages.push(msg);
+	if (msg.type === 'flush') {
+		queueMicrotask(() => {
+			mainPortOnMessage?.(
+				new MessageEvent('message', { data: { type: 'flushed' } }),
+			);
+		});
+	}
+}
+
 const mockWorkletPort = {
-	postMessage: jest.fn().mockImplementation((msg: { type: string }) => {
-		workletPortMessages.push(msg);
-		// Simulate worklet responding to flush with a 'flushed' sentinel
-		if (msg.type === 'flush' && mainPortOnMessage) {
-			queueMicrotask(() => {
-				if (mainPortOnMessage) {
-					mainPortOnMessage(
-						new MessageEvent('message', {
-							data: { type: 'flushed' },
-						}),
-					);
-				}
-			});
-		}
-	}),
+	postMessage: jest.fn(),
 	get onmessage(): ((event: MessageEvent) => void) | null {
 		return mainPortOnMessage;
 	},
@@ -122,6 +123,9 @@ describe('PcmStreamRecorder', () => {
 	beforeEach(() => {
 		mainPortOnMessage = null;
 		workletPortMessages = [];
+		// Here and not where the port is made: a test that gives the port
+		// another answer would leave it to whichever test runs next
+		mockWorkletPort.postMessage.mockImplementation(answerFlush);
 		mockGainNode.gain.value = 1;
 		mockSourceNode.channelCount = 1;
 		onChunkMock = jest.fn();
@@ -480,6 +484,30 @@ describe('PcmStreamRecorder', () => {
 		});
 	});
 
+	it('has a second stop wait for the flush the first one asked for', async () => {
+		mockWorkletPort.postMessage.mockImplementation((message) => {
+			workletPortMessages.push(message);
+		});
+		const recorder = new PcmStreamRecorder(
+			createMockStream(),
+			44100,
+			onChunkMock,
+		);
+		await recorder.start();
+		const second = jest.fn();
+
+		const first = recorder.stop();
+		const waiting = recorder.stop().then(second);
+
+		expect(workletPortMessages).toEqual([{ type: 'flush' }]);
+		mainPortOnMessage?.(
+			new MessageEvent('message', { data: { type: 'flushed' } }),
+		);
+		await first;
+		await waiting;
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
 	// Only the flushed sentinel ends the flush. Anything else the worklet
 	// says meanwhile, a status object or a bare value, leaves the flush
 	// handler installed and goes to the handler that was listening before,
@@ -603,6 +631,17 @@ describe('PcmCaptureProcessor worklet logic', () => {
 		);
 		return { processor, posted };
 	}
+
+	it('posts what it had gathered when the capture pauses', () => {
+		const { processor, posted } = instantiate();
+		processor.process([[new Float32Array([0.5, 0.5])]]);
+
+		processor.port.onmessage?.({ data: { type: 'pause' } });
+
+		// No acknowledgement beside it: a stop right after the pause waits for
+		// one, and must not take this for the answer to its own flush
+		expect(posted).toEqual([expect.any(ArrayBuffer)]);
+	});
 
 	/** Feeds one render quantum and flushes, returning the posted PCM. */
 	function captureBytes(

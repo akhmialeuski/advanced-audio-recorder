@@ -14,6 +14,7 @@ import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { ACCOUNTS, type AccountId } from '../providers/providers';
 import { isJson } from '../utils/json';
+import { BACKUP_SUFFIX, JsonBackup } from '../utils/jsonBackup';
 import { delay } from '../utils/TimeUtils';
 import {
 	ApiKeyMigration,
@@ -30,7 +31,7 @@ const SETTINGS_READ_RETRY_DELAY_MS = 250;
 const SETTINGS_DATA_FILE = 'data.json';
 
 /** Backup file name for settings, stored next to data.json. */
-const SETTINGS_BACKUP_FILE = 'data.json.bak';
+const SETTINGS_BACKUP_FILE = `${SETTINGS_DATA_FILE}${BACKUP_SUFFIX}`;
 
 /**
  * Result of reading the stored settings from disk.
@@ -95,6 +96,8 @@ export class SettingsFile {
 	 * a later load in the same session must not take those as confirmed.
 	 */
 	private readonly keyMigration: ApiKeyMigration;
+	/** The copy written on every successful load and save. */
+	private readonly backup: JsonBackup;
 	/** Settles when the last load or write has, however it ended. */
 	private lastJob: Promise<unknown> = Promise.resolve();
 
@@ -105,6 +108,9 @@ export class SettingsFile {
 		this.keyMigration = new ApiKeyMigration(
 			deps.app.secretStorage,
 			keychainDeviceId(deps.app),
+		);
+		this.backup = new JsonBackup(deps.app, 'settings', () =>
+			deps.resolvePath(SETTINGS_BACKUP_FILE),
 		);
 	}
 
@@ -534,8 +540,7 @@ export class SettingsFile {
 	}
 
 	/**
-	 * Reads and parses the settings backup file written on every
-	 * successful load and save. User-facing messaging is left to the
+	 * Reads the settings backup. User-facing messaging is left to the
 	 * callers, which know whether the backup replaces a missing
 	 * data.json or only carries the session over an unreadable one.
 	 * @returns Parsed backup settings, or undefined when the backup is
@@ -544,47 +549,12 @@ export class SettingsFile {
 	private async readSettingsBackup(): Promise<
 		Partial<AudioRecorderSettings> | undefined
 	> {
-		const backupPath = this.getSettingsBackupPath();
-		if (!backupPath) {
-			return undefined;
-		}
-		try {
-			const raw = await this.deps.app.vault.adapter.read(backupPath);
-			return JSON.parse(raw) as Partial<AudioRecorderSettings>;
-		} catch {
-			return undefined;
-		}
+		return (await this.backup.read()) as
+			Partial<AudioRecorderSettings> | undefined;
 	}
 
-	/**
-	 * Writes the current settings to the backup file next to data.json.
-	 * Failures only log a warning: the backup is a best-effort recovery
-	 * source and must not break loading or saving.
-	 */
+	/** Copies the current settings to the backup next to data.json. */
 	private async writeBackup(): Promise<void> {
-		const backupPath = this.getSettingsBackupPath();
-		if (!backupPath) {
-			return;
-		}
-
-		try {
-			await this.deps.app.vault.adapter.write(
-				backupPath,
-				JSON.stringify(serializeSettings(this.deps.getSettings())),
-			);
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to write settings backup:`,
-				error,
-			);
-		}
-	}
-
-	/**
-	 * Resolves the vault-relative path of the settings backup file.
-	 * @returns Backup path, or null when the plugin directory is unknown
-	 */
-	private getSettingsBackupPath(): string | null {
-		return this.deps.resolvePath(SETTINGS_BACKUP_FILE);
+		await this.backup.write(serializeSettings(this.deps.getSettings()));
 	}
 }

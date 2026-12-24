@@ -35,12 +35,13 @@ const VARIABLE = /\{\{\s*([^{}:\s]+)\s*(?::([^{}]*))?\}\}/g;
 
 /**
  * Most bytes a base name may take. A file system that counts bytes allows 255
- * per name, and the plugin appends to the base name afterwards: a segment ending
- * such as `-part12345.webm.tmp`, a `_999` counter, `-recovered.webm`. The rest
- * is left free for those, so a long note name cannot make a temporary file
- * unwritable.
+ * per name, and the plugin appends to the base name afterwards. The longest it
+ * appends is the ending of a raw PCM segment with a counter, such as
+ * `-aar1a2b3c4d-mjd8k2x4-192000x32-float32-pcm-part12345_999.tmp`, which takes
+ * 61. The rest is left free for it, so a long note name cannot make a temporary
+ * file unwritable.
  */
-const MAX_BASE_NAME_BYTES = 220;
+const MAX_BASE_NAME_BYTES = 194;
 
 /** Format of `{{date}}` without one: sorts by name, legal in a file name. */
 const DEFAULT_DATE_FORMAT = 'YYYY-MM-DD';

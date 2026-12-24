@@ -224,15 +224,38 @@ export interface RecordingNameContext {
 }
 
 /**
- * State for a single recording track (audio source).
+ * What one recorder stream has handed over and no file holds yet. Its header
+ * comes once, at its start, so two streams never go into one file.
  */
-export type RecordingTarget = {
-	fileBaseName: string;
-	sourceName: string;
+export interface RecorderStream {
+	/** Chunks not written to a segment yet. */
 	bufferedChunks: Blob[];
 	bufferedBytes: number;
+	/** Number of the last segment written. */
 	segmentIndex: number;
+	/** Segment files in capture order. */
 	segmentPaths: string[];
+}
+
+/** The stream of a part that has ended and is not saved yet. */
+export interface FinishedStream extends RecorderStream {
+	/** Session active time when the part ended, in milliseconds. */
+	readonly endedAtMs: number;
+}
+
+/**
+ * State for a single recording track (audio source). The stream of its own
+ * fields is the one being recorded now.
+ */
+export type RecordingTarget = RecorderStream & {
+	fileBaseName: string;
+	sourceName: string;
+	/**
+	 * Finished parts still to be saved, oldest first. Emptied at every part
+	 * boundary, unless a write or an encode fails: the part then waits here for
+	 * the next boundary or the stop.
+	 */
+	unsavedStreams: FinishedStream[];
 	pendingWrite: Promise<void>;
 	pcmBuffers: ArrayBuffer[];
 	pcmBufferedBytes: number;
@@ -247,7 +270,11 @@ export type RecordingTarget = {
 	pcmFormat: PcmSampleFormat;
 	/** Number of auto-split parts already finalized for this track. */
 	partIndex: number;
-	/** Saved auto-split part file paths in order of creation. */
+	/**
+	 * The files saved of this track, in order of creation: its auto-split
+	 * parts and, at the end of its save, the rest. A rename is followed here,
+	 * so the paths are read from this list and never kept as a copy.
+	 */
 	partPaths: string[];
 	/** Bytes of PCM data accumulated toward the current auto-split part. */
 	partPcmBytes: number;

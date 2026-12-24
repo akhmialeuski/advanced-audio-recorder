@@ -180,6 +180,10 @@ export class TranscriptionQueue {
 		false,
 	);
 
+	/** Changes made so far, and how many of them are on disk. */
+	private changes = 0;
+	private writtenChanges = 0;
+
 	/** Told whenever the queue changes, so a view can redraw. */
 	private readonly listeners = new Set<() => void>();
 
@@ -432,6 +436,14 @@ export class TranscriptionQueue {
 		await this.enqueue(() => this.write());
 	}
 
+	/**
+	 * Writes a pending change now, for the app closing.
+	 * @returns Settles once it is written, or null when nothing is pending
+	 */
+	pendingFlush(): Promise<void> | null {
+		return this.changes === this.writtenChanges ? null : this.flush();
+	}
+
 	/** Tells the listeners and schedules a write. */
 	private changed(): void {
 		for (const listener of this.listeners) {
@@ -449,6 +461,7 @@ export class TranscriptionQueue {
 		if (!this.queuePath || this.closed) {
 			return;
 		}
+		this.changes += 1;
 		this.writeSoon();
 	}
 
@@ -461,11 +474,14 @@ export class TranscriptionQueue {
 		if (!this.queuePath || !this.loaded) {
 			return;
 		}
+
+		const upTo = this.changes;
 		try {
 			await this.app.vault.adapter.write(
 				this.queuePath,
 				JSON.stringify(this.state),
 			);
+			this.writtenChanges = upTo;
 		} catch (error) {
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Failed to write the transcription queue:`,

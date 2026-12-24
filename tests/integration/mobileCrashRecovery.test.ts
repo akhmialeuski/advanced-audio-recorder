@@ -215,13 +215,13 @@ describe('crash recovery of an interrupted mobile session', () => {
 		const { session, nextLaunchJournal, sessions, parts } =
 			await offerAfterCrash();
 
-		const failed = await discardSession(
+		const { failedPaths } = await discardSession(
 			at(sessions, 0),
 			nextLaunchJournal,
 			session.app,
 		);
 
-		expect(failed).toEqual([]);
+		expect(failedPaths).toEqual([]);
 		for (const part of parts) {
 			expect(session.files.binary.has(part)).toBe(false);
 		}

@@ -116,6 +116,8 @@ export class MediaRecorderCaptureTrack implements CaptureTrack {
 	private readonly bridge: MonoCaptureBridge | null;
 	private captureStream: MediaStream;
 	private recorder: MediaRecorder | null = null;
+	/** The stop in progress, if any. */
+	private stopping: Promise<void> | null = null;
 
 	constructor(
 		private readonly stream: MediaStream,
@@ -141,6 +143,9 @@ export class MediaRecorderCaptureTrack implements CaptureTrack {
 	pause(): void {
 		if (this.recorder && this.recorder.state !== 'inactive') {
 			this.recorder.pause();
+			// A paused recorder keeps up to a timeslice of audio to itself
+			// until the resume, so it is asked for it now
+			this.recorder.requestData();
 		}
 	}
 
@@ -151,6 +156,16 @@ export class MediaRecorderCaptureTrack implements CaptureTrack {
 	}
 
 	stop(): Promise<void> {
+		// A recorder reads inactive as soon as its stop is asked for, ahead of
+		// its last chunk, so a second caller has to wait for the first
+		this.stopping ??= this.stopRecorder().finally(() => {
+			this.stopping = null;
+		});
+		return this.stopping;
+	}
+
+	/** Stops the recorder and waits for its stop event. */
+	private stopRecorder(): Promise<void> {
 		const recorder = this.recorder;
 		if (!recorder) {
 			return Promise.resolve();

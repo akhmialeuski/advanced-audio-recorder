@@ -118,6 +118,23 @@ export const PCM_FLUSH_THRESHOLD_BYTES = 50 * 1024 * 1024;
 /** Desktop MediaRecorder chunk buffer flush threshold before writing to disk. */
 export const DESKTOP_FLUSH_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
+/**
+ * Longest time captured audio waits in memory before it goes to a segment
+ * file, on platforms whose flushes may write raw mid-stream segments. It
+ * bounds what a crash loses, where the byte thresholds above only bound
+ * memory. Every flush writes a new small file and never the earlier audio
+ * again, so the cost per flush does not grow with the recording: 30 seconds
+ * are 2.6 MB of 44.1 kHz mono WAV, and an hour is 120 files a track.
+ */
+export const SEGMENT_FLUSH_INTERVAL_MS = 30_000;
+
+/**
+ * Longest that one piece of pending work may hold Obsidian open when it
+ * closes, in ms. Above the waits for a recorder that never reports its stop,
+ * so audio is given up only when the disk does not answer either.
+ */
+export const QUIT_TASK_TIMEOUT_MS = 15_000;
+
 /** Common MIME type prefix for audio formats. */
 export const MIME_TYPE_AUDIO_PREFIX = 'audio/';
 

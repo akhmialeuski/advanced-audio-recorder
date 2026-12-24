@@ -6,7 +6,7 @@ For every individual setting and its default, see the [Settings reference](../se
 
 ## Load and backup
 
-Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. `SettingsFile` (`settings/SettingsFile`) owns both files: `main.ts` holds the settings and never touches the files itself. Its load tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
+Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. `SettingsFile` (`settings/SettingsFile`) owns both files: `main.ts` holds the settings and never touches the files itself. How the backup is written and read is `utils/jsonBackup`, shared with the recording journal. Its load tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
 
 ```mermaid
 flowchart TD
@@ -83,7 +83,7 @@ All engine configuration is written by `applyEngineSettings` (`src/providers/eng
 
 The framework's default `setControlValue()` writes `plugin.settings[key]` and calls `saveData`, which would flatten the `trackAudioSources` Map to `{}`, skip the per-platform write-back and leave the recording manager and player registrar with stale settings. `AudioRecorderSettingTab` therefore overrides `getControlValue`/`setControlValue` and routes every write through `plugin.saveSettingsInBackground()`:
 
-- text writes are debounced (they fire per keystroke) and flushed in `hide()`.
+- text writes are debounced (they fire per keystroke) and flushed in `hide()` and when Obsidian closes.
 - per-track sources use `track.<n>.<field>` keys, since they live in a Map.
 - two platform-gated switches read their effective value, so a feature synced on from a capable device reads as off where it cannot run, without rewriting what is stored.
 

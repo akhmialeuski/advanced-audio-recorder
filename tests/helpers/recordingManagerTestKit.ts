@@ -160,6 +160,8 @@ export const createRecordingMockApp = (): App =>
 export interface VaultFiles {
 	text: Map<string, string>;
 	binary: Map<string, ArrayBuffer>;
+	/** When a file last changed, for the tests that ask; 0 for the rest. */
+	modified?: Map<string, number>;
 }
 
 /**
@@ -208,6 +210,17 @@ export function createVaultApp(files: VaultFiles): App {
 				return Promise.resolve();
 			}),
 			createFolder: jest.fn().mockResolvedValue(undefined),
+			// Obsidian indexes every file of the vault, whatever its
+			// extension, but nothing below a folder starting with a dot
+			getFiles: jest.fn(() =>
+				[...files.text.keys(), ...files.binary.keys()]
+					.filter((path) => !path.startsWith('.'))
+					.map((path) =>
+						createFile(path, {
+							mtime: files.modified?.get(path) ?? 0,
+						}),
+					),
+			),
 		},
 		workspace: {
 			getActiveViewOfType: jest.fn().mockReturnValue(null),
@@ -222,6 +235,7 @@ export interface MockMediaRecorder {
 	stop: jest.Mock;
 	pause: jest.Mock;
 	resume: jest.Mock;
+	requestData: jest.Mock;
 	state?: string;
 	ondataavailable: ((event: BlobEvent) => void) | null;
 	onerror: ((event: Event) => void) | null;
@@ -255,11 +269,13 @@ export const makeMediaRecorderDouble = (
 	options: DesktopRecorderOptions = {},
 ): MockMediaRecorder => {
 	const { stopFiresImmediately = true, state, stop } = options;
+
 	const double: MockMediaRecorder = {
 		start: jest.fn(),
 		stop: stop ?? jest.fn(),
 		pause: jest.fn(),
 		resume: jest.fn(),
+		requestData: jest.fn(),
 		ondataavailable: null,
 		onerror: null,
 		addEventListener: stopFiresImmediately
@@ -270,9 +286,11 @@ export const makeMediaRecorderDouble = (
 				})
 			: jest.fn(),
 	};
+
 	if (state !== undefined) {
 		double.state = state;
 	}
+
 	installMediaRecorder(double);
 	return double;
 };
@@ -574,6 +592,7 @@ export const installMultiTrackRecorders = (
 		stop: jest.fn(),
 		pause: jest.fn(),
 		resume: jest.fn(),
+		requestData: jest.fn(),
 		ondataavailable: null as ((event: BlobEvent) => void) | null,
 		onerror: null as ((event: Event) => void) | null,
 		addEventListener: jest.fn((event: string, handler: () => void) => {
@@ -582,12 +601,14 @@ export const installMultiTrackRecorders = (
 			}
 		}),
 	}));
+
 	let index = 0;
 	installMediaRecorderFactory(() => {
 		const recorder = recorders[index] ?? recorders[0];
 		index += 1;
 		return recorder;
 	});
+
 	const streams = jest.requireMock<{ getAudioStreams: jest.Mock }>(
 		'src/recording/AudioStreamHandler',
 	);
@@ -598,6 +619,7 @@ export const installMultiTrackRecorders = (
 		}),
 		trackOrder: [],
 	});
+
 	return recorders;
 };
 
@@ -607,6 +629,7 @@ export interface MediaRecorderDoubleInstance {
 	stop: jest.Mock;
 	pause: jest.Mock;
 	resume: jest.Mock;
+	requestData: jest.Mock;
 	ondataavailable: ((event: BlobEvent) => void) | null;
 	onerror: ((event: Event) => void) | null;
 	addEventListener: jest.Mock;

@@ -64,7 +64,10 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 			: '${PcmSampleFormat.Int16}';
 		this._width = SAMPLE_WIDTH[this._format];
 		this.port.onmessage = (e) => {
-			if (e.data.type === 'pause') this._paused = true;
+			if (e.data.type === 'pause') {
+				this._paused = true;
+				this._postPartial();
+			}
 			if (e.data.type === 'resume') this._paused = false;
 			if (e.data.type === 'flush') this._flush();
 		};
@@ -77,12 +80,16 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 		this._writeIndex = 0;
 	}
 
-	_flush() {
+	_postPartial() {
 		if (this._bytes && this._writeIndex > 0) {
 			const chunk = this._bytes.slice(0, this._writeIndex);
 			this.port.postMessage(chunk.buffer, [chunk.buffer]);
 			this._writeIndex = 0;
 		}
+	}
+
+	_flush() {
+		this._postPartial();
 		this.port.postMessage({ type: 'flushed' });
 	}
 
@@ -199,6 +206,8 @@ export class PcmStreamRecorder {
 	private audioContext: AudioContext | null = null;
 	private sourceNode: MediaStreamAudioSourceNode | null = null;
 	private workletNode: AudioWorkletNode | null = null;
+	/** The stop in progress, if any. */
+	private stopping: Promise<void> | null = null;
 	private gainNode: GainNode | null = null;
 	private workletBlobUrl: string | null = null;
 	private channelCount: number = 1;
@@ -314,7 +323,8 @@ export class PcmStreamRecorder {
 	}
 
 	/**
-	 * Pauses PCM capture. Audio frames are silently discarded in the worklet.
+	 * Pauses PCM capture. The worklet posts what it had gathered, so a pause
+	 * leaves no audio on its side, and discards frames until the resume.
 	 */
 	pause(): void {
 		this.workletNode?.port.postMessage({ type: 'pause' });
@@ -366,9 +376,19 @@ export class PcmStreamRecorder {
 	}
 
 	/**
-	 * Stops PCM capture and releases all audio resources.
+	 * Stops PCM capture and releases all audio resources. A call that arrives
+	 * while a stop is running waits for that one, because its last audio is
+	 * still on the way.
 	 */
-	async stop(): Promise<void> {
+	stop(): Promise<void> {
+		this.stopping ??= this.shutDown().finally(() => {
+			this.stopping = null;
+		});
+		return this.stopping;
+	}
+
+	/** Collects the last audio, then releases the capture. */
+	private async shutDown(): Promise<void> {
 		await this.flushWorklet();
 		await this.releaseResources();
 	}
