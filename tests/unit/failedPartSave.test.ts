@@ -132,6 +132,24 @@ describe('a part that cannot be saved at its boundary', () => {
 		expect(await rig.savedFiles()).toEqual({ part1: [1], part2: [2] });
 	});
 
+	it('keeps its audio apart when the recording folder is renamed first', async () => {
+		const rig = await startSplitRig();
+		rig.at(30);
+		await rig.capture([1]);
+		rig.renameFolder('Audio', 'Meetings');
+
+		refuse['the encode'](rig);
+		await rig.endPart(2);
+		await rig.endPart(3);
+		await rig.capture([4]);
+
+		expect(await rig.savedFiles()).toEqual({
+			part1: [1, 2],
+			part2: [3],
+			part3: [4],
+		});
+	});
+
 	it('comes back apart from the next one when the app dies before a retry', async () => {
 		const rig = await startSplitRig();
 		refuse['the flush'](rig);

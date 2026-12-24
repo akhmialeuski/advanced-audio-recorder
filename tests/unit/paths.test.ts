@@ -5,7 +5,7 @@
  * @module tests/unit/paths.test
  */
 
-import { directoryOf, fileStemOf } from 'src/utils/paths';
+import { directoryOf, fileStemOf, movedPath } from 'src/utils/paths';
 
 describe('directoryOf', () => {
 	it.each([
@@ -26,5 +26,19 @@ describe('fileStemOf', () => {
 		{ path: 'Recordings/.hidden', expected: '.hidden' },
 	])('answers "$expected" for $path', ({ path, expected }) => {
 		expect(fileStemOf(path)).toBe(expected);
+	});
+});
+
+describe('movedPath', () => {
+	it.each([
+		{ path: 'Meetings/take.webm', expected: 'Talks/take.webm' },
+		{ path: 'Meetings', expected: 'Talks' },
+		{
+			path: 'Meetings 2026/take.webm',
+			expected: 'Meetings 2026/take.webm',
+		},
+		{ path: 'Old/Meetings/take.webm', expected: 'Old/Meetings/take.webm' },
+	])('leads from $path to $expected', ({ path, expected }) => {
+		expect(movedPath(path, 'Meetings', 'Talks')).toBe(expected);
 	});
 });
