@@ -69,6 +69,7 @@ describe('the plugin in Obsidian', () => {
 			await settingSwitch(name).click();
 			return [was, await isOn(name)];
 		});
+
 		expect(after).toBe(!before);
 
 		await browser.reloadObsidian();
@@ -97,6 +98,7 @@ describe('the plugin in Obsidian', () => {
 						edges: [],
 					}),
 				);
+
 				await app.workspace.getLeaf('split').openFile(board);
 			}, recording);
 		});
@@ -114,6 +116,7 @@ describe('the plugin in Obsidian', () => {
 			await browser
 				.$(`.nav-file-title[data-path="${recording}"]`)
 				.click({ button: 'right' });
+
 			const titles = await browser
 				.$$('.menu .menu-item-title')
 				.map((title) => title.getText());
@@ -124,6 +127,7 @@ describe('the plugin in Obsidian', () => {
 					'Convert audio format',
 				]),
 			);
+
 			await browser.keys('Escape');
 		});
 
@@ -157,6 +161,7 @@ describe('the plugin in Obsidian', () => {
 			for (const place of PLACES) {
 				await expect(browser.$(`${place} ${PLAYER.root}`)).toExist();
 			}
+
 			expect((await traces()).ribbon).toBe(1);
 		});
 	});

@@ -68,6 +68,7 @@ describe('a recording', () => {
 					(await obsidianPage.read(NOTE)).includes(`![[${path}]]`),
 				{ timeoutMsg: `the note has no embed of ${path}` },
 			);
+
 			await expectRecorded(path, 1.7, startedAt, stoppedAt);
 			expect(await consoleErrors()).toEqual([]);
 		});
@@ -103,6 +104,7 @@ describe('a recording', () => {
 			await recover.waitForDisplayed({
 				timeoutMsg: 'no recovery was offered',
 			});
+
 			await recover.click();
 			const path = await newAudioFile(before);
 

@@ -242,10 +242,12 @@ function setup(
 		view: {},
 		rebuildView: jest.fn(),
 	});
+
 	const open: Record<string, WorkspaceLeaf[]> = {
 		markdown: [previewLeaf, sourceLeaf],
 		canvas: [boardLeaf],
 	};
+
 	const getLeaves = jest.fn((type: string) => open[type] ?? []);
 
 	const app = createMockApp({
