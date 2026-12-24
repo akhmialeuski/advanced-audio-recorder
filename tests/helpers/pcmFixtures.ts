@@ -12,7 +12,8 @@ import {
 	PcmSampleFormat,
 	writePcmSample,
 } from 'src/audio/pcm';
-import { assembleWavFromPcmSegments } from 'src/audio/WavEncoder';
+import { createWavHeader } from 'src/audio/WavEncoder';
+import { concatArrayBuffers } from 'src/utils/buffers';
 
 /**
  * Writes samples into raw interleaved PCM bytes.
@@ -34,6 +35,24 @@ export function encodePcmSamples(
 }
 
 /**
+ * A 16-bit WAV over raw PCM.
+ * @param pcm - The interleaved samples
+ * @param channels - Interleaved channel count
+ * @param sampleRate - Frames per second
+ * @returns The file's bytes
+ */
+export function int16Wav(
+	pcm: ArrayBuffer,
+	channels: number,
+	sampleRate: number,
+): ArrayBuffer {
+	return concatArrayBuffers([
+		createWavHeader(channels, sampleRate, pcm.byteLength),
+		pcm,
+	]).buffer;
+}
+
+/**
  * A stereo 16-bit WAV with raw sample data, which the split copies byte by
  * byte and the conversion streams through mediabunny.
  * @param sampleRate - Frames per second
@@ -46,7 +65,7 @@ export function stereoWav(sampleRate: number, seconds: number): ArrayBuffer {
 		interleaved.push((frame % 2000) * 8, 4000);
 	}
 	const pcm = encodePcmSamples(PcmSampleFormat.Int16, interleaved);
-	return assembleWavFromPcmSegments([pcm], 2, sampleRate);
+	return int16Wav(pcm, 2, sampleRate);
 }
 
 /**

@@ -11,7 +11,7 @@ import { FORMAT_WAV, PLUGIN_LOG_PREFIX } from '../constants';
 import { INT16_MAX } from '../audio/pcm';
 import { isOfflineEncodingSupported } from '../audio/AudioEncoder';
 import type { MergePlacement } from '../audio/AudioFormatConverter';
-import { WavSizeLimitError } from '../audio/WavEncoder';
+import { SegmentChangedError, WavSizeLimitError } from '../audio/WavEncoder';
 import type { TrackMix } from '../types';
 import {
 	AssembledFileError,
@@ -83,14 +83,15 @@ export function mergedFileFormat(outputFormat: string): string {
  * Mixes PCM tracks into a WAV file from their segment files in bounded memory,
  * where the streaming mixer takes them.
  *
- * Every reason the streaming mix gives up but one is a property of the
- * route - a rate mismatch, an adapter without stat - and the Web Audio mix
- * takes another route to the same file, so those answer null. The container
- * ceiling is a property of the audio: that mix encodes through mediabunny,
- * which is outside the check entirely, so it would spend the decode only to
- * write a file whose stated sizes have wrapped. That refusal is rethrown, and
- * so is a disk that would not take the file, which would refuse the other
- * route's as well.
+ * Most reasons the streaming mix gives up are a property of the route - an
+ * unusable rate, an adapter without stat - and the Web Audio mix takes another
+ * route to the same file, so those answer false. Three are not, and are
+ * rethrown. The container ceiling is a property of the audio: that mix encodes
+ * through mediabunny, which is outside the check entirely, so it would spend
+ * the decode only to write a file whose stated sizes have wrapped. A disk that
+ * would not take the file would refuse the other route's as well. A segment
+ * that changed during the save would be measured afresh there, and the mix
+ * saved without what it lost.
  * @param tracks - The tracks with their segments, in placement order
  * @param target - Where the file is written
  * @param app - Obsidian App instance
@@ -99,6 +100,7 @@ export function mergedFileFormat(outputFormat: string): string {
  *   another way
  * @throws WavSizeLimitError when the mix would pass the container ceiling
  * @throws AssembledFileError when the file cannot be written
+ * @throws SegmentChangedError when a segment changed while it was mixed
  */
 export async function streamMixToWav(
 	tracks: PcmMixTrack[],
@@ -118,6 +120,7 @@ export async function streamMixToWav(
 	} catch (error) {
 		if (
 			error instanceof WavSizeLimitError ||
+			error instanceof SegmentChangedError ||
 			error instanceof AssembledFileError
 		) {
 			throw error;

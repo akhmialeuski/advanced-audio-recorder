@@ -19,7 +19,13 @@
 
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
-import { createWavHeader } from '../audio/WavEncoder';
+import {
+	createWavHeader,
+	type MeasuredSegment,
+	measureSegments,
+	readMeasuredSegment,
+	segmentsByteLength,
+} from '../audio/WavEncoder';
 import {
 	decodePcmSamples,
 	PCM_FULL_SCALE,
@@ -56,6 +62,12 @@ export interface PcmMixTrack {
 	gainDb?: number;
 	/** Stereo position from -1 (left) to 1 (right); absent means centre. */
 	pan?: number;
+}
+
+/** A track whose segments were measured before the header was written. */
+interface MeasuredTrack extends PcmMixTrack {
+	/** Its segments in capture order, each with the size the header counts. */
+	readonly segments: readonly MeasuredSegment[];
 }
 
 /** One track's captured PCM, as the mix sizing rule reads it. */
@@ -107,9 +119,9 @@ export interface MixOptions {
  * The WAV a mix of these tracks comes out as.
  *
  * Its own rule rather than an arithmetic the mixer keeps to itself, because
- * the size is asked for twice and from opposite ends: the mixer needs it to
- * allocate, and a running recording needs it to warn before the container
- * ceiling is reached. Mixing up to stereo is what makes the two answers
+ * the size is asked for twice and from opposite ends: the mixer states it in
+ * the header before the first sample, and a running recording needs it to warn
+ * before the container ceiling is reached. Mixing up to stereo is what makes the two answers
  * differ from a plain sum, and the case it decides is a long mono track
  * beside a short stereo one, where the mixed file is twice the mono track it
  * is mostly made of.
@@ -212,13 +224,13 @@ class PcmSegmentReader {
 
 	/**
 	 * Creates a new PcmSegmentReader.
-	 * @param segmentPaths - Segment files in capture order
+	 * @param segments - Measured segments in capture order
 	 * @param channels - Interleaved channel count
 	 * @param app - Obsidian App instance
 	 * @param format - How one sample of the segments is stored
 	 */
 	constructor(
-		private readonly segmentPaths: string[],
+		private readonly segments: readonly MeasuredSegment[],
 		private readonly channels: number,
 		private readonly app: App,
 		private readonly format: PcmSampleFormat,
@@ -230,17 +242,19 @@ class PcmSegmentReader {
 	 * @param frames - Frames to read
 	 * @param window - Reusable buffer of at least frames*channels
 	 * @returns Number of samples (not frames) actually read
+	 * @throws SegmentChangedError when a segment has another size by now
 	 */
 	async read(frames: number, window: Float32Array): Promise<number> {
 		const samplesWanted = frames * this.channels;
 		let written = 0;
 		while (written < samplesWanted) {
 			if (!this.current || this.currentOffset >= this.current.length) {
-				const path = this.segmentPaths[this.segmentIndex];
-				if (path === undefined) {
+				const segment = this.segments[this.segmentIndex];
+				if (segment === undefined) {
 					break;
 				}
-				const bytes = await this.app.vault.adapter.readBinary(path);
+
+				const bytes = await readMeasuredSegment(segment, this.app);
 				this.segmentIndex += 1;
 				// Whole samples only; a torn trailing one is dropped
 				this.current = decodePcmSamples(bytes, this.format);
@@ -292,14 +306,14 @@ class TrackWindowReader {
 	 * @param format - How one sample of the track's segments is stored
 	 */
 	constructor(
-		private readonly track: PcmMixTrack,
+		private readonly track: MeasuredTrack,
 		private readonly outputRate: number,
 		windowFrames: number,
 		app: App,
 		format: PcmSampleFormat,
 	) {
 		this.reader = new PcmSegmentReader(
-			track.segmentPaths,
+			track.segments,
 			track.channels,
 			app,
 			format,
@@ -356,7 +370,7 @@ class TrackWindowReader {
  */
 interface MixLane {
 	/** The track this lane carries. */
-	readonly track: PcmMixTrack;
+	readonly track: MeasuredTrack;
 	/**
 	 * Frames the track itself captured, at the output rate. A track shorter
 	 * than the mix is read out as silence past this point, and that silence
@@ -588,14 +602,14 @@ function planMix(
  * @returns The pieces of the WAV file in order, each a buffer of its own
  * @throws Error when the adapter cannot report segment sizes (the
  * caller falls back to the Web Audio mixing path)
+ * @throws SegmentChangedError when a segment changed after it was measured
  */
 export async function* mixPcmTracksToWav(
 	tracks: PcmMixTrack[],
 	app: App,
 	options: MixOptions = {},
 ): AsyncGenerator<ArrayBuffer> {
-	const adapter = app.vault.adapter;
-	if (typeof adapter.stat !== 'function') {
+	if (typeof app.vault.adapter.stat !== 'function') {
 		throw new Error(
 			'Vault adapter cannot report file sizes for streaming mix',
 		);
@@ -610,20 +624,14 @@ export async function* mixPcmTracksToWav(
 	// Captured bytes per track from the segment sizes on disk, kept paired
 	// with the track they were measured from: the lane below needs both, and
 	// two arrays walked by index is the shape that lets them drift apart.
-	const sized: { track: PcmMixTrack; size: PcmMixSize }[] = [];
+	const sized: { track: MeasuredTrack; size: PcmMixSize }[] = [];
 	for (const track of tracks) {
-		let bytes = 0;
-		for (const path of track.segmentPaths) {
-			const stat = await adapter.stat(path);
-			if (!stat) {
-				throw new Error('PCM segment is missing for the streaming mix');
-			}
-			bytes += stat.size;
-		}
+		const segments = await measureSegments(track.segmentPaths, app);
+
 		sized.push({
-			track,
+			track: { ...track, segments },
 			size: {
-				pcmBytes: bytes,
+				pcmBytes: segmentsByteLength(segments),
 				channels: track.channels,
 				sampleRate: track.sampleRate,
 				...(track.pan === undefined ? {} : { pan: track.pan }),
@@ -644,7 +652,7 @@ export async function* mixPcmTracksToWav(
 			Math.round(((pass + framesDone / totalFrames) / 2) * 100),
 		);
 	};
-	const newReader = (track: PcmMixTrack): TrackWindowReader =>
+	const newReader = (track: MeasuredTrack): TrackWindowReader =>
 		new TrackWindowReader(track, sampleRate, windowFrames, app, format);
 	const lanes: MixLane[] = sized.map(({ track, size }) => ({
 		track,

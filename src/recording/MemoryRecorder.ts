@@ -321,10 +321,17 @@ export class MemoryRecorder {
 		if (started !== CaptureStart.Started) {
 			return { kind: started };
 		}
+
+		const generation = this.generation;
 		onStarted?.();
 		await delay(durationMs);
-		// A cancel() during the wait already discarded the capture, and stop
-		// then reports it as cancelled: the result has nowhere to go.
+
+		// A cancel() during the wait discarded this capture. One that runs now
+		// belongs to a later start and is not this call's to stop.
+		if (generation !== this.generation) {
+			return { kind: 'cancelled' };
+		}
+
 		return this.stop();
 	}
 
