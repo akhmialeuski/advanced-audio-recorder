@@ -587,6 +587,7 @@ export class SessionJournal {
 			if (!this.state) {
 				return;
 			}
+
 			if (change(this.state) === false) {
 				return;
 			}
