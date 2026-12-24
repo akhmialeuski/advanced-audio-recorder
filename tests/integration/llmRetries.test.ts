@@ -44,6 +44,11 @@ function overloaded(retryAfterMs?: number): HttpError {
 	return new HttpError(529, 'Overloaded', true, retryAfterMs);
 }
 
+/** A gateway that stopped waiting for the service behind it. */
+function gatewayTimeout(status: number): HttpError {
+	return new HttpError(status, 'Gateway timeout', true);
+}
+
 /** An LLM whose calls are answered by the given mock. */
 function llmOf(complete: jest.Mock): LlmProvider {
 	return {
@@ -350,6 +355,44 @@ describe('a job of several calls that meets one outage', () => {
 		).rejects.toThrow('Overloaded');
 
 		expect(complete).toHaveBeenCalledTimes(3 + 1 + 1);
+	});
+
+	it.each([504, 524])(
+		'sends nothing more once a gateway answers the first call with %d',
+		async (status) => {
+			const complete = jest
+				.fn()
+				.mockRejectedValue(gatewayTimeout(status));
+
+			await expect(
+				settleAcross(
+					translate(complete, ['one', 'two', 'three']),
+					PAST_EVERY_PAUSE_MS,
+				),
+			).rejects.toThrow('Gateway timeout');
+
+			expect(complete).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it('keeps the lines around a call a gateway gave up on', async () => {
+		const complete = jest.fn(({ user }: { user: string }) =>
+			user.includes('two')
+				? Promise.reject(gatewayTimeout(524))
+				: Promise.resolve(completed(`${user} in Spanish`)),
+		);
+
+		const { transcript } = await settleAcross(
+			translate(complete, ['one', 'two', 'three']),
+			PAST_EVERY_PAUSE_MS,
+		);
+
+		expect(transcript.segments.map(({ text }) => text)).toEqual([
+			'one in Spanish',
+			'two',
+			'three in Spanish',
+		]);
+		expect(complete).toHaveBeenCalledTimes(3);
 	});
 
 	it('ends a translation at once on a refusal that does not pass', async () => {
