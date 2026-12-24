@@ -372,9 +372,11 @@ describe('a recording folder renamed while its segments are in it', () => {
 		const journal = JSON.parse(rig.files.text.get(JOURNAL_PATH) ?? '') as {
 			sessions: JournalSession[];
 		};
+
 		expect(at(at(journal.sessions, 0).tracks, 0).segmentPaths).toEqual(
 			rig.segments(),
 		);
+
 		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
 	});
 
@@ -387,6 +389,7 @@ describe('a recording folder renamed while its segments are in it', () => {
 				return Promise.resolve();
 			},
 		);
+
 		rig.at(30);
 		await rig.capture([1]);
 
@@ -404,6 +407,7 @@ describe('a recording folder renamed while its segments are in it', () => {
 		const saves = internalsOf<{ saves: { tail: Promise<void> } }>(
 			rig.manager,
 		).saves;
+
 		const earlier = deferred<void>();
 		saves.tail = earlier.promise;
 		await rig.manager.stopRecording();
@@ -429,6 +433,7 @@ describe('a recording folder renamed while its segments are in it', () => {
 				return Promise.resolve(data ?? new ArrayBuffer(0));
 			},
 		);
+
 		await rig.manager.stopRecording({ untilSaved: true });
 
 		expect(savedBytes(rig)).toEqual([1, 2]);
@@ -442,12 +447,14 @@ describe('a recording folder renamed while its segments are in it', () => {
 		Object.assign(rig.app, {
 			fileManager: { generateMarkdownLink: () => '[[take]]' },
 		});
+
 		internalsOf<{ insertionContext: InsertionContext }>(
 			rig.manager,
 		).insertionContext = {
 			filePath: 'Meetings/Draft/Notes.md',
 			line: null,
 		};
+
 		await rig.capture([1]);
 
 		rig.renameFolder('Meetings/Draft', 'Meetings/Final');
