@@ -1,3 +1,9 @@
+/**
+ * Tests for the helpers a note template can call, each through the engine that
+ * runs it.
+ * @module tests/unit/templateHelpers.test
+ */
+
 import { TemplateEngine } from 'src/templates/TemplateEngine';
 import { formatDuration, yamlQuote } from 'src/templates/templateHelpers';
 import { formatTimecode } from 'src/utils/TimeUtils';

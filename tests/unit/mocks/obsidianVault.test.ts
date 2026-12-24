@@ -233,6 +233,15 @@ describe('Vault.adapter.stat', () => {
 });
 
 describe('Vault.createFolder', () => {
+	it('leaves a folder the adapter finds', async () => {
+		const vault = new Vault();
+		await expect(vault.adapter.exists('Audio')).resolves.toBe(false);
+
+		await vault.createFolder('Audio');
+
+		await expect(vault.adapter.exists('Audio')).resolves.toBe(true);
+	});
+
 	it('creates the folder under its parents', async () => {
 		const vault = new Vault();
 

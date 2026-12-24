@@ -193,7 +193,11 @@ describe('a server that refuses the shape', () => {
 		},
 	);
 
-	it.each(['Failed to validate JSON', 'Failed to generate JSON'])(
+	it.each([
+		'Failed to validate JSON',
+		'Failed to generate JSON',
+		'Generated JSON does not match the expected schema. Please adjust your prompt.',
+	])(
 		'is asked with it again on the next call after one failed answer: %s',
 		async (message) => {
 			const sent = queueResponses([

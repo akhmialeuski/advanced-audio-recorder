@@ -8,7 +8,7 @@
  * @module transcription/providers/assemblyAiLanguages
  */
 
-import { primaryLanguage } from './languageCodes';
+import { spokenLanguage } from './languageCodes';
 
 /** Model-id fragment naming the AssemblyAI model with the smaller budget. */
 export const ASSEMBLYAI_UNIVERSAL_2 = 'universal-2';
@@ -40,20 +40,34 @@ const FLAGSHIP_LANGUAGES: ReadonlySet<string> = new Set(
 );
 
 /**
- * A code as the endpoint spells it: a region it does not list is left out,
- * because it refuses `pl_pl` where it knows `pl`.
+ * The language a code names, as the model lists it. Cantonese is a language of
+ * its own on the flagship alone: Universal-2 knows one Chinese, `zh`.
+ * @param model - The model the settings select
  * @param code - The code as typed
  */
-function assemblyAiCode(code: string): string {
+function modelLanguage(model: string, code: string): string {
+	const language = spokenLanguage(code);
+	return language === 'yue' && isAssemblyAiUniversal2(model)
+		? 'zh'
+		: language;
+}
+
+/**
+ * A code as the endpoint spells it: a region it does not list is left out,
+ * because it refuses `pl_pl` where it knows `pl`.
+ * @param model - The model the settings select
+ * @param code - The code as typed
+ */
+function assemblyAiCode(model: string, code: string): string {
 	return (
 		REGIONAL_CODES.get(code.trim().toLowerCase().replace('_', '-')) ??
-		primaryLanguage(code)
+		modelLanguage(model, code)
 	);
 }
 
 /** The languages of a list of codes, each once and without its region. */
-function withoutRegions(codes: readonly string[]): string[] {
-	return [...new Set(codes.map(primaryLanguage))];
+function withoutRegions(model: string, codes: readonly string[]): string[] {
+	return [...new Set(codes.map((code) => modelLanguage(model, code)))];
 }
 
 /**
@@ -66,7 +80,7 @@ export function assemblyAiSwitchesBetween(
 	model: string,
 	codes: readonly string[],
 ): boolean {
-	const languages = withoutRegions(codes);
+	const languages = withoutRegions(model, codes);
 	return isAssemblyAiUniversal2(model)
 		? languages.length === 2 && languages.includes('en')
 		: languages.every((language) => FLAGSHIP_LANGUAGES.has(language));
@@ -85,7 +99,7 @@ export function assemblyAiLanguageFields(
 	language: string | undefined,
 	languages: readonly string[] | undefined,
 ): Record<string, unknown> {
-	const expected = withoutRegions(languages ?? []);
+	const expected = withoutRegions(model, languages ?? []);
 	if (expected.length > 1) {
 		return assemblyAiSwitchesBetween(model, expected)
 			? { language_codes: expected }
@@ -98,6 +112,6 @@ export function assemblyAiLanguageFields(
 	}
 
 	return language
-		? { language_code: assemblyAiCode(language) }
+		? { language_code: assemblyAiCode(model, language) }
 		: { language_detection: true };
 }

@@ -37,6 +37,7 @@ const ANSWER_FORMAT_NAMES = [
 const FAILED_ANSWER_NAMES = [
 	'failed to generate json',
 	'failed to validate json',
+	'does not match the expected schema',
 ] as const;
 
 /** Builds the part of a request body that asks for a shape. */
