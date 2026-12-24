@@ -292,6 +292,23 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	);
 
 	/**
+	 * Draws the tab again once the field that was in use when settings arrived
+	 * has been left, see {@link redrawFieldOnceLeft}. Not at once: a field is
+	 * often left by clicking another control, and a redraw between the press
+	 * and the release of that click would swallow it.
+	 */
+	private readonly redrawLeftFieldSoon = debounce(
+		() => {
+			this.redrawLeftField();
+		},
+		TEXT_SETTING_SAVE_DEBOUNCE_MS,
+		true,
+	);
+
+	/** The field in use when settings arrived, until it was drawn again. */
+	private staleField: { el: Element; unwatch: () => void } | null = null;
+
+	/**
 	 * Keys whose control is a text field, collected from the definition tree on
 	 * every build. Their writes are debounced: a text control fires a change per
 	 * keystroke, and each one would otherwise rewrite data.json.
@@ -1059,6 +1076,56 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (edits.length > 0) {
 			this.saveTextSettingDebounced();
 		}
+	}
+
+	/**
+	 * Draws the field in use again once it is left. Called once a load replaced
+	 * the settings: the redraw Obsidian does then passes over that field, so it
+	 * goes on showing the replaced value, and an edit would start from it.
+	 */
+	redrawFieldOnceLeft(): void {
+		this.forgetStaleField();
+
+		const { ownerDocument } = this.containerEl;
+		const el = ownerDocument.activeElement;
+		if (!el || el === ownerDocument.body) {
+			return;
+		}
+
+		const onBlur = (): void => {
+			// A window that loses the focus blurs the field and keeps it in use.
+			if (ownerDocument.activeElement !== el) {
+				this.redrawLeftFieldSoon();
+			}
+		};
+		el.addEventListener('blur', onBlur);
+		this.staleField = {
+			el,
+			unwatch: () => {
+				el.removeEventListener('blur', onBlur);
+			},
+		};
+	}
+
+	/**
+	 * Draws the tab for a field that was left. One the user is back in by now
+	 * would be passed over again, so it waits to be left once more.
+	 */
+	private redrawLeftField(): void {
+		const field = this.staleField?.el;
+		if (!field || field === field.ownerDocument.activeElement) {
+			return;
+		}
+
+		this.forgetStaleField();
+		this.update();
+	}
+
+	/** Stops waiting for the field in use to be left. */
+	private forgetStaleField(): void {
+		this.redrawLeftFieldSoon.cancel();
+		this.staleField?.unwatch();
+		this.staleField = null;
 	}
 
 	/**
@@ -2127,6 +2194,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		this.deviceRefreshGeneration++;
 		this.formatAvailabilityGeneration++;
 		this.saveTextSettingDebounced.run();
+		this.forgetStaleField();
 		// A switch to a note that was never picked stored nothing, so the
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();
