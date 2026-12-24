@@ -7,14 +7,18 @@
  */
 
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
-import { RecordingStatus } from 'src/types';
+import type { JournalSession } from 'src/recording/SessionJournal';
+import { RecordingStatus, type InsertionContext } from 'src/types';
 import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at } from '../helpers/assertions';
+import { createFile } from '../helpers/createApp';
 import {
 	JOURNAL_PATH,
 	recoverNextLaunch,
 	startCrashRig,
+	type CrashRig,
 } from '../helpers/crashRig';
+import { internalsOf } from '../helpers/doubles';
 import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import {
@@ -310,6 +314,162 @@ describe('writing buffered audio out on time', () => {
 				.mock.calls.filter(([path]) => !TEMPORARY_NAME.test(path))
 				.flatMap(([, data]) => [...new Uint8Array(data)]),
 		).toEqual([1, 2]);
+	});
+});
+
+describe('a recording folder renamed while its segments are in it', () => {
+	const NOTE_FOLDER = { saveFolder: 'Meetings/Draft' };
+
+	beforeEach(() => {
+		useDesktopPlatform();
+	});
+
+	/** What the saved recording holds, once it is all that is on disk. */
+	const savedBytes = (rig: CrashRig): number[] => {
+		const [[path, data] = ['', new ArrayBuffer(0)], ...others] = [
+			...rig.files.binary,
+		];
+
+		expect(others).toEqual([]);
+		expect(path).toMatch(/\.(webm|wav)$/);
+		return [...new Uint8Array(data)];
+	};
+
+	it.each([
+		{ format: 'webm', header: 0 },
+		{ format: 'wav', header: WAV_HEADER_BYTES },
+	] as const)(
+		'saves every byte of a $format recording',
+		async ({ format, header }) => {
+			const rig = await startCrashRig({
+				settings: { ...NOTE_FOLDER, recordingFormat: format },
+			});
+			rig.at(30);
+			await rig.capture([1, 0]);
+
+			rig.renameFolder('Meetings', 'Archive');
+			rig.at(60);
+			await rig.capture([2, 0]);
+
+			expect(
+				rig.segments().every((path) => path.startsWith('Archive/')),
+			).toBe(true);
+
+			await rig.manager.stopRecording({ untilSaved: true });
+
+			expect(savedBytes(rig).slice(header)).toEqual([1, 0, 2, 0]);
+		},
+	);
+
+	it('is journaled under its new name', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		rig.at(30);
+		await rig.capture([1]);
+
+		rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+		await rig.settle();
+
+		const journal = JSON.parse(rig.files.text.get(JOURNAL_PATH) ?? '') as {
+			sessions: JournalSession[];
+		};
+		expect(at(at(journal.sessions, 0).tracks, 0).segmentPaths).toEqual(
+			rig.segments(),
+		);
+		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
+	});
+
+	it('is followed by a segment that is being written meanwhile', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		jest.mocked(rig.app.vault.adapter.writeBinary).mockImplementationOnce(
+			(path, data) => {
+				rig.files.binary.set(path, data);
+				rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+				return Promise.resolve();
+			},
+		);
+		rig.at(30);
+		await rig.capture([1]);
+
+		await rig.manager.stopRecording({ untilSaved: true });
+
+		expect(savedBytes(rig)).toEqual([1]);
+	});
+
+	it('is followed by a stopped recording that waits for its save', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		rig.at(30);
+		await rig.capture([1]);
+		await rig.capture([2]);
+
+		const saves = internalsOf<{ saves: { tail: Promise<void> } }>(
+			rig.manager,
+		).saves;
+		const earlier = deferred<void>();
+		saves.tail = earlier.promise;
+		await rig.manager.stopRecording();
+
+		rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+		earlier.resolve();
+		await saves.tail;
+
+		expect(savedBytes(rig)).toEqual([1, 2]);
+	});
+
+	it('is followed by a save that has started', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		rig.at(30);
+		await rig.capture([1]);
+		rig.at(60);
+		await rig.capture([2]);
+
+		jest.mocked(rig.app.vault.adapter.readBinary).mockImplementationOnce(
+			(path) => {
+				const data = rig.files.binary.get(path);
+				rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+				return Promise.resolve(data ?? new ArrayBuffer(0));
+			},
+		);
+		await rig.manager.stopRecording({ untilSaved: true });
+
+		expect(savedBytes(rig)).toEqual([1, 2]);
+	});
+
+	it('takes the note that gets the link along', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		const process = jest.fn().mockResolvedValue('');
+		Object.assign(rig.app.vault, { getFileByPath: createFile, process });
+		Object.assign(rig.app.workspace, { getLeavesOfType: () => [] });
+		Object.assign(rig.app, {
+			fileManager: { generateMarkdownLink: () => '[[take]]' },
+		});
+		internalsOf<{ insertionContext: InsertionContext }>(
+			rig.manager,
+		).insertionContext = {
+			filePath: 'Meetings/Draft/Notes.md',
+			line: null,
+		};
+		await rig.capture([1]);
+
+		rig.renameFolder('Meetings/Draft', 'Meetings/Final');
+		await rig.manager.stopRecording({ untilSaved: true });
+
+		expect(process).toHaveBeenCalledWith(
+			expect.objectContaining({ path: 'Meetings/Final/Notes.md' }),
+			expect.any(Function),
+		);
+	});
+
+	it('leaves the journal alone when none of its files moved', async () => {
+		const rig = await startCrashRig({ settings: NOTE_FOLDER });
+		rig.at(30);
+		await rig.capture([1]);
+		const { write } = rig.app.vault.adapter;
+		jest.mocked(write).mockClear();
+
+		rig.renameFolder('Meetings/Dra', 'Elsewhere');
+		await rig.settle();
+
+		expect(write).not.toHaveBeenCalled();
 	});
 });
 
