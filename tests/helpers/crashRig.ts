@@ -9,7 +9,7 @@
  * @module tests/helpers/crashRig
  */
 
-import type { App, TFile } from 'obsidian';
+import type { App, TFile, TFolder } from 'obsidian';
 import type { RecordingManager } from 'src/recording/RecordingManager';
 import {
 	collectRecoverableSessions,
@@ -25,7 +25,7 @@ import {
 } from 'src/settings/settingsSchema';
 import { at } from './assertions';
 import { deferred, flushMicrotasks, waitFor } from './async';
-import { internalsOf } from './doubles';
+import { internalsOf, partial } from './doubles';
 import {
 	createVaultApp,
 	installMultiTrackRecorders,
@@ -81,6 +81,8 @@ export interface CrashRig {
 export interface CrashRigOptions {
 	readonly settings?: Partial<AudioRecorderSettings>;
 	readonly tracks?: number;
+	/** A format the browser cannot record, so it is encoded at the stop. */
+	readonly encodedFormat?: string;
 	/** The app to record into, when a test prepared one. */
 	readonly files?: VaultFiles;
 }
@@ -88,6 +90,51 @@ export interface CrashRigOptions {
 /** What the rig waits on. */
 interface ManagerInternals {
 	chunkTargets: { pendingWrite: Promise<void> }[];
+}
+
+/**
+ * Makes the vault refuse a write into a folder that is not there any more, as
+ * a disk does, until the folder is created again.
+ * @param app - The app whose vault holds files only and no folders
+ * @returns How to say that a folder is gone
+ */
+function keepFoldersReal(app: App): {
+	refuseWritesInto: (folder: string) => void;
+} {
+	const gone = new Set<string>();
+	const { vault } = app;
+
+	const refusing =
+		<T>(write: (path: string, data: ArrayBuffer) => Promise<T>) =>
+		(path: string, data: ArrayBuffer): Promise<T> =>
+			[...gone].some((folder) => path.startsWith(`${folder}/`))
+				? Promise.reject(new Error(`ENOENT: ${path}`))
+				: write(path, data);
+
+	const createBinary = jest.mocked(vault.createBinary);
+	createBinary.mockImplementation(
+		refusing(createBinary.getMockImplementation() as typeof createBinary),
+	);
+	const writeBinary = jest.mocked(vault.adapter.writeBinary);
+	writeBinary.mockImplementation(
+		refusing(writeBinary.getMockImplementation() as typeof writeBinary),
+	);
+	jest.mocked(vault.createFolder).mockImplementation((path) => {
+		// Its parents come with it
+		for (const folder of gone) {
+			if (`${path}/`.startsWith(`${folder}/`)) {
+				gone.delete(folder);
+			}
+		}
+
+		return Promise.resolve(partial<TFolder>({ path }));
+	});
+
+	return {
+		refuseWritesInto: (folder) => {
+			gone.add(folder);
+		},
+	};
 }
 
 /**
@@ -100,8 +147,16 @@ export async function startCrashRig(
 ): Promise<CrashRig> {
 	const files = options.files ?? { text: new Map(), binary: new Map() };
 	const app = createVaultApp(files);
+	const { refuseWritesInto } = keepFoldersReal(app);
 	const now = jest.spyOn(performance, 'now').mockReturnValue(0);
 	const recorders = installMultiTrackRecorders(options.tracks ?? 1);
+
+	const { encodedFormat } = options;
+	if (encodedFormat !== undefined) {
+		jest.mocked(MediaRecorder.isTypeSupported).mockImplementation(
+			(type) => !type.includes(encodedFormat),
+		);
+	}
 
 	const settings: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
@@ -171,6 +226,8 @@ export async function startCrashRig(
 					);
 				}
 			}
+
+			refuseWritesInto(oldPath);
 			manager.followRename(oldPath, newPath);
 		},
 		segments: () =>

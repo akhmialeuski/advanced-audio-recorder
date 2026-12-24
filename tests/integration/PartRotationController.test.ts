@@ -55,7 +55,6 @@ describe('PartRotationController', () => {
 	const buildController = (session: RecordingSessionConfig): void => {
 		controller = new PartRotationController(
 			mockApp,
-			mockSettings,
 			writeQueue as unknown as TrackWriteQueue,
 			finalizer as unknown as RecordingFinalizer,
 			new DebugLogger(mockSettings),
@@ -91,7 +90,11 @@ describe('PartRotationController', () => {
 				target.unsavedStreams.shift();
 				return '/part.webm';
 			}),
-			assembleWavFile: jest.fn().mockResolvedValue(undefined),
+			assembleWavFile: jest.fn(
+				async (target: RecordingTarget, fileName: string) => {
+					target.partPaths.push(`Audio/${fileName}`);
+				},
+			),
 		};
 
 		journal = { addPart: jest.fn() };
@@ -239,7 +242,6 @@ describe('PartRotationController', () => {
 		it('reports no size boundary outside a session', () => {
 			controller = new PartRotationController(
 				mockApp,
-				mockSettings,
 				writeQueue as unknown as TrackWriteQueue,
 				finalizer as unknown as RecordingFinalizer,
 				new DebugLogger(mockSettings),
@@ -501,7 +503,11 @@ describe('PartRotationController', () => {
 				expect.stringMatching(/-part1\.wav$/),
 			);
 			expect(target.partIndex).toBe(1);
-			expect(target.partPaths).toHaveLength(1);
+			expect(journal.addPart).toHaveBeenCalledWith(
+				expect.any(String),
+				target.fileBaseName,
+				at(target.partPaths, 0),
+			);
 			expect(target.pcmBufferedBytes).toBe(2);
 			expect(target.partPcmBytes).toBe(2);
 			expect(
