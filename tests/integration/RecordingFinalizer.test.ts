@@ -335,15 +335,20 @@ describe('RecordingFinalizer', () => {
 	});
 
 	describe('assembleWavFile', () => {
-		it('lists no file when the segments hold no sample', async () => {
+		it('reports no file and keeps the segments when they hold no sample', async () => {
+			buildFinalizer(createSession({ isWavPcm: true }));
 			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
 				piecesOf([]),
 			);
 			const target = createTarget({ segmentPaths: ['pcm1.tmp'] });
 
-			await finalizer.assembleWavFile(target, 'final.wav');
+			const { audioPaths } = await finalizer.saveRecording(
+				[target],
+				null,
+			);
 
-			expect(target.partPaths).toEqual([]);
+			expect(audioPaths).toEqual([]);
+			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
 		});
 
 		it('delegates assembly to the shared streaming helper', async () => {
@@ -905,9 +910,11 @@ describe('RecordingFinalizer', () => {
 					outputFormat: 'mp3',
 				}),
 			);
+
 			const silent = createTarget({ segmentPaths: ['a-pcm.tmp'] });
 			const spoken = createTarget({ segmentPaths: ['b-pcm.tmp'] });
 			await finalizer.saveRecording([silent, spoken], null);
+
 			const trackAsWav = at(
 				jest.mocked(mergeAudioTracks).mock.calls,
 				0,

@@ -247,6 +247,7 @@ class PcmSegmentReader {
 	async read(frames: number, window: Float32Array): Promise<number> {
 		const samplesWanted = frames * this.channels;
 		let written = 0;
+
 		while (written < samplesWanted) {
 			if (!this.current || this.currentOffset >= this.current.length) {
 				const segment = this.segments[this.segmentIndex];
@@ -260,6 +261,7 @@ class PcmSegmentReader {
 				this.current = decodePcmSamples(bytes, this.format);
 				this.currentOffset = 0;
 			}
+
 			const available = this.current.length - this.currentOffset;
 			const take = Math.min(available, samplesWanted - written);
 			window.set(
@@ -272,6 +274,7 @@ class PcmSegmentReader {
 			this.currentOffset += take;
 			written += take;
 		}
+
 		window.fill(0, written, samplesWanted);
 		return written;
 	}
@@ -319,11 +322,13 @@ class TrackWindowReader {
 			format,
 		);
 		this.window = new Float32Array(windowFrames * track.channels);
+
 		if (track.sampleRate === outputRate) {
 			this.state = null;
 			this.source = null;
 			return;
 		}
+
 		this.state = newResampleState(track.channels);
 		// A source slower than the output needs at most one frame per output
 		// frame, plus the one the last interpolation reaches into.
@@ -599,9 +604,8 @@ function planMix(
  * @param tracks - Tracks to mix (validate with canStreamMix first)
  * @param app - Obsidian App instance
  * @param options - Progress, window size, and whether to align levels
- * @returns The pieces of the WAV file in order, each a buffer of its own
- * @throws Error when the adapter cannot report segment sizes (the
- * caller falls back to the Web Audio mixing path)
+ * @returns The pieces of the WAV file in order, each a buffer of its own, and
+ *   none when the tracks hold no sample
  * @throws SegmentChangedError when a segment changed after it was measured
  */
 export async function* mixPcmTracksToWav(
@@ -609,11 +613,6 @@ export async function* mixPcmTracksToWav(
 	app: App,
 	options: MixOptions = {},
 ): AsyncGenerator<ArrayBuffer> {
-	if (typeof app.vault.adapter.stat !== 'function') {
-		throw new Error(
-			'Vault adapter cannot report file sizes for streaming mix',
-		);
-	}
 	const windowFrames = options.windowFrames ?? DEFAULT_WINDOW_FRAMES;
 	const format = options.format ?? PcmSampleFormat.Int16;
 	const fullScale = PCM_FULL_SCALE[format];
@@ -621,6 +620,7 @@ export async function* mixPcmTracksToWav(
 	if (tracks.length === 0) {
 		throw new Error('No tracks to mix');
 	}
+
 	// Captured bytes per track from the segment sizes on disk, kept paired
 	// with the track they were measured from: the lane below needs both, and
 	// two arrays walked by index is the shape that lets them drift apart.
@@ -638,10 +638,15 @@ export async function* mixPcmTracksToWav(
 			},
 		});
 	}
+
 	const { totalFrames, outChannels, sampleRate, pcmByteLength } = mixLayout(
 		sized.map((entry) => entry.size),
 		format,
 	);
+
+	if (pcmByteLength === 0) {
+		return;
+	}
 
 	// First of all, because it refuses a mix past the container ceiling
 	yield createWavHeader(outChannels, sampleRate, pcmByteLength, format);
@@ -652,8 +657,10 @@ export async function* mixPcmTracksToWav(
 			Math.round(((pass + framesDone / totalFrames) / 2) * 100),
 		);
 	};
+
 	const newReader = (track: MeasuredTrack): TrackWindowReader =>
 		new TrackWindowReader(track, sampleRate, windowFrames, app, format);
+
 	const lanes: MixLane[] = sized.map(({ track, size }) => ({
 		track,
 		frames: trackFrames(size, sampleRate, format),

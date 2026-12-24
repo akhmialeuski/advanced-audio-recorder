@@ -507,16 +507,21 @@ describe('StreamingMixer', () => {
 			},
 		);
 
-		it('throws when the adapter cannot report sizes', async () => {
-			(mockApp.vault.adapter as unknown as Record<string, unknown>).stat =
-				undefined;
-			storeSegment('a.tmp', [1]);
+		it('makes nothing of tracks that hold no sample, not even a header', async () => {
+			storeSegment('a.tmp', []);
+			storeSegment('b.tmp', []);
 
-			await expect(
-				joined(mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp)),
-			).rejects.toThrow('cannot report file sizes');
+			const mix = await joined(
+				mixPcmTracksToWav(
+					[createTrack(['a.tmp']), createTrack(['b.tmp'])],
+					mockApp,
+				),
+			);
+
+			expect(mix.byteLength).toBe(0);
 		});
 	});
+
 	// A session records every track in one representation, and the mix it is
 	// summed into has to hold that representation too: a twenty-four bit capture
 	// mixed back down to sixteen would throw away the headroom the setting was

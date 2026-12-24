@@ -5,7 +5,7 @@
  */
 
 import { App } from 'obsidian';
-import type { Menu, QueryController, TAbstractFile } from 'obsidian';
+import type { Menu, QueryController, TAbstractFile, TFile } from 'obsidian';
 import {
 	RecordingsBasesView,
 	type RecordingsViewHost,
@@ -329,6 +329,33 @@ describe('following changes', () => {
 		await update;
 	});
 
+	it('shows a length that was read while the table was redrawn', async () => {
+		const files = [A, B, 'c.webm', 'd.webm', 'e.webm', 'f.webm'];
+		const reads = new Map(
+			files.map((path) => [path, deferred<number | null>()]),
+		);
+		const sut = await createSut({
+			files,
+			readDuration: jest.fn(
+				(file: TFile) => defined(reads.get(file.path)).promise,
+			),
+		});
+
+		const update = sut.update({
+			groups: [{ paths: [...files].reverse() }],
+		});
+		await drainPromises();
+		for (const read of reads.values()) {
+			read.resolve(75);
+		}
+		await update;
+		await drainPromises();
+
+		expect(files.map((path) => cell(sut, path, 'length'))).toEqual(
+			files.map(() => '1:15'),
+		);
+	});
+
 	it('leaves the rest of a reading to the update that came after it', async () => {
 		const first = deferred<number | null>();
 		const readDuration = jest.fn().mockReturnValue(first.promise);
@@ -411,7 +438,7 @@ describe('opening from a row', () => {
 		expect(sut.app.workspace.getLeaf).not.toHaveBeenCalled();
 	});
 
-	it('leaves a link Bases drew in a cell to itself', async () => {
+	it('leaves a web link Bases drew in a cell to itself', async () => {
 		const sut = await createSut();
 		const link = el(sut.el, RECORDINGS_BASE.property).createEl('a');
 
@@ -419,6 +446,29 @@ describe('opening from a row', () => {
 
 		expect(sut.app.workspace.getLeaf).not.toHaveBeenCalled();
 	});
+
+	it.each(['click', 'contextmenu'])(
+		'leaves the %s on a link to a file in a cell to Bases',
+		async (type) => {
+			const sut = await createSut();
+			const onMenu = jest.fn();
+			sut.app.workspace.on('file-menu', onMenu);
+
+			// Bases draws it as a span and handles both events on it
+			const link = el(sut.el, RECORDINGS_BASE.property).createSpan(
+				'internal-link',
+			);
+			link.addEventListener(type, (event) => {
+				event.preventDefault();
+			});
+			link.dispatchEvent(
+				new MouseEvent(type, { bubbles: true, cancelable: true }),
+			);
+
+			expect(sut.app.workspace.getLeaf).not.toHaveBeenCalled();
+			expect(onMenu).not.toHaveBeenCalled();
+		},
+	);
 });
 
 describe('the menu of a row', () => {

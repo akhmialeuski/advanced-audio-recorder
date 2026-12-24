@@ -372,6 +372,7 @@ export class TrackWriteQueue {
 		);
 
 		const bytes = await read();
+
 		const segment = { path: segmentPath };
 		this.writing.add(segment);
 
