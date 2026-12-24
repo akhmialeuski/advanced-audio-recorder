@@ -158,7 +158,8 @@ export class SettingsFile {
 			return;
 		}
 
-		const settings = await mergeSettingsAsync(data ?? {});
+		// Null, not an empty object, for a new install: see mergeSettings.
+		const settings = await mergeSettingsAsync(data ?? null);
 		// The merge asks the system for the default input device, which can wait
 		// on a microphone prompt for as long as the user leaves it open.
 		if (this.deps.isUnloaded()) {

@@ -55,6 +55,18 @@ function deepCopy<T>(value: T): T {
 }
 
 /**
+ * The Whisper API with a key, on a model no vendor is shutting down: whisper-1
+ * would add its shutdown notice to whatever a run or a page says.
+ */
+export const KEYED_WHISPER = {
+	transcriptionEnabled: true,
+	transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+	whisperApiKey: 'sk-test',
+	whisperApiModel: 'whisper-large-v3',
+	whisperApiModels: ['whisper-large-v3'],
+};
+
+/**
  * The default settings as a copy a test may edit in place.
  *
  * `{ ...DEFAULT_SETTINGS }` shares every Map, list and nested object with the

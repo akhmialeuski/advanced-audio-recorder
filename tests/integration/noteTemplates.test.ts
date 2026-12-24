@@ -19,8 +19,9 @@ import { setSelectedProfileId, type Profile } from 'src/settings/profiles';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type { LlmPrompt } from 'src/transcription/llmPostProcess';
 import type { LlmProvider } from 'src/transcription/llm/LlmProvider';
-import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
+import { LLM_PROVIDER_IDS } from 'src/constants';
 import { CancellationSource } from 'src/utils/cancellation';
+import { KEYED_WHISPER } from '../helpers/settingsFixtures';
 import { partial, silenceConsole } from '../helpers/doubles';
 import { enableTemplater, type TemplaterStandIn } from '../helpers/templater';
 import { fakeProvider, NO_DIARIZATION } from '../helpers/providerFixtures';
@@ -68,18 +69,19 @@ function withTemplate(
 		name: 'Meeting',
 		body: body ?? '',
 	};
+
 	const settings = mergeSettings({
-		transcriptionEnabled: true,
-		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
-		whisperApiKey: 'sk-test',
+		...KEYED_WHISPER,
 		transcriptIncludeTimestamps: false,
 		llmPostProcessEnabled: true,
 		llmPostProcessTask: 'template',
 		profiles: [template, ...profiles],
 	});
+
 	if (body !== undefined) {
 		setSelectedProfileId(settings, 'llmTemplate', template.id);
 	}
+
 	return settings;
 }
 

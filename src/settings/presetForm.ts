@@ -35,6 +35,7 @@ import {
 	TEMPLATE_PARAM,
 	TEXTS,
 } from '../transcription/runOptionTables';
+import { retirementMessage, retirementOf } from '../providers/modelRetirements';
 import { statedEngine } from '../transcription/engineModels';
 import { isRefusal } from '../utils/refusal';
 
@@ -248,6 +249,41 @@ function modelShape(
 }
 
 /**
+ * What a row says, from the sentences that apply to it.
+ * @param sentences - The sentences, empty or undefined where one does not
+ */
+export function joinSentences(...sentences: (string | undefined)[]): string {
+	return sentences.filter(Boolean).join(' ');
+}
+
+/**
+ * When the vendor shuts down the model a row names and what to pick instead,
+ * or '' for a model that stays and for any other row.
+ * @param settings - The plugin's settings
+ * @param param - The row's option
+ * @param values - What the preset has for each option
+ */
+export function modelShutdownNotice(
+	settings: AudioRecorderSettings,
+	param: string,
+	values: Readonly<Record<string, string>>,
+): string {
+	const option = MODELS.find((model) => model.param === param);
+	const named = option ? statedEngine(option, settings, values) : undefined;
+	const engine = !named || isRefusal(named) ? undefined : named.value.engine;
+
+	const retirement =
+		engine &&
+		retirementOf(settings, {
+			engine: engine.id,
+			model: values[param] ?? '',
+			translatesSpeech: false,
+		});
+
+	return retirement ? retirementMessage(retirement) : '';
+}
+
+/**
  * The profiles a preset can name for one kind, by name, with none first.
  * @param settings - The plugin's settings, which hold the profiles
  * @param param - The profile parameter
@@ -365,7 +401,10 @@ export function presetFieldGroups(
 		fields: group.rows.map((row) => ({
 			param: row.param,
 			name: runOptionName(row.param),
-			desc: row.desc ?? '',
+			desc: joinSentences(
+				row.desc,
+				modelShutdownNotice(settings, row.param, values),
+			),
 			...fieldShape(settings, row.param, values),
 		})),
 	}));

@@ -76,6 +76,7 @@ import {
 import type { SaveProgress } from '../types';
 import { presetBodyOf, settingsWithPreset } from '../transcription/runPreset';
 import { withCarriedTemplates } from '../settings/presetFile';
+import { transcriptionRetirementNotice } from '../transcription/retirementNotice';
 import { type PresetRow, renderPresetRow } from './presetRow';
 import {
 	changedRunOptions,
@@ -522,6 +523,19 @@ export class TranscriptionModal extends PluginModal {
 	}
 
 	/**
+	 * What the row of the engine says under its name. It explains the blocked
+	 * run when the stored engine cannot execute here (a local whisper.cpp
+	 * selection synced to mobile), so the disabled Transcribe button is
+	 * self-evident. An engine that can run says only when its model is being
+	 * shut down.
+	 */
+	private engineNote(): string | undefined {
+		return this.isSelectedEngineAvailable()
+			? (transcriptionRetirementNotice(this.runSettings) ?? undefined)
+			: 'The selected engine is not available on this device. Pick a cloud engine to transcribe here.';
+	}
+
+	/**
 	 * Renders the editable per-run option controls into the config container.
 	 * Re-invoked when an option that reveals or hides others changes.
 	 */
@@ -560,11 +574,13 @@ export class TranscriptionModal extends PluginModal {
 		// Whether speaker labels will actually be produced for this run; gates the
 		// Include speakers toggle below the same way it gates the toggle itself.
 		const diarizes = labelsSpeakers(s);
+
 		// A profile picked here applies to this run and is remembered as the
 		// next one's.
 		const onPicked: ProfilePicked = (kind, id) => {
 			void this.options.onProfileSelected?.(kind, id);
 		};
+
 		this.presetRow = renderPresetRow(container, {
 			app: this.app,
 			settings: s,
@@ -588,6 +604,7 @@ export class TranscriptionModal extends PluginModal {
 				void this.savePreset(name);
 			},
 		});
+
 		addText(ctx, {
 			name: LANGUAGE.label,
 			// The same sentence the settings tab shows, so one engine cannot be
@@ -601,6 +618,7 @@ export class TranscriptionModal extends PluginModal {
 			// engine for this run.
 			validate: LANGUAGE.reject,
 		});
+
 		if (diarizes) {
 			// Only meaningful with diarization: the roster this profile fills is
 			// written alongside the speakers the run detects, and there are none
@@ -615,6 +633,7 @@ export class TranscriptionModal extends PluginModal {
 				onPicked,
 			);
 		}
+
 		addDropdown(ctx, {
 			name: optionLabel('destination'),
 			options: TRANSCRIPT_DESTINATION_OPTIONS,
@@ -622,6 +641,7 @@ export class TranscriptionModal extends PluginModal {
 			set: (v) => (s.transcriptDestination = v as TranscriptDestination),
 			rerender: true,
 		});
+
 		// Everything past the three rows most runs touch sits in a collapsed
 		// native <details> block, so the dialog stays short enough to reach
 		// Transcribe without scrolling. Its open state survives the re-renders
@@ -632,27 +652,26 @@ export class TranscriptionModal extends PluginModal {
 		});
 		advancedEl.open =
 			this.advancedOpen || !this.isSelectedEngineAvailable();
+
 		advancedEl.createEl('summary', {
 			cls: 'aar-transcribe-advanced-summary',
 			// Not "Advanced": that word already names the Advanced settings
 			// switch this block holds, which in turn reveals the two-pass mode.
 			text: 'More options',
 		});
+
 		advancedEl.addEventListener('toggle', () => {
 			this.advancedOpen = advancedEl.open;
 		});
+
 		const advancedCtx: SettingsSectionContext = {
 			...ctx,
 			containerEl: advancedEl,
 		};
+
 		addDropdown(advancedCtx, {
 			name: optionLabel(ENGINE_PARAM),
-			// Explain the blocked run when the stored engine cannot execute
-			// here (a local whisper.cpp selection synced to mobile), so the
-			// disabled Transcribe button below is self-evident.
-			desc: this.isSelectedEngineAvailable()
-				? undefined
-				: 'The selected engine is not available on this device. Pick a cloud engine to transcribe here.',
+			desc: this.engineNote(),
 			// Engines the platform cannot run stay listed but blocked,
 			// matching the settings tab.
 			options: TRANSCRIPTION_PROVIDER_OPTIONS.map((option) => ({
@@ -666,6 +685,7 @@ export class TranscriptionModal extends PluginModal {
 			// capabilities (enabled only when the engine can diarize).
 			rerender: true,
 		});
+
 		addToggle(advancedCtx, {
 			name: optionLabel('diarize'),
 			desc: optionHelp('diarize', s),
@@ -683,6 +703,7 @@ export class TranscriptionModal extends PluginModal {
 			// without diarization there are no speaker labels to include.
 			rerender: true,
 		});
+
 		addToggle(advancedCtx, {
 			name: optionLabel('words'),
 			desc: optionHelp('words', s),

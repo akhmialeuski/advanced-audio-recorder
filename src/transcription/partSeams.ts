@@ -24,6 +24,9 @@ const SEAM_REACH_SECONDS = 0.5;
 /** Label an engine gives a speaker it did not name, before its number. */
 const SPEAKER_LABEL_PREFIX = 'Speaker ';
 
+/** The number an engine ends a speaker's label with. */
+const LABEL_NUMBER = /\d+$/;
+
 /** One transcribed part, as much of it as joining needs. */
 export interface SeamPart {
 	/** Where the audio this part was sent with starts, on the recording. */
@@ -117,15 +120,22 @@ function pairBySharedSeconds(
 }
 
 /**
- * The first "Speaker N" nobody is called yet.
+ * The first label nobody is called yet, in the form of the one it replaces:
+ * "Speaker 4" for "Speaker 2", "speaker_4" for "speaker_2". A label with no
+ * number, such as a name, is replaced by a "Speaker N".
+ * @param label - The label that was taken
  * @param used - Every label already in use
  * @returns A label not among them
  */
-function freshLabel(used: ReadonlySet<string>): string {
+function freshLabel(label: string, used: ReadonlySet<string>): string {
+	const prefix = LABEL_NUMBER.test(label)
+		? label.replace(LABEL_NUMBER, '')
+		: SPEAKER_LABEL_PREFIX;
+
 	for (let number = 1; ; number++) {
-		const label = `${SPEAKER_LABEL_PREFIX}${String(number)}`;
-		if (!used.has(label)) {
-			return label;
+		const fresh = `${prefix}${String(number)}`;
+		if (!used.has(fresh)) {
+			return fresh;
 		}
 	}
 }
@@ -164,22 +174,26 @@ function renameLabels(
 	if (matched.size === 0) {
 		return renamed;
 	}
+
 	const taken = new Set(matched.values());
 	const unmatched = laterLabels.filter((label) => !renamed.has(label));
 	const lone = only(unmatched);
 	const spare = only([...known].filter((label) => !taken.has(label)));
+
 	if (lone !== undefined && spare !== undefined) {
 		renamed.set(lone, spare);
 		return renamed;
 	}
+
 	const used = new Set([...known, ...laterLabels]);
 	for (const label of unmatched) {
 		if (taken.has(label)) {
-			const fresh = freshLabel(used);
+			const fresh = freshLabel(label, used);
 			used.add(fresh);
 			renamed.set(label, fresh);
 		}
 	}
+
 	return renamed;
 }
 
@@ -255,7 +269,11 @@ function cutLineStart(
 }
 
 /**
- * The later part's lines from the first one that reaches a point on.
+ * The later part's lines from the first one that reaches a point on: those
+ * that mostly lie after the start of that line. The earlier part gives its
+ * lines up by the same rule (see {@link acrossSeam}). Lines of two speakers can
+ * overlap, and one that starts before the takeover and mostly lies after it
+ * would otherwise be dropped by both parts.
  * @param lines - The later part's lines
  * @param point - Where the earlier part stops being trusted
  * @returns Where the later part takes over, and the lines it keeps
@@ -267,7 +285,11 @@ function takenOver(
 	const takeover =
 		lines.find((line) => line.end > point - SEAM_REACH_SECONDS)?.start ??
 		point;
-	return { takeover, kept: lines.filter((line) => line.start >= takeover) };
+
+	return {
+		takeover,
+		kept: lines.filter((line) => (line.start + line.end) / 2 >= takeover),
+	};
 }
 
 /**

@@ -2,6 +2,8 @@
 
 The **Whisper API (OpenAI-compatible)** engine sends your recordings to OpenAI's hosted speech-to-text service and writes the transcript back into your vault. To use it you need an OpenAI **API key** and an account with billing enabled. This guide walks you through creating the key, turning on billing, pasting the key into the plugin, and running your first transcription. For a free-tier alternative that uses the very same engine, see [Groq (free Whisper)](groq-whisper-setup.md).
 
+> **OpenAI shuts down `whisper-1` and its speech translation endpoint on February 26, 2027.** Its newer models return no segment timestamps, so this engine cannot use them. For a new setup choose [Deepgram](deepgram-api-key.md), the default engine, or keep Whisper on [Groq](groq-whisper-setup.md) or your own server. See [Models that shut down](../transcription.md#models-that-shut-down).
+
 - [What you need it for](#what-you-need-it-for)
 - [Step 1: Create an OpenAI account](#step-1-create-an-openai-account)
 - [Step 2: Create a secret API key](#step-2-create-a-secret-api-key)
@@ -26,7 +28,7 @@ The plugin's **Whisper API** engine is the OpenAI-compatible speech-to-text path
 | **Per-request cap**      | 25 MB (larger files are resampled and auto-chunked) |
 | **Cost**                 | Paid, billed per minute of audio                    |
 
-Whisper API is the best choice when you want accurate single-speaker transcription - voice notes, dictation, and lectures. It does **not** label who is speaking, so if you need that, use the [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Mistral Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) engines instead, which support [speaker diarization](../transcription-speakers.md#speakers-and-diarization).
+Whisper API suits single-speaker transcription - voice notes, dictation, and lectures. It does **not** label who is speaking, so if you need that, use the [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Mistral Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) engines instead, which support [speaker diarization](../transcription-speakers.md#speakers-and-diarization).
 
 ---
 
@@ -69,11 +71,11 @@ Open **Settings > Advanced Audio Recorder** and scroll to the **Transcription** 
 3. Open **Engines** and then the **Whisper API (OpenAI-compatible)** page, where the service itself is configured.
 4. Leave **Base URL** as `https://api.openai.com/v1` (the default).
 5. On the **OpenAI API key** row, click **Link...**. In Obsidian's secret picker choose **Add secret...** (it opens straight away while the keychain is empty), enter an ID such as `openai-api-key`, paste your key as the secret, and save. The key is kept in Obsidian's keychain on this device; the plugin stores only the ID. The same row is read by the OpenAI post-processing engine, so the key is linked once.
-6. In the **Model** dropdown, select **`whisper-1`** (the default). The **Model catalogue** entry below it is where a model id is added or deleted.
+6. In the **Model** dropdown, select **`whisper-1`** (the default). A **Shutdown notice** row under it gives the date OpenAI ends the model. The **Model catalogue** entry below it is where a model id is added or deleted.
 7. Back under **Transcription**, set **Language** to `auto` to auto-detect, or to an ISO code (for example `en`, `ru`, `es`).
 8. (Optional) Choose where the transcript goes under **Transcript output > Destination**. The default is **Insert into note**.
 
-![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model and Upload chunk size rows](../images/settings-engine-whisper-api.png)
+![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model, Shutdown notice, Model catalogue and Upload chunk size rows](../images/settings-engine-whisper-api.png)
 
 > **Speaker diarization** stays greyed out and off for the Whisper API engine - OpenAI's Whisper does not return speaker labels. The speaker-related output controls (Include speakers, Merge speaker turns, Speaker format) are disabled to match.
 
@@ -95,7 +97,7 @@ The fields the Whisper API engine adds, some under **Settings > Transcription** 
 
 | Setting                         | What it does                                                                                               | Where                 | Default                     |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------- |
-| **Transcription engine**        | Selects the transcription engine. Choose `Whisper API (OpenAI-compatible)`.                                | Transcription         | `Whisper API`               |
+| **Transcription engine**        | Selects the transcription engine. Choose `Whisper API (OpenAI-compatible)`.                                | Transcription         | Deepgram (new installs)     |
 | **Language**                    | ISO code (e.g. `en`, `ru`, `es`) or `auto` to detect.                                                      | Transcription         | `auto`                      |
 | **Speaker diarization**         | Speaker labels. Disabled and greyed out for Whisper API.                                                   | Transcription         | Off (unavailable)           |
 | **Translate speech to English** | Writes the recording down in English whatever was spoken. Whisper API is the only engine that offers it.   | Transcription         | Off                         |
@@ -104,7 +106,7 @@ The fields the Whisper API engine adds, some under **Settings > Transcription** 
 | **Base URL**                    | OpenAI-compatible endpoint base, shared with the OpenAI engine.                                            | Engines > Whisper API | `https://api.openai.com/v1` |
 | **OpenAI API key**              | The keychain secret holding your key. Only its ID is stored in `data.json`.                                | Engines > Whisper API | empty                       |
 | **Model**                       | The model id to request. Must support `verbose_json` with timestamps.                                      | Engines > Whisper API | `whisper-1`                 |
-| **Model catalogue**             | The saved model ids the dropdown above offers, where one is added or removed.                              | Engines > Whisper API | 4 saved                     |
+| **Model catalogue**             | The saved model ids the dropdown above offers, where one is added or removed.                              | Engines > Whisper API | 3 saved                     |
 | **Upload chunk size**           | Megabytes per WAV chunk when a file is too large to send whole. Range 1-24 (API limit is 25 MB).           | Engines > Whisper API | 24 MB                       |
 
 The **Whisper API models** link at the end of the **Model** row's description points to OpenAI's speech-to-text guide: <https://developers.openai.com/api/docs/guides/speech-to-text>. For the full list of every transcription setting and its options, see the [Settings reference](../settings-reference.md) and the [Transcription guide](../transcription.md).
@@ -113,7 +115,7 @@ The **Whisper API models** link at the end of the **Model** row's description po
 
 - **25 MB hard per-request limit.** OpenAI rejects any single request larger than 25 MB. Files at or under 25 MB are uploaded in their original container, untouched. Larger recordings are automatically resampled to 16 kHz mono and split into upload-sized WAV chunks, transcribed separately, and stitched back onto one timeline - you do not need to split anything by hand. The **Upload chunk size** setting controls how big each chunk is (default 24 MB, to stay safely under the 25 MB limit).
 - **No diarization.** The Whisper API does not return speaker labels, so the engine produces a single, unlabeled transcript. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
-- **Speech translation.** The endpoint carries a second operation that writes the recording down in **English** whatever was spoken, and **Translate speech to English** turns it on. This is the only engine that offers it. The **Language** hint and **Word-level timestamps** are dropped from a translating request, because that operation takes neither, so a translated transcript carries per-segment timings only. To translate into any other language, use the [translation task](../llm-post-processing.md) of LLM post-processing on the finished transcript instead.
+- **Speech translation.** The endpoint carries a second operation that writes the recording down in **English** whatever was spoken, and **Translate speech to English** turns it on. This is the only engine that offers it. The **Language** hint and **Word-level timestamps** are dropped from a translating request, because that operation takes neither, so a translated transcript carries per-segment timings only. OpenAI ends this operation on February 26, 2027. To translate into any other language, or after that date, use the [translation task](../llm-post-processing.md) of LLM post-processing on the finished transcript instead.
 - **Dictionary terms travel in the prompt.** A [dictionary profile](../transcription-dictionary.md#biasing-recognition-toward-your-own-terms) applied to a run is sent as the OpenAI `prompt` field, which holds only about 224 tokens, so a long glossary is trimmed to the terms that fit and a notice says so.
 - **Model requirements.** The model you pick must support `verbose_json` output with segment timestamps. `whisper-1` does; OpenAI's newer `gpt-4o-transcribe` models do **not**, so they are not offered and will not work here.
 - **Compatible hosts.** Because this engine is OpenAI-compatible, you can point it at another host (such as Groq) by changing the base URL, key, and model. See [Groq (free Whisper)](groq-whisper-setup.md).
@@ -121,15 +123,15 @@ The **Whisper API models** link at the end of the **Model** row's description po
 
 ## Troubleshooting
 
-| Symptom                                          | Likely cause and fix                                                                                                                                                                                   |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **401 / invalid key**                            | The key is wrong, truncated, revoked, or pasted with extra spaces. Re-copy it from <https://platform.openai.com/api-keys> or create a new one.                                                         |
-| **Quota / insufficient balance / billing error** | No credit on the account. Add a payment method and credit at <https://platform.openai.com/settings/organization/billing>.                                                                              |
-| **File too large / 413**                         | A single chunk exceeded 25 MB. Lower **Upload chunk size** below its default of 24 MB, since the plugin already auto-chunks over the limit.                                                            |
-| **Request timed out**                            | The network stalled or the file is very long. Raise **Request timeout** (up to 60 minutes) and check your connection.                                                                                  |
-| **Wrong language detected**                      | Set **Language** to the explicit ISO code instead of `auto`.                                                                                                                                           |
-| **No speaker labels**                            | Expected - Whisper API has no diarization. Switch to [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) for speakers. |
-| **"Model not found" or empty result**            | The model id is wrong or unsupported. Reselect `whisper-1`, or pick a model that supports `verbose_json` with timestamps.                                                                              |
+| Symptom                                          | Likely cause and fix                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **401 / invalid key**                            | The key is wrong, truncated, revoked, or pasted with extra spaces. Re-copy it from <https://platform.openai.com/api-keys> or create a new one.                                                                                                                                                                                 |
+| **Quota / insufficient balance / billing error** | No credit on the account. Add a payment method and credit at <https://platform.openai.com/settings/organization/billing>.                                                                                                                                                                                                      |
+| **File too large / 413**                         | A single chunk exceeded 25 MB. Lower **Upload chunk size** below its default of 24 MB, since the plugin already auto-chunks over the limit.                                                                                                                                                                                    |
+| **Request timed out**                            | The network stalled or the file is very long. Raise **Request timeout** (up to 60 minutes) and check your connection.                                                                                                                                                                                                          |
+| **Wrong language detected**                      | Set **Language** to the explicit ISO code instead of `auto`.                                                                                                                                                                                                                                                                   |
+| **No speaker labels**                            | Expected - Whisper API has no diarization. Switch to [Deepgram](deepgram-api-key.md), [Gemini](gemini-api-key.md), [Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) for speakers.                                                                                                                         |
+| **"Model not found" or empty result**            | The model id is wrong or unsupported, or it is after February 26, 2027 and OpenAI has shut `whisper-1` down. Before that date reselect `whisper-1`. After it, choose another engine such as [Deepgram](deepgram-api-key.md), or point **Base URL** at a host that still serves Whisper, such as [Groq](groq-whisper-setup.md). |
 
 For broader diagnostics, see the [Troubleshooting guide](../troubleshooting.md).
 

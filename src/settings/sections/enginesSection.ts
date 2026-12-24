@@ -42,6 +42,7 @@ import {
 	sectionItems,
 	transcriptionPageActive,
 } from './rowHelpers';
+import { modelRetirementRows } from './retirementRows';
 import type { SettingDefinition, SettingGroupItem } from 'obsidian';
 
 /** What an engine can be asked to do, for its entry's description. */
@@ -346,6 +347,7 @@ function enginePage(
 		// question a dropdown answers in place.
 		rows.push(
 			modelPickerRow(settings, models),
+			...modelRetirementRows(settings, engine.id),
 			modelCataloguePage(settings, engine.id, models, blocks),
 		);
 	}

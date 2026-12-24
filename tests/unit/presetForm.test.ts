@@ -86,6 +86,17 @@ describe('the layout of a preset form', () => {
 });
 
 describe('the rows of a preset form', () => {
+	it('hides the model of an engine there is none of, and names no shutdown', () => {
+		const row = field('model', {
+			...VALUES,
+			engine: 'nonesuch',
+			model: 'whisper-1',
+		});
+
+		expect(row.shown).toBe(false);
+		expect(row.desc).not.toContain('OpenAI');
+	});
+
 	it('edits a switch with a toggle', () => {
 		expect(field('diarize')).toMatchObject({
 			name: 'Speaker diarization',
@@ -157,5 +168,23 @@ describe('the rows of a preset form', () => {
 		expect(
 			field('model', { ...rest, engine: 'local-whisper' }),
 		).toMatchObject({ shown: false, options: {} });
+	});
+});
+
+describe('the model row of a preset', () => {
+	const PLACED = 'One of the models listed for this engine under Engines.';
+
+	it('adds that the vendor is shutting the model down', () => {
+		const { desc } = field('model', {
+			...VALUES,
+			engine: 'whisper-api',
+			model: 'whisper-1',
+		});
+
+		expect(desc).toMatch(/^One of the models listed.*whisper-1/);
+	});
+
+	it('says nothing more of a model that stays', () => {
+		expect(field('model').desc).toBe(PLACED);
 	});
 });

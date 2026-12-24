@@ -92,6 +92,7 @@ function dictation(
 			return next;
 		},
 	});
+
 	const complete = jest.fn(async () => completed('- rewritten'));
 	const createLlm = jest.fn(() =>
 		partial<LlmProvider>({
@@ -100,16 +101,21 @@ function dictation(
 			complete,
 		}),
 	);
+
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
+		// Not whisper-1, whose shutdown a run announces in a notice.
+		whisperApiModel: 'whisper-large-v3',
 		...overrides,
 	});
+
 	const createProvider = jest.fn(() => provider);
 	const service = new TranscriptionService(
 		createMockApp().app,
 		() => settings,
 		{ createProvider, createLlm },
 	);
+
 	return { service, provider, createProvider, createLlm, complete };
 }
 

@@ -211,6 +211,19 @@ describe('which endpoints actually need a key', () => {
 		);
 	});
 
+	// OpenAI names the region in front of `api`, the other vendors behind it.
+	it.each([
+		{ id: ACCOUNT_IDS.OPENAI, url: 'https://eu.api.openai.com/v1' },
+		{ id: ACCOUNT_IDS.DEEPGRAM, url: 'https://api.eu.deepgram.com/v1' },
+		{ id: ACCOUNT_IDS.ASSEMBLYAI, url: 'https://api.eu.assemblyai.com' },
+		{ id: ACCOUNT_IDS.MISTRAL, url: 'https://api.eu.mistral.ai/v1' },
+	])("requires one at the vendor's own region $url", ({ id, url }) => {
+		const settings = mergeSettings({});
+		ACCOUNTS[id].setBaseUrl(settings, url);
+
+		expect(accountRequiresKey(ACCOUNTS[id], settings)).toBe(true);
+	});
+
 	// Another vendor's cloud host does want a key, but saying so here would be
 	// guessing: it answers 401 itself, in its own wording, which is the one
 	// answer that is never wrong.

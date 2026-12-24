@@ -39,7 +39,15 @@ import { systemAudioTrack } from '../helpers/settingsFixtures';
 function makeSettings(
 	overrides: Partial<AudioRecorderSettings> = {},
 ): AudioRecorderSettings {
-	return { ...DEFAULT_SETTINGS, ...overrides };
+	// The suites below configure the Whisper API, so it is the engine in use
+	// unless a test names another, on a model no vendor is shutting down.
+	return {
+		...DEFAULT_SETTINGS,
+		transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+		quickNoteTranscriptionProvider: TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+		whisperApiModel: 'whisper-large-v3',
+		...overrides,
+	};
 }
 
 describe('engineNeedsSetup', () => {
@@ -461,6 +469,47 @@ describe('engineStatus', () => {
 				ENGINES[ENGINE_IDS.WHISPER_API],
 			),
 		).toBeNull();
+	});
+});
+
+describe('the status of an engine whose model its vendor retires', () => {
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	const statuses = (
+		now: Date,
+		whisperApiBaseUrl: string,
+	): (string | null)[] => {
+		jest.useFakeTimers({ now });
+		const settings = makeSettings({
+			transcriptionEnabled: true,
+			whisperApiKey: 'sk-1',
+			whisperApiModel: 'whisper-1',
+			whisperApiBaseUrl,
+		});
+		return [
+			engineStatus(settings, ENGINES[ENGINE_IDS.WHISPER_API]),
+			enginesStatus(settings),
+		];
+	};
+	const OPENAI = 'https://api.openai.com/v1';
+
+	it('stays quiet while the model still works', () => {
+		expect(statuses(new Date(2027, 1, 26), OPENAI)).toEqual([null, null]);
+	});
+
+	it('warns once every run would fail', () => {
+		expect(statuses(new Date(2027, 1, 27), OPENAI)).toEqual([
+			'warning',
+			'warning',
+		]);
+	});
+
+	it('stays quiet on a host that keeps the model', () => {
+		expect(
+			statuses(new Date(2027, 1, 27), 'https://api.groq.com/openai/v1'),
+		).toEqual([null, null]);
 	});
 });
 

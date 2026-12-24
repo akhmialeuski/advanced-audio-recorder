@@ -33,6 +33,9 @@ import { planDictionaryBias } from 'src/transcription/providers/engines';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { EngineLabel } from 'src/providers/providers';
 
+/** The alias of Voxtral Mini Transcribe 2, which takes joined words. */
+const VOXTRAL_2 = 'voxtral-mini-latest';
+
 /** Builds n unique terms, wide enough to blow past the prompt window. */
 function manyTerms(n: number): string[] {
 	return Array.from({ length: n }, (_v, i) => `Kubernetes-${String(i)}`);
@@ -293,15 +296,15 @@ describe('planDictionaryBias', () => {
 
 	/**
 	 * The Voxtral plan for a term list.
-	 *
-	 * The model argument is the configured Deepgram model, because that is what
-	 * the service hands every engine: a Voxtral plan that read it would be
-	 * reading another engine's setting, and this one does not.
 	 * @param terms - The dictionary as the user typed it
 	 * @returns What the run would send and what it would leave out
 	 */
 	const voxtralPlan = (terms: string[]): DictionaryBiasPlan =>
-		planDictionaryBias(TRANSCRIPTION_PROVIDER_IDS.VOXTRAL, 'nova-3', terms);
+		planDictionaryBias(
+			TRANSCRIPTION_PROVIDER_IDS.VOXTRAL,
+			VOXTRAL_2,
+			terms,
+		);
 
 	it('caps Voxtral at the context bias entry limit', () => {
 		const overBy = 12;
@@ -331,7 +334,7 @@ describe('planDictionaryBias', () => {
 		expect(plan.applied).toEqual(input);
 		expect(plan.omitted).toEqual([]);
 		expect(plan.reason).toBeUndefined();
-		expect(voxtralContextBiasTerms(plan.applied)).toHaveLength(
+		expect(voxtralContextBiasTerms(VOXTRAL_2, plan.applied)).toHaveLength(
 			VOXTRAL_CONTEXT_BIAS_LIMIT,
 		);
 	});
@@ -363,12 +366,41 @@ describe('voxtralContextBiasTerms', () => {
 		// Joining the words is what makes them the same entry, so the
 		// de-duplication has to run after the encoding rather than before it.
 		expect(
-			voxtralContextBiasTerms(['health  care', 'health care', 'gRPC']),
+			voxtralContextBiasTerms(VOXTRAL_2, [
+				'health  care',
+				'health care',
+				'gRPC',
+			]),
 		).toEqual(['health_care', 'gRPC']);
 	});
 
+	it.each([
+		'voxtral-mini-transcribe-latest',
+		'voxtral-mini-transcribe-3-0',
+		'voxtral-small-transcribe-3-1',
+		'voxtral-mini-transcribe-3',
+	])('sends a phrase to %s as it is written', (model) => {
+		expect(
+			voxtralContextBiasTerms(model, [
+				'Alder  Creek Design',
+				'Smith, John',
+				',',
+				'__init__',
+			]),
+		).toEqual(['Alder Creek Design', 'Smith, John', '__init__']);
+	});
+
+	it.each(['voxtral-mini-latest', 'voxtral-mini-2602'])(
+		'joins the words of a phrase for %s',
+		(model) => {
+			expect(
+				voxtralContextBiasTerms(model, ['Alder Creek Design']),
+			).toEqual(['Alder_Creek_Design']);
+		},
+	);
+
 	it('drops a term that encodes to nothing', () => {
-		expect(voxtralContextBiasTerms(['  ', ','])).toEqual([]);
+		expect(voxtralContextBiasTerms(VOXTRAL_2, ['  ', ','])).toEqual([]);
 	});
 
 	it('keeps the underscores a term carries on purpose', () => {
@@ -376,18 +408,19 @@ describe('voxtralContextBiasTerms', () => {
 		// them off every entry instead rewrote a glossary term that spells
 		// itself with them, while the notice still showed the user the
 		// spelling they typed.
-		expect(voxtralContextBiasTerms(['__init__', '_id'])).toEqual([
-			'__init__',
-			'_id',
-		]);
+		expect(voxtralContextBiasTerms(VOXTRAL_2, ['__init__', '_id'])).toEqual(
+			['__init__', '_id'],
+		);
 	});
 
 	it('changes nothing on a list it has already encoded', () => {
 		// Applied once by the provider and possibly again on a list the
 		// service already bounded, so it has to be idempotent.
-		const once = voxtralContextBiasTerms(['affordable health care']);
+		const once = voxtralContextBiasTerms(VOXTRAL_2, [
+			'affordable health care',
+		]);
 
-		expect(voxtralContextBiasTerms(once)).toEqual(once);
+		expect(voxtralContextBiasTerms(VOXTRAL_2, once)).toEqual(once);
 	});
 });
 
@@ -396,23 +429,25 @@ describe('termsWithinVoxtralContextBias', () => {
 		// The entry already on the list biases recognition toward the second
 		// spelling too, so dropping it would report a loss that did not happen.
 		expect(
-			termsWithinVoxtralContextBias(['health care', 'health  care']),
+			termsWithinVoxtralContextBias(VOXTRAL_2, [
+				'health care',
+				'health  care',
+			]),
 		).toEqual(['health care', 'health  care']);
 	});
 
 	it('keeps a term that encodes to no entry at all', () => {
 		// It spends none of the hundred, so the cap is not what left it out
 		// and the omission notice must not claim it was.
-		expect(termsWithinVoxtralContextBias([',', 'gRPC'])).toEqual([
-			',',
-			'gRPC',
-		]);
+		expect(termsWithinVoxtralContextBias(VOXTRAL_2, [',', 'gRPC'])).toEqual(
+			[',', 'gRPC'],
+		);
 	});
 
 	it('stops at the term that would need entry one over the cap', () => {
 		const input = shortTerms(VOXTRAL_CONTEXT_BIAS_LIMIT + 3);
 
-		expect(termsWithinVoxtralContextBias(input)).toEqual(
+		expect(termsWithinVoxtralContextBias(VOXTRAL_2, input)).toEqual(
 			input.slice(0, VOXTRAL_CONTEXT_BIAS_LIMIT),
 		);
 	});
@@ -421,10 +456,11 @@ describe('termsWithinVoxtralContextBias', () => {
 		// The service bounds the dictionary and the provider re-applies the
 		// wire encoding to it, so a second pass over the result has to agree.
 		const once = termsWithinVoxtralContextBias(
+			VOXTRAL_2,
 			shortTerms(VOXTRAL_CONTEXT_BIAS_LIMIT + 3),
 		);
 
-		expect(termsWithinVoxtralContextBias(once)).toEqual(once);
+		expect(termsWithinVoxtralContextBias(VOXTRAL_2, once)).toEqual(once);
 	});
 });
 

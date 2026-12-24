@@ -24,6 +24,7 @@ import {
 	type SettingsDefinitionContext,
 } from './context';
 import { profileCatalogues } from './profilesSection';
+import { translationRetirementRows } from './retirementRows';
 import { transcriptionEngineChoiceRow } from './rowHelpers';
 import { ProfileSection } from '../profileKinds';
 import type { SettingDefinitionItem, SettingGroupItem } from 'obsidian';
@@ -48,6 +49,7 @@ export function transcriptionGroup(
 ): SettingDefinitionItem {
 	const settings = ctx.settings;
 	const enabled = (): boolean => settings.transcriptionEnabled;
+
 	return {
 		type: 'group',
 		cls: SETTINGS_SECTION_CLASS,
@@ -141,6 +143,10 @@ export function transcriptionGroup(
 						optionUnsettable('toenglish', settings),
 				},
 			},
+			...translationRetirementRows(
+				settings,
+				() => enabled() && settings.transcriptionTranslateToEnglish,
+			),
 			// The rosters a run labels speakers with, beside the switch that
 			// asks for the labels.
 			...profileCatalogues(ctx, ProfileSection.Transcription),

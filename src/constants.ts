@@ -456,7 +456,7 @@ export const DEFAULT_WHISPER_API_MODEL = 'whisper-1';
  * gains ids worth offering, which tops up the saved lists once: a list stays
  * the user's to edit, so an id deleted after that stays deleted.
  */
-export const MODEL_SEED_GENERATION = 5;
+export const MODEL_SEED_GENERATION = 6;
 
 /**
  * Seed model ids for the OpenAI-compatible Whisper API. They populate the
@@ -470,9 +470,9 @@ export const MODEL_SEED_GENERATION = 5;
  * to return segment timestamps: the speech-to-text guide still names
  * `whisper-1` as the model to use for them, the `gpt-4o-transcribe` family
  * returns no `verbose_json`, and `gpt-transcribe` (July 2026) documents no
- * timestamps either, while `gpt-live-transcribe` is realtime only. OpenAI has
- * deprecated `whisper-1` for shutdown on February 26, 2027, which leaves this
- * engine needing a timed successor before then.
+ * timestamps either, while `gpt-live-transcribe` is realtime only. OpenAI
+ * shuts `whisper-1` down (see `RETIREMENTS` in providers/modelRetirements),
+ * and after that this engine serves the other hosts.
  */
 export const WHISPER_API_MODEL_SUGGESTIONS = [
 	'whisper-1',
@@ -643,29 +643,33 @@ export const DEFAULT_VOXTRAL_MODEL = 'voxtral-mini-latest';
  * realtime model takes a streaming connection and refuses `diarize`, so it
  * belongs to live transcription rather than to this engine.
  *
- * The Voxtral 3 and 3.1 families (`voxtral-mini-transcribe-3-0`,
- * `voxtral-mini-transcribe-3-1` and their `small` counterparts, October 20 and
- * December 21, 2026) are left out as of December 2026: Mistral's model cards
- * still mark both Public Preview. Voxtral Mini Transcribe 2 is deprecated since
- * October 31, 2026 and retires April 30, 2027, and `voxtral-mini-latest` still
- * names it, so the default has to move to a GA successor before that date. See
- * {@link VOXTRAL_MODELS_DOC_URL} for the authoritative, current list.
+ * `voxtral-mini-transcribe-latest` is Mistral's alias of Voxtral Mini
+ * Transcribe 3, served by the same endpoint with the same segments. It is
+ * offered but not the default while Mistral's model card marks it Public
+ * Preview, as of December 22, 2026. The `small` and 3.1 models are previews
+ * too and are left to be added by hand. `voxtral-mini-latest` names
+ * Transcribe 2, which retires on April 30, 2027 (see `RETIREMENTS` in
+ * providers/modelRetirements), so the default has to move to a GA successor
+ * before that date. See {@link VOXTRAL_MODELS_DOC_URL} for the current list.
  */
-export const VOXTRAL_MODEL_SUGGESTIONS = ['voxtral-mini-latest'];
+export const VOXTRAL_MODEL_SUGGESTIONS = [
+	'voxtral-mini-latest',
+	'voxtral-mini-transcribe-latest',
+];
 
 /** Authoritative, current list of Mistral audio models. */
 export const VOXTRAL_MODELS_DOC_URL =
-	'https://docs.mistral.ai/studio/audio/speech_to_text/offline_transcription';
+	'https://docs.mistral.ai/studio/audio/speech-to-text';
 
 /**
  * Hard per-request upload ceiling for Voxtral, in bytes (1 GB, the size the
- * Mistral audio guide documents per audio file). Voxtral transcribes about
- * three hours in one request with consistent speaker numbering, so a recording
- * under this is sent in one piece instead of chunked.
+ * Mistral audio guide documents per audio file). Voxtral Transcribe 2 takes
+ * about three hours in one request with consistent speaker numbering, so a
+ * recording under this is sent in one piece instead of chunked.
  *
  * Mistral's general "Known limitations" page still says 500 MB and 60 minutes.
  * That page describes the endpoint before Voxtral Transcribe 2, which is the
- * model this engine runs and whose own page states three hours per request, so
+ * default model of this engine and whose own page states three hours per request, so
  * the smaller pair is read as the stale one rather than as a second limit.
  * Worth re-checking against a live key: being wrong here costs a full upload
  * before the endpoint refuses it.
@@ -673,7 +677,7 @@ export const VOXTRAL_MODELS_DOC_URL =
 export const VOXTRAL_MAX_REQUEST_BYTES = 1024 * 1024 * 1024;
 
 /**
- * Hard per-request duration ceiling for Voxtral, in seconds: three hours, the
+ * Hard per-request duration ceiling for Voxtral Transcribe 2, in seconds: three hours, the
  * length the Voxtral Transcribe 2 announcement documents for one request.
  *
  * Held two ways, by `VOXTRAL_CAPABILITIES`. A container the endpoint reads is
@@ -685,6 +689,19 @@ export const VOXTRAL_MAX_REQUEST_BYTES = 1024 * 1024 * 1024;
  * uploaded rather than after several hundred megabytes the endpoint declines.
  */
 export const VOXTRAL_MAX_REQUEST_SECONDS = 3 * 60 * 60;
+
+/**
+ * Per-request duration ceiling for Voxtral Transcribe 3, in seconds: one hour,
+ * the length its announcement gives for the Mini model
+ * (https://mistral.ai/news/voxtral-transcribe-3-tech-deep-dive/).
+ *
+ * Audio and `context_bias` share one context window of 65,536 tokens, and a
+ * request over it is refused whole
+ * (https://docs.mistral.ai/studio/audio/specs-and-limits/limits). At the 12.5
+ * tokens per second of audio Mistral gives, that is about 87 minutes, so the
+ * three hours of {@link VOXTRAL_MAX_REQUEST_SECONDS} cannot be asked of it.
+ */
+export const VOXTRAL_3_MAX_REQUEST_SECONDS = 60 * 60;
 
 /**
  * Floor for the Voxtral transcription request timeout, in milliseconds.

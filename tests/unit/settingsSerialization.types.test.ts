@@ -31,7 +31,7 @@ describe('mergeSettings', () => {
 		// comes back has to be complete or every reader needs its own default.
 		expectTypeOf(mergeSettings)
 			.parameter(0)
-			.toEqualTypeOf<AudioRecorderSettingsInput | undefined>();
+			.toEqualTypeOf<AudioRecorderSettingsInput | null | undefined>();
 		expectTypeOf(
 			mergeSettings,
 		).returns.toEqualTypeOf<AudioRecorderSettings>();

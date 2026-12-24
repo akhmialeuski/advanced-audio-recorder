@@ -43,16 +43,16 @@ Everything below is under **Settings > Advanced Audio Recorder > Transcription**
 
 Diarization (splitting the transcript by speaker) is what makes a meeting transcript readable. Four engines do it:
 
-| Engine              | Max file | Cost                        | Best for                                                | Set-up guide                        |
-| ------------------- | -------- | --------------------------- | ------------------------------------------------------- | ----------------------------------- |
-| **Deepgram**        | 2 GB     | Free credit, then pay-as-go | Consistent speaker labels across the whole file         | [Deepgram](deepgram-api-key.md)     |
-| **Google Gemini**   | 2 GB     | Free tier, then paid        | Long recordings and reuse for LLM summarization         | [Google Gemini](gemini-api-key.md)  |
-| **Mistral Voxtral** | 1 GB     | Paid, about $0.003 a minute | Up to three hours in one request, one speaker numbering | [Mistral](mistral-api-key.md)       |
-| **AssemblyAI**      | 2.2 GB   | Paid, about $0.21 an hour   | Up to ten hours in one job, one speaker numbering       | [AssemblyAI](assemblyai-api-key.md) |
+| Engine              | Max file | Cost                        | Best for                                                   | Set-up guide                        |
+| ------------------- | -------- | --------------------------- | ---------------------------------------------------------- | ----------------------------------- |
+| **Deepgram**        | 2 GB     | Free credit, then pay-as-go | Consistent speaker labels across the whole file            | [Deepgram](deepgram-api-key.md)     |
+| **Google Gemini**   | 2 GB     | Free tier, then paid        | Long recordings and reuse for LLM summarization            | [Google Gemini](gemini-api-key.md)  |
+| **Mistral Voxtral** | 1 GB     | Paid, about $0.003 a minute | Up to three hours in one request (an hour on Transcribe 3) | [Mistral](mistral-api-key.md)       |
+| **AssemblyAI**      | 2.2 GB   | Paid, about $0.21 an hour   | Up to ten hours in one job, one speaker numbering          | [AssemblyAI](assemblyai-api-key.md) |
 
 The **Whisper API** does not diarize through OpenAI or Groq, and **local whisper.cpp** never does. A self-hosted Whisper server that diarizes is the exception: turn on **Endpoint returns speaker labels** on its page (see [Whisper API](../transcription.md#whisper-api-openai-compatible)).
 
-Deepgram, Voxtral and AssemblyAI send the recording whole, so speaker numbering holds from start to end. Gemini transcribes a recording over **10 minutes** in parts and matches their speakers on the 30 seconds neighbouring parts share, which fails when nobody speaks there. For a very long meeting, prefer the other three. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
+Deepgram and AssemblyAI send the recording whole, and so does Voxtral on `voxtral-mini-latest`, so speaker numbering holds from start to end. Gemini transcribes a recording over **10 minutes** in parts, and Voxtral on `voxtral-mini-transcribe-latest` one over an hour. Their speakers are matched on the 30 seconds neighbouring parts share, which fails when nobody speaks there. For a very long meeting, prefer Deepgram or AssemblyAI. See [Speakers and diarization](../transcription-speakers.md#speakers-and-diarization).
 
 1. Set **Transcription engine** to one of the four.
 2. Open **Engines**, then that engine's page, and link its **API key** with **Link...** (follow the set-up guide).
@@ -158,7 +158,7 @@ A meeting can also be processed from a script: transcribed, named, chaptered and
 ## Troubleshooting
 
 - **Speaker diarization is greyed out** - the engine cannot diarize. Pick one from the table above, or turn on **Endpoint returns speaker labels** for a self-hosted Whisper server that does.
-- **Speaker names change partway through a long Gemini transcript** - its parts could not be matched across a silent stretch. Merge the labels with **Rename speakers**, or use Deepgram for long meetings.
+- **Speaker names change partway through a long Gemini or Voxtral transcript** - its parts could not be matched across a silent stretch. Merge the labels with **Rename speakers**, or use Deepgram for long meetings.
 - **One person came back as two speakers** - give both rows the same name in **Rename speakers** and confirm the merge. It cannot be undone except by transcribing again.
 - **Play buttons in Rename speakers are greyed out** - the roster predates speaker samples. Transcribe again with diarization on.
 - **No summary** - check **LLM post-processing**, the **Summarize** task, and the engine's key under **Engines**.

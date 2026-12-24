@@ -86,7 +86,7 @@ import type { AudioSource } from 'src/settings/settingsSchema';
 import { SETTING } from '../helpers/selectors';
 import { partial } from '../helpers/doubles';
 import { at } from '../helpers/assertions';
-import { defaultSettings } from '../helpers/settingsFixtures';
+import { defaultSettings, KEYED_WHISPER } from '../helpers/settingsFixtures';
 
 describe('settings definitions', () => {
 	let settings: AudioRecorderSettings;
@@ -626,6 +626,8 @@ describe('settings definitions', () => {
 			// An indicator the user cannot follow inwards is worse than none,
 			// so every entry on the way to the engine carries it.
 			settings.transcriptionEnabled = true;
+			settings.transcriptionProvider =
+				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
 			settings.whisperApiKey = '';
 			const statusOf = (name: string): 'warning' | null | undefined =>
 				entryStatusOf(pageOf(build(), name));
@@ -636,10 +638,7 @@ describe('settings definitions', () => {
 		});
 
 		it('clears the trail once the engine can run', () => {
-			settings.transcriptionEnabled = true;
-			settings.whisperApiKey = 'sk-test';
-			settings.whisperApiModels = ['whisper-1'];
-			settings.whisperApiModel = 'whisper-1';
+			Object.assign(settings, KEYED_WHISPER);
 			const statusOf = (name: string): 'warning' | null | undefined =>
 				entryStatusOf(pageOf(build(), name));
 
@@ -651,10 +650,7 @@ describe('settings definitions', () => {
 		it('leaves an engine no job calls unmarked', () => {
 			// Most vaults never enter a key for the services they do not use,
 			// and an indicator that is on for all of them says nothing.
-			settings.transcriptionEnabled = true;
-			settings.whisperApiKey = 'sk-test';
-			settings.whisperApiModels = ['whisper-1'];
-			settings.whisperApiModel = 'whisper-1';
+			Object.assign(settings, KEYED_WHISPER);
 			settings.deepgramApiKey = '';
 
 			expect(
@@ -716,6 +712,82 @@ describe('settings definitions', () => {
 			});
 
 			expect(multiTrack()).toBeNull();
+		});
+	});
+
+	describe('the notice of a model being shut down', () => {
+		/** The shutdown notices a page shows for the current settings. */
+		const shown = (rows: GroupDefinition['items']): unknown[] =>
+			(rows as RowDefinition[])
+				.filter(
+					({ name, visible }) =>
+						name?.startsWith('Shutdown notice') &&
+						(typeof visible === 'function' ? visible() : visible),
+				)
+				.map(({ desc }) => desc);
+		const enginePageRows = (engine: string): GroupDefinition['items'] =>
+			(pageOf(build(), engine).items[0] as GroupDefinition).items;
+
+		beforeEach(() => {
+			jest.useFakeTimers({ now: new Date(2026, 11, 22) });
+			settings.transcriptionEnabled = true;
+			settings.transcriptionProvider =
+				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('stands under the model picker with the day', () => {
+			expect(shown(enginePageRows(EngineLabel.WhisperApi))).toEqual([
+				expect.stringContaining(
+					'OpenAI shuts down whisper-1 on February 26, 2027.',
+				),
+			]);
+			expect(shown(enginePageRows(EngineLabel.Voxtral))).toEqual([
+				expect.stringContaining(
+					'Mistral shuts down voxtral-mini-latest on April 30, 2027.',
+				),
+			]);
+		});
+
+		it('stands on the page of an engine that answers prompts too', () => {
+			settings.llmMistralModel = 'mistral-medium-latest';
+
+			expect(shown(enginePageRows(EngineLabel.Mistral))).toEqual([
+				expect.stringContaining(
+					'Mistral shuts down mistral-medium-latest on April 30, 2027.',
+				),
+			]);
+			expect(shown(enginePageRows(EngineLabel.OpenAi))).toEqual([]);
+		});
+
+		it('leaves with the model or the endpoint, without the tree being built again', () => {
+			// The base URL is a text field, which redraws nothing.
+			const rows = enginePageRows(EngineLabel.WhisperApi);
+
+			settings.whisperApiBaseUrl = 'https://api.groq.com/openai/v1';
+			expect(shown(rows)).toEqual([]);
+
+			settings.whisperApiBaseUrl = 'https://api.openai.com/v1';
+			settings.whisperApiModel = 'whisper-large-v3';
+			expect(shown(rows)).toEqual([]);
+		});
+
+		it('stands under the speech translation switch while it is on', () => {
+			const { items } = groupOf(build(), 'Transcription');
+
+			expect(shown(items)).toEqual([]);
+
+			settings.transcriptionTranslateToEnglish = true;
+			expect(shown(items)).toEqual([
+				expect.stringContaining('OpenAI shuts down speech translation'),
+			]);
+
+			settings.transcriptionProvider =
+				TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM;
+			expect(shown(items)).toEqual([]);
 		});
 	});
 
@@ -2072,6 +2144,7 @@ describe('settings definitions', () => {
 				EngineLabel.AssemblyAi,
 				EngineLabel.LocalWhisper,
 			]);
+
 			// A provider that both transcribes and answers prompts keeps one
 			// key and one endpoint, with a catalogue per capability.
 			// One catalogue for both jobs, because the ids are the same family.
@@ -2081,9 +2154,11 @@ describe('settings definitions', () => {
 				'Base URL',
 				'Google Gemini API key',
 				'Model',
+				'Shutdown notice: gemini-2.0-flash',
 				'Model catalogue',
 				'Max output tokens',
 			]);
+
 			// Two catalogues over one account, because the voxtral-* ids
 			// transcribe and the mistral-* ids write: each engine gets its own
 			// page, and both pages carry the same endpoint and key.
@@ -2091,15 +2166,22 @@ describe('settings definitions', () => {
 				'Base URL',
 				'Mistral API key',
 				'Model',
+				'Shutdown notice: voxtral-mini-latest',
+				'Shutdown notice: voxtral-mini-2602',
 				'Model catalogue',
 			]);
+
 			expect(pageEntryNames(EngineLabel.Mistral)).toEqual([
 				'Base URL',
 				'Mistral API key',
 				'Model',
+				'Shutdown notice: mistral-medium-latest',
+				'Shutdown notice: mistral-medium-3-5',
+				'Shutdown notice: mistral-large-2512',
 				'Model catalogue',
 				'Max output tokens',
 			]);
+
 			// A vendor that only writes gets one page with its own key, so
 			// pointing post-processing at it never touches the transcription
 			// account.
@@ -2136,6 +2218,7 @@ describe('settings definitions', () => {
 				'OpenAI API key',
 				'Endpoint returns speaker labels',
 				'Model',
+				'Shutdown notice: whisper-1',
 				'Model catalogue',
 				'Upload chunk size',
 			]);
@@ -2242,7 +2325,8 @@ describe('settings definitions', () => {
 			expect(visible(row('Transcription is off'))).toBe(true);
 
 			settings.transcriptionEnabled = true;
-			settings.whisperApiKey = 'sk-test';
+			settings.deepgramApiKey = 'sk-test';
+
 			expect(entryValueOf(page())).toBe('On');
 			expect(entryStatusOf(page())).toBeNull();
 			expect(visible(row('Transcription is off'))).toBe(false);

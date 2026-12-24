@@ -1036,6 +1036,23 @@ describe('TranscriptionModal per-run options', () => {
 		}
 	});
 
+	it('says beside the engine that its model is being shut down', () => {
+		const descOf = (whisperApiBaseUrl: string): string =>
+			rowDescription(
+				settingRow(
+					openWithEverything({
+						transcriptionProvider:
+							TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+						whisperApiBaseUrl,
+					}).modal.contentEl,
+					'Transcription engine',
+				),
+			);
+
+		expect(descOf('https://api.openai.com/v1')).toContain('whisper-1');
+		expect(descOf('https://api.groq.com/openai/v1')).toBe('');
+	});
+
 	it('picks another engine for this run alone', () => {
 		const { modal, runSettings, settings } = openWithEverything();
 		const engine = rowSelect(

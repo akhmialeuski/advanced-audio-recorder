@@ -166,7 +166,7 @@ describe('account endpoints', () => {
 		);
 
 		expect(merged.transcriptionProvider).toBe(
-			DEFAULT_SETTINGS.transcriptionProvider,
+			TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 		);
 		expect(merged.whisperApiBaseUrl).toBe(
 			DEFAULT_SETTINGS.whisperApiBaseUrl,

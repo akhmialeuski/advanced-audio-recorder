@@ -213,6 +213,11 @@ const DEEPGRAM_RATES: readonly [string, number][] = [
  */
 const VOXTRAL_RATES: readonly [string, number][] = [
 	['voxtral-mini-transcribe-realtime', 0.006],
+	// Voxtral Transcribe 3 and 3.1, whose "latest" aliases name the family.
+	['voxtral-mini-transcribe-latest', 0.0035],
+	['voxtral-mini-transcribe-3', 0.0035],
+	['voxtral-small-transcribe', 0.004],
+	// Voxtral Mini Transcribe 2.
 	['voxtral-mini', 0.003],
 ];
 
@@ -401,13 +406,12 @@ export const TRANSCRIPTION_ENGINES: Record<
 		model: (s) => s.voxtralModel,
 		pricing: (model) => perMinutePricing(matchRate(VOXTRAL_RATES, model)),
 		// One flat cap on the number of context_bias entries, the same shape
-		// Deepgram's keyterm mechanism has, and the same for every model in the
-		// catalogue, so the model argument is unread. The cap counts entries on
-		// the wire rather than terms in the list, because the encoding decides
-		// how many entries a list becomes, and a notice built on any other
-		// count reports a number the request never carried.
-		planDictionary: (_model, terms) => {
-			const applied = termsWithinVoxtralContextBias(terms);
+		// Deepgram's keyterm mechanism has. The cap counts entries on the wire
+		// rather than terms in the list, because the encoding, which depends on
+		// the model, decides how many entries a list becomes, and a notice
+		// built on any other count reports a number the request never carried.
+		planDictionary: (model, terms) => {
+			const applied = termsWithinVoxtralContextBias(model, terms);
 			if (applied.length < terms.length) {
 				return {
 					applied,

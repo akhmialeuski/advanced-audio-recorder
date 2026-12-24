@@ -73,7 +73,7 @@ Each cloud engine has a page under **Engines** with **Base URL**, an **API key**
 
 ### Whisper API (OpenAI-compatible)
 
-OpenAI's speech-to-text API or any compatible host such as **Groq**. The **default** engine.
+OpenAI's speech-to-text API or any compatible host such as **Groq**. It was the default engine of earlier versions, and an install that already uses it keeps it.
 
 | Setting                             | Description                                                                            | Default                     |
 | ----------------------------------- | -------------------------------------------------------------------------------------- | --------------------------- |
@@ -84,17 +84,17 @@ OpenAI's speech-to-text API or any compatible host such as **Groq**. The **defau
 | **Upload chunk size**               | MB per WAV chunk when a file is too large to upload whole. 1-24.                       | 24                          |
 
 - **25 MB hard limit.** Smaller files go in their original container. Larger ones are resampled to 16 kHz mono, split into chunks of **Upload chunk size** and stitched.
-- **Models.** `whisper-1` (OpenAI, scheduled to shut down on February 26, 2027), `whisper-large-v3` and `whisper-large-v3-turbo` (Groq and others). `gpt-4o-transcribe`, `gpt-transcribe` and `gpt-4o-transcribe-diarize` are not supported (no `verbose_json` segment timestamps, or a different answer format).
+- **Models.** `whisper-1` (OpenAI, [shuts down on February 26, 2027](#models-that-shut-down)), `whisper-large-v3` and `whisper-large-v3-turbo` (Groq and others). `gpt-4o-transcribe`, `gpt-transcribe` and `gpt-4o-transcribe-diarize` are not supported (no `verbose_json` segment timestamps, or a different answer format).
 - **Diarization on a declared server.** A diarized run adds `diarize=true` and still asks for `verbose_json`. Each segment's `speaker` (or `speaker_id`, or a separate `speaker_segments` list) becomes its label, kept as written (e.g. `SPEAKER_00`). If the server ignores the field, a notice says no labels came back. Chunks of a long recording are labelled per chunk, so labels can differ between them (the run warns).
-- **Speech translation.** **Translate speech to English** uses the endpoint's translation operation, writing English whatever was spoken. It drops the **Language** hint, word timestamps and diarization. It is the only engine with this. For other languages or engines use the [translation task](llm-post-processing.md).
+- **Speech translation.** **Translate speech to English** uses the endpoint's translation operation, writing English whatever was spoken. It drops the **Language** hint, word timestamps and diarization. It is the only engine with this. OpenAI ends its translation endpoint on February 26, 2027 together with `whisper-1`; a compatible host that serves the operation keeps it. For other languages or engines use the [translation task](llm-post-processing.md).
 
 Keys: [OpenAI Whisper API key](use-cases/openai-whisper-api-key.md) · [Groq Whisper setup](use-cases/groq-whisper-setup.md).
 
-![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model and Upload chunk size rows](images/settings-engine-whisper-api.png)
+![The Whisper API engine page under Engines, with the Base URL, the OpenAI API key keychain picker, the Endpoint returns speaker labels toggle turned off, Model, Shutdown notice, Model catalogue and Upload chunk size rows](images/settings-engine-whisper-api.png)
 
 ### Deepgram
 
-Deepgram's pre-recorded API with strong diarization. Base URL `https://api.deepgram.com/v1`, default model `nova-3`. The catalogue is seeded with Nova, Enhanced, Base and Deepgram-hosted Whisper models.
+Deepgram's pre-recorded API with strong diarization. The **default** engine of a new install. Base URL `https://api.deepgram.com/v1`, default model `nova-3`. The catalogue is seeded with Nova, Enhanced, Base and Deepgram-hosted Whisper models.
 
 - **Up to 2 GB sent whole**, so speaker numbering stays consistent across the file.
 - **Billing:** a free account includes starter credit, then pay-as-you-go.
@@ -125,7 +125,9 @@ Key: [Gemini API key](use-cases/gemini-api-key.md).
 
 Mistral's batch transcription (Voxtral Mini Transcribe). One Mistral account serves this engine and the [Mistral chat models](llm-post-processing.md), so endpoint and key are entered once. Base URL `https://api.mistral.ai/v1`, default model `voxtral-mini-latest`.
 
-- **Up to three hours and 1 GB in one request**, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Models.** `voxtral-mini-latest` (Voxtral Mini Transcribe 2, [retires on April 30, 2027](#models-that-shut-down)) and `voxtral-mini-transcribe-latest` (Voxtral Mini Transcribe 3, which Mistral calls a public preview). The second takes multi-word dictionary terms as you write them.
+- **Up to three hours and 1 GB in one request** on `voxtral-mini-latest`, with consistent speaker numbering. A decoded recording over three hours is split into parts (numbering may reset, a warning says so). An accepted container over three hours is refused by the endpoint in its own words.
+- **Up to an hour in one request** on `voxtral-mini-transcribe-latest`, because more audio does not fit the context window of that model. A longer recording is decoded and split, and each later part includes the last 30 seconds of the previous one, which speakers are matched on.
 - **Containers:** MP3, WAV, M4A, FLAC and OGG go untouched. Others, including the default `webm`, are decoded first, which costs time on long recordings. Recording in MP3 or M4A avoids it.
 - **Detects the language itself.** Mistral refuses a language hint together with the timestamp granularity, so **Language** is not sent (it stays editable because auto chapters fall back to it).
 - **Segment timing only**, so **Word-level timestamps** is disabled (word-only answers would turn the transcript into a column of single words).
@@ -167,6 +169,31 @@ Setup: [Local whisper.cpp](use-cases/local-whisper-cpp.md).
 ## Model picker and language
 
 Every cloud engine's page has a **Model** dropdown (only saved ids) and a **Model catalogue** entry showing how many ids are saved (e.g. `7 saved`). On the catalogue page you can add an id your endpoint serves, delete one, tap a row to put it in use (it then says **In use**), and filter a long list. The catalogue is seeded with common models and fully editable. whisper.cpp takes a model file path instead.
+
+### Models that shut down
+
+| Vendor's own endpoint | Model or operation                         | Last day          | Use instead                                                  |
+| --------------------- | ------------------------------------------ | ----------------- | ------------------------------------------------------------ |
+| OpenAI                | `whisper-1`                                | February 26, 2027 | Another engine such as Deepgram, or Whisper on another host  |
+| OpenAI                | **Translate speech to English**            | February 26, 2027 | The [translation task](llm-post-processing.md), another host |
+| Mistral               | `voxtral-mini-latest`, `voxtral-mini-2602` | April 30, 2027    | `voxtral-mini-transcribe-latest`                             |
+| Google                | `gemini-2.0-flash`                         | June 1, 2026      | `gemini-helium`                                              |
+
+Models that answer the [post-processing](llm-post-processing.md) prompts, among them the defaults of earlier versions. A model you saved is never changed for you:
+
+| Vendor's own endpoint | Model                                                               | Last day         | Use instead                     |
+| --------------------- | ------------------------------------------------------------------- | ---------------- | ------------------------------- |
+| OpenAI                | `gpt-4o-mini`, `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini`                  | January 14, 2027 | `gpt-6-luna` or `gpt-6.1-terra` |
+| OpenAI                | `o4-mini`                                                           | October 23, 2026 | `gpt-6-luna` or `gpt-6.1-terra` |
+| Mistral               | `mistral-medium-latest`, `mistral-medium-3-5`, `mistral-large-2512` | April 30, 2027   | `mistral-large-latest`          |
+
+While one of these is selected, a **Shutdown notice** row stands under the **Model** row (or under **Translate speech to English**), the **Transcription model** row of a preset and the Transcribe dialog say it too, and each run shows it once as a notice. For a post-processing model the row on the engine's page says it, and so do the preset's **Post-processing model**, **Chapters model** and **Context agents model** rows. The Transcribe dialog and the runs do not. After the date the text says the model is gone, and the **Engines** entry warns. Nothing is switched for you and no run is blocked.
+
+It appears only while **Base URL** is the vendor's own host. Whisper on Groq, on a self-hosted server or behind any other URL is not affected.
+
+OpenAI's successor models return no segment timestamps, so the plugin cannot use them.
+
+### Language
 
 **Language** is `auto` (detect), an ISO code such as `en`, `ru`, `es`, or several codes separated by commas.
 
@@ -353,7 +380,7 @@ Under **Settings > Advanced Audio Recorder > Transcription**. Per-engine fields 
 | **Enable transcription**            | Master toggle                                                                             | Off                        |
 | **Transcribe after recording**      | Auto-transcribe each saved recording (first file only)                                    | Off                        |
 | **Show cost estimates**             | Cost before a run and the session total (cloud engines)                                   | On                         |
-| **Transcription engine**            | Whisper API / Deepgram / Google Gemini / Mistral Voxtral / AssemblyAI / Local whisper.cpp | Whisper API                |
+| **Transcription engine**            | Whisper API / Deepgram / Google Gemini / Mistral Voxtral / AssemblyAI / Local whisper.cpp | Deepgram (new installs)    |
 | **Language**                        | `auto`, an ISO code, or several separated by commas. Ignored by Voxtral                   | `auto`                     |
 | **Speaker diarization**             | Request speaker labels (engines that diarize)                                             | Off                        |
 | **Participant profile**             | Roster offered by default (while diarization is on)                                       | None                       |
@@ -375,7 +402,7 @@ Related: [Recording](recording.md) · [Multi-track recording](multi-track-record
 - **"Transcribe audio" is missing from the menu**: turn on **Enable transcription**.
 - **The palette command does nothing**: the active file must be audio (open the file or its note).
 - **No speaker labels**: use a diarizing engine (Whisper API only with **Endpoint returns speaker labels**), and turn on **Speaker diarization** and **Include speakers**.
-- **Speaker names change partway through a Gemini transcript**: nobody spoke in the 30 seconds two parts share, so nothing matched. Use **Rename speakers** to merge them, or Deepgram, which sends the file whole.
+- **Speaker names change partway through a Gemini or Voxtral transcript**: the recording was sent in parts (over 10 minutes on Gemini, over an hour on `voxtral-mini-transcribe-latest`) and nobody spoke in the 30 seconds two parts share, so nothing matched. Use **Rename speakers** to merge them, or Deepgram, which sends the file whole.
 - **"Could not insert the transcript into the note"**: the note was deleted or moved during the run. The transcript was saved as a file (path in the notice).
 - **A request times out**: raise **Request timeout** (up to 60) or split the file.
 - **whisper.cpp is stopped early**: raise **Local run timeout** (up to 720) or use a smaller model.

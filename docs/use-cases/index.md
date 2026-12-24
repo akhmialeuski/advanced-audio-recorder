@@ -23,15 +23,15 @@ This is the hub for the step-by-step guides. The reference docs describe _what_ 
 
 Cloud transcription engines (and the LLM post-processing providers) authenticate with an **API key** you generate on the provider's website. Each guide walks you through creating an account, generating the key, and linking it on the key row of that service's own page under **Settings > Advanced Audio Recorder > Transcription > Engines**. Keys are kept in Obsidian's keychain on this device, never in the plugin's `data.json`, and are never written to diagnostics.
 
-| Guide                                             | Provider                 | Use it for                                                         |
-| ------------------------------------------------- | ------------------------ | ------------------------------------------------------------------ |
-| [OpenAI / Whisper API](openai-whisper-api-key.md) | OpenAI                   | The default **Whisper API** engine, paid per minute.               |
-| [Groq (free tier)](groq-whisper-setup.md)         | Groq (OpenAI-compatible) | The **Whisper API** engine via Groq's fast, free host.             |
-| [Deepgram](deepgram-api-key.md)                   | Deepgram                 | The **Deepgram** engine with diarization, free credit.             |
-| [Google Gemini](gemini-api-key.md)                | Google AI Studio         | The **Gemini** engine for long files and LLM reuse.                |
-| [Mistral](mistral-api-key.md)                     | Mistral                  | The **Mistral Voxtral** engine and Mistral post-processing.        |
-| [AssemblyAI](assemblyai-api-key.md)               | AssemblyAI               | The **AssemblyAI** engine with diarization, up to ten hours a job. |
-| [Anthropic / Claude](anthropic-api-key.md)        | Anthropic                | **LLM post-processing** with Claude (clean up/summarize).          |
+| Guide                                             | Provider                 | Use it for                                                           |
+| ------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
+| [OpenAI / Whisper API](openai-whisper-api-key.md) | OpenAI                   | The **Whisper API** engine, paid per minute. Ends February 26, 2027. |
+| [Groq (free tier)](groq-whisper-setup.md)         | Groq (OpenAI-compatible) | The **Whisper API** engine via Groq's fast, free host.               |
+| [Deepgram](deepgram-api-key.md)                   | Deepgram                 | The default **Deepgram** engine: diarization, free credit.           |
+| [Google Gemini](gemini-api-key.md)                | Google AI Studio         | The **Gemini** engine for long files and LLM reuse.                  |
+| [Mistral](mistral-api-key.md)                     | Mistral                  | The **Mistral Voxtral** engine and Mistral post-processing.          |
+| [AssemblyAI](assemblyai-api-key.md)               | AssemblyAI               | The **AssemblyAI** engine with diarization, up to ten hours a job.   |
+| [Anthropic / Claude](anthropic-api-key.md)        | Anthropic                | **LLM post-processing** with Claude (clean up/summarize).            |
 
 Every API-key guide follows the same shape: generate the key on the provider's site, then link it on the matching row of that engine's page under **Transcription > Engines**, which stores it in Obsidian's keychain.
 
@@ -85,7 +85,7 @@ Pick a transcription engine before you sign up anywhere - the choice decides whi
 
 Quick rules of thumb:
 
-- **One speaker, want it accurate** > Whisper API (use [Groq](groq-whisper-setup.md) for a free tier, or [OpenAI](openai-whisper-api-key.md)).
+- **One speaker, want it accurate** > Whisper API on [Groq](groq-whisper-setup.md), which has a free tier. [OpenAI](openai-whisper-api-key.md) ends its own Whisper model on February 26, 2027.
 - **Multiple speakers / meetings** > [Deepgram](deepgram-api-key.md), [Google Gemini](gemini-api-key.md), [Mistral Voxtral](mistral-api-key.md), or [AssemblyAI](assemblyai-api-key.md) - all four support speaker diarization.
 - **Long recordings, or you also want LLM summaries** > [Google Gemini](gemini-api-key.md).
 - **Must stay offline / no API key** > [Local whisper.cpp](local-whisper-cpp.md).

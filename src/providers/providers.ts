@@ -543,7 +543,7 @@ export const ENGINES: Record<EngineId, EngineDescriptor> = {
 			setModels: (s, ids) => (s.voxtralModels = ids),
 			pickerName: 'Model',
 			pickerDesc:
-				'Pick a Voxtral model (e.g. voxtral-mini-latest). A recording of up to three hours is sent whole for consistent speaker labels.',
+				'Pick a Voxtral model: voxtral-mini-latest, or voxtral-mini-transcribe-latest for Voxtral Mini Transcribe 3 (a public preview). One request carries up to three hours with the first and up to an hour with the second.',
 			docLabel: 'Voxtral model list',
 			docUrl: VOXTRAL_MODELS_DOC_URL,
 		},
@@ -746,6 +746,42 @@ export function accountOf(
 }
 
 /**
+ * Whether this account is pointed at the vendor's own service, rather than at a
+ * compatible server the user named.
+ *
+ * Compared by host, since the path and a trailing slash are the user's
+ * business, and by the domain behind `api`, since a vendor's regional hosts
+ * are the vendor too and name the region on either side of it: OpenAI serves
+ * `eu.api.openai.com`, while Deepgram, AssemblyAI and Mistral serve
+ * `api.eu.deepgram.com` and the like. An endpoint that will not parse is
+ * treated as the user's own.
+ * @param connection - The endpoint being asked about
+ * @param settings - Plugin settings holding the configured endpoint
+ */
+export function reachesVendorEndpoint(
+	connection: ProviderConnection,
+	settings: AudioRecorderSettings,
+): boolean {
+	const configured = connection.baseUrl(settings).trim();
+	if (!configured) {
+		// A cleared field is the default endpoint, which is a cloud one.
+		return true;
+	}
+
+	try {
+		const vendor = new URL(connection.defaultBaseUrl).host.replace(
+			/^api\./,
+			'',
+		);
+		const { host } = new URL(configured);
+
+		return host === vendor || host.endsWith(`.${vendor}`);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Whether a run through this account must have a key before it starts.
  *
  * Requiring one unconditionally treated the key as a property of the provider.
@@ -759,8 +795,6 @@ export function accountOf(
  * key cannot succeed and failing early says so in the plugin's own words.
  * Anywhere else the endpoint answers for itself: a host that does want a key
  * says 401, and that answer is never wrong the way a guess here would be.
- * Compared by host, since the path and a trailing slash are the user's
- * business. An endpoint that will not parse is treated as the user's own.
  * @param connection - The endpoint and key the run is reached through
  * @param settings - Plugin settings holding the configured endpoint
  * @returns True when a missing key should stop the run before it starts
@@ -769,18 +803,7 @@ export function accountRequiresKey(
 	connection: ProviderConnection,
 	settings: AudioRecorderSettings,
 ): boolean {
-	const configured = connection.baseUrl(settings).trim();
-	if (!configured) {
-		// A cleared field is the default endpoint, which is a cloud one.
-		return true;
-	}
-	try {
-		return (
-			new URL(configured).host === new URL(connection.defaultBaseUrl).host
-		);
-	} catch {
-		return false;
-	}
+	return reachesVendorEndpoint(connection, settings);
 }
 
 /**

@@ -7,7 +7,8 @@
  * back only when a timestamp granularity is asked for, so the segment level is
  * sent on every run, and it is the only level sent because the endpoint cannot
  * receive a second one (see {@link SEGMENT_GRANULARITY}). And Mistral documents
- * that granularity as incompatible with a language hint, so the hint is never
+ * that granularity as incompatible with a language hint on Transcribe 2, and
+ * does not say that Transcribe 3 lifted it, so the hint is never
  * sent and the engine detects the language itself, which the capability
  * `readsLanguageHint` states and the settings row repeats to the user.
  * @module transcription/providers/VoxtralProvider
@@ -19,7 +20,10 @@ import {
 } from '../../constants';
 import { EngineLabel } from '../../providers/providers';
 import { dedupeTerms } from '../dictionary';
-import { voxtralContextBiasTerms } from '../dictionaryBias';
+import {
+	isVoxtralTranscribe3,
+	voxtralContextBiasTerms,
+} from '../dictionaryBias';
 import {
 	authHeader,
 	buildMultipart,
@@ -28,7 +32,7 @@ import {
 	trimTrailingSlash,
 	type MultipartField,
 } from '../httpClient';
-import { VOXTRAL_CAPABILITIES } from './capabilities';
+import { VOXTRAL_3_CAPABILITIES, VOXTRAL_CAPABILITIES } from './capabilities';
 import { mapWhisperResponse, type WhisperResult } from './whisperResponse';
 import type {
 	AudioPayload,
@@ -44,8 +48,9 @@ const VOXTRAL_TRANSCRIPTIONS_PATH = '/audio/transcriptions';
  * The one timestamp level a request can carry. Without a granularity the
  * response holds no segments at all, only the flat transcript text.
  *
- * The endpoint's own enum takes `word` as well, and Mistral lists word-level
- * timestamps among this model's features, but neither way of asking for them is
+ * Transcribe 3 refuses the `word` level. For Transcribe 2 the endpoint's own
+ * enum takes it as well, and Mistral lists word-level timestamps among that
+ * model's features, but neither way of asking for them is
  * usable here. Naming both levels is refused, because the endpoint concatenates
  * the two form fields of this name into one value:
  *
@@ -72,16 +77,21 @@ export interface VoxtralConfig {
  * Mistral Voxtral transcription provider. Uploads the payload it is lent as it
  * stands: a recording in a container the endpoint does not read - notably the
  * `audio/webm` this plugin records by default - arrives already decoded to
- * 16 kHz mono WAV and split at the three-hour cap by the service, which does
+ * 16 kHz mono WAV and split at the cap of its model by the service, which does
  * that once per run for every engine.
  */
 export class VoxtralProvider implements TranscriptionProvider {
 	readonly id = TRANSCRIPTION_PROVIDER_IDS.VOXTRAL;
 	readonly label = EngineLabel.Voxtral;
 	readonly requiresNetwork = true;
-	readonly capabilities: ProviderCapabilities = VOXTRAL_CAPABILITIES;
+	/** One request carries less audio on Transcribe 3 than on Transcribe 2. */
+	readonly capabilities: ProviderCapabilities;
 
-	constructor(private readonly config: VoxtralConfig) {}
+	constructor(private readonly config: VoxtralConfig) {
+		this.capabilities = isVoxtralTranscribe3(config.model)
+			? VOXTRAL_3_CAPABILITIES
+			: VOXTRAL_CAPABILITIES;
+	}
 
 	async transcribe(
 		payload: AudioPayload,
@@ -164,6 +174,8 @@ export class VoxtralProvider implements TranscriptionProvider {
 			...(options.keyterms ?? []),
 			...(options.dictionary ?? []),
 		]);
-		return terms.length ? voxtralContextBiasTerms(terms) : [];
+		return terms.length
+			? voxtralContextBiasTerms(this.config.model, terms)
+			: [];
 	}
 }

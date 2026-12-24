@@ -14,6 +14,8 @@ import type { AudioRecorderSettings } from './settingsSchema';
 import { type Profile, ProfileKindId } from './profiles';
 import { profileKind } from './profileKinds';
 import {
+	joinSentences,
+	modelShutdownNotice,
 	PresetControl,
 	presetControlOf,
 	presetFieldGroups,
@@ -127,6 +129,7 @@ function templateFileForm(
 	const stated = presetArgs(preset.body);
 	const inFile = new Set(isRefusal(stated) ? [] : Object.keys(stated.value));
 	const byTemplate = new Set(presetTemplateOptions(preset));
+
 	const run = presetRun(settings, preset.body);
 	const values = Object.fromEntries(
 		currentRunOptions(
@@ -136,11 +139,15 @@ function templateFileForm(
 			),
 		),
 	);
+
 	return presetFieldGroups(settings, values).map((group) => ({
 		heading: group.heading,
 		fields: group.fields.map((field) => ({
 			...field,
-			desc: fileRowDesc(field.param, inFile, byTemplate),
+			desc: joinSentences(
+				fileRowDesc(field.param, inFile, byTemplate),
+				modelShutdownNotice(settings, field.param, values),
+			),
 			// The template it would name is the file's own text, which no
 			// row can show.
 			shown:
