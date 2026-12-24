@@ -1079,6 +1079,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				this.redrawLeftFieldSoon();
 			}
 		};
+
 		el.addEventListener('blur', onBlur);
 		this.staleField = {
 			el,
@@ -2043,6 +2044,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		// detaching controls.
 		this.inputDevices.stop();
 		this.formatAvailabilityGeneration++;
+
 		void this.saveTextNow();
 		this.forgetStaleField();
 
@@ -2050,6 +2052,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		// next visit opens the page on the text it really applies.
 		this.profileText.forgetChoices();
 		this.cleanupTestRecording();
+
 		// Obsidian's own teardown, which runs the cleanup every render row
 		// returned.
 		super.hide();

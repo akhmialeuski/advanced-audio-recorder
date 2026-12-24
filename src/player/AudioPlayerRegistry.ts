@@ -261,6 +261,7 @@ export class AudioPlayerRegistry {
 		if (!entry) {
 			return;
 		}
+
 		// Clamp at zero so a double release (a defensive caller running its
 		// cleanup twice) cannot push the count negative and make the next
 		// acquire/release pairing skip the actual teardown.
@@ -268,13 +269,16 @@ export class AudioPlayerRegistry {
 		if (entry.refs > 0) {
 			return;
 		}
+
 		entry.resumeOnReacquire = !entry.audio.paused;
 		entry.audio.pause();
+
 		entry.releaseTimer = window.setTimeout(() => {
 			if (this.activePlaybackKey === key) {
 				this.activePlaybackKey = null;
 				this.emitPlaybackState();
 			}
+
 			// Before the source is dropped: a graph holds the element it was
 			// built on, and this is the last moment its nodes can be released.
 			this.voiceBoost.untrack(entry.audio);

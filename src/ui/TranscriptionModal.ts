@@ -378,27 +378,24 @@ export class TranscriptionModal extends PluginModal {
 		if (!container) {
 			return;
 		}
+
 		const focus = focusPlace(container);
 		container.empty();
+
 		const s = this.runSettings;
 		const profileText = new ProfileTextSource(this.app.vault);
+
 		const ctx: SettingsSectionContext = {
 			containerEl: container,
 			settings: s,
-			// Per-run dialog: options are not persisted to plugin data.
-			save: () => Promise.resolve(),
 			rerender: () => {
 				this.renderConfig();
 			},
-			saveDebounced: () => {
-				/* no debounced persistence in the dialog */
-			},
 			// Every control here writes into the run snapshot the estimate is
-			// computed from, and the dialog persists nothing, so the two hooks
-			// that would otherwise be the refresh point are no-ops. Re-pricing
-			// therefore hangs off the one hook every control passes through,
-			// instead of a `rerender` flag each price-affecting control has to
-			// remember - which the LLM task and the two-pass toggle did not.
+			// computed from. Re-pricing hangs off the one hook every control
+			// passes through, instead of a `rerender` flag each price-affecting
+			// control has to remember - which the LLM task and the two-pass
+			// toggle did not.
 			onValueChanged: () => {
 				this.updateCostEstimate();
 				this.presetRow?.refresh();

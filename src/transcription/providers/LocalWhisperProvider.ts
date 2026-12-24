@@ -21,7 +21,7 @@ import {
 import { EngineLabel } from '../../providers/providers';
 import { whisperPromptValue } from '../dictionaryBias';
 import type { TranscriptSegment } from '../TranscriptTypes';
-import { LOCAL_WHISPER_CAPABILITIES } from './capabilities';
+import { AUTO_LANGUAGE, LOCAL_WHISPER_CAPABILITIES } from './capabilities';
 import type { WhisperResult } from './whisperResponse';
 import { num } from './responseUtils';
 import { isRecord } from '../../utils/objects';
@@ -250,7 +250,10 @@ export class LocalWhisperProvider implements TranscriptionProvider {
 			'-oj',
 			'-of',
 			base,
-			...(options.language ? ['-l', options.language] : []),
+			// Always named: whisper.cpp takes a run without -l for English, not
+			// for a request to detect the language.
+			'-l',
+			options.language ?? AUTO_LANGUAGE,
 			// whisper.cpp seeds recognition from --prompt. Placed before extraArgs
 			// so a user-supplied --prompt in extraArgs can still override it.
 			...(promptValue ? ['--prompt', promptValue] : []),

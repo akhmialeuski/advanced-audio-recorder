@@ -33,7 +33,10 @@ export interface GroupSeed {
 /** What Bases answers for one update. */
 export interface UpdateSeed {
 	groups: readonly GroupSeed[];
-	/** The properties picked in Bases, the name included. */
+	/**
+	 * The properties picked in Bases, the name included. The ones of the base
+	 * the command creates when left out.
+	 */
 	order?: BasesPropertyId[];
 }
 
@@ -78,7 +81,10 @@ export function openBase(
 	return {
 		view: internalsOf<RecordingsBasesView>(built),
 		el,
-		update: async ({ groups, order = [] }): Promise<void> => {
+		update: async ({
+			groups,
+			order = ['file.name', 'file.ctime'],
+		}): Promise<void> => {
 			built.config = new BasesViewConfig('Recordings', order, {
 				'file.name': 'Name',
 				'file.ctime': 'Date',

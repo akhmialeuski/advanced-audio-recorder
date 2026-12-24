@@ -28,7 +28,7 @@ const CEILINGS = [
 		name: 'bare `as unknown as` casts',
 		selector:
 			'TSAsExpression > TSAsExpression[typeAnnotation.type="TSUnknownKeyword"]',
-		limit: 142,
+		limit: 139,
 		fix: 'widen through partial<T>() or internalsOf<T>() in tests/helpers/doubles.ts',
 	},
 	{
@@ -39,7 +39,7 @@ const CEILINGS = [
 		// strong claim that has no arguments to name.
 		name: 'assertions that a call happened without saying with what',
 		ruleId: 'jest/prefer-called-with',
-		limit: 152,
+		limit: 150,
 		fix: 'name the arguments with toHaveBeenCalledWith, or the count with toHaveBeenCalledTimes',
 	},
 ];

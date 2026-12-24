@@ -48,9 +48,6 @@ const LENGTH_READS = 3;
 /** The property the first column stands for. */
 const NAME_PROPERTY: BasesPropertyId = 'file.name';
 
-/** The properties shown while the user has picked none in Bases. */
-const DEFAULT_PROPERTIES: readonly BasesPropertyId[] = ['file.ctime'];
-
 /** The heading over the entries without a value, as Bases words it. */
 const NO_GROUP_VALUE = 'None';
 
@@ -242,10 +239,9 @@ export class RecordingsBasesView extends BasesView {
 
 	/** The properties drawn after the name, as the user picked them in Bases. */
 	private columns(): readonly BasesPropertyId[] {
-		const picked = this.config.getOrder();
-		return picked.length === 0
-			? DEFAULT_PROPERTIES
-			: picked.filter((property) => property !== NAME_PROPERTY);
+		return this.config
+			.getOrder()
+			.filter((property) => property !== NAME_PROPERTY);
 	}
 
 	/** Everything a drawing depends on, as one string. */
@@ -317,8 +313,12 @@ export class RecordingsBasesView extends BasesView {
 		this.root.replaceChildren(table);
 		this.drawShowMore(total);
 
+		// Without scrolling: the user may have scrolled away from the control.
 		if (focus) {
-			this.rows.get(focus.path)?.controls.get(focus.control)?.focus();
+			this.rows
+				.get(focus.path)
+				?.controls.get(focus.control)
+				?.focus({ preventScroll: true });
 		}
 	}
 
