@@ -52,7 +52,7 @@ import { InputLevelMonitor } from './InputLevelMonitor';
 import { resolveRecorderFormat } from '../audio/AudioFormatConverter';
 import { WAV_PCM_WARNING_BYTES } from '../audio/WavEncoder';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
-import { TrackWriteQueue } from './TrackWriteQueue';
+import { moveTargetPaths, TrackWriteQueue } from './TrackWriteQueue';
 import { RecordingFinalizer } from './RecordingFinalizer';
 import {
 	RecordingSaveQueue,
@@ -64,7 +64,7 @@ import { PartRotationController } from './PartRotationController';
 import { SessionJournal } from './SessionJournal';
 import type { JournalSession } from './SessionJournal';
 import { computePcmPartLimitBytes } from './AudioSplitter';
-import { captureInsertionContext } from './NoteInserter';
+import { captureInsertionContext, moveInsertionContext } from './NoteInserter';
 import { getActiveNoteName } from '../audio/RecordingFileManager';
 import { renderRecordingFileName } from './recordingFileName';
 import { uniqueName } from '../utils/fileNames';
@@ -320,6 +320,24 @@ export class RecordingManager {
 		this.partFinalizer.updateSettings(settings);
 		this.rotation.updateSettings(settings);
 		this.saves.updateSettings(settings);
+	}
+
+	/**
+	 * Follows a file or folder renamed or moved in the vault, for the session
+	 * recording and for every one still to be saved. Their audio lies in the
+	 * recording folder until the save, and is found there by its full path.
+	 * @param oldPath - Path before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		this.writeQueue.followRename(oldPath, newPath);
+		for (const target of this.chunkTargets) {
+			moveTargetPaths(target, oldPath, newPath);
+		}
+		moveInsertionContext(this.insertionContext, oldPath, newPath);
+
+		this.saves.followRename(oldPath, newPath);
+		this.journal.followRename(oldPath, newPath);
 	}
 
 	/**
