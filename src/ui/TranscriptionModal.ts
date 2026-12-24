@@ -378,8 +378,10 @@ export class TranscriptionModal extends PluginModal {
 		if (!container) {
 			return;
 		}
+
 		const focus = focusPlace(container);
 		container.empty();
+
 		const s = this.runSettings;
 		const profileText = new ProfileTextSource(this.app.vault);
 		const ctx: SettingsSectionContext = {
