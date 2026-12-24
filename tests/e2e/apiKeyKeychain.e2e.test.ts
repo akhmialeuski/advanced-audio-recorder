@@ -400,16 +400,19 @@ describe('a data.json an earlier version wrote, arriving while the plugin runs',
 		deepgramApiKeySecret: 'deepgram-api-key',
 	};
 
+	/** What the keychain holds once both are moved. */
+	const MOVED_KEYS = {
+		'openai-api-key': PLAIN_TEXT_KEYS.whisperApiKey,
+		'deepgram-api-key': PLAIN_TEXT_KEYS.deepgramApiKey,
+	};
+
 	it('has every key moved into the keychain', async () => {
 		const { plugin, app, loadData } = await loadPlugin({});
 		loadData.mockResolvedValue({ ...LINKED_PLAIN_TEXT_KEYS });
 
 		await plugin.onExternalSettingsChange();
 
-		expect(secretsOf(app)).toEqual({
-			'openai-api-key': 'sk-plain',
-			'deepgram-api-key': 'dg-plain',
-		});
+		expect(secretsOf(app)).toEqual(MOVED_KEYS);
 	});
 
 	it.each([
@@ -428,10 +431,7 @@ describe('a data.json an earlier version wrote, arriving while the plugin runs',
 
 			await plugin.onExternalSettingsChange();
 
-			expect(secretsOf(app)).toEqual({
-				'openai-api-key': 'sk-plain',
-				'deepgram-api-key': 'dg-plain',
-			});
+			expect(secretsOf(app)).toEqual(MOVED_KEYS);
 			expect(plugin.settings).toMatchObject({
 				...PLAIN_TEXT_KEYS,
 				[key]: value,

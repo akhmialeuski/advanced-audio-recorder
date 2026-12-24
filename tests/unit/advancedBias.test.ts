@@ -109,6 +109,10 @@ describe('keepsConfiguredLanguage', () => {
 		expect(keepsConfiguredLanguage(LISTED, 'pl', 'other')).toBe(false);
 	});
 
+	it('declines such a pass also when the first one reported no language', () => {
+		expect(keepsConfiguredLanguage(LISTED, undefined, 'de')).toBe(false);
+	});
+
 	it('adopts a language outside the list the first pass heard there too', () => {
 		expect(keepsConfiguredLanguage(LISTED, ' Other ', 'other')).toBe(true);
 	});
