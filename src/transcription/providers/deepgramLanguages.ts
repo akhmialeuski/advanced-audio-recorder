@@ -10,10 +10,11 @@ import type { TranscribeOptions } from './TranscriptionProvider';
 const GENERAL_NOVA_3 = /^nova-3(-general)?$/i;
 
 /**
- * The languages Nova-3 takes as a hint. The endpoint refuses the whole
- * request over a code it does not know, so one outside the list is not sent
- * and the model is left to recognise it.
- * See https://developers.deepgram.com/docs/multilingual-code-switching
+ * The languages of Nova-3's multilingual mode, which are also the ones it
+ * takes as a hint. It transcribes no other, and the endpoint refuses the whole
+ * request over a hint it does not know. Nova-3 knows more languages than
+ * these, Urdu for one, but only as the single language of a request.
+ * See https://developers.deepgram.com/docs/nova-3-language-prompting
  */
 const HINTED_LANGUAGES: ReadonlySet<string> = new Set(
 	(
@@ -31,6 +32,21 @@ const HINTED_LANGUAGES: ReadonlySet<string> = new Set(
  */
 export function deepgramReadsLanguageList(model: string): boolean {
 	return GENERAL_NOVA_3.test(model.trim());
+}
+
+/**
+ * Whether the model's multilingual mode transcribes all of these languages.
+ * @param model - A Deepgram model id
+ * @param languages - The languages of the recording
+ */
+export function deepgramCoversLanguages(
+	model: string,
+	languages: readonly string[],
+): boolean {
+	return (
+		deepgramReadsLanguageList(model) &&
+		languages.every((code) => HINTED_LANGUAGES.has(primaryLanguage(code)))
+	);
 }
 
 /**

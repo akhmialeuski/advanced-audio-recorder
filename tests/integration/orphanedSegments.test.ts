@@ -9,6 +9,7 @@
 import {
 	collectRecoverableSessions,
 	discardSession,
+	recoverSession,
 } from 'src/recording/RecoveryService';
 import { ABANDONED_AFTER_MS } from 'src/recording/orphanedSegments';
 import { parseSegmentFileName } from 'src/recording/segmentFiles';
@@ -268,6 +269,65 @@ describe('a segment written just before the crash', () => {
 		rig.files.text.set(JOURNAL_PATH, journal);
 
 		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
+	});
+});
+
+describe('a save folder typed in another case than it has on disk', () => {
+	/** A disk that ignores case, and lists the folder as it was created. */
+	class CaselessFiles<T> extends Map<string, T> {
+		override get(path: string): T | undefined {
+			return super.get(this.onDisk(path));
+		}
+
+		override has(path: string): boolean {
+			return super.has(this.onDisk(path));
+		}
+
+		override set(path: string, content: T): this {
+			return super.set(this.onDisk(path), content);
+		}
+
+		override delete(path: string): boolean {
+			return super.delete(this.onDisk(path));
+		}
+
+		private onDisk(path: string): string {
+			return path.replace(/^audio\//i, 'Audio/');
+		}
+	}
+
+	it('gives each track back once, and the merged file', async () => {
+		const rig = await recordSegments(
+			[
+				[1, 0],
+				[2, 0],
+			],
+			{
+				tracks: 2,
+				files: { text: new Map(), binary: new CaselessFiles() },
+				settings: { saveFolder: 'audio', recordingFormat: 'wav' },
+			},
+		);
+		const { offered, journal } = await rig.relaunch();
+
+		const result = await recoverSession(at(offered, 0), journal, rig.app);
+
+		expect(result).toMatchObject({ failedTracks: [], mergeFailed: false });
+		// Two tracks and the file they are merged into
+		expect(result.recoveredPaths).toHaveLength(3);
+	});
+
+	it('offers each segment once, by the path it has on disk', async () => {
+		const rig = await recordSegments([[1], [2]], {
+			files: { text: new Map(), binary: new CaselessFiles() },
+			settings: { saveFolder: 'audio' },
+		});
+
+		const { offered } = await rig.relaunch();
+
+		expect(
+			at(offered, 0).tracks.map(({ segmentPaths }) => segmentPaths),
+		).toEqual([rig.segments()]);
 	});
 });
 
