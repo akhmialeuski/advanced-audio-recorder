@@ -453,10 +453,6 @@ export class SessionJournal {
 	 * @param newPath - Path after it
 	 */
 	followRename(oldPath: string, newPath: string): void {
-		if (this.openSessionIds.size === 0) {
-			return;
-		}
-
 		this.mutate((state) => {
 			const lists = state.sessions
 				.filter(({ sessionId }) => this.openSessionIds.has(sessionId))
