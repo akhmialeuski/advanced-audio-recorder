@@ -200,18 +200,21 @@ export function collectControlKeys(
 	types: ReadonlySet<SettingControl['type']>,
 ): Set<string> {
 	const keys = new Set<string>();
+
 	const scan = (entries: readonly SettingDefinitionItem[]): void => {
 		for (const entry of entries) {
 			if ('type' in entry) {
 				scan(entry.items ?? []);
 				continue;
 			}
+
 			const control = entry.control;
 			if (control && types.has(control.type)) {
 				keys.add(control.key);
 			}
 		}
 	};
+
 	scan(items);
 	return keys;
 }

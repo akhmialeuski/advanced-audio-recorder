@@ -475,6 +475,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				},
 			},
 		});
+
 		this.debouncedControlKeys = collectDebouncedControlKeys(definitions);
 		this.numberControlKeys = collectControlKeys(
 			definitions,
@@ -779,12 +780,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			profile && chosen === ProfileTextChoice.Typed
 				? this.profileText.note(profile)
 				: null;
+
 		if (profile && note) {
 			return this.detachProfileNote(profile, note);
 		}
+
 		if (profile && this.profileText.choose(profile, chosen)) {
 			return this.commit();
 		}
+
 		// Nothing stored changed, but the page trades its fields and its
 		// Source line. Drawn after this write returns, as every other
 		// redraw is, so the renderer finishes the change it is handling.
