@@ -96,33 +96,41 @@ function loadNodeModules(): NodeModules | null {
 }
 
 /**
- * Maps whisper.cpp `-oj` JSON (offsets in milliseconds) to segments.
+ * Maps whisper.cpp `-oj` JSON (offsets in milliseconds) to segments. The
+ * language is the one it settled on, under `result`; the one under `params` is
+ * what it was asked for, which may be `auto`.
  * @param body - Parsed whisper.cpp JSON
  */
 export function mapWhisperCppJson(body: unknown): WhisperResult {
 	if (!isRecord(body)) {
 		return { segments: [] };
 	}
+
 	const items = body.transcription;
+	const result = isRecord(body.result) ? body.result : {};
 	const language =
-		typeof body.language === 'string' ? body.language : undefined;
+		typeof result.language === 'string' ? result.language : undefined;
 	if (!Array.isArray(items)) {
 		return { language, segments: [] };
 	}
+
 	const segments: TranscriptSegment[] = [];
 	for (const entry of items) {
 		if (!isRecord(entry)) {
 			continue;
 		}
+
 		const offsets = isRecord(entry.offsets) ? entry.offsets : undefined;
 		const text = typeof entry.text === 'string' ? entry.text.trim() : '';
 		if (text === '') {
 			continue;
 		}
+
 		const fromMs = offsets ? num(offsets.from) : 0;
 		const toMs = offsets ? num(offsets.to, fromMs) : 0;
 		segments.push({ start: fromMs / 1000, end: toMs / 1000, text });
 	}
+
 	return { language, segments };
 }
 

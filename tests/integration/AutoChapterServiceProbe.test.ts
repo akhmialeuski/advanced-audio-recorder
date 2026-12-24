@@ -154,9 +154,8 @@ describe('AutoChapterService duration probe', () => {
 	});
 
 	/**
-	 * Lets the awaits before the probe settle. Fake timers are installed, so a
-	 * timer-based flush would deadlock; microtask ticks are enough because
-	 * everything between generate() and the probe is already-resolved promises.
+	 * Lets the awaits before the probe settle. `drainPromises()` runs on Node's
+	 * own timer, so the fake clock this suite installs does not hold it.
 	 */
 	async function untilProbeStarted(): Promise<AudioElementDouble> {
 		await drainPromises();

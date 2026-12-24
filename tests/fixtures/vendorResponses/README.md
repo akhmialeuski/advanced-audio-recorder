@@ -1,7 +1,7 @@
 # Vendor responses
 
 One response body per transcription engine and per LLM format, taken from the
-vendor's own documentation. **None of them is a recorded answer to this plugin**:
+vendor's own documentation, or from the vendor's code where there is none. **None of them is a recorded answer to this plugin**:
 nobody has run the plugin against a live account to make these files. They show
 that the parsers read the format as the vendor describes it, not that a live
 answer looks the same.
@@ -22,6 +22,7 @@ Each file says where it came from:
 | File                         | Read by                         | What it does not show                                                                               |
 | ---------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `whisper-verbose-json.json`  | Whisper API                     | Words and speakers                                                                                  |
+| `whisper-cpp.json`           | whisper.cpp, the offline engine | The system and the model; it is read off the code that writes it, with values from the README       |
 | `voxtral-diarized.json`      | Mistral Voxtral                 | The language and the usage; the page prints the segments alone                                      |
 | `deepgram-listen.json`       | Deepgram                        | Utterances, and the words after the second                                                          |
 | `deepgram-utterances.json`   | Deepgram                        | Everything around the utterances, and the words after the first; the `results` object is added here |
