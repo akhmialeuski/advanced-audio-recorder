@@ -111,6 +111,9 @@ const RATE_LIMIT_MARKERS = [
 	'rate limit',
 	'rate_limit',
 	'too many requests',
+	// Cerebras: "Tokens per minute limit exceeded", under the code
+	// `token_quota_exceeded`.
+	'per minute limit',
 	// Google's status for every quota, per minute or per day.
 	'resource_exhausted',
 ];

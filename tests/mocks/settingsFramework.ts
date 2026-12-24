@@ -511,6 +511,7 @@ export class SettingsFramework {
 		if (definition.desc) {
 			setting.setDesc(definition.desc);
 		}
+
 		const row: RenderedRow = {
 			definition,
 			settingEl: setting.settingEl,
@@ -519,6 +520,7 @@ export class SettingsFramework {
 			setDisabled: undefined,
 			cleanup: undefined,
 		};
+
 		if (list?.onDelete) {
 			const onDelete = list.onDelete;
 			setting.addExtraButton((button) => {
@@ -531,6 +533,7 @@ export class SettingsFramework {
 				});
 			});
 		}
+
 		if (definition.control) {
 			Object.assign(row, {
 				setDisabled: this.bindControl(setting, definition.control),
@@ -546,6 +549,7 @@ export class SettingsFramework {
 			);
 			row.cleanup = typeof cleanup === 'function' ? cleanup : undefined;
 		}
+
 		this.rows.push(row);
 	}
 
