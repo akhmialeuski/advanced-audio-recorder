@@ -15,6 +15,7 @@ import {
 	MIN_TRANSCRIPTION_TIMEOUT_MINUTES,
 	TRANSCRIPTION_PROVIDER_IDS,
 } from '../../constants';
+import { selectedEngineModel } from '../../transcription/costs';
 import {
 	languageNote,
 	languageRejection,
@@ -93,9 +94,15 @@ export function transcriptionGroup(
 				name: LANGUAGE.label,
 				aliases: ['locale', 'spoken language'],
 				// Read at build time rather than per render, which is enough:
-				// picking another engine reshapes the tree (see
+				// picking another engine or model reshapes the tree (see
 				// CONTROL_WRITE_EFFECTS), so this row is built again with it.
-				desc: languageNote(settings.transcriptionProvider),
+				desc: languageNote(
+					settings.transcriptionProvider,
+					selectedEngineModel(
+						settings,
+						settings.transcriptionProvider,
+					),
+				),
 				visible: enabled,
 				control: {
 					type: 'text',

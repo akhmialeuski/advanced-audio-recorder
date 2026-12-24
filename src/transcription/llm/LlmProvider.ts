@@ -21,6 +21,7 @@ import {
 	type GenerationOptions,
 	temperatureField,
 } from './chatControls';
+import { anthropicAnswerField, geminiAnswerField } from './answerFormat';
 import {
 	assertAnswerComplete,
 	extractAnthropicText,
@@ -303,7 +304,11 @@ export class AnthropicLlmProvider implements LlmProvider {
 		options?: LlmCompleteOptions,
 	): Promise<LlmCompletion> {
 		const json = await this.optional.send(
-			[ANTHROPIC_EFFORT_FIELD, ...temperatureField(options)],
+			[
+				ANTHROPIC_EFFORT_FIELD,
+				...anthropicAnswerField(options),
+				...temperatureField(options),
+			],
 			(optional) =>
 				requestJson({
 					url: `${trimTrailingSlash(this.config.baseUrl)}/messages`,
@@ -397,7 +402,7 @@ export class GeminiLlmProvider implements LlmProvider {
 		);
 
 		const json = await this.optional.send(
-			geminiOptionalFields(controls),
+			[...geminiOptionalFields(controls), ...geminiAnswerField(options)],
 			(optional) =>
 				requestJson({
 					url,

@@ -13,6 +13,7 @@ import {
 	keepsConfiguredLanguage,
 	keepsDetectedLanguage,
 	meetsLengthSafeguard,
+	planAdvancedBias,
 } from 'src/transcription/advanced/advancedBias';
 import {
 	DEFAULT_ADVANCED_SECOND_PASS_MIN_RATIO,
@@ -108,12 +109,33 @@ describe('keepsConfiguredLanguage', () => {
 		expect(keepsConfiguredLanguage(LISTED, 'pl', 'other')).toBe(false);
 	});
 
+	it('declines such a pass also when the first one reported no language', () => {
+		expect(keepsConfiguredLanguage(LISTED, undefined, 'de')).toBe(false);
+	});
+
 	it('adopts a language outside the list the first pass heard there too', () => {
 		expect(keepsConfiguredLanguage(LISTED, ' Other ', 'other')).toBe(true);
 	});
 
 	it('ignores a cosmetic difference in how a listed code is written', () => {
 		expect(keepsConfiguredLanguage(['PL', 'uk'], 'uk', ' pl ')).toBe(true);
+	});
+
+	it('reads a region as the language it belongs to', () => {
+		expect(keepsConfiguredLanguage(['en-GB', 'es'], 'es', 'en')).toBe(true);
+	});
+
+	it.each(['zh', 'yue', 'zh-HK'])(
+		'takes %s for an answer in a listed zh-HK',
+		(answered) => {
+			expect(
+				keepsConfiguredLanguage(['zh-HK', 'en'], 'en', answered),
+			).toBe(true);
+		},
+	);
+
+	it('tells Cantonese from a listed Chinese', () => {
+		expect(keepsConfiguredLanguage(['zh', 'en'], 'en', 'yue')).toBe(false);
 	});
 
 	it('leaves the judgement to the length guard when the pass reported none', () => {
@@ -222,5 +244,19 @@ describe('advancedBiasUnsupportedReason', () => {
 				'whisper-large',
 			),
 		).toBeNull();
+	});
+});
+
+describe('planAdvancedBias', () => {
+	it.each([
+		TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
+	])('plans nothing for %s from a context that holds no bias', (engine) => {
+		const plan = planAdvancedBias(engine, {
+			keyterms: [],
+			promptSentence: '',
+		});
+
+		expect(plan).toEqual({});
 	});
 });

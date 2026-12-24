@@ -35,7 +35,9 @@ describe('buildChapterPrompt', () => {
 
 	it('asks for JSON chapters and appends the language clause', () => {
 		const prompt = buildChapterPrompt(LINES, { language: 'ru' });
-		expect(prompt.system).toContain('JSON array');
+		expect(prompt.system).toContain(
+			'its one key "chapters" holds a JSON array',
+		);
 		expect(prompt.system).toContain(
 			'The transcript language is ru; write the titles in that same language.',
 		);
@@ -104,6 +106,15 @@ describe('parseChapterResponse', () => {
 		expect(parseChapterResponse(output, 4000)).toEqual([
 			{ time: 0, title: 'Intro' },
 			{ time: 65, title: 'Topic' },
+		]);
+	});
+
+	it('parses the list under the key the prompt asks for', () => {
+		const output =
+			'{"chapters": [{"time": 0, "title": "Intro"}], "note": ["x"]}';
+
+		expect(parseChapterResponse(output, 4000)).toEqual([
+			{ time: 0, title: 'Intro' },
 		]);
 	});
 

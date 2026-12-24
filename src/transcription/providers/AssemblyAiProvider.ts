@@ -28,6 +28,11 @@ import {
 	trimTrailingSlash,
 	uploadTimeoutMs,
 } from '../httpClient';
+import {
+	ASSEMBLYAI_UNIVERSAL_2,
+	assemblyAiLanguageFields,
+	isAssemblyAiUniversal2,
+} from './assemblyAiLanguages';
 import { readStatus } from '../retryPolicy';
 import { mapAssemblyAiResponse } from './assemblyAiResponse';
 import { ASSEMBLYAI_CAPABILITIES } from './capabilities';
@@ -71,6 +76,19 @@ function requiredString(body: unknown, field: string, failure: string): string {
 		throw new HttpError(NO_HTTP_STATUS, failure);
 	}
 	return value;
+}
+
+/**
+ * The models a job may run on, in order of preference. A detected language
+ * the first does not cover goes to the next in the list and to nothing else,
+ * so Universal-2, which covers the most, always closes it.
+ * See https://www.assemblyai.com/docs/pre-recorded-audio/select-the-speech-model
+ * @param model - The model the settings select
+ */
+function speechModels(model: string): string[] {
+	return isAssemblyAiUniversal2(model)
+		? [model]
+		: [model, ASSEMBLYAI_UNIVERSAL_2];
 }
 
 /**
@@ -200,17 +218,17 @@ export class AssemblyAiProvider implements TranscriptionProvider {
 		);
 		return {
 			audio_url: audioUrl,
-			speech_models: [this.config.model],
+			speech_models: speechModels(this.config.model),
 			speaker_labels: options.diarize,
-			// AssemblyAI writes a regional code with an underscore (`en_us`),
-			// where the settings field takes the usual `en-US`.
-			...(options.language
-				? {
-						language_code: options.language
-							.toLowerCase()
-							.replace('-', '_'),
-					}
-				: { language_detection: true }),
+			// Stated because the default depends on the model: the flagship
+			// writes filler words and Universal-2 leaves them out. The
+			// transcript is for reading, and Deepgram leaves them out too.
+			disfluencies: false,
+			...assemblyAiLanguageFields(
+				this.config.model,
+				options.language,
+				options.languages,
+			),
 			...(keyterms.length ? { keyterms_prompt: keyterms } : {}),
 		};
 	}

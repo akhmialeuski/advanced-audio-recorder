@@ -24,7 +24,7 @@ interface JobRequest {
 	audio_url: string;
 	speech_models: string[];
 	speaker_labels: boolean;
-	language_code?: string;
+	disfluencies: boolean;
 	language_detection?: boolean;
 	keyterms_prompt?: string[];
 }
@@ -110,6 +110,7 @@ describe('AssemblyAiProvider', () => {
 			['GET', `${BASE_URL}/v2/transcript/job-1`],
 			['GET', `${BASE_URL}/v2/transcript/job-1/sentences`],
 		]);
+
 		// The bytes go up as they were lent, and the key travels bare
 		const upload = at(sent, 0);
 		expect(upload.body).toBe(PAYLOAD.data);
@@ -117,12 +118,15 @@ describe('AssemblyAiProvider', () => {
 		for (const request of sent) {
 			expect(request.headers).toEqual({ Authorization: 'aai-key' });
 		}
+
 		expect(jsonBody<JobRequest>(at(sent, 1))).toEqual({
 			audio_url: UPLOAD_URL,
-			speech_models: [MODEL],
+			speech_models: [MODEL, 'universal-2'],
 			speaker_labels: false,
+			disfluencies: false,
 			language_detection: true,
 		});
+
 		expect(result).toEqual({
 			language: 'en',
 			segments: [
@@ -140,6 +144,42 @@ describe('AssemblyAiProvider', () => {
 		});
 	});
 
+	it('names Universal-2 once when it is the model in use', async () => {
+		const sent = queueResponses(WHOLE_JOB);
+
+		await provider({ model: 'universal-2' }).transcribe(
+			PAYLOAD,
+			transcribeOptions(),
+		);
+
+		expect(jsonBody<JobRequest>(at(sent, 1)).speech_models).toEqual([
+			'universal-2',
+		]);
+	});
+
+	it('reports the model that transcribed the recording beside what it billed', async () => {
+		queueResponses([
+			UPLOADED,
+			QUEUED,
+			answer({
+				status: 'completed',
+				audio_duration: 12,
+				speech_model_used: 'universal-2',
+			}),
+			SENTENCES,
+		]);
+
+		const result = await provider().transcribe(
+			PAYLOAD,
+			transcribeOptions(),
+		);
+
+		expect(result.usage).toEqual({
+			audioSeconds: 12,
+			model: 'universal-2',
+		});
+	});
+
 	it('asks for speakers and names them when the run diarizes', async () => {
 		const sent = queueResponses(WHOLE_JOB);
 
@@ -152,19 +192,100 @@ describe('AssemblyAiProvider', () => {
 		expect(at(result.segments, 0).speaker).toBe('Speaker 1');
 	});
 
-	it('sends the language in the spelling the endpoint takes', async () => {
+	/** The fields of a job that say what language the recording is in. */
+	const languageFields = async (
+		options: Parameters<typeof transcribeOptions>[0],
+		model = MODEL,
+	): Promise<Record<string, unknown>> => {
 		const sent = queueResponses(WHOLE_JOB);
-
-		await provider().transcribe(
+		await provider({ model }).transcribe(
 			PAYLOAD,
-			transcribeOptions({ language: 'en-US' }),
+			transcribeOptions(options),
 		);
+		return Object.fromEntries(
+			Object.entries(
+				jsonBody<Record<string, unknown>>(at(sent, 1)),
+			).filter(([name]) => name.startsWith('language')),
+		);
+	};
 
-		const job = jsonBody<JobRequest>(at(sent, 1));
-		expect(job.language_code).toBe('en_us');
-		// A named language and detection are alternatives
-		expect(job.language_detection).toBeUndefined();
+	it.each([
+		{ language: 'en-US', code: 'en_us' },
+		{ language: 'en-GB', code: 'en_uk' },
+		{ language: 'pl-PL', code: 'pl' },
+		{ language: 'DE', code: 'de' },
+		{ language: 'zh-CN', code: 'zh' },
+		// Cantonese, which only the flagship tells from Mandarin
+		{ language: 'zh-HK', code: 'yue' },
+		{ language: 'zh-HK', code: 'zh', model: 'universal-2' },
+	])(
+		'sends $language as $code, and asks for no detection',
+		async ({ language, code, model }) => {
+			expect(await languageFields({ language }, model)).toEqual({
+				language_code: code,
+			});
+		},
+	);
+
+	/** What a job says when the model cannot switch between the languages. */
+	const expecting = (...codes: string[]): object => ({
+		language_detection: true,
+		language_detection_options: { expected_languages: codes },
 	});
+
+	it.each([
+		{
+			model: MODEL,
+			languages: ['en-US', 'es'],
+			fields: { language_codes: ['en', 'es'] },
+		},
+		{
+			model: MODEL,
+			languages: ['zh-HK', 'en'],
+			fields: { language_codes: ['yue', 'en'] },
+		},
+		{
+			model: MODEL,
+			languages: ['zh', 'zh-HK'],
+			fields: { language_codes: ['zh', 'yue'] },
+		},
+		{
+			model: 'universal-2',
+			languages: ['zh', 'zh-HK'],
+			fields: { language_code: 'zh' },
+		},
+		// Ukrainian is on Universal-2 alone
+		{
+			model: MODEL,
+			languages: ['de', 'uk'],
+			fields: expecting('de', 'uk'),
+		},
+		{
+			model: 'universal-2',
+			languages: ['pl', 'en'],
+			fields: { language_codes: ['pl', 'en'] },
+		},
+		{
+			model: 'universal-2',
+			languages: ['pl', 'uk'],
+			fields: expecting('pl', 'uk'),
+		},
+		{
+			model: MODEL,
+			languages: ['en-US', 'en-GB'],
+			fields: { language_code: 'en_us' },
+		},
+	])(
+		'tells $model of $languages in the fields it switches on',
+		async ({ model, languages, fields }) => {
+			const sent = await languageFields(
+				{ language: languages[0], languages },
+				model,
+			);
+
+			expect(sent).toEqual(fields);
+		},
+	);
 
 	it('puts the generated terms ahead of the dictionary, each once', async () => {
 		const sent = queueResponses(WHOLE_JOB);

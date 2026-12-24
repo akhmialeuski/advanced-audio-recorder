@@ -17,6 +17,7 @@
  */
 
 import { dedupeTerms } from './dictionary';
+import { isAssemblyAiUniversal2 } from './providers/assemblyAiLanguages';
 
 /**
  * Deepgram accepts at most this many keyterms in a single pre-recorded request
@@ -58,9 +59,6 @@ export const ASSEMBLYAI_UNIVERSAL_2_KEYTERM_WORD_LIMIT = 200;
 
 /** The longest phrase `keyterms_prompt` takes, in words. */
 export const ASSEMBLYAI_KEYTERM_PHRASE_WORDS = 6;
-
-/** Model-id fragment naming the AssemblyAI model with the smaller budget. */
-const ASSEMBLYAI_UNIVERSAL_2 = 'universal-2';
 
 /** An encoded entry left with nothing but the separators it was made of. */
 const ONLY_UNDERSCORES = /^_+$/;
@@ -404,11 +402,12 @@ export function termsWithinAssemblyAiKeyterms(
 	model: string,
 	terms: string[],
 ): string[] {
-	const budget = model.trim().toLowerCase().includes(ASSEMBLYAI_UNIVERSAL_2)
+	const budget = isAssemblyAiUniversal2(model)
 		? ASSEMBLYAI_UNIVERSAL_2_KEYTERM_WORD_LIMIT
 		: ASSEMBLYAI_KEYTERM_WORD_LIMIT;
 	const applied: string[] = [];
 	let words = 0;
+
 	for (const term of terms) {
 		const length = term.trim().split(/\s+/).length;
 		if (length > ASSEMBLYAI_KEYTERM_PHRASE_WORDS) {
@@ -420,6 +419,7 @@ export function termsWithinAssemblyAiKeyterms(
 		words += length;
 		applied.push(term);
 	}
+
 	return applied;
 }
 

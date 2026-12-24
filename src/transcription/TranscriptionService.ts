@@ -150,12 +150,8 @@ import {
 } from './templaterStep';
 import type { NoteProperties } from '../templates/partProperties';
 import { TemplateRenderError } from '../templates/TemplateEngine';
-import {
-	costFromUsage,
-	resolveEnginePricing,
-	selectedEngineModel,
-	sumUsage,
-} from './costs';
+import { selectedEngineModel, sumUsage } from './costs';
+import { transcriptionRunCost } from './runCost';
 import { joinSeams } from './partSeams';
 import { runBounded } from '../utils/workerPool';
 import { describePart, runPart } from './partRunner';
@@ -1278,10 +1274,14 @@ export class TranscriptionService {
 			translateToEnglish: boolean;
 		},
 	): { transcribeOptions: TranscribeOptions; dictionaryTerms: string[] } {
+		const engineId = settings.transcriptionProvider;
+		const spoken = settings.transcriptionLanguage;
+		const model = selectedEngineModel(settings, engineId);
+
 		const dictionaryTerms = resolveDictionaryTermList(settings);
 		const dictionaryPlan = planDictionaryBias(
-			settings.transcriptionProvider,
-			selectedEngineModel(settings, settings.transcriptionProvider),
+			engineId,
+			model,
 			dictionaryTerms,
 		);
 
@@ -1300,20 +1300,14 @@ export class TranscriptionService {
 				// Gated like diarize: an engine that detects the language
 				// itself never sees a hint it would have to refuse, and a code
 				// stored while another engine was selected stops travelling.
-				language: effectiveLanguage(
-					settings.transcriptionProvider,
-					settings.transcriptionLanguage,
-				),
-				languages: effectiveLanguages(
-					settings.transcriptionProvider,
-					settings.transcriptionLanguage,
-				),
+				language: effectiveLanguage(engineId, spoken),
+				languages: effectiveLanguages(engineId, model, spoken),
 				diarize: wanted.diarize,
 				// Gated like diarize: an engine that returns segment-level
 				// timing only never sees a request it would drop, and a stored
 				// "on" left from an engine that reads it stops travelling.
 				wordTimestamps: effectiveWordTimestamps(
-					settings.transcriptionProvider,
+					engineId,
 					wanted.wordTimestamps,
 				),
 				dictionary: dictionaryPlan.applied.length
@@ -1322,7 +1316,7 @@ export class TranscriptionService {
 				// Gated like diarize: an engine with no translating operation
 				// never sees a request it has nothing to answer with.
 				translateToEnglish: effectiveSpeechTranslation(
-					settings.transcriptionProvider,
+					engineId,
 					wanted.translateToEnglish,
 				),
 				// Releases the request in flight the moment the user cancels,
@@ -1333,7 +1327,7 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * Opens the ledger a run's passes record into, priced once so every
+	 * Opens the ledger a run's passes record into, priced by one rule so every
 	 * per-part update and the final result use the same rate for the same
 	 * engine and model.
 	 * @param settings - The run's settings snapshot
@@ -1361,23 +1355,27 @@ export class TranscriptionService {
 		// retried): kept apart from `results` so it counts toward the cost
 		// without being mistaken for a successful part in the failure check.
 		const discardedUsage: TranscriptionUsage[] = [];
-		const pricing = resolveEnginePricing(
-			settings.transcriptionProvider,
-			selectedEngineModel(settings, settings.transcriptionProvider),
-			billed,
-		);
+
+		const engineId = settings.transcriptionProvider;
+		const asked = {
+			engineId,
+			model: selectedEngineModel(settings, engineId),
+			features: billed,
+		};
+
 		const runCost = (): TranscribeRunCost => {
-			const usage = sumUsage([
+			const usages = [
 				...results.map((entry) => entry.usage),
 				...secondPassResults.map((entry) => entry.usage),
 				...discardedUsage,
-			]);
+			];
 			return {
-				engineId: settings.transcriptionProvider,
-				usd: pricing ? costFromUsage(pricing, usage) : null,
-				usage,
+				engineId,
+				usd: transcriptionRunCost(asked, usages),
+				usage: sumUsage(usages),
 			};
 		};
+
 		return {
 			context: {
 				payloads,
@@ -1575,11 +1573,11 @@ export class TranscriptionService {
 		};
 
 		await runBounded(
-			partCount,
+			context.payloads,
 			provider.capabilities.maxParallelRequests,
-			async (index) => {
+			async (payload, index) => {
 				try {
-					await this.sendPart(context, pass, index);
+					await this.sendPart(context, pass, payload, index);
 					done++;
 				} finally {
 					// Also when the run ends here: a failed run has no result
@@ -1599,22 +1597,20 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * Transcribes the part at one position of a pass.
+	 * Transcribes one part of a pass.
 	 * @param context - What does not change between the two passes
 	 * @param pass - The pass the part belongs to
+	 * @param payload - The part
 	 * @param index - Zero-based position of the part
 	 */
 	private async sendPart(
 		context: PassContext,
 		pass: PassRun,
+		payload: PreparedPayload,
 		index: number,
 	): Promise<void> {
 		const { partCount, token } = context;
 		throwIfRunCancelled(token);
-		const payload = context.payloads[index];
-		if (!payload) {
-			return;
-		}
 
 		const partLabel =
 			partCount > 1 ? describePart(payload, index, partCount) : '';

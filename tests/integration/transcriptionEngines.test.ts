@@ -484,11 +484,17 @@ describe('the AssemblyAI rate, which the run adds to', () => {
 			perHour('universal-2', { diarize: true, biased: false }),
 		).toBeCloseTo(0.17, 10);
 		expect(
-			perHour('universal-2', { diarize: false, biased: true }),
-		).toBeCloseTo(0.2, 10);
+			perHour('assemblyai-stt-3-7', { diarize: false, biased: true }),
+		).toBeCloseTo(0.26, 10);
 		expect(
 			perHour('assemblyai-stt-3-7', { diarize: true, biased: true }),
 		).toBeCloseTo(0.28, 10);
+	});
+
+	it('adds nothing for keyterms on Universal-2, whose rate includes them', () => {
+		expect(
+			perHour('universal-2', { diarize: false, biased: true }),
+		).toBeCloseTo(0.15, 10);
 	});
 
 	it('bills a deprecated Universal-3 id at the flagship rate', () => {
@@ -530,8 +536,32 @@ describe('what a run asks of the engine that its price can depend on', () => {
 				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
 				deepgramModel: 'nova-3',
 			}),
-		).toEqual({ diarize: true, biased: true });
+		).toEqual({ diarize: true, biased: true, multilingual: false });
 	});
+
+	it.each([
+		{ model: 'nova-3', language: 'pl, uk', usdPerMinute: 0.0052 },
+		{ model: 'nova-3', language: 'pl', usdPerMinute: 0.0043 },
+		{ model: 'nova-3', language: 'en-US, en-GB', usdPerMinute: 0.0043 },
+		{ model: 'nova-3', language: 'zh, zh-HK', usdPerMinute: 0.0052 },
+		{ model: 'nova-3', language: 'ur, en', usdPerMinute: 0.0043 },
+		{ model: 'nova-2', language: 'pl, uk', usdPerMinute: 0.0043 },
+	])(
+		'prices Deepgram $model told "$language" at $usdPerMinute a minute',
+		({ model, language, usdPerMinute }) => {
+			const run = featuresOf({
+				transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+				deepgramModel: model,
+				transcriptionLanguage: language,
+			});
+
+			expect(
+				transcriptionEngine(
+					TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+				).pricing(model, run),
+			).toEqual({ kind: 'perMinute', usdPerMinute });
+		},
+	);
 
 	it('drops the speakers an engine cannot label', () => {
 		expect(

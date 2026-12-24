@@ -40,7 +40,7 @@ const ANTHROPIC_ENDINGS: ReadonlyMap<unknown, AnswerEnding> = new Map([
 	['model_context_window_exceeded', AnswerEnding.ContextWindow],
 	['refusal', AnswerEnding.Refused],
 	['pause_turn', AnswerEnding.Interrupted],
-	['schema_enforcement_failed', AnswerEnding.Interrupted],
+	['schema_enforcement_failed', AnswerEnding.SchemaUnmet],
 ]);
 
 /**
@@ -159,6 +159,35 @@ export class LlmAnswerTruncatedError extends LlmIncompleteAnswerError {
 }
 
 /**
+ * What happened to an answer that ended in each of these ways and what to do
+ * about it, for the engine named and the vendor's own reason. The output limit
+ * is not here: {@link LlmAnswerTruncatedError} words it with its numbers.
+ */
+const INCOMPLETE_MESSAGES: Readonly<
+	Record<
+		Exclude<AnswerEnding, 'complete' | 'outputLimit'>,
+		(engine: string, reason: string) => string
+	>
+> = {
+	[AnswerEnding.ContextWindow]: (engine) =>
+		`${engine} filled the model's context window before it finished, so ` +
+		'the answer is incomplete. Use a shorter recording, or choose a ' +
+		'model with a larger context window.',
+	[AnswerEnding.RequestLimit]: (engine) =>
+		`${engine} reached the most it writes in one request, so the answer ` +
+		'is incomplete. Use a shorter recording, or choose another model.',
+	[AnswerEnding.Refused]: (engine, reason) =>
+		`${engine} blocked the request or declined to answer${reason}. ` +
+		'Change the prompt, or choose another model.',
+	[AnswerEnding.SchemaUnmet]: (engine, reason) =>
+		`${engine} could not write its answer in the format it was asked ` +
+		`for${reason}. Try again, or choose another model.`,
+	[AnswerEnding.Interrupted]: (engine, reason) =>
+		`${engine} broke off before the answer was finished${reason}. ` +
+		'Try again, or choose another model.',
+};
+
+/**
  * Refuses an answer that did not end on its own.
  * @param reading - How the answer ended
  * @param limit - The limit the request carried, and whose it is
@@ -169,48 +198,23 @@ export function assertAnswerComplete(
 	limit: OutputLimit,
 ): void {
 	const { ending, usage } = reading;
-	const reason = reading.reason ? ` (${reading.reason})` : '';
-
-	switch (ending) {
-		case AnswerEnding.Complete:
-			return;
-		case AnswerEnding.OutputLimit:
-			throw new LlmAnswerTruncatedError(
-				limit,
-				usage,
-				reading.reasoningTokens,
-			);
-		case AnswerEnding.ContextWindow:
-			throw new LlmIncompleteAnswerError(
-				`${limit.label} filled the model's context window before it ` +
-					'finished, so the answer is incomplete. Use a shorter ' +
-					'recording, or choose a model with a larger context window.',
-				usage,
-				ending,
-			);
-		case AnswerEnding.RequestLimit:
-			throw new LlmIncompleteAnswerError(
-				`${limit.label} reached the most it writes in one request, ` +
-					'so the answer is incomplete. Use a shorter recording, ' +
-					'or choose another model.',
-				usage,
-				ending,
-			);
-		case AnswerEnding.Refused:
-			throw new LlmIncompleteAnswerError(
-				`${limit.label} blocked the request or declined to answer` +
-					`${reason}. Change the prompt, or choose another model.`,
-				usage,
-				ending,
-			);
-		case AnswerEnding.Interrupted:
-			throw new LlmIncompleteAnswerError(
-				`${limit.label} broke off before the answer was finished` +
-					`${reason}. Try again, or choose another model.`,
-				usage,
-				ending,
-			);
+	if (ending === AnswerEnding.Complete) {
+		return;
 	}
+	if (ending === AnswerEnding.OutputLimit) {
+		throw new LlmAnswerTruncatedError(
+			limit,
+			usage,
+			reading.reasoningTokens,
+		);
+	}
+
+	const reason = reading.reason ? ` (${reading.reason})` : '';
+	throw new LlmIncompleteAnswerError(
+		INCOMPLETE_MESSAGES[ending](limit.label, reason),
+		usage,
+		ending,
+	);
 }
 
 /**

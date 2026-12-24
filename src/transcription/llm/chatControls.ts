@@ -10,6 +10,7 @@
  * @module transcription/llm/chatControls
  */
 
+import type { AnswerShape } from './answerSchema';
 import type { OptionalField } from './optionalFields';
 
 /** What a caller can ask of a generation, whichever vendor answers it. */
@@ -26,6 +27,11 @@ export interface GenerationOptions {
 	 * output limit reasoning would otherwise spend before the answer starts.
 	 */
 	skipReasoning?: boolean;
+	/**
+	 * The JSON the answer is read as, for a vendor that can hold the model to
+	 * it. The prompt still asks for it in words, for one that cannot.
+	 */
+	answer?: AnswerShape | undefined;
 }
 
 /** Picks the optional fields of one call to an OpenAI-compatible endpoint. */

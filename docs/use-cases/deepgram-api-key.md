@@ -121,7 +121,7 @@ Recommendations:
 ## Costs
 
 - A new Deepgram account includes a **free starter credit**, so you can transcribe immediately without entering a payment method.
-- After the credit is used, Deepgram is **pay-as-you-go** - you pay per minute (or per second) of audio, and the rate depends on the model you pick.
+- After the credit is used, Deepgram is **pay-as-you-go** - you pay per minute (or per second) of audio, and the rate depends on the model you pick. Listing several languages in **Language** uses Nova-3's multilingual rate, which is about a fifth higher.
 - Add billing and review pricing in the **Deepgram Console**.
 
 The plugin sends one request per transcription job (whole-file, up to 2 GB), so a single long recording is a single billed request rather than many chunked ones.

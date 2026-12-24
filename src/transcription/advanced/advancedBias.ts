@@ -26,6 +26,7 @@ import {
 	providerSupportsDictionary,
 } from '../providers/capabilities';
 import { transcriptionEngine } from '../providers/engines';
+import { primaryLanguage, spokenLanguage } from '../providers/languageCodes';
 import type { Transcript } from '../TranscriptTypes';
 import { dominantSegmentLanguage } from '../transcriptModel';
 
@@ -211,8 +212,10 @@ export function keepsDetectedLanguage(
  * A pass that flipped into a language outside the list is not: its segments
  * are tagged as in none of the listed languages. The first pass vouches for
  * such a language only when it heard the same one, which is a stretch
- * genuinely spoken in a language nobody listed. Normalized and left unjudged
- * when unknown, as {@link keepsDetectedLanguage} is.
+ * genuinely spoken in a language nobody listed. Regions are left out of the
+ * comparison, because an engine told `en-GB` may answer `en`, and one
+ * told `zh-HK` either `zh` or `yue`. Left unjudged
+ * when unknown, as in {@link keepsDetectedLanguage}.
  * @param languages - The languages the recording was configured with
  * @param baselineLanguage - Language the first pass found, when it did
  * @param secondPassLanguage - Language the second pass reported, when it did
@@ -223,11 +226,14 @@ export function keepsConfiguredLanguage(
 	baselineLanguage: string | undefined,
 	secondPassLanguage: string | undefined,
 ): boolean {
-	const secondPass = secondPassLanguage?.trim().toLowerCase();
+	const secondPass = primaryLanguage(secondPassLanguage);
 	return (
-		!secondPass ||
-		languages.some((language) => language.toLowerCase() === secondPass) ||
-		baselineLanguage?.trim().toLowerCase() === secondPass
+		secondPass === '' ||
+		[...languages, baselineLanguage].some(
+			(language) =>
+				primaryLanguage(language) === secondPass ||
+				spokenLanguage(language) === spokenLanguage(secondPassLanguage),
+		)
 	);
 }
 

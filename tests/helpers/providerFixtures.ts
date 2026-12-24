@@ -36,7 +36,7 @@ export const UNLIMITED_CAPABILITIES: ProviderCapabilities = {
 	biasChannel: 'prompt',
 	supportsSpeechTranslation: false,
 	readsLanguageHint: true,
-	readsLanguageList: false,
+	languageList: () => 'none',
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,

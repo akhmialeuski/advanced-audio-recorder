@@ -49,6 +49,7 @@ import {
 	termsWithinWhisperPrompt,
 	type DictionaryBiasPlan,
 } from '../dictionaryBias';
+import { isAssemblyAiUniversal2 } from './assemblyAiLanguages';
 import { AssemblyAiProvider } from './AssemblyAiProvider';
 import { DeepgramProvider } from './DeepgramProvider';
 import { GeminiProvider } from './GeminiProvider';
@@ -60,6 +61,7 @@ import type { TranscriptionProvider } from './TranscriptionProvider';
 import {
 	effectiveDiarize,
 	effectiveDictionary,
+	effectiveLanguages,
 	isProviderAvailableOnPlatform,
 } from './capabilities';
 
@@ -87,6 +89,11 @@ export interface BilledRunFeatures {
 	diarize: boolean;
 	/** Biasing terms travel with the request. */
 	biased: boolean;
+	/**
+	 * The engine is told the recording switches between languages. Absent
+	 * reads as one language.
+	 */
+	multilingual?: boolean;
 }
 
 /** What a cloud engine's client is built from, once its settings check out. */
@@ -203,6 +210,9 @@ const DEEPGRAM_RATES: readonly [string, number][] = [
 	['base', 0.0145],
 ];
 
+/** What Nova-3 costs per audio minute with `language=multi`. */
+const DEEPGRAM_MULTILINGUAL_USD_PER_MINUTE = 0.0052;
+
 /**
  * Approximate Voxtral rates, USD per audio minute.
  *
@@ -241,7 +251,7 @@ const ASSEMBLYAI_DIARIZATION_USD_PER_MINUTE = 0.02 / 60;
 
 /**
  * What AssemblyAI adds per audio minute for keyterms prompting, published as
- * $0.05 per hour on both seeded models.
+ * $0.05 per hour on the flagship. Universal-2 includes them in its rate.
  */
 const ASSEMBLYAI_KEYTERMS_USD_PER_MINUTE = 0.05 / 60;
 
@@ -336,7 +346,14 @@ export const TRANSCRIPTION_ENGINES: Record<
 		label: EngineLabel.Deepgram,
 		pricingUrl: 'https://deepgram.com/pricing',
 		model: (s) => s.deepgramModel,
-		pricing: (model) => perMinutePricing(matchRate(DEEPGRAM_RATES, model)),
+		// A recording in several languages is billed at Nova-3's multilingual
+		// rate, and no other model is sent a list.
+		pricing: (model, run) =>
+			perMinutePricing(
+				run?.multilingual
+					? DEEPGRAM_MULTILINGUAL_USD_PER_MINUTE
+					: matchRate(DEEPGRAM_RATES, model),
+			),
 		// Deepgram's mechanism, and therefore its limits, depend on the model:
 		// Nova-3 keyterm prompting is bounded by both an entry count and an
 		// aggregate token budget, Nova-2 and older keyword boosting only by an
@@ -433,7 +450,8 @@ export const TRANSCRIPTION_ENGINES: Record<
 		pricingUrl: 'https://www.assemblyai.com/pricing',
 		model: (s) => s.assemblyAiModel,
 		// The one engine that bills what the run asks for on top of the model:
-		// speaker labels and keyterms are each an extra per audio hour.
+		// speaker labels are an extra per audio hour, and so are keyterms on
+		// the flagship.
 		pricing: (model, run) => {
 			const rate = matchRate(ASSEMBLYAI_RATES, model);
 			return perMinutePricing(
@@ -443,7 +461,7 @@ export const TRANSCRIPTION_ENGINES: Record<
 							(run?.diarize
 								? ASSEMBLYAI_DIARIZATION_USD_PER_MINUTE
 								: 0) +
-							(run?.biased
+							(run?.biased && !isAssemblyAiUniversal2(model)
 								? ASSEMBLYAI_KEYTERMS_USD_PER_MINUTE
 								: 0),
 			);
@@ -597,15 +615,20 @@ export function billedRunFeatures(
 	run: { diarize: boolean; twoPass: boolean; dictionaryTerms: string[] },
 ): BilledRunFeatures {
 	const engine = selectedTranscriptionEngine(settings);
+	const model = engine.model(settings);
+
 	return {
 		diarize: effectiveDiarize(engine.id, run.diarize, settings),
+		multilingual:
+			effectiveLanguages(
+				engine.id,
+				model,
+				settings.transcriptionLanguage,
+			) !== undefined,
 		biased:
 			run.twoPass ||
-			planDictionaryBias(
-				engine.id,
-				engine.model(settings),
-				run.dictionaryTerms,
-			).applied.length > 0,
+			planDictionaryBias(engine.id, model, run.dictionaryTerms).applied
+				.length > 0,
 	};
 }
 

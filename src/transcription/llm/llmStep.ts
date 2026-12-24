@@ -25,8 +25,10 @@
  * Error handling stays with the caller on purpose - the three steps want
  * different things from a failure (post-processing falls back to the raw
  * transcript, an agent degrades its own stage, chapters report and stop) - so
- * this wrapper never swallows or reshapes an error. The one failure it
- * accounts is an incomplete answer the vendor billed.
+ * this wrapper reshapes no error and handles one itself: an answer the model
+ * could not fit to the schema is asked for once more without it, and both calls
+ * are recorded. The one failure it accounts is an incomplete answer the vendor
+ * billed.
  * @module transcription/llm/llmStep
  */
 
@@ -42,6 +44,7 @@ import {
 	type RetryObserver,
 	sendWithRetries,
 } from '../retryPolicy';
+import { AnswerEnding } from '../answerEnding';
 import { LlmIncompleteAnswerError, type LlmUsage } from './llmResponse';
 import type { LlmPrompt } from '../llmPostProcess';
 import type {
@@ -118,10 +121,36 @@ export interface LlmStepRequest extends LlmCallScope {
  * by the rule audio parts follow, so a passing rate limit does not lose the
  * clean-up of a transcript already paid for. A refused attempt was not billed
  * and is not recorded.
+ *
+ * An answer the model could not fit to the schema of the request is asked for
+ * once more without the schema: the prompt describes the same JSON, and the
+ * reader is tolerant. Both calls were billed and both are recorded.
  * @param request - The call and how to account it
  * @returns The assistant's text
  */
 export async function runLlmStep(request: LlmStepRequest): Promise<string> {
+	try {
+		return await accountedCall(request);
+	} catch (error) {
+		if (
+			!(error instanceof LlmIncompleteAnswerError) ||
+			error.ending !== AnswerEnding.SchemaUnmet
+		) {
+			throw error;
+		}
+		return accountedCall({
+			...request,
+			options: { ...request.options, answer: undefined },
+		});
+	}
+}
+
+/**
+ * Completes a prompt, waiting out temporary refusals, and records its cost.
+ * @param request - The call and how to account it
+ * @returns The assistant's text
+ */
+async function accountedCall(request: LlmStepRequest): Promise<string> {
 	// A run cancelled between two calls must not pay for the next one, so the
 	// spend is refused before it starts rather than aborted mid-flight.
 	request.signal?.throwIfAborted();

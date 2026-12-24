@@ -15,6 +15,11 @@ import {
 	type PlayerMarker,
 } from '../markers/markerModel';
 import { formatTimecode, parseTimecode } from '../utils/TimeUtils';
+import {
+	type AnswerShape,
+	objectOf,
+	TEXT,
+} from '../transcription/llm/answerSchema';
 import { parseJsonAnswer } from '../transcription/llm/jsonAnswer';
 import { isRecord } from '../utils/objects';
 
@@ -91,6 +96,30 @@ export function minChapterSecondsFor(durationSeconds: number | null): number {
 	);
 }
 
+/** The key of the answer that holds the chapters. */
+const CHAPTERS_KEY = 'chapters';
+
+/**
+ * The answer the prompt below asks for, for a vendor that can hold the model
+ * to it. The list sits under a key because no vendor's schema mode is certain
+ * to take a list as the whole answer.
+ */
+export const CHAPTERS_ANSWER: AnswerShape = {
+	name: CHAPTERS_KEY,
+	schema: objectOf([
+		[
+			CHAPTERS_KEY,
+			{
+				type: 'array',
+				items: objectOf([
+					['time', { type: 'integer' }],
+					['title', TEXT],
+				]),
+			},
+		],
+	]),
+};
+
 /**
  * Base system instruction for the chapter-generation request. The response
  * contract is strict JSON so the output can be validated instead of trusted.
@@ -113,9 +142,9 @@ const CHAPTER_SYSTEM_PROMPT =
 	'start; each chapter is a substantial span, never only a few seconds long; ' +
 	'use between 3 and 12 chapters, fewer for a short recording; titles are ' +
 	'concise (under 60 characters) and describe the topic. Output: return ONLY ' +
-	'a JSON array and nothing else, with no prose, no code fences, and no ' +
-	'comments; each element is exactly {"time": <start in whole seconds>, ' +
-	'"title": "<title>"}.';
+	'a JSON object and nothing else, with no prose, no code fences, and no ' +
+	`comments; its one key "${CHAPTERS_KEY}" holds a JSON array, each element ` +
+	'of which has "time" (the start in whole seconds) and "title" (the title).';
 
 /**
  * Builds the language clause appended to the system prompt so titles come
@@ -240,6 +269,18 @@ function snapToNearestTime(time: number, times: readonly number[]): number {
 }
 
 /**
+ * The chapter entries of an answer: the list under its key, or a bare list,
+ * which a model no schema held may still write.
+ * @param output - Raw model output
+ */
+function chapterEntries(output: string): unknown[] {
+	const listed = parseJsonAnswer(output, 'object')?.[CHAPTERS_KEY];
+	return Array.isArray(listed)
+		? listed
+		: (parseJsonAnswer(output, 'array') ?? []);
+}
+
+/**
  * Parses and validates an LLM chapter response. This is the trust
  * boundary for model output: entries that are not objects, carry an
  * unreadable time, or have an empty title are dropped; negative times are
@@ -270,12 +311,9 @@ export function parseChapterResponse(
 	minGapSeconds: number = DUPLICATE_TIME_TOLERANCE_SECONDS,
 	snapTimes: readonly number[] = [],
 ): GeneratedChapter[] {
-	const parsed = parseJsonAnswer(output, 'array');
-	if (!parsed) {
-		return [];
-	}
 	const candidates: GeneratedChapter[] = [];
-	for (const entry of parsed) {
+
+	for (const entry of chapterEntries(output)) {
 		if (!isRecord(entry)) {
 			continue;
 		}
@@ -284,10 +322,12 @@ export function parseChapterResponse(
 		if (time === null || typeof rawTitle !== 'string') {
 			continue;
 		}
+
 		const title = rawTitle.trim().slice(0, MAX_TITLE_LENGTH);
 		if (!title) {
 			continue;
 		}
+
 		let clamped = Math.max(0, time);
 		if (maxTimeSeconds !== null) {
 			if (clamped > maxTimeSeconds + MAX_TIME_SLACK_SECONDS) {
@@ -295,13 +335,16 @@ export function parseChapterResponse(
 			}
 			clamped = Math.min(clamped, maxTimeSeconds);
 		}
+
 		// Ground the start on a real transcript line instead of trusting the
 		// model's exact number, which is often between lines or slightly off.
 		candidates.push({ time: snapToNearestTime(clamped, snapTimes), title });
 	}
+
 	candidates.sort((a, b) => a.time - b.time);
 	const gap = Math.max(DUPLICATE_TIME_TOLERANCE_SECONDS, minGapSeconds);
 	const result: GeneratedChapter[] = [];
+
 	for (const candidate of candidates) {
 		const previous = result[result.length - 1];
 		if (previous && candidate.time - previous.time < gap) {
@@ -309,6 +352,7 @@ export function parseChapterResponse(
 		}
 		result.push(candidate);
 	}
+
 	return result;
 }
 

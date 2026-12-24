@@ -183,10 +183,20 @@ describe('a recording that switches between configured languages', () => {
 		]);
 	});
 
+	it.each([
+		TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+		TRANSCRIPTION_PROVIDER_IDS.ASSEMBLYAI,
+	])('sends every code to %s on its default model', async (engine) => {
+		const { provider } = await transcribeLesson('pl, uk', engine);
+
+		const options = provider.transcribe.mock.lastCall?.[1];
+		expect(options?.languages).toEqual(['pl', 'uk']);
+	});
+
 	it('sends one code to an engine that takes a single language', async () => {
 		const { provider } = await transcribeLesson(
 			'pl, uk',
-			TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+			TRANSCRIPTION_PROVIDER_IDS.WHISPER_API,
 		);
 
 		const options = provider.transcribe.mock.lastCall?.[1];

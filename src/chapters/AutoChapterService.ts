@@ -41,6 +41,7 @@ import { generateMarkerId } from '../markers/markerFactory';
 import {
 	applyGeneratedChapters,
 	buildChapterPrompt,
+	CHAPTERS_ANSWER,
 	isAutoChapterId,
 	minChapterSecondsFor,
 	parseChapterResponse,
@@ -217,6 +218,7 @@ export class AutoChapterService {
 
 			const { lines } = resolved;
 			notify(`Generating chapters for ${file.name}...`);
+
 			// Guidance kept in a note is read now, so the note applies as it
 			// stands when generation starts.
 			const { settings, unread } = await readProfileNotes(
@@ -302,6 +304,7 @@ export class AutoChapterService {
 				step: LlmJobId.AutoChapters,
 				llm,
 				prompt,
+				options: { answer: CHAPTERS_ANSWER },
 				maxTokens: vendorMaxTokens(settings, vendorId),
 				settings,
 				durationSeconds,

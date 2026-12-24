@@ -27,7 +27,7 @@ A lesson recorded with one language set comes back in that language throughout: 
 
 ### 1. Choose Google Gemini
 
-Open **Settings > Advanced Audio Recorder > Transcription** and set **Transcription engine** to **Google Gemini**. It is the one engine that can be told several languages at once: the others receive only the first code of a list, as the table in [Several languages in one recording](../transcription.md#several-languages-in-one-recording) shows.
+Open **Settings > Advanced Audio Recorder > Transcription** and set **Transcription engine** to **Google Gemini**. It can be told any combination of languages and writes each line in its own. Deepgram `nova-3` does this too for the languages it knows, and AssemblyAI for some pairs: the table in [Several languages in one recording](../transcription.md#several-languages-in-one-recording) compares them.
 
 ### 2. List the languages of the lesson
 
@@ -81,7 +81,7 @@ The JSON transcript file additionally records the language of every segment, as 
 
 ## Limits
 
-- **Only Google Gemini reads the list.** Whisper API, Deepgram, AssemblyAI and local whisper.cpp transcribe the whole lesson in the first language listed, and Mistral Voxtral detects one language for the whole recording.
+- **Not every engine reads the list.** Google Gemini does, and Deepgram `nova-3` when its multilingual mode covers every listed language, as it does Polish and Ukrainian. AssemblyAI does only when its model covers every listed language, and a Polish and Ukrainian lesson is not such a case. Whisper API, local whisper.cpp and the other Deepgram models transcribe the whole lesson in the first language listed, and Mistral Voxtral detects one language for the whole recording.
 - **A lesson longer than 10 minutes is transcribed in parts.** Each part is transcribed with the same languages, and the speakers of each part are matched to the part before it on the 30 seconds the two share. Those 30 seconds also show when Gemini's timecodes drifted in a part, and the plugin moves that part back on time. When nobody speaks in that stretch the labels can differ, which renaming the speakers fixes.
 - **A language you did not list is tagged with the closest listed one.** Its text is still written in its own script, so list every language the lesson regularly uses.
 - **Cleanup cannot recover what recognition lost.** A passage the engine heard in the wrong language is garbled before the model sees it, and the cleanup leaves it as it is rather than guessing what was said.

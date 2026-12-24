@@ -22,9 +22,11 @@ import type {
 	AudioRecorderSettings,
 	LlmProviderId,
 } from '../../settings/settingsSchema';
+import { selectedEngineModel } from '../costs';
 import type { LlmProvider } from '../llm/LlmProvider';
 import type { LlmCostSink } from '../llm/llmStep';
 import { jobVendorId, LlmJobId } from '../llm/vendors';
+import { switchesBetweenLanguages } from '../providers/capabilities';
 import type { TranscribeOptions } from '../providers/TranscriptionProvider';
 import { plainText, stitchChunks } from '../transcriptModel';
 import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
@@ -264,7 +266,7 @@ export class AdvancedTwoPassRunner {
 		// answered is checked below rather than assumed here.
 		const secondPassOptions: TranscribeOptions = {
 			...transcribeOptions,
-			language: transcribeOptions.language ?? baseline.language,
+			...this.secondPassLanguage(),
 			...bias,
 		};
 
@@ -284,12 +286,14 @@ export class AdvancedTwoPassRunner {
 			createdAt: new Date().toISOString(),
 			sourcePath: this.input.sourcePath,
 		});
+
 		if (
 			secondFailed.length > 0 ||
 			this.input.secondPassResults.length === 0
 		) {
 			return { status: 'skipped', reason: 'incomplete-second-pass' };
 		}
+
 		if (
 			!meetsLengthSafeguard(
 				plainText(baseline),
@@ -301,6 +305,7 @@ export class AdvancedTwoPassRunner {
 			// lost this much text is discarded in favour of the baseline.
 			return { status: 'skipped', reason: 'too-short' };
 		}
+
 		// The same guard on the other axis: a pass that answered in another
 		// language transcribed something the first pass did not, however long
 		// it came out, and the field asking for the language cannot prevent it
@@ -311,16 +316,43 @@ export class AdvancedTwoPassRunner {
 			!keepsLanguageInEveryPart(
 				this.input.baselineResults,
 				this.input.secondPassResults,
-				transcribeOptions.languages,
+				secondPassOptions.languages,
 			)
 		) {
 			return { status: 'skipped', reason: 'language-drift' };
 		}
+
 		// Reached only with `secondFailed` empty, because the guard above turns
 		// any part this pass lost into a skip. So the adopted pass succeeded on
 		// every part, including any the first pass lost, and the
 		// incomplete-transcription warning follows it away.
 		return { status: 'improved', transcript: secondPass };
+	}
+
+	/**
+	 * What the second pass is told of the language. An engine that settles on
+	 * one of several listed languages is held to the one it settled on:
+	 * choosing again, it could write the whole recording in another of them.
+	 */
+	private secondPassLanguage(): Pick<
+		TranscribeOptions,
+		'language' | 'languages'
+	> {
+		const { settings, baseline, transcribeOptions } = this.input;
+		const { language, languages } = transcribeOptions;
+		const engineId = settings.transcriptionProvider;
+
+		const settled =
+			languages !== undefined &&
+			baseline.language !== undefined &&
+			!switchesBetweenLanguages(
+				engineId,
+				selectedEngineModel(settings, engineId),
+				languages,
+			);
+		return settled
+			? { language: baseline.language, languages: undefined }
+			: { language: language ?? baseline.language, languages };
 	}
 }
 

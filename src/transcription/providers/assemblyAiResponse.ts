@@ -8,7 +8,7 @@
  */
 
 import { MS_PER_SECOND } from '../../constants';
-import type { TranscriptSegment } from '../TranscriptTypes';
+import type { TranscriptSegment, TranscriptionUsage } from '../TranscriptTypes';
 import type { WhisperResult } from './whisperResponse';
 import { billedSeconds, mapWords, num } from './responseUtils';
 import { isRecord } from '../../utils/objects';
@@ -74,6 +74,21 @@ function sentenceSegment(
 }
 
 /**
+ * The audio a job billed, and the model that transcribed it, which is not
+ * always the first one the job named.
+ * @param body - Parsed body of the transcript
+ * @returns The usage, or undefined when the body carries no duration
+ */
+function assemblyAiUsage(
+	body: Record<string, unknown>,
+): TranscriptionUsage | undefined {
+	// `audio_duration` is the billed audio, in seconds.
+	const billed = billedSeconds(body.audio_duration);
+	const model = textOf(body.speech_model_used);
+	return billed && model !== '' ? { ...billed, model } : billed;
+}
+
+/**
  * Maps a completed AssemblyAI transcript and its sentences to a WhisperResult.
  * Falls back to one segment built from the transcript's flat `text` when the
  * sentences carry nothing.
@@ -94,12 +109,13 @@ export function mapAssemblyAiResponse(
 	const segments = (Array.isArray(entries) ? entries : [])
 		.map((entry) => sentenceSegment(entry, diarize))
 		.filter((segment): segment is TranscriptSegment => segment !== null);
+
 	const flatText = textOf(body.text);
 	if (segments.length === 0 && flatText !== '') {
 		segments.push({ start: 0, end: 0, text: flatText });
 	}
-	// `audio_duration` is the billed audio, in seconds.
-	const usage = billedSeconds(body.audio_duration);
+
+	const usage = assemblyAiUsage(body);
 	return {
 		language:
 			typeof body.language_code === 'string'

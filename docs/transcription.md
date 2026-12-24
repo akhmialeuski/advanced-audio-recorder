@@ -97,7 +97,7 @@ Keys: [OpenAI Whisper API key](use-cases/openai-whisper-api-key.md) · [Groq Whi
 Deepgram's pre-recorded API with strong diarization. The **default** engine of a new install. Base URL `https://api.deepgram.com/v1`, default model `nova-3`. The catalogue is seeded with Nova, Enhanced, Base and Deepgram-hosted Whisper models.
 
 - **Up to 2 GB sent whole**, so speaker numbering stays consistent across the file.
-- **Billing:** a free account includes starter credit, then pay-as-you-go.
+- **Billing:** a free account includes starter credit, then pay-as-you-go. Nova-3 is about $0.0043 per minute, or $0.0052 when you list [several languages](#several-languages-in-one-recording).
 - **Dictionary** support depends on the model (keyterms on Nova-3, keywords on older, none on hosted Whisper). See [How each engine uses the list](transcription-dictionary.md#how-each-engine-uses-the-list).
 
 Key: [Deepgram API key](use-cases/deepgram-api-key.md).
@@ -115,7 +115,7 @@ Google's multimodal `generateContent` API. Base URL `https://generativelanguage.
 - **Speakers are matched across parts.** Each later part includes the last 30 seconds of the previous one. Whoever speaks there carries their name over, and the overlap is written once. If nobody speaks in it, the later part keeps its own labels and **Rename speakers** settles them.
 - **Drifted timecodes are corrected.** Gemini can lose time further into a part (on a 24-minute lesson the middle part ended 8-10 s late). When at least two lines in the shared 30 seconds agree on a drift of 3 s or more, the earlier part's lines are moved back by that much at the seam and by nothing at its start. The last part has nothing to check against.
 - **Bad answers are retried.** A runaway answer is capped by a token budget from the audio length, then split and asked again. An answer with a line starting more than 5 s past the part, or ending more than a minute early on any part but the last, is sent once more (billed). Lines that only _end_ past the part are trimmed to it. If the second answer fails too, lines inside the part are kept and the part is listed as [failed](#transcribing-the-parts-that-failed).
-- **Several languages at once:** the only engine that takes a list ([below](#several-languages-in-one-recording)).
+- **Several languages at once:** takes a list of any languages ([below](#several-languages-in-one-recording)).
 
 Key: [Gemini API key](use-cases/gemini-api-key.md).
 
@@ -142,8 +142,9 @@ Works as a job: upload, queue a transcript, poll every three seconds until done.
 
 - **Up to ten hours and 2.2 GB** in the original container, the default `webm` included, with consistent speakers named `Speaker 1`, `Speaker 2`.
 - **Each sentence is one line**, with per-word timing on every run (**Word-level timestamps** shows on and disabled).
-- **One language:** the first code is sent (regional codes like `en-US` supported). None means auto-detect. The flagship covers 32 languages and falls back to Universal-2 for other codes, but detection alone does not, so name the language or pick `universal-2` for an uncovered one.
-- **Price:** about $0.21/hour (flagship) or $0.15 (`universal-2`), plus about $0.02 for speaker labels and $0.05 for keyterms. The [estimate](#cost-estimates) includes them.
+- **Language:** one code (`en-US`, `en-GB`, `en-AU` and `de-CH` keep their region, `zh-HK` is sent as Cantonese, `yue`, on the flagship, others are sent without it) or [several](#several-languages-in-one-recording). None means auto-detect. The flagship covers 32 languages. Each job also names `universal-2`, so a language the flagship does not know is transcribed by that model.
+- **Price:** about $0.21/hour (flagship) or $0.15 (`universal-2`), plus about $0.02 for speaker labels and, on the flagship, $0.05 for keyterms. The [estimate](#cost-estimates) includes them and quotes the model you picked. A finished run is priced by the model that transcribed it.
+- **Filler words** ("um", "uh") are left out on both models.
 - **Request timeout** caps the upload and the wait, so raise it for multi-hour recordings. Transient status-read failures are retried on the same job, so it is billed once.
 - **No speech translation.**
 
@@ -209,19 +210,26 @@ A lesson, an interview with an interpreter or a bilingual meeting transcribes ba
 14:27 - Speaker 2: Jest? Dobrze. Andrzej to mój przyjaciel.
 ```
 
-| Engine                                         | Several codes in **Language**                                                                      |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Google Gemini                                  | All codes are sent. Each segment comes back in its own language and script, tagged with its code   |
-| Whisper API, Deepgram, whisper.cpp, AssemblyAI | Only the first code is sent (Deepgram's `multi` mode does not cover every pair, so it is not used) |
-| Mistral Voxtral                                | Nothing is sent. The engine detects the language                                                   |
+| Engine                           | Several codes in **Language**                                                                                                                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Gemini                    | All codes are sent. Each segment comes back in its own language and script, tagged with its code                                                                                                                                                                              |
+| Deepgram, `nova-3`               | When its multilingual mode covers every listed language, all codes are sent as hints for it, and each segment comes back in the language spoken, tagged with its code. Otherwise only the first code is sent (Urdu, Kazakh and Georgian, for example, work only on their own) |
+| AssemblyAI, `assemblyai-stt-3-7` | When it covers every listed language, it writes each as spoken. Otherwise it settles on one language for the whole recording, looking for the listed ones first, on `universal-2` if need be (Polish, Ukrainian and Belarusian, for example)                                  |
+| AssemblyAI, `universal-2`        | It switches only between English and one other language. For any other list it settles on one language for the whole recording, looking for the listed ones first                                                                                                             |
+| Deepgram, other models           | Only the first code is sent                                                                                                                                                                                                                                                   |
+| Whisper API, whisper.cpp         | Only the first code is sent                                                                                                                                                                                                                                                   |
+| Mistral Voxtral                  | Nothing is sent. The engine detects the language                                                                                                                                                                                                                              |
 
-On Gemini:
+The note under **Language** says which of these holds for the engine and model you picked.
+
+On Gemini and Deepgram `nova-3`:
 
 - The JSON output stores each segment's `language`. Markdown, SRT and VTT show text only.
 - The recording's language is the one most text is in. The panel, auto chapters and post-processing use it.
-- A language outside the list is tagged `other` and never becomes the recording's language.
-- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear.
-- Any combination works (`pl, uk, be`, `de, en`): the codes come only from the field.
+- On Gemini a language outside the list is tagged `other` and never becomes the recording's language. On Deepgram the list is a hint, so speech in another language is tagged with that language.
+- Two-pass transcription keeps working: the second pass is told the same languages and is discarded only when a part comes back in an unlisted language the first pass did not hear. Where AssemblyAI settled on one language, the second pass is told that one and has to come back in it.
+- Two regions of one language (`en-US, en-GB`) count as one language: the first code is sent, at the price of one.
+- Gemini takes any combination (`pl, uk, be`, `de, en`), Deepgram any of the [languages of its multilingual mode](https://developers.deepgram.com/docs/nova-3-language-prompting).
 
 Such recordings usually also need Gemini and a matching cleanup profile. A [preset](transcription-presets.md) sets all three in one pick.
 

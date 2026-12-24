@@ -7,6 +7,7 @@
  * @module tests/integration/noteTemplates.test
  */
 
+import { objectOf, TEXT, TEXT_LIST } from 'src/transcription/llm/answerSchema';
 import { App } from 'obsidian';
 import type { TFile } from 'obsidian';
 import {
@@ -214,6 +215,31 @@ describe('a run with a note template', () => {
 			'"actions": a string of Markdown paragraphs.\nWho does what for Weekly sync.',
 		);
 		expect(prompts[0]?.user).toBe('[0:00] Ben sends the deck.');
+	});
+
+	it('asks for the parts of a call as the keys of one object', async () => {
+		const llm = scriptedLlm('{"summary": "S", "points": ["p"]}');
+
+		await transcribe(
+			withTemplate(
+				'{{part "summary" profile="Action items"}} {{#part "points" format="bullets"}}x{{/part}}',
+			),
+			llm,
+		);
+
+		expect(llm.complete).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.any(Number),
+			expect.objectContaining({
+				answer: {
+					name: 'note_parts',
+					schema: objectOf([
+						['summary', TEXT],
+						['points', TEXT_LIST],
+					]),
+				},
+			}),
+		);
 	});
 
 	it('reads a profile a part names from its note as the run starts', async () => {

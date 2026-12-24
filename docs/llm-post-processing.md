@@ -65,7 +65,7 @@ Each task has a catalogue of named prompts, shown below **Post-processing task**
 - A prompt can be [read from a note](transcription-dictionary.md#profiles-read-from-a-note) (**Source** set to **Note**), sent verbatim with its Markdown and read again at each run. A missing or unreadable note keeps the last text, the entry says **Note missing**, and the run names it in a notice.
 - **None** on Clean up, Summarize or Translate falls back to the built-in default. **Custom** has no default: with None or an empty profile the model only gets `Process the following transcript as instructed.`, so keep a profile selected.
 - The appended language sentence is e.g. `Respond in the same language as the transcript.` or `The transcript language is en; respond in that same language.`, which is why the base prompts carry none.
-- A transcript whose segments carry several languages (Gemini with several **Language** codes, see [Several languages in one recording](transcription.md#several-languages-in-one-recording)) gets instead, for cleanup:
+- A transcript whose segments carry several languages (Gemini or Deepgram `nova-3` with several **Language** codes, see [Several languages in one recording](transcription.md#several-languages-in-one-recording)) gets instead, for cleanup:
 
 ```text
 The transcript mixes uk, pl. Keep every line in the language it is written in, and do not translate any of it.

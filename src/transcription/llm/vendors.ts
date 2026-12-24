@@ -32,6 +32,11 @@ import type {
 	PrimitiveSettingKey,
 } from '../../settings/settingsSchema';
 import {
+	combinedControls,
+	jsonObjectAnswer,
+	jsonSchemaAnswer,
+} from './answerFormat';
+import {
 	deepSeekChatControls,
 	mistralChatControls,
 	openAiChatControls,
@@ -247,7 +252,10 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(OPENAI_VENDOR),
-				openAiChatControls(config.model),
+				combinedControls(
+					openAiChatControls(config.model),
+					jsonSchemaAnswer,
+				),
 			),
 	},
 	[LLM_PROVIDER_IDS.ANTHROPIC]: {
@@ -271,7 +279,10 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(MISTRAL_VENDOR),
-				mistralChatControls(config.model),
+				combinedControls(
+					mistralChatControls(config.model),
+					jsonSchemaAnswer,
+				),
 			),
 	},
 	[LLM_PROVIDER_IDS.DEEPSEEK]: {
@@ -284,7 +295,10 @@ export const LLM_VENDORS: Record<LlmProviderId, LlmVendorDescriptor> = {
 			new OpenAiCompatibleLlmProvider(
 				config,
 				vendorIdentity(DEEPSEEK_VENDOR),
-				deepSeekChatControls(config.model),
+				combinedControls(
+					deepSeekChatControls(config.model),
+					jsonObjectAnswer,
+				),
 			),
 	},
 };

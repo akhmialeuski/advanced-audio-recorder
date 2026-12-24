@@ -33,9 +33,16 @@ import {
 	type ContainerSupport,
 	DiarizationSupport,
 	DurationCapCheck,
+	LanguageListSupport,
 	type ProviderCapabilities,
 	WordTimestampSupport,
 } from './TranscriptionProvider';
+import { assemblyAiSwitchesBetween } from './assemblyAiLanguages';
+import {
+	deepgramCoversLanguages,
+	deepgramReadsLanguageList,
+} from './deepgramLanguages';
+import { languageCount } from './languageCodes';
 
 /**
  * An engine that reads any common audio container, so nothing is decoded
@@ -92,7 +99,7 @@ export const WHISPER_API_CAPABILITIES: ProviderCapabilities = {
 	// fields as transcription and answering in the same shape.
 	supportsSpeechTranslation: true,
 	readsLanguageHint: true,
-	readsLanguageList: false,
+	languageList: () => LanguageListSupport.None,
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,
@@ -115,7 +122,11 @@ export const DEEPGRAM_CAPABILITIES: ProviderCapabilities = {
 	biasChannel: AdvancedBiasChannel.Keyterm,
 	supportsSpeechTranslation: false,
 	readsLanguageHint: true,
-	readsLanguageList: false,
+	languageList: (model) =>
+		deepgramReadsLanguageList(model)
+			? LanguageListSupport.AllOrFirst
+			: LanguageListSupport.None,
+	coversLanguages: deepgramCoversLanguages,
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,
@@ -137,7 +148,7 @@ export const LOCAL_WHISPER_CAPABILITIES: ProviderCapabilities = {
 	biasChannel: AdvancedBiasChannel.Prompt,
 	supportsSpeechTranslation: false,
 	readsLanguageHint: true,
-	readsLanguageList: false,
+	languageList: () => LanguageListSupport.None,
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,
@@ -176,7 +187,7 @@ export const GEMINI_CAPABILITIES: ProviderCapabilities = {
 	// The instruction names every configured language and the response schema
 	// asks each segment for its own, so a recording that switches language
 	// comes back with each part written in the language it was spoken in.
-	readsLanguageList: true,
+	languageList: () => LanguageListSupport.PerSegment,
 	// A Gemini model is a prompt-following model that reads the audio itself,
 	// so the instruction a rewrite would send separately rides in this request.
 	rewritesInRequest: true,
@@ -251,7 +262,7 @@ export const VOXTRAL_CAPABILITIES: ProviderCapabilities = {
 	// timestamp_granularities is documented as incompatible with language, and
 	// the granularity is always sent, so the engine detects the language itself.
 	readsLanguageHint: false,
-	readsLanguageList: false,
+	languageList: () => LanguageListSupport.None,
 	rewritesInRequest: false,
 	estimatesTimecodes: false,
 	clipsUploadedFile: false,
@@ -305,9 +316,9 @@ export const ASSEMBLYAI_CAPABILITIES: ProviderCapabilities = {
 	// its own billing, which is not the operation this capability names.
 	supportsSpeechTranslation: false,
 	readsLanguageHint: true,
-	// `language_code` takes one code. Code switching is a detection option
-	// rather than a list of languages the caller names.
-	readsLanguageList: false,
+	// `language_codes`, or the languages detection should expect.
+	languageList: () => LanguageListSupport.WhereCovered,
+	coversLanguages: assemblyAiSwitchesBetween,
 	rewritesInRequest: false,
 	// Start and end are measured on the audio, in milliseconds.
 	estimatesTimecodes: false,
@@ -566,14 +577,15 @@ export function languageRejection(value: string): string | undefined {
 }
 
 /**
- * Whether the engine can be told every language a recording switches between.
+ * What the engine does with a list of languages on a model.
  * @param id - Selected transcription engine id
- * @returns True when the engine reads a list of languages
+ * @param model - The model selected for that engine
  */
-export function providerReadsLanguageList(
+export function languageListSupport(
 	id: TranscriptionProviderId,
-): boolean {
-	return TRANSCRIPTION_PROVIDER_CAPABILITIES[id].readsLanguageList;
+	model: string,
+): LanguageListSupport {
+	return TRANSCRIPTION_PROVIDER_CAPABILITIES[id].languageList(model);
 }
 
 /**
@@ -638,21 +650,58 @@ export function effectiveLanguage(
 
 /**
  * Every language a run tells the engine the recording switches between: the
- * configured codes when the field names more than one and the engine reads a
- * list, so a single code keeps the request it always produced.
+ * configured codes when they name more than one language and the engine reads
+ * this list, so a single language, in whatever regions, keeps the request and
+ * the price of one, and so does a list the model would lose a language of.
  * @param id - Selected transcription engine id
+ * @param model - The model selected for that engine
  * @param language - The configured language field
  * @returns The codes to send, or undefined when no list should be
  */
 export function effectiveLanguages(
 	id: TranscriptionProviderId,
+	model: string,
 	language: string,
 ): string[] | undefined {
 	const codes = configuredLanguages(language);
-	return providerReadsLanguageList(id) && codes.length > 1
-		? codes
-		: undefined;
+	const readsList =
+		languageListSupport(id, model) === LanguageListSupport.WhereCovered ||
+		switchesBetweenLanguages(id, model, codes);
+
+	return languageCount(codes) > 1 && readsList ? codes : undefined;
 }
+
+/**
+ * Whether a run writes each of its languages as spoken. An engine that does
+ * not settles on one of them for the whole recording.
+ * @param id - Selected transcription engine id
+ * @param model - The model selected for that engine
+ * @param languages - The languages of the recording
+ */
+export function switchesBetweenLanguages(
+	id: TranscriptionProviderId,
+	model: string,
+	languages: readonly string[],
+): boolean {
+	const { coversLanguages } = TRANSCRIPTION_PROVIDER_CAPABILITIES[id];
+
+	return (
+		coversLanguages?.(model, languages) ??
+		languageListSupport(id, model) === LanguageListSupport.PerSegment
+	);
+}
+
+/** What the language row says of a list, by what the engine does with it. */
+const LANGUAGE_LIST_NOTES: Readonly<Record<LanguageListSupport, string>> = {
+	[LanguageListSupport.None]:
+		'This engine takes one language on the selected model, so of several codes separated by commas only the first is sent.',
+	[LanguageListSupport.PerSegment]:
+		'For a recording that switches languages, list them separated by commas (e.g. pl, uk), and each segment is written in its own language.',
+	[LanguageListSupport.AllOrFirst]:
+		'For a recording that switches languages, list them separated by commas (e.g. pl, uk), and each segment is written in its own language. When the model cannot switch between all of them, only the first is sent.',
+	[LanguageListSupport.WhereCovered]:
+		'For a recording that switches languages, list them separated by commas (e.g. en, es). The model writes each as spoken when it covers all of them, and otherwise settles on one language, looking for the listed ones first.',
+};
 
 /**
  * What to tell the user about the language hint on this engine. Kept beside the
@@ -668,15 +717,17 @@ export function effectiveLanguages(
  * that fallback, so it left the value unreachable. The sentence carries the
  * distinction instead.
  * @param id - Selected transcription engine id
+ * @param model - The model selected for that engine
  * @returns The sentence for the language row's description
  */
-export function languageNote(id: TranscriptionProviderId): string {
+export function languageNote(
+	id: TranscriptionProviderId,
+	model: string,
+): string {
 	if (!providerReadsLanguageHint(id)) {
 		return 'This engine detects the spoken language itself, because it cannot be asked for timed segments and a language at the same time, so a code here does not reach its request. Auto chapters still read it when the transcript carries no detected language.';
 	}
-	return providerReadsLanguageList(id)
-		? 'ISO code (e.g. en, ru, es). Leave empty, or write "auto", to detect it. For a recording that switches languages, list them separated by commas (e.g. pl, uk), and each segment is written in its own language.'
-		: 'ISO code (e.g. en, ru, es). Leave empty, or write "auto", to detect it. This engine takes one language, so of several codes separated by commas only the first is sent.';
+	return `ISO code (e.g. en, ru, es). Leave empty, or write "auto", to detect it. ${LANGUAGE_LIST_NOTES[languageListSupport(id, model)]}`;
 }
 
 /**

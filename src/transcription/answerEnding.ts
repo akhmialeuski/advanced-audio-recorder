@@ -30,6 +30,11 @@ export const AnswerEnding = {
 	Refused: 'refused',
 	/** Broken off by the service, so asking again may work. */
 	Interrupted: 'interrupted',
+	/**
+	 * Given up because the model could not fit its answer to the schema the
+	 * request carried. The same request without the schema may work.
+	 */
+	SchemaUnmet: 'schemaUnmet',
 } as const;
 
 /** How a generated answer ended (derived from {@link AnswerEnding}). */

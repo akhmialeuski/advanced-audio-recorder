@@ -79,6 +79,12 @@ export interface Transcript {
  * and a missing field means "not reported", never zero.
  */
 export interface TranscriptionUsage {
+	/**
+	 * The model that did the work, when the service may hand a request to
+	 * another than the one asked for, as AssemblyAI does for a language the
+	 * first model does not know. Undefined means the one asked for.
+	 */
+	model?: string;
 	/** Billed audio duration in seconds, when the provider reports it. */
 	audioSeconds?: number;
 	/** Total billed input (prompt) tokens, when the provider reports them. */

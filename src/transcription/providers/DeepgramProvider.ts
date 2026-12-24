@@ -27,6 +27,7 @@ import {
 	uploadTimeoutMs,
 } from '../httpClient';
 import { DEEPGRAM_CAPABILITIES } from './capabilities';
+import { deepgramLanguageParams } from './deepgramLanguages';
 import { mapDeepgramResponse } from './deepgramResponse';
 import type { WhisperResult } from './whisperResponse';
 import type {
@@ -67,14 +68,14 @@ export class DeepgramProvider implements TranscriptionProvider {
 		// Utterances give clean per-turn segments (with speakers when
 		// diarizing) that map directly onto the transcript model.
 		params.set('utterances', 'true');
+
 		if (options.diarize) {
 			params.set('diarize_model', DEEPGRAM_DIARIZE_MODEL);
 		}
-		if (options.language) {
-			params.set('language', options.language);
-		} else {
-			params.set('detect_language', 'true');
+		for (const [name, value] of deepgramLanguageParams(options)) {
+			params.append(name, value);
 		}
+
 		// Generated keyterms (the advanced second pass) go ahead of the user's
 		// dictionary in one combined list, so when the per-model limits bite,
 		// the generated context - mined from this very recording - wins over
@@ -84,6 +85,7 @@ export class DeepgramProvider implements TranscriptionProvider {
 			...(options.keyterms ?? []),
 			...(options.dictionary ?? []),
 		]);
+
 		if (biasTerms.length) {
 			// The mechanism is model-specific: nova-3 uses keyterm prompting,
 			// nova-2 and older use keywords boosting, and the hosted Whisper
