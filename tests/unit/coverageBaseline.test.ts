@@ -1,3 +1,9 @@
+/**
+ * Tests for the per-file coverage guard: what it reports when a run is held
+ * against the baseline, and what `npm run test:baseline` may write back.
+ * @module tests/unit/coverageBaseline.test
+ */
+
 import {
 	type Baseline,
 	compareWithBaseline,
