@@ -422,10 +422,6 @@ describe('the live voice boost', () => {
 			jest.useFakeTimers();
 		});
 
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		/**
 		 * A chain engaged over a fresh element with the gate in it.
 		 * @param thresholdDb - Gate threshold in dBFS

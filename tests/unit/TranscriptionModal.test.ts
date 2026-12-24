@@ -1427,20 +1427,16 @@ describe('TranscriptionModal running the job', () => {
 		// Driven by fake timers: on the real clock the counter only ticks in a
 		// test that happens to run longer than a second.
 		jest.useFakeTimers();
-		try {
-			transcriber.transcribe.mockReturnValue(new Promise(() => {}));
-			const { modal } = openRunnable();
-			const elapsed = (): string | null | undefined =>
-				maybeEl(modal.contentEl, MODAL.transcribeElapsed)?.textContent;
-			void internalsOf<TranscriptionModalInternals>(modal).startRun(true);
-			expect(elapsed()).toBe('Elapsed 0:00');
+		transcriber.transcribe.mockReturnValue(new Promise(() => {}));
+		const { modal } = openRunnable();
+		const elapsed = (): string | null | undefined =>
+			maybeEl(modal.contentEl, MODAL.transcribeElapsed)?.textContent;
+		void internalsOf<TranscriptionModalInternals>(modal).startRun(true);
+		expect(elapsed()).toBe('Elapsed 0:00');
 
-			jest.advanceTimersByTime(2000);
+		jest.advanceTimersByTime(2000);
 
-			expect(elapsed()).toBe('Elapsed 0:02');
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(elapsed()).toBe('Elapsed 0:02');
 	});
 });
 

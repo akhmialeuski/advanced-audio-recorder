@@ -28,10 +28,6 @@ function createSut(resetTimer?: boolean): {
 	return { debounced: debounce(callback, WINDOW_MS, resetTimer), callback };
 }
 
-afterEach(() => {
-	jest.useRealTimers();
-});
-
 describe('debounce with resetTimer', () => {
 	it('waits out the window again after every call', () => {
 		const { debounced, callback } = createSut(true);

@@ -735,10 +735,6 @@ describe('settings definitions', () => {
 				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
 		});
 
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		it('stands under the model picker with the day', () => {
 			expect(shown(enginePageRows(EngineLabel.WhisperApi))).toEqual([
 				expect.stringContaining(

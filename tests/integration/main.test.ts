@@ -387,10 +387,6 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('merges stored settings with defaults and writes a backup', async () => {
 		const harness = createPlugin([
 			{ filePrefix: 'meeting', sampleRate: 22050 },
@@ -1725,10 +1721,6 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	const createTestSession = (): JournalSession => ({
 		sessionId: 'session-1',
 		startedAt: 1765533600000,
@@ -1884,10 +1876,6 @@ async function pluginWithPlayback(): Promise<{
 describe('AudioRecorderPlugin background transcription status bar', () => {
 	beforeEach(() => {
 		jest.useFakeTimers();
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	/** Builds per-modal background-progress callbacks via the private factory. */
@@ -2827,22 +2815,15 @@ describe('AudioRecorderPlugin announcing what changed', () => {
 		// and report itself as a Notice about settings, next to a dialog the
 		// user would meet again on the next start anyway.
 		jest.useFakeTimers();
-		try {
-			const harness = createPlugin(
-				[undefined, undefined],
-				RUNNING_VERSION,
-			);
-			harness.adapterExists.mockResolvedValue(true);
-			harness.adapterRead.mockRejectedValue(new Error('locked'));
+		const harness = createPlugin([undefined, undefined], RUNNING_VERSION);
+		harness.adapterExists.mockResolvedValue(true);
+		harness.adapterRead.mockRejectedValue(new Error('locked'));
 
-			await onloadWithTimers(harness.plugin);
-			await jest.advanceTimersByTimeAsync(0);
+		await onloadWithTimers(harness.plugin);
+		await jest.advanceTimersByTimeAsync(0);
 
-			expect(modalInstances).toHaveLength(0);
-			expect(harness.saveData).not.toHaveBeenCalled();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(modalInstances).toHaveLength(0);
+		expect(harness.saveData).not.toHaveBeenCalled();
 	});
 
 	it('offers every release on record from the palette', async () => {

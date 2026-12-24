@@ -33,7 +33,6 @@ describe('probeMediaDurationSeconds', () => {
 	});
 
 	afterEach(() => {
-		jest.useRealTimers();
 		audioMock.restore();
 	});
 
@@ -177,7 +176,6 @@ describe('probeBlobDurationSeconds', () => {
 	});
 
 	afterEach(() => {
-		jest.useRealTimers();
 		urlMock.restore();
 		audioMock.restore();
 	});

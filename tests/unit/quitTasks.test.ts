@@ -86,17 +86,12 @@ describe('finishBeforeQuit', () => {
 	it('lets the app close when the disk never answers', async () => {
 		const error = watchErrors();
 		jest.useFakeTimers();
+		const { closed } = quitWith(() => deferred<void>().promise);
 
-		try {
-			const { closed } = quitWith(() => deferred<void>().promise);
+		await jest.advanceTimersByTimeAsync(QUIT_TASK_TIMEOUT_MS);
 
-			await jest.advanceTimersByTimeAsync(QUIT_TASK_TIMEOUT_MS);
-
-			await expect(closed).resolves.toEqual([undefined]);
-			expect(error).toHaveBeenCalledTimes(1);
-		} finally {
-			jest.useRealTimers();
-		}
+		await expect(closed).resolves.toEqual([undefined]);
+		expect(error).toHaveBeenCalledTimes(1);
 	});
 });
 

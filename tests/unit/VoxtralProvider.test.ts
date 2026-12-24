@@ -316,10 +316,6 @@ describe('VoxtralProvider upload', () => {
 });
 
 describe('VoxtralProvider request deadline', () => {
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('waits the inference floor, not the transfer budget alone', async () => {
 		// The byte count funds the transfer and nothing else, so on the bare
 		// two-minute floor a whole recording of up to three hours was abandoned

@@ -67,10 +67,6 @@ beforeEach(() => {
 	jest.useFakeTimers();
 });
 
-afterEach(() => {
-	jest.useRealTimers();
-});
-
 describe('probing for a length', () => {
 	it('seeks far ahead to force the browser to compute one', () => {
 		const { probe, audio } = createSut();

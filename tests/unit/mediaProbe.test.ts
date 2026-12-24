@@ -192,24 +192,20 @@ describe('probeMediaKind from the container headers', () => {
 
 	it('gives a header read that does not answer up to the element', async () => {
 		jest.useFakeTimers();
-		try {
-			getVideoTracks.mockReturnValue(new Promise(() => {}));
+		getVideoTracks.mockReturnValue(new Promise(() => {}));
 
-			const result = probeMediaKind('app://media');
-			await jest.advanceTimersByTimeAsync(1000);
+		const result = probeMediaKind('app://media');
+		await jest.advanceTimersByTimeAsync(1000);
 
-			// The stalled read was cancelled by disposing its input, and the
-			// element took over with what is left of the probe's deadline.
-			expect(inputDispose).toHaveBeenCalledTimes(1);
-			expect(fakeVideo.src).toBe('app://media');
-			fakeVideo.fire('loadedmetadata');
-			await expect(result).resolves.toEqual({
-				kind: 'audio',
-				confident: true,
-			});
-		} finally {
-			jest.useRealTimers();
-		}
+		// The stalled read was cancelled by disposing its input, and the
+		// element took over with what is left of the probe's deadline.
+		expect(inputDispose).toHaveBeenCalledTimes(1);
+		expect(fakeVideo.src).toBe('app://media');
+		fakeVideo.fire('loadedmetadata');
+		await expect(result).resolves.toEqual({
+			kind: 'audio',
+			confident: true,
+		});
 	});
 
 	// The two readers share one deadline: a stalled header read and a silent
@@ -217,19 +213,15 @@ describe('probeMediaKind from the container headers', () => {
 	// alone used to.
 	it('settles within one probe deadline when neither reader answers', async () => {
 		jest.useFakeTimers();
-		try {
-			getVideoTracks.mockReturnValue(new Promise(() => {}));
-			let settled: unknown = null;
-			void probeMediaKind('app://media').then((value) => {
-				settled = value;
-			});
+		getVideoTracks.mockReturnValue(new Promise(() => {}));
+		let settled: unknown = null;
+		void probeMediaKind('app://media').then((value) => {
+			settled = value;
+		});
 
-			await jest.advanceTimersByTimeAsync(4000);
+		await jest.advanceTimersByTimeAsync(4000);
 
-			expect(settled).toEqual({ kind: 'audio', confident: false });
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(settled).toEqual({ kind: 'audio', confident: false });
 	});
 });
 
@@ -266,17 +258,13 @@ describe('probeMediaKind through the element', () => {
 
 	it('falls back to audio when metadata never arrives (timeout)', async () => {
 		jest.useFakeTimers();
-		try {
-			const result = probeMediaKind('app://media');
-			await jest.advanceTimersByTimeAsync(4000);
-			// The fallback is usable now but flagged, so it is never persisted
-			await expect(result).resolves.toEqual({
-				kind: 'audio',
-				confident: false,
-			});
-		} finally {
-			jest.useRealTimers();
-		}
+		const result = probeMediaKind('app://media');
+		await jest.advanceTimersByTimeAsync(4000);
+		// The fallback is usable now but flagged, so it is never persisted
+		await expect(result).resolves.toEqual({
+			kind: 'audio',
+			confident: false,
+		});
 	});
 
 	it('releases the probe element after settling', async () => {

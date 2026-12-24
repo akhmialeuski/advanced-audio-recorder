@@ -389,6 +389,7 @@ export default tseslint.config(
         ignores: [
             'dist/**',
             'coverage/**',
+            '.stryker-tmp/**',
             'node_modules/**',
             '**/*.config.mjs',
             '.agent/**',
@@ -417,6 +418,8 @@ export default tseslint.config(
                 {
                     assertFunctionNames: [
                         'expect',
+                        // Fails the type check rather than the run.
+                        'expectTypeOf',
                         // Helpers that assert on the caller's behalf.
                         'settingRow',
                         'defined',

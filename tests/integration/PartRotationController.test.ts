@@ -52,8 +52,9 @@ describe('PartRotationController', () => {
 	/** addPart is the only journal call the controller makes. */
 	let journal: { addPart: jest.Mock };
 
-	const buildController = (session: RecordingSessionConfig): void => {
-		controller = new PartRotationController(
+	/** A controller that no session has begun on. */
+	const createController = (): PartRotationController =>
+		new PartRotationController(
 			mockApp,
 			writeQueue as unknown as TrackWriteQueue,
 			finalizer as unknown as RecordingFinalizer,
@@ -61,6 +62,9 @@ describe('PartRotationController', () => {
 			hooks,
 			journal as unknown as SessionJournal,
 		);
+
+	const buildController = (session: RecordingSessionConfig): void => {
+		controller = createController();
 		controller.beginSession(session);
 	};
 
@@ -116,10 +120,6 @@ describe('PartRotationController', () => {
 				splitEnabled: true,
 			}),
 		);
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	/** Advances fake time without running timer callbacks. */
@@ -240,13 +240,7 @@ describe('PartRotationController', () => {
 		});
 
 		it('reports no size boundary outside a session', () => {
-			controller = new PartRotationController(
-				mockApp,
-				writeQueue as unknown as TrackWriteQueue,
-				finalizer as unknown as RecordingFinalizer,
-				new DebugLogger(mockSettings),
-				hooks,
-			);
+			controller = createController();
 			expect(controller.sizeRotationBytes()).toBeNull();
 		});
 
@@ -470,6 +464,22 @@ describe('PartRotationController', () => {
 			expect(at(targets, 0).segmentPaths).toEqual([]);
 		});
 
+		it('contains the failure to start the recorders of the next part', async () => {
+			hooks.restartRecorders.mockImplementation(() => {
+				throw new Error('no device');
+			});
+
+			controller.maybeRotate();
+
+			await expect(
+				controller.waitForPendingRotation(),
+			).resolves.toBeUndefined();
+			expect(console.error).toHaveBeenCalledWith(
+				expect.stringContaining('during part rotation'),
+				expect.any(Error),
+			);
+		});
+
 		it('contains an unexpected rotation rejection', async () => {
 			hooks.stopRecorders.mockRejectedValue(new Error('boom'));
 			writeQueue.drain.mockRejectedValue(new Error('boom'));
@@ -482,6 +492,16 @@ describe('PartRotationController', () => {
 	});
 
 	describe('finalizePcmPart', () => {
+		it('starts no part outside a session', async () => {
+			controller = createController();
+			const target = createTarget({ partPcmBytes: 8 });
+
+			await controller.finalizePcmPart(target, 6);
+
+			expect(target.partIndex).toBe(0);
+			expect(finalizer.assembleWavFile).not.toHaveBeenCalled();
+		});
+
 		it('carries the overshoot into the next part on success', async () => {
 			const target = createTarget({
 				pcmBuffers: [new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer],

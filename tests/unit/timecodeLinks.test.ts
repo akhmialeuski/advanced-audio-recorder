@@ -78,6 +78,13 @@ describe('parseTimecodeSubpath', () => {
 		expect(parseTimecodeSubpath('heading')).toBeNull();
 		expect(parseTimecodeSubpath('t=abc')).toBeNull();
 	});
+
+	it.each([
+		{ name: 'a heading that ends in digits', subpath: '#2026' },
+		{ name: 'a time with a hash inside it', subpath: 't=1#5' },
+	])('reads no time out of $name', ({ subpath }) => {
+		expect(parseTimecodeSubpath(subpath)).toBeNull();
+	});
 });
 
 describe('hasTimecodeSubpath', () => {
@@ -96,6 +103,11 @@ describe('hasTimecodeSubpath', () => {
 			expected: false,
 		},
 		{ name: 'no subpath', subpath: '', expected: false },
+		{
+			name: 'a hash that does not lead',
+			subpath: 't#=90',
+			expected: false,
+		},
 	])('answers $expected for $name', ({ subpath, expected }) => {
 		expect(hasTimecodeSubpath(subpath)).toBe(expected);
 	});

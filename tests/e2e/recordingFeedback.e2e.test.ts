@@ -278,10 +278,6 @@ describe('the live indicators', () => {
 		jest.useFakeTimers();
 	});
 
-	afterEach(() => {
-		jest.useRealTimers();
-	});
-
 	it('ticks the elapsed time, the size, and the input level', async () => {
 		const plugin = await loadRecording();
 		reportStatus(RecordingStatus.Recording);

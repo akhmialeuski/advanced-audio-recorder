@@ -19,7 +19,11 @@ import type { Modal, TFile } from '../mocks/obsidian';
 import { COMMAND_IDS } from 'src/constants';
 import { at } from '../helpers/assertions';
 import { rowButton, rowInput, settingRow } from '../helpers/settingRows';
-import { asMockApp, asMockPlugin } from '../helpers/obsidianMock';
+import {
+	asMockApp,
+	asMockPlugin,
+	seedFileCaches,
+} from '../helpers/obsidianMock';
 import { loadPlugin } from '../helpers/pluginHarness';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { tick } from '../helpers/async';
@@ -85,9 +89,10 @@ function vaultWithATranscribedRecording(): { app: App; audio: TFile } {
 	if (!audio || !note) {
 		throw new Error('the vault did not seed');
 	}
+
 	// The embed is what scopes the rewrite to this recording's own lines,
 	// so a note holding two transcripts only has one of them renamed.
-	mock.metadataCache.getFileCache.mockImplementation((file: TFile) =>
+	seedFileCaches(app, (file) =>
 		file.path === NOTE
 			? {
 					embeds: [
@@ -102,8 +107,10 @@ function vaultWithATranscribedRecording(): { app: App; audio: TFile } {
 				}
 			: null,
 	);
+
 	mock.metadataCache.getFirstLinkpathDest.mockReturnValue(audio);
 	mock.workspace.seedActiveFile(audio);
+
 	return { app, audio };
 }
 

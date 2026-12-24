@@ -275,15 +275,8 @@ export class RecordingFinalizer {
 		} else {
 			const refusedTracks: string[] = [];
 			const keptSegments: string[] = [];
-			for (
-				let trackIndex = 0;
-				trackIndex < targets.length;
-				trackIndex++
-			) {
-				const target = targets[trackIndex];
-				if (!target) {
-					continue;
-				}
+
+			for (const [trackIndex, target] of targets.entries()) {
 				// A track the container cannot hold is that track's problem
 				// and no sibling's: each writes its own file, each faces the
 				// ceiling alone, and a mono track beside a stereo one reaches

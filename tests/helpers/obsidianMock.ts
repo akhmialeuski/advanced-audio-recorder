@@ -32,6 +32,7 @@ import type {
 	Plugin as MockPlugin,
 	Vault as MockVault,
 	Workspace as MockWorkspace,
+	WorkspaceLeaf as MockLeaf,
 } from '../mocks/obsidian';
 
 /**
@@ -59,6 +60,35 @@ export function asMockVault(vault: Vault): MockVault {
  */
 export function asMockWorkspace(workspace: Workspace): MockWorkspace {
 	return workspace as unknown as MockWorkspace;
+}
+
+/**
+ * Puts leaves in the workspace, for whichever view type is asked for.
+ * @param app - The app under test
+ * @param leaves - What the code under test reads of each leaf
+ */
+export function seedLeaves(
+	app: App,
+	leaves: readonly { view: unknown }[],
+): void {
+	asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([
+		...(leaves as readonly MockLeaf[]),
+	]);
+}
+
+/**
+ * Answers every note's metadata from a function that writes only the fields
+ * the code under test reads of it.
+ * @param app - The app under test
+ * @param cacheOf - The metadata of a note, or null for one Obsidian has none of
+ */
+export function seedFileCaches(
+	app: App,
+	cacheOf: (file: { path: string }) => object | null,
+): void {
+	asMockApp(app).metadataCache.getFileCache.mockImplementation((file) =>
+		cacheOf(file),
+	);
 }
 
 /**

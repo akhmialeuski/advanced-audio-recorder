@@ -243,17 +243,13 @@ describe('the live voice boost on a playing embed', () => {
 	// element is: closing the note is the last moment its nodes can be freed.
 	it('releases the graph when the note closes', () => {
 		jest.useFakeTimers();
-		try {
-			const { container, player } = createSut();
-			clickControl(container, 'Voice boost');
+		const { container, player } = createSut();
+		clickControl(container, 'Voice boost');
 
-			player.unload();
-			jest.advanceTimersByTime(SHARED_AUDIO_GRACE_MS);
+		player.unload();
+		jest.advanceTimersByTime(SHARED_AUDIO_GRACE_MS);
 
-			expect(audioPathOf(context(), shared.audio)).toBeNull();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(audioPathOf(context(), shared.audio)).toBeNull();
 	});
 
 	it('closes the audio context when the plugin is torn down', () => {

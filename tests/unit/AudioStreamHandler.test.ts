@@ -55,8 +55,8 @@ function fakeStream(): { stream: MediaStream; stop: jest.Mock } {
 
 describe('AudioStreamHandler', () => {
 	describe('getAudioStreams (multi-track partial failure)', () => {
-		const originalMediaDevices = navigator.mediaDevices;
 		let getUserMedia: jest.Mock;
+		withMediaDevices(() => ({ getUserMedia: (getUserMedia = jest.fn()) }));
 
 		const multiTrackSettings = {
 			...DEFAULT_SETTINGS,
@@ -70,21 +70,6 @@ describe('AudioStreamHandler', () => {
 				[2, { deviceId: 'device-2', channelMode: 'source' as const }],
 			]),
 		};
-
-		beforeEach(() => {
-			getUserMedia = jest.fn();
-			Object.defineProperty(navigator, 'mediaDevices', {
-				value: { getUserMedia },
-				configurable: true,
-			});
-		});
-
-		afterEach(() => {
-			Object.defineProperty(navigator, 'mediaDevices', {
-				value: originalMediaDevices,
-				configurable: true,
-			});
-		});
 
 		it('returns all streams in track order when every device opens', async () => {
 			const first = fakeStream();
@@ -259,24 +244,11 @@ describe('AudioStreamHandler', () => {
 	});
 
 	describe('opening a microphone that is busy', () => {
-		const originalMediaDevices = navigator.mediaDevices;
 		let getUserMedia: jest.Mock;
+		withMediaDevices(() => ({ getUserMedia: (getUserMedia = jest.fn()) }));
 
 		beforeEach(() => {
 			jest.useFakeTimers();
-			getUserMedia = jest.fn();
-			Object.defineProperty(navigator, 'mediaDevices', {
-				value: { getUserMedia },
-				configurable: true,
-			});
-		});
-
-		afterEach(() => {
-			jest.useRealTimers();
-			Object.defineProperty(navigator, 'mediaDevices', {
-				value: originalMediaDevices,
-				configurable: true,
-			});
 		});
 
 		/** Runs an acquisition, letting every retry delay elapse. */

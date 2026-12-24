@@ -10,7 +10,7 @@
 
 // Imported from the mock by path: seedActiveFile and seedActiveView are the
 // double's own contract, absent from the real type definitions.
-import { Vault, Workspace } from '../../mocks/obsidian';
+import { Vault, Workspace, WorkspaceLeaf } from '../../mocks/obsidian';
 import { at } from '../../helpers/assertions';
 
 describe('Workspace.getActiveFile', () => {
@@ -47,5 +47,26 @@ describe('Workspace.getActiveFile', () => {
 		workspace.getActiveFile();
 
 		expect(workspace.getActiveFile).toHaveBeenCalled();
+	});
+});
+
+describe('WorkspaceLeaf', () => {
+	it('shows an empty view until it is given one, as Obsidian does', () => {
+		const leaf = new WorkspaceLeaf();
+
+		expect(leaf.view.getViewType()).toBe('empty');
+		expect(leaf.view.leaf).toBe(leaf);
+	});
+
+	it('is in the main window', () => {
+		expect(new WorkspaceLeaf().getContainer().win).toBe(window);
+	});
+});
+
+describe('Workspace.requestSaveLayout', () => {
+	it('answers a debouncer that can be cancelled', () => {
+		const { requestSaveLayout } = new Workspace();
+
+		expect(requestSaveLayout().cancel()).toBe(requestSaveLayout);
 	});
 });

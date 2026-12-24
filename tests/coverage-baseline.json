@@ -1,139 +1,139 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.15,
-			"branches": 96.39,
-			"functions": 99.25,
-			"lines": 99.15
+			"statements": 99.38,
+			"branches": 96.99,
+			"functions": 99.49,
+			"lines": 99.38
 		},
 		"files": {
-			"src/constants.ts": {
+			"src/actions/ContextMenu.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/errors.ts": {
+			"src/actions/core/ActionRegistry.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/main.ts": {
-				"statements": 99.61,
-				"branches": 97.8,
-				"functions": 99.22,
-				"lines": 99.8
-			},
-			"src/types.ts": {
+			"src/actions/core/actionCliCommands.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/ActionRegistry.ts": {
+			"src/actions/core/registerActionCommands.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/actionCliCommands.ts": {
+			"src/actions/core/renderActionsIntoMenu.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/audioJobsCli.ts": {
+			"src/actions/file/FileContext.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/fileActions.ts": {
+			"src/actions/file/RecordingOrigin.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/folderActions.ts": {
+			"src/actions/file/audioJobsCli.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/helpActions.ts": {
+			"src/actions/file/fileActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/playbackActions.ts": {
+			"src/actions/file/recordingEdits.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/positionActions.ts": {
+			"src/actions/file/recordingTargets.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/recordingEdits.ts": {
+			"src/actions/file/speakersCli.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/recordingTargets.ts": {
+			"src/actions/file/structureTranscript.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/registerActionCommands.ts": {
+			"src/actions/file/transcribeCli.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/renderActionsIntoMenu.ts": {
+			"src/actions/folder/folderActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/searchActions.ts": {
+			"src/actions/help/helpActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/sessionActions.ts": {
+			"src/actions/playback/playbackActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/speakersCli.ts": {
+			"src/actions/position/positionActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/transcribeCli.ts": {
+			"src/actions/search/searchActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/transcriptActions.ts": {
+			"src/actions/session/sessionActions.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/actions/transcriptLines.ts": {
+			"src/actions/transcript/transcriptActions.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/actions/transcript/transcriptLines.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -146,10 +146,10 @@
 				"lines": 97.87
 			},
 			"src/audio/AudioEncoder.ts": {
-				"statements": 96.03,
-				"branches": 90.24,
+				"statements": 96.96,
+				"branches": 92.68,
 				"functions": 100,
-				"lines": 95.95
+				"lines": 96.93
 			},
 			"src/audio/AudioFormatConverter.ts": {
 				"statements": 100,
@@ -165,13 +165,19 @@
 			},
 			"src/audio/RecordingFileManager.ts": {
 				"statements": 100,
-				"branches": 95,
+				"branches": 95.45,
 				"functions": 100,
 				"lines": 100
 			},
 			"src/audio/WavEncoder.ts": {
 				"statements": 100,
 				"branches": 96.96,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/audio/audioEngine.ts": {
+				"statements": 100,
+				"branches": 87.5,
 				"functions": 100,
 				"lines": 100
 			},
@@ -218,16 +224,16 @@
 				"lines": 100
 			},
 			"src/audio/streamingSplit.ts": {
-				"statements": 99.02,
+				"statements": 99.03,
 				"branches": 96.77,
 				"functions": 100,
-				"lines": 99.02
+				"lines": 99.03
 			},
 			"src/chapters/AutoChapterService.ts": {
-				"statements": 98.71,
-				"branches": 90.9,
-				"functions": 90,
-				"lines": 98.7
+				"statements": 98.83,
+				"branches": 91.11,
+				"functions": 90.9,
+				"lines": 98.82
 			},
 			"src/chapters/chapterExport.ts": {
 				"statements": 100,
@@ -242,10 +248,10 @@
 				"lines": 100
 			},
 			"src/chapters/chapterGeneration.ts": {
-				"statements": 99,
-				"branches": 94.73,
+				"statements": 100,
+				"branches": 95.74,
 				"functions": 100,
-				"lines": 98.98
+				"lines": 100
 			},
 			"src/chapters/chapterRunSettings.ts": {
 				"statements": 100,
@@ -254,10 +260,10 @@
 				"lines": 100
 			},
 			"src/chapters/transcriptSources.ts": {
-				"statements": 91.39,
-				"branches": 83.19,
+				"statements": 91.44,
+				"branches": 83.47,
 				"functions": 95.65,
-				"lines": 91.75
+				"lines": 91.8
 			},
 			"src/cleanup/AudioProcessingModal.ts": {
 				"statements": 100,
@@ -283,6 +289,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/constants.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/diagnostics/SystemDiagnostics.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -293,6 +305,18 @@
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
+				"lines": 100
+			},
+			"src/errors.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/main.ts": {
+				"statements": 99.8,
+				"branches": 98.2,
+				"functions": 99.37,
 				"lines": 100
 			},
 			"src/markers/MarkerSearchIndex.ts": {
@@ -314,10 +338,10 @@
 				"lines": 100
 			},
 			"src/markers/markerModel.ts": {
-				"statements": 98.87,
-				"branches": 98.57,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 98.79
+				"lines": 100
 			},
 			"src/obsidian/cliArgs.ts": {
 				"statements": 100,
@@ -339,11 +363,23 @@
 			},
 			"src/obsidian/embedRegistry.ts": {
 				"statements": 100,
-				"branches": 92.3,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/layoutReady.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
 			"src/obsidian/noteRecordings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/quitTasks.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -361,17 +397,29 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/obsidian/templater.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/obsidian/timecodeRefs.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/panel/RecordingPanelView.ts": {
-				"statements": 99.56,
-				"branches": 91.91,
+			"src/obsidian/trash.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 99.56
+				"lines": 100
+			},
+			"src/panel/RecordingPanelView.ts": {
+				"statements": 99.62,
+				"branches": 92.72,
+				"functions": 100,
+				"lines": 99.61
 			},
 			"src/panel/recordingPanelModel.ts": {
 				"statements": 100,
@@ -380,6 +428,12 @@
 				"lines": 100
 			},
 			"src/platform/capabilities.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/platform/disposeSymbols.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -440,10 +494,10 @@
 				"lines": 100
 			},
 			"src/player/MediaKindStore.ts": {
-				"statements": 92.64,
-				"branches": 84.61,
+				"statements": 95.65,
+				"branches": 88.88,
 				"functions": 100,
-				"lines": 92.64
+				"lines": 95.65
 			},
 			"src/player/MediaSessionBridge.ts": {
 				"statements": 100,
@@ -554,18 +608,30 @@
 				"lines": 100
 			},
 			"src/providers/engineSettings.ts": {
-				"statements": 98.52,
-				"branches": 97.91,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 98.52
+				"lines": 100
+			},
+			"src/providers/modelRetirements.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/providers/providers.ts": {
-				"statements": 97.81,
-				"branches": 83.33,
-				"functions": 99,
-				"lines": 97.74
+				"statements": 98.7,
+				"branches": 85,
+				"functions": 100,
+				"lines": 98.67
 			},
 			"src/quicknotes/QuickNoteController.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/quicknotes/dictationAnchor.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -578,8 +644,8 @@
 				"lines": 99.09
 			},
 			"src/recording/AudioStreamHandler.ts": {
-				"statements": 99.46,
-				"branches": 96.92,
+				"statements": 99.47,
+				"branches": 98.4,
 				"functions": 100,
 				"lines": 99.45
 			},
@@ -627,21 +693,21 @@
 			},
 			"src/recording/NoteInserter.ts": {
 				"statements": 100,
-				"branches": 90.9,
+				"branches": 98.11,
 				"functions": 100,
 				"lines": 100
 			},
 			"src/recording/PartRotationController.ts": {
-				"statements": 97.1,
-				"branches": 87.75,
-				"functions": 94.44,
-				"lines": 97.1
+				"statements": 98.56,
+				"branches": 92.15,
+				"functions": 95.45,
+				"lines": 98.56
 			},
 			"src/recording/PcmStreamRecorder.ts": {
-				"statements": 97.59,
-				"branches": 93.33,
-				"functions": 92.85,
-				"lines": 97.59
+				"statements": 97.72,
+				"branches": 96.42,
+				"functions": 93.75,
+				"lines": 97.72
 			},
 			"src/recording/RecorderFactory.ts": {
 				"statements": 100,
@@ -650,16 +716,16 @@
 				"lines": 100
 			},
 			"src/recording/RecordingFinalizer.ts": {
-				"statements": 96.39,
-				"branches": 89.58,
-				"functions": 94.28,
-				"lines": 96.39
+				"statements": 97.54,
+				"branches": 92.4,
+				"functions": 96.96,
+				"lines": 97.54
 			},
 			"src/recording/RecordingManager.ts": {
-				"statements": 99.06,
-				"branches": 93.33,
+				"statements": 99.15,
+				"branches": 94.07,
 				"functions": 100,
-				"lines": 99.05
+				"lines": 99.15
 			},
 			"src/recording/RecordingMarkerCoordinator.ts": {
 				"statements": 100,
@@ -667,17 +733,23 @@
 				"functions": 100,
 				"lines": 100
 			},
-			"src/recording/RecoveryService.ts": {
-				"statements": 98.92,
-				"branches": 95.65,
+			"src/recording/RecordingSaveQueue.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 98.91
+				"lines": 100
+			},
+			"src/recording/RecoveryService.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/recording/SessionJournal.ts": {
-				"statements": 98.38,
-				"branches": 94.73,
+				"statements": 98.69,
+				"branches": 97.46,
 				"functions": 100,
-				"lines": 98.38
+				"lines": 98.69
 			},
 			"src/recording/SourceReplacer.ts": {
 				"statements": 100,
@@ -686,10 +758,10 @@
 				"lines": 100
 			},
 			"src/recording/SplitService.ts": {
-				"statements": 99.43,
-				"branches": 97.56,
+				"statements": 99.45,
+				"branches": 97.72,
 				"functions": 100,
-				"lines": 99.42
+				"lines": 99.44
 			},
 			"src/recording/StreamingMixer.ts": {
 				"statements": 98.82,
@@ -709,9 +781,21 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/recording/mergeOutput.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/recording/mixMath.ts": {
 				"statements": 100,
 				"branches": 86.36,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/recording/orphanedSegments.ts": {
+				"statements": 100,
+				"branches": 97.95,
 				"functions": 100,
 				"lines": 100
 			},
@@ -721,11 +805,29 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/recording/recordingFileName.ts": {
+				"statements": 97.29,
+				"branches": 90,
+				"functions": 100,
+				"lines": 97.29
+			},
 			"src/recording/recordingMarkers.ts": {
 				"statements": 94.28,
 				"branches": 85.71,
 				"functions": 100,
 				"lines": 94.28
+			},
+			"src/recording/segmentEncoding.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/recording/segmentFiles.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/recording/silentChannelDetector.ts": {
 				"statements": 96.61,
@@ -745,9 +847,15 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/BackgroundSave.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/ProfileNoteStore.ts": {
 				"statements": 100,
-				"branches": 97.5,
+				"branches": 98.07,
 				"functions": 100,
 				"lines": 100
 			},
@@ -757,11 +865,17 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/SettingsFile.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 96.74,
-				"branches": 95.23,
-				"functions": 94.18,
-				"lines": 96.72
+				"statements": 97.84,
+				"branches": 96.14,
+				"functions": 97.52,
+				"lines": 97.83
 			},
 			"src/settings/apiKeySecrets.ts": {
 				"statements": 100,
@@ -775,6 +889,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/dictionaryGrowth.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/labels.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -782,6 +902,30 @@
 				"lines": 100
 			},
 			"src/settings/modelList.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/presetControls.ts": {
+				"statements": 100,
+				"branches": 94.59,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/presetFile.ts": {
+				"statements": 100,
+				"branches": 94.28,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/presetForm.ts": {
+				"statements": 98.61,
+				"branches": 95.83,
+				"functions": 100,
+				"lines": 98.36
+			},
+			"src/settings/profileGrowth.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -800,42 +944,6 @@
 				"lines": 100
 			},
 			"src/settings/profiles.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/settings/settingControls.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/settings/settingsAttention.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/settings/settingsDefinitions.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/settings/settingsSchema.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/settings/settingsSerialization.ts": {
-				"statements": 99.11,
-				"branches": 96.17,
-				"functions": 100,
-				"lines": 99.1
-			},
-			"src/settings/settingsValidation.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -896,10 +1004,10 @@
 				"lines": 100
 			},
 			"src/settings/sections/enginesSection.ts": {
-				"statements": 98.36,
-				"branches": 94.11,
+				"statements": 98.43,
+				"branches": 94.44,
 				"functions": 100,
-				"lines": 98.36
+				"lines": 98.43
 			},
 			"src/settings/sections/fileStorageSection.ts": {
 				"statements": 100,
@@ -931,6 +1039,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/sections/presetsSection.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/sections/profilesSection.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -938,6 +1052,12 @@
 				"lines": 100
 			},
 			"src/settings/sections/quickNotesSection.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/sections/retirementRows.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -961,29 +1081,59 @@
 				"functions": 100,
 				"lines": 100
 			},
-			"src/settings/sections/transcriptionEngineSection.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
 			"src/settings/sections/transcriptionSection.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/settingControls.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/settingsAttention.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/settingsDefinitions.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/settingsSchema.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/settingsSerialization.ts": {
+				"statements": 99.14,
+				"branches": 96.47,
+				"functions": 100,
+				"lines": 99.13
+			},
+			"src/settings/settingsValidation.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 98.93,
-				"branches": 97.65,
-				"functions": 98.71,
-				"lines": 98.9
+				"statements": 99.05,
+				"branches": 97.81,
+				"functions": 98.8,
+				"lines": 99.02
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
-				"statements": 97.67,
-				"branches": 96.8,
+				"statements": 100,
+				"branches": 99.43,
 				"functions": 100,
-				"lines": 97.67
+				"lines": 100
 			},
 			"src/speakers/applySpeakerRenames.ts": {
 				"statements": 94.11,
@@ -1017,7 +1167,19 @@
 			},
 			"src/speakers/speakerRenameFlow.ts": {
 				"statements": 100,
-				"branches": 87.14,
+				"branches": 92.42,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/speakers/transcriptLineEdits.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/speakers/transcriptLineSource.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1029,7 +1191,7 @@
 			},
 			"src/speakers/transcriptRewrite.ts": {
 				"statements": 100,
-				"branches": 91.8,
+				"branches": 92.85,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1045,13 +1207,157 @@
 				"functions": 100,
 				"lines": 100
 			},
-			"src/transcription/QueueCoordinator.ts": {
-				"statements": 97.95,
+			"src/templates/TemplateEngine.ts": {
+				"statements": 98.3,
+				"branches": 86.66,
+				"functions": 92.3,
+				"lines": 98.3
+			},
+			"src/templates/calloutSettings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/markdownSafety.ts": {
+				"statements": 96,
+				"branches": 81.81,
+				"functions": 100,
+				"lines": 96
+			},
+			"src/templates/noteTemplate.ts": {
+				"statements": 100,
+				"branches": 98.5,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/noteTemplateCheck.ts": {
+				"statements": 100,
+				"branches": 98.66,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partFormats.ts": {
+				"statements": 100,
+				"branches": 90.47,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partOutputCheck.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partProperties.ts": {
+				"statements": 100,
+				"branches": 83.33,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partReaders.ts": {
+				"statements": 100,
+				"branches": 91.11,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partRenderers.ts": {
+				"statements": 100,
+				"branches": 88.88,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/partSettings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/runVariables.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/shippedTemplates.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/templateAnalysis.ts": {
+				"statements": 99.23,
+				"branches": 97.08,
+				"functions": 100,
+				"lines": 99.22
+			},
+			"src/templates/templateBranches.ts": {
+				"statements": 96.66,
+				"branches": 94.11,
+				"functions": 100,
+				"lines": 96.55
+			},
+			"src/templates/templateCatalog.ts": {
+				"statements": 93.75,
 				"branches": 87.5,
-				"functions": 94.11,
-				"lines": 97.95
+				"functions": 100,
+				"lines": 93.33
+			},
+			"src/templates/templateHelpers.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/templateLiterals.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/templatePaths.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/templateRouting.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/templateSyntax.ts": {
+				"statements": 100,
+				"branches": 95.83,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/transcriptCheck.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/templates/transcriptPart.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/QueueCoordinator.ts": {
+				"statements": 100,
+				"branches": 90,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/transcription/QueueRunner.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/RecordingTranscriber.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1063,6 +1369,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/TranscriptStructurer.ts": {
+				"statements": 100,
+				"branches": 89.65,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/TranscriptTypes.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1070,16 +1382,40 @@
 				"lines": 100
 			},
 			"src/transcription/TranscriptionQueue.ts": {
-				"statements": 99.11,
+				"statements": 99.18,
 				"branches": 100,
-				"functions": 97.29,
-				"lines": 99.08
+				"functions": 97.43,
+				"lines": 99.15
 			},
 			"src/transcription/TranscriptionService.ts": {
-				"statements": 99.66,
-				"branches": 98.83,
+				"statements": 99.7,
+				"branches": 98.87,
 				"functions": 100,
-				"lines": 99.65
+				"lines": 99.69
+			},
+			"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
+				"statements": 100,
+				"branches": 97.05,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/advanced/advancedBias.ts": {
+				"statements": 97.56,
+				"branches": 85.71,
+				"functions": 100,
+				"lines": 97.56
+			},
+			"src/transcription/advanced/contextPipeline.ts": {
+				"statements": 100,
+				"branches": 98.79,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/answerEnding.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/transcription/api.ts": {
 				"statements": 100,
@@ -1101,7 +1437,7 @@
 			},
 			"src/transcription/costs.ts": {
 				"statements": 100,
-				"branches": 97.7,
+				"branches": 98.85,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1117,6 +1453,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/engineModels.ts": {
+				"statements": 95.65,
+				"branches": 83.33,
+				"functions": 100,
+				"lines": 95.45
+			},
 			"src/transcription/factories.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1129,93 +1471,33 @@
 				"functions": 100,
 				"lines": 100
 			},
-			"src/transcription/llmPostProcess.ts": {
+			"src/transcription/httpFailure.ts": {
 				"statements": 100,
 				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/partFailure.ts": {
-				"statements": 100,
-				"branches": 83.33,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/providerConfigError.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/recordedTranscript.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/retryFailedParts.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/runTranscription.ts": {
-				"statements": 97.82,
-				"branches": 87.5,
-				"functions": 100,
-				"lines": 97.82
-			},
-			"src/transcription/transcriptFormat.ts": {
-				"statements": 100,
-				"branches": 97.87,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/transcriptModel.ts": {
-				"statements": 100,
-				"branches": 97.43,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/transcriptOutput.ts": {
-				"statements": 98.21,
-				"branches": 94.44,
-				"functions": 100,
-				"lines": 98.21
-			},
-			"src/transcription/transcriptionErrors.ts": {
-				"statements": 100,
-				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
-				"statements": 100,
-				"branches": 97.05,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/transcription/advanced/advancedBias.ts": {
-				"statements": 97.56,
-				"branches": 85.71,
-				"functions": 100,
-				"lines": 97.56
-			},
-			"src/transcription/advanced/contextPipeline.ts": {
-				"statements": 100,
-				"branches": 94.73,
 				"functions": 100,
 				"lines": 100
 			},
 			"src/transcription/llm/LlmProvider.ts": {
-				"statements": 98.48,
+				"statements": 100,
 				"branches": 100,
 				"functions": 100,
-				"lines": 98.48
+				"lines": 100
 			},
 			"src/transcription/llm/TranscriptTranslator.ts": {
 				"statements": 100,
-				"branches": 93.93,
+				"branches": 95.45,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/llm/chatControls.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/llm/jsonAnswer.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1231,11 +1513,77 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/llm/optionalFields.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/llm/vendors.ts": {
-				"statements": 97.14,
+				"statements": 97.22,
 				"branches": 50,
 				"functions": 100,
-				"lines": 97.14
+				"lines": 97.22
+			},
+			"src/transcription/llmPostProcess.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/llmUsageEstimate.ts": {
+				"statements": 100,
+				"branches": 91.66,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/noteTopUp.ts": {
+				"statements": 100,
+				"branches": 98.64,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/partFailure.ts": {
+				"statements": 100,
+				"branches": 90,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/partRunner.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/partSeams.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/partTimeline.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/presetEdit.ts": {
+				"statements": 100,
+				"branches": 93.1,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/providerConfigError.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/providers/AssemblyAiProvider.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/transcription/providers/DeepgramProvider.ts": {
 				"statements": 100,
@@ -1273,9 +1621,15 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/providers/assemblyAiResponse.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/providers/capabilities.ts": {
 				"statements": 100,
-				"branches": 96.55,
+				"branches": 97.77,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1327,6 +1681,150 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/recordedTranscript.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/retirementNotice.ts": {
+				"statements": 92.85,
+				"branches": 88.88,
+				"functions": 100,
+				"lines": 92.85
+			},
+			"src/transcription/retryFailedParts.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/retryPolicy.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runCancellation.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runFacts.ts": {
+				"statements": 100,
+				"branches": 96.77,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runOptionHelp.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runOptionTables.ts": {
+				"statements": 98.3,
+				"branches": 83.33,
+				"functions": 100,
+				"lines": 98.24
+			},
+			"src/transcription/runOptions.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runPreset.ts": {
+				"statements": 100,
+				"branches": 97,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runTranscription.ts": {
+				"statements": 100,
+				"branches": 96.96,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/seamDrift.ts": {
+				"statements": 100,
+				"branches": 89.28,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templateNoteOutput.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templatePass.ts": {
+				"statements": 100,
+				"branches": 90.74,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templatePassSetup.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templatePrompt.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templateRouteRun.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/templaterStep.ts": {
+				"statements": 100,
+				"branches": 93.75,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/termsOffer.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/transcriptFormat.ts": {
+				"statements": 100,
+				"branches": 98.24,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/transcriptModel.ts": {
+				"statements": 100,
+				"branches": 97.43,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/transcriptOutput.ts": {
+				"statements": 98.64,
+				"branches": 95.83,
+				"functions": 100,
+				"lines": 98.64
+			},
+			"src/transcription/transcriptionErrors.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/types.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/ActionTargetModal.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1352,20 +1850,14 @@
 				"lines": 100
 			},
 			"src/ui/ChapterGenerationModal.ts": {
-				"statements": 99,
+				"statements": 99.02,
 				"branches": 86.36,
 				"functions": 100,
-				"lines": 99
+				"lines": 99.02
 			},
 			"src/ui/ConfirmModal.ts": {
 				"statements": 100,
 				"branches": 100,
-				"functions": 100,
-				"lines": 100
-			},
-			"src/ui/ContextMenu.ts": {
-				"statements": 100,
-				"branches": 99.04,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1376,6 +1868,12 @@
 				"lines": 98.71
 			},
 			"src/ui/DeviceSelectionModal.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/ui/DictionaryTermsModal.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1412,10 +1910,10 @@
 				"lines": 100
 			},
 			"src/ui/ProfileNameModal.ts": {
-				"statements": 96.55,
+				"statements": 96.66,
 				"branches": 75,
 				"functions": 100,
-				"lines": 96.55
+				"lines": 96.66
 			},
 			"src/ui/RecordingBanner.ts": {
 				"statements": 100,
@@ -1459,6 +1957,18 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/StructureTranscriptModal.ts": {
+				"statements": 96.61,
+				"branches": 90.24,
+				"functions": 92.59,
+				"lines": 96.61
+			},
+			"src/ui/TemplateVariablesModal.ts": {
+				"statements": 97.87,
+				"branches": 100,
+				"functions": 93.75,
+				"lines": 97.77
+			},
 			"src/ui/TextInputSuggest.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1484,12 +1994,18 @@
 				"lines": 100
 			},
 			"src/ui/TranscriptionModal.ts": {
-				"statements": 97.07,
-				"branches": 91.44,
-				"functions": 97.43,
-				"lines": 97.07
+				"statements": 98.12,
+				"branches": 92.99,
+				"functions": 98.8,
+				"lines": 98.12
 			},
 			"src/ui/TranscriptionQueueModal.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/ui/focusAcrossRender.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1507,19 +2023,25 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/ui/presetRow.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/ui/progressBar.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/ui/transcriptLineDialog.ts": {
+			"src/ui/taskProfilePicker.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/ui/transcriptLineEdits.ts": {
+			"src/ui/transcriptLineDialog.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1603,6 +2125,18 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/json.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/utils/jsonBackup.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/listLines.ts": {
 				"statements": 100,
 				"branches": 96.96,
@@ -1616,6 +2150,12 @@
 				"lines": 97.91
 			},
 			"src/utils/multiWindowDomEvents.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/utils/noteText.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1657,18 +2197,30 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/similarity.ts": {
+				"statements": 100,
+				"branches": 66.66,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/windowScopedViews.ts": {
 				"statements": 100,
 				"branches": 83.33,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/utils/workerPool.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			}
 		}
 	},
 	"suite": {
-		"suites": 326,
-		"tests": 7803,
-		"passed": 7803,
+		"suites": 424,
+		"tests": 10262,
+		"passed": 10262,
 		"failed": 0,
 		"todo": 0
 	}

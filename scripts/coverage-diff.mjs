@@ -1,160 +1,146 @@
 /**
  * Guards the test suite against silent regressions that the coverage
- * thresholds in package.json cannot see.
- *
- * Thresholds are aggregate: one file losing fifteen points while another gains
- * them keeps the group percentage flat. This compares the fresh coverage run
- * against a committed baseline file by file, and also checks that the suite
- * itself has not shrunk (test count, suite count).
+ * thresholds in jest.config.mjs cannot see, by comparing a run with
+ * tests/coverage-baseline.json file by file; see scripts/coverage-baseline.ts.
  *
  * Usage:
- *   node scripts/coverage-diff.mjs                 check against the baseline
+ *   node scripts/coverage-diff.mjs                     check against the baseline
  *   node scripts/coverage-diff.mjs --update-baseline   record the current state
  *
- * Run `npm run test:coverage` first: the script reads coverage/coverage-summary.json
- * and coverage/suite-stats.json, both written by that run.
+ * Run `npm run test:coverage` first: the script reads
+ * coverage/coverage-summary.json and coverage/suite-stats.json, both written by
+ * that run. `npm run test:guard` and `npm run test:baseline` do both steps.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
+import {
+	compareWithBaseline,
+	shapeRun,
+	updateBaseline,
+} from './coverage-baseline.ts';
 
 const ROOT = process.cwd();
-const BASELINE_PATH = path.join(ROOT, 'tests/coverage-baseline.json');
-const SUMMARY_PATH = path.join(ROOT, 'coverage/coverage-summary.json');
-const STATS_PATH = path.join(ROOT, 'coverage/suite-stats.json');
-const METRICS = ['statements', 'branches', 'functions', 'lines'];
-
-/** Percentage points a file may drop before the run is treated as a regression. */
-const FILE_TOLERANCE = 0.01;
+const BASELINE_PATH = 'tests/coverage-baseline.json';
+const UPDATE_COMMAND = 'npm run test:baseline';
 
 /**
  * Reads a JSON file, failing with an actionable message when it is missing.
- * @param {string} file - Absolute path to read
- * @param {string} hint - What to run when the file is absent
+ * @param {string} file - Repo-relative path to read
+ * @param {string} command - What to run when the file is absent
  * @returns {unknown} Parsed contents
  */
-function readJson(file, hint) {
+function readJson(file, command) {
 	if (!fs.existsSync(file)) {
-		console.error(`Missing ${path.relative(ROOT, file)} - run ${hint} first.`);
+		console.error(`Missing ${file} - run ${command} first.`);
 		process.exit(2);
 	}
 	return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
 /**
- * Reduces a coverage summary to the shape the baseline stores: total plus a
- * percentage per file, keyed by repo-relative path.
- * @param {Record<string, object>} summary - Jest's coverage-summary.json
- * @returns {{total: Record<string, number>, files: Record<string, Record<string, number>>}} Baseline shape
+ * Whether a module leaves anything to run once its types are gone. Jest leaves
+ * the ones that do not out of its report, so they can have no entry.
+ * @param {string} file - Repo-relative path of a TypeScript module
+ * @returns {boolean} False for a module of types alone
  */
-function shapeCoverage(summary) {
-	const files = {};
-	for (const [absolute, entry] of Object.entries(summary)) {
-		if (absolute === 'total') {
-			continue;
-		}
-		const key = path.relative(ROOT, absolute);
-		files[key] = Object.fromEntries(
-			METRICS.map((metric) => [metric, entry[metric].pct]),
-		);
-	}
-	return {
-		total: Object.fromEntries(
-			METRICS.map((metric) => [metric, summary.total[metric].pct]),
-		),
-		files,
-	};
+function hasCode(file) {
+	const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+		compilerOptions: {
+			module: ts.ModuleKind.ESNext,
+			removeComments: true,
+			verbatimModuleSyntax: true,
+		},
+	});
+	return outputText.replace(/export \{\s*\};/g, '').trim() !== '';
 }
 
-const summary = readJson(SUMMARY_PATH, 'npm run test:coverage');
-const stats = readJson(STATS_PATH, 'npm run test:coverage');
-const current = { coverage: shapeCoverage(summary), suite: stats };
+/**
+ * Every module under src/ that a coverage report can hold.
+ * @param {Record<string, unknown>} measured - The files the report does hold
+ * @returns {string[]} Repo-relative paths
+ */
+function sourceFiles(measured) {
+	return fs
+		.readdirSync('src', { recursive: true })
+		.map((file) => path.join('src', file).split(path.sep).join('/'))
+		.filter((file) => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+		.filter((file) => file in measured || hasCode(file))
+		.sort();
+}
+
+/**
+ * Prints a list of findings under a heading, when there are any.
+ * @param {string} heading - What the lines have in common
+ * @param {string[]} lines - The findings
+ * @param {string} advice - What to do about them
+ */
+function reportProblems(heading, lines, advice) {
+	if (lines.length === 0) {
+		return;
+	}
+	console.error(`\n${heading} (${lines.length}):`);
+	for (const line of lines) {
+		console.error(`  ${line}`);
+	}
+	console.error(advice);
+}
+
+const run = shapeRun(
+	readJson('coverage/coverage-summary.json', 'npm run test:coverage'),
+	readJson('coverage/suite-stats.json', 'npm run test:coverage'),
+	(absolute) => path.relative(ROOT, absolute).split(path.sep).join('/'),
+);
 
 if (process.argv.includes('--update-baseline')) {
-	fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(current, null, '\t')}\n`);
-	console.log(`Baseline updated: ${path.relative(ROOT, BASELINE_PATH)}`);
+	const recorded = fs.existsSync(BASELINE_PATH)
+		? readJson(BASELINE_PATH, UPDATE_COMMAND)
+		: undefined;
+	const { baseline, kept } = updateBaseline(recorded, run);
+	fs.writeFileSync(
+		BASELINE_PATH,
+		`${JSON.stringify(baseline, null, '\t')}\n`,
+	);
+
 	console.log(
-		`  total: ${METRICS.map((m) => `${m} ${current.coverage.total[m]}%`).join(', ')}`,
+		`Baseline updated: ${Object.keys(baseline.coverage.files).length} files, ` +
+			`${baseline.suite.tests} tests in ${baseline.suite.suites} suites.`,
 	);
-	console.log(
-		`  suite: ${current.suite.tests} tests in ${current.suite.suites} suites`,
+	reportProblems(
+		'Below the recorded value, which was kept',
+		kept,
+		`Raise the coverage back. A loss that is right is recorded by editing that number in ${BASELINE_PATH}, with the reason in the commit message.`,
 	);
-	process.exit(0);
+
+	process.exit(kept.length > 0 ? 1 : 0);
 }
 
-const baseline = readJson(
-	BASELINE_PATH,
-	'node scripts/coverage-diff.mjs --update-baseline',
+const baseline = readJson(BASELINE_PATH, UPDATE_COMMAND);
+const { regressions, mismatches, improvements } = compareWithBaseline(
+	baseline,
+	run,
+	sourceFiles(run.coverage.files),
 );
-
-const failures = [];
-const improvements = [];
-
-for (const metric of METRICS) {
-	const before = baseline.coverage.total[metric];
-	const after = current.coverage.total[metric];
-	if (after < before - FILE_TOLERANCE) {
-		failures.push(
-			`total ${metric}: ${after.toFixed(2)}% < baseline ${before.toFixed(2)}%`,
-		);
-	} else if (after > before + FILE_TOLERANCE) {
-		improvements.push(
-			`total ${metric}: ${before.toFixed(2)}% -> ${after.toFixed(2)}%`,
-		);
-	}
-}
-
-for (const [file, before] of Object.entries(baseline.coverage.files)) {
-	const after = current.coverage.files[file];
-	if (!after) {
-		// A deleted source file is not a coverage regression; a renamed one shows
-		// up as a new file with its own numbers.
-		continue;
-	}
-	for (const metric of METRICS) {
-		if (after[metric] < before[metric] - FILE_TOLERANCE) {
-			failures.push(
-				`${file} ${metric}: ${after[metric].toFixed(2)}% < baseline ${before[metric].toFixed(2)}%`,
-			);
-		}
-	}
-}
-
-const newFiles = Object.keys(current.coverage.files).filter(
-	(file) => !(file in baseline.coverage.files),
-);
-
-if (current.suite.tests < baseline.suite.tests) {
-	failures.push(
-		`test count: ${current.suite.tests} < baseline ${baseline.suite.tests}`,
-	);
-}
-if (current.suite.suites < baseline.suite.suites) {
-	failures.push(
-		`suite count: ${current.suite.suites} < baseline ${baseline.suite.suites}`,
-	);
-}
 
 console.log(
-	`Suite: ${current.suite.tests} tests (baseline ${baseline.suite.tests}) in ` +
-		`${current.suite.suites} suites (baseline ${baseline.suite.suites})`,
+	`Suite: ${run.suite.tests} tests (baseline ${baseline.suite.tests}) in ` +
+		`${run.suite.suites} suites (baseline ${baseline.suite.suites})`,
 );
 for (const line of improvements) {
 	console.log(`  improved: ${line}`);
 }
-for (const file of newFiles) {
-	console.log(`  new file: ${file}`);
-}
-
-if (failures.length > 0) {
-	console.error(`\nCoverage regression (${failures.length}):`);
-	for (const line of failures) {
-		console.error(`  ${line}`);
-	}
-	console.error(
-		'\nRaise the coverage back, or re-record the baseline deliberately with ' +
-			'node scripts/coverage-diff.mjs --update-baseline',
-	);
+reportProblems(
+	'Coverage regression',
+	regressions,
+	'Raise the coverage back; docs/dev/testing.md, section 11, says when a recorded number may move.',
+);
+reportProblems(
+	'The baseline does not match src/',
+	mismatches,
+	`Run ${UPDATE_COMMAND} and commit ${BASELINE_PATH}. A file missing from the report itself has to be let back in by collectCoverageFrom in jest.config.mjs.`,
+);
+if (regressions.length + mismatches.length > 0) {
 	process.exit(1);
 }
 

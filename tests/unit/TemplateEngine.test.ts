@@ -1,3 +1,9 @@
+/**
+ * Tests for the template engine: what a template renders to, what its check
+ * reports before a run, and how that report is worded.
+ * @module tests/unit/TemplateEngine.test
+ */
+
 import {
 	TemplateEngine,
 	TemplateRenderError,

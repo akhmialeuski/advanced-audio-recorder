@@ -175,9 +175,24 @@ apology: "nothing was written" is a strong claim with no arguments to name.
 
 ## 8. No mutating shared state
 
-`clearMocks` and `restoreMocks` are on, which resets mocks and spies. They do
-not reset a property a test assigned directly, and a test that assigns one has
-made every later test depend on the order it ran in.
+`clearMocks` and `restoreMocks` are on, and Jest 30 applies both before every
+test. They cover less than their names suggest:
+
+| What a test did                                 | What the next test finds                      |
+| ----------------------------------------------- | --------------------------------------------- |
+| `jest.spyOn(object, 'method')`                  | The original method: `restoreMocks`           |
+| `jest.replaceProperty(object, 'key', value)`    | The original value: `restoreMocks`            |
+| Called a `jest.fn()`                            | An empty call record: `clearMocks`            |
+| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too    |
+| Assigned a property directly                    | The assigned value                            |
+| `jest.useFakeTimers()`                          | Real timers, but only through `setupAfterEnv` |
+
+`jest.restoreAllMocks()`, which `restoreMocks` stands for, reaches only what
+`jest.spyOn` and `jest.replaceProperty` made. Some Jest 29 releases (29.4.3 among them) also reset
+every `jest.fn()`, and advice written for those still says so. A module-level
+`jest.fn()` whose answer one test changes has to be given its answer in
+`beforeEach`, or built inside `createSut`. A test that leaves a property or an
+answer changed has made every later test depend on the order it ran in.
 
 Change shared state only through something that undoes itself:
 
@@ -190,6 +205,14 @@ Change shared state only through something that undoes itself:
 Module state the config cannot reach is reset centrally in
 `tests/setupAfterEnv.ts`. If a new piece of mock state needs clearing between
 tests, it belongs there rather than in each suite's `afterEach`.
+
+Real timers come back there as well, so a test that calls `jest.useFakeTimers()`
+does not undo it, and `scripts/test-conventions.mjs` refuses one that does. A
+suite that wants fake timers in every test installs them in `beforeEach`. Jest
+runs a describe's `afterEach` hooks before the file's, and hooks of one level in
+the order they were defined, which puts the setup file's first among the
+top-level ones. A teardown that has to run on the test's fake clock therefore
+goes inside the describe; at the top of the file it runs on the real one.
 
 Order independence is checked, not assumed: CI runs `--randomize`. A failure
 under a random order is a real defect in the tests; reproduce it with the seed
@@ -227,6 +250,23 @@ loaded. Something new that the plugin has to release gets a row in
 
 The mock has its own tests, under `tests/unit/mocks/`. A double complex enough
 to be wrong is complex enough to test.
+
+**`npm run typecheck` holds the mock to the published typings**, in two parts,
+because the package's `obsidian.d.ts` is the only word on what the app does and
+a wrong mock makes every suite over it pass for nothing:
+
+- `tests/tsconfig.mock.json` compiles `src/` with `obsidian` pointing at the
+  mock. A member the plugin uses that the mock lacks or types too narrowly is an
+  error at the line that uses it. New modules are covered as they are written.
+- `tests/unit/mocks/obsidianTypings.types.test.ts` compares every export and
+  every member the mock shares with the typings: parameters and result, one
+  level deep, and of an overloaded method the last signature. The error names
+  what differs, as `Vault.read`.
+
+What the mock has and Obsidian does not is a test hook, such as `vault.seed`. The
+second check fails until it is named in `tests/mocks/testHooks.ts`, so an
+invented member cannot pass for API, and fails again when a named one is gone.
+Neither check says that the mock _behaves_ like the app; its own tests do.
 
 The settings tab is the largest case of this. Obsidian renders a tab from the
 definitions `getSettingDefinitions()` returns, and none of that renderer ships
@@ -284,12 +324,12 @@ npm run test:layers      # the unit/integration boundary
 npm run test:conventions # the ceilings the sections above describe
 ```
 
-`test:conventions` is what keeps sections 4, 5, 7, 9 and 10 from being
+`test:conventions` is what keeps sections 4, 5, 7, 8, 9 and 10 from being
 suggestions: it counts CSS selectors and bare `as unknown as` casts in test
-bodies, `should` titles, inline mocks shadowing the Obsidian one, and
-argument-less `toHaveBeenCalled()`, and fails when a count creeps above the
-ceiling the suite currently sits at. The ceilings are lowered deliberately, in
-the commit that does the work to lower them.
+bodies, `should` titles, inline mocks shadowing the Obsidian one, argument-less
+`toHaveBeenCalled()`, and timers restored by hand, and fails when a count creeps
+above the ceiling the suite currently sits at. The ceilings are lowered
+deliberately, in the commit that does the work to lower them.
 
 Two mechanisms guard coverage, and they catch different things.
 
@@ -304,7 +344,20 @@ nothing else - `global` covers only what no other group matched.
 against `tests/coverage-baseline.json`. Thresholds are averages: one file losing
 fifteen points while another gains them leaves the group flat, and the guard is
 what notices. It also fails if the suite shrinks - fewer tests or fewer suites
-than the baseline.
+than the baseline - and if the baseline no longer matches `src/`: a module with
+no entry has nothing to be compared with, and an entry whose file is gone guards
+nothing. Modules that hold only types are not in Jest's report and need no entry.
+
+So a change that adds, renames or deletes a module under `src/` updates the
+baseline in the same commit, and so does one that raises coverage worth keeping:
+
+```bash
+npm run test:baseline
+```
+
+It runs the whole suite with coverage, adds the new files, drops the deleted
+ones, and raises what improved. It never lowers a number: one the run did not
+reach is kept, named, and fails the command.
 
 When it fails it names the file and the metric:
 
@@ -320,12 +373,31 @@ Work out which of these it is:
   here: a `catch` was only covered because the mock lacked `vault.readBinary`.
   The fix is a test that exercises the path deliberately, never restoring the
   gap in the mock.
-- **The code genuinely lost a branch.** Then the baseline moves: run
-  `npm run test:baseline` and commit the change with the reason in the commit
-  message.
+- **The code genuinely lost a branch.** Then the baseline moves: edit that one
+  number in `tests/coverage-baseline.json` by hand, with the reason in the commit
+  message. Only a person lowers it, which is why `npm run test:baseline` will not.
 
 Never lower a threshold to make a run pass. Lowering one is a deliberate act
 with an explanation attached.
+
+**Mutation testing** asks what coverage cannot: whether a wrong answer would be
+noticed. Every line of `seamDrift.ts` was covered while its median could lose its
+sort and no test failed. Stryker changes a module one operator at a time and runs the
+suite named after it against each change, in a run of its own for every module, so
+that the threshold holds for each and no other suite helps it:
+
+```bash
+npm run test:mutation
+npm run test:mutation -- src/transcription/seamDrift.ts
+```
+
+A change listed as `Survived` is either a case no test states, which gets one, or
+a change that alters nothing the module returns, which stays. The modules are
+listed in `scripts/stryker.config.mjs`: pure ones whose value is their
+arithmetic, each with a suite of the same name in `tests/unit/`. A new module of
+that kind joins the list. The run takes a few minutes, so
+`.github/workflows/mutation.yml` does it weekly and on demand, not for every pull
+request, and it fails below the score the config sets.
 
 **Size and CRAP limits** hold every function in `src/` to a cyclomatic
 complexity of 8, five parameters and 50 code lines, every file to 500 code

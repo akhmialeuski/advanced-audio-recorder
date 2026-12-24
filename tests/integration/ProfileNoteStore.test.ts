@@ -34,7 +34,7 @@ import {
 	TFile as MockTFile,
 	TFolder as MockTFolder,
 } from '../mocks/obsidian';
-import { asMockVault, asMockWorkspace } from '../helpers/obsidianMock';
+import { asMockVault, seedLeaves } from '../helpers/obsidianMock';
 import { at } from '../helpers/assertions';
 import { partial } from '../helpers/doubles';
 
@@ -85,10 +85,6 @@ describe('ProfileNoteStore', () => {
 			registerEvent: jest.fn((ref: unknown) => ref),
 		});
 		store = new ProfileNoteStore(app, () => settings, persist);
-	});
-
-	afterEach(() => {
-		jest.useRealTimers();
 	});
 
 	const vault = (): ReturnType<typeof asMockVault> => asMockVault(app.vault);
@@ -561,9 +557,7 @@ describe('ProfileNoteStore', () => {
 			const view = new MockMarkdownView();
 			view.file = seedNote('- Kubernetes');
 			view.data = '---\ntags: [ops]\n---\n- Kubernetes\n- Helm';
-			asMockWorkspace(app.workspace).getLeavesOfType.mockReturnValue([
-				{ view },
-			]);
+			seedLeaves(app, [{ view }]);
 
 			const { settings: run } = await readProfileNotes(app, settings);
 

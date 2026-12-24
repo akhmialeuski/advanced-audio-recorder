@@ -326,10 +326,6 @@ beforeEach(() => {
 	detachedStartMock.mockReset();
 });
 
-afterEach(() => {
-	jest.useRealTimers();
-});
-
 describe('EnhancedPlayerRegistrar embed creation', () => {
 	it('hosts the native embed in a shell while a file is unprobed (never trusts the extension)', () => {
 		probeMock.mockResolvedValue(probeResult('audio'));

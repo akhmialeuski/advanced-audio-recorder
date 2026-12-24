@@ -26,9 +26,10 @@ import {
 } from 'src/transcription/transcriptFormat';
 import type { Transcript } from 'src/transcription/TranscriptTypes';
 import type { TranscriptEditServices } from 'src/speakers/transcriptLineSource';
+import { Editor as MockEditor } from '../mocks/obsidian';
 import { flushMicrotasks } from './async';
 import { partial } from './doubles';
-import { asMockApp } from './obsidianMock';
+import { asMockApp, seedFileCaches } from './obsidianMock';
 import { rowSelect, settingRow } from './settingRows';
 import { cachedLink, wordsOf } from './transcriptFixtures';
 
@@ -144,24 +145,16 @@ export function recordedSection(
 	};
 }
 
-/** An editor over the note's text, holding one selection. */
-export class FakeEditor {
-	private lines: string[];
-	private selection: { from: EditorPosition; to: EditorPosition };
-
+/** The shared editor over the note's text, with the lookups a test makes. */
+export class FakeEditor extends MockEditor {
 	constructor(content: string) {
-		this.lines = content.split('\n');
-		const start = { line: 0, ch: 0 };
-		this.selection = { from: start, to: start };
+		super();
+		this.setValue(content);
 	}
 
 	/** Selects the given text on the first line that holds it. */
 	select(text: string): void {
-		const from = this.find(text);
-		this.selection = {
-			from,
-			to: { line: from.line, ch: from.ch + text.length },
-		};
+		this.selectLines(text, text);
 	}
 
 	/**
@@ -170,68 +163,47 @@ export class FakeEditor {
 	 */
 	selectLines(first: string, last: string): void {
 		const end = this.find(last);
-		this.selection = {
-			from: this.find(first),
-			to: { line: end.line, ch: end.ch + last.length },
-		};
+		this.setSelection(this.find(first), {
+			line: end.line,
+			ch: end.ch + last.length,
+		});
 	}
 
 	/** Selects between two positions exactly as given. */
 	selectRange(from: EditorPosition, to: EditorPosition): void {
-		this.selection = { from, to };
+		this.setSelection(from, to);
 	}
 
 	/** Where the given text starts on the first line that holds it. */
 	private find(text: string): EditorPosition {
-		const line = this.lines.findIndex((candidate) =>
-			candidate.includes(text),
-		);
-		const ch = this.lines[line]?.indexOf(text) ?? -1;
-		if (line < 0 || ch < 0) {
+		const offset = this.content.indexOf(text);
+		if (offset < 0) {
 			throw new Error(`No line holds "${text}"`);
 		}
-		return { line, ch };
+
+		return this.offsetToPos(offset);
 	}
 
 	get content(): string {
-		return this.lines.join('\n');
+		return this.getValue();
 	}
 
 	/** The line holding the given text, as the note now shows it. */
 	lineWith(text: string): string {
-		return this.lines.find((line) => line.includes(text)) ?? '';
+		return (
+			this.content.split('\n').find((line) => line.includes(text)) ?? ''
+		);
 	}
 
 	asEditor(): Editor {
-		return partial<Editor>({
-			somethingSelected: () =>
-				this.selection.from.line !== this.selection.to.line ||
-				this.selection.from.ch !== this.selection.to.ch,
-			getCursor: (which?: string): EditorPosition => ({
-				...(which === 'to' ? this.selection.to : this.selection.from),
-			}),
-			getLine: (line: number) => this.lines[line] ?? '',
-			lineCount: () => this.lines.length,
-			replaceRange: (
-				text: string,
-				from: EditorPosition,
-				to: EditorPosition,
-			) => {
-				const head = (this.lines[from.line] ?? '').slice(0, from.ch);
-				const tail = (this.lines[to.line] ?? '').slice(to.ch);
-				this.lines.splice(
-					from.line,
-					to.line - from.line + 1,
-					...`${head}${text}${tail}`.split('\n'),
-				);
-			},
-		});
+		return this as unknown as Editor;
 	}
 
 	/** The links of the note as the metadata cache reports them. */
 	linkCache(): { links: unknown[] } {
 		const links: unknown[] = [];
-		this.lines.forEach((line, index) => {
+
+		this.content.split('\n').forEach((line, index) => {
 			for (const match of line.matchAll(
 				/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
 			)) {
@@ -245,6 +217,7 @@ export class FakeEditor {
 				);
 			}
 		});
+
 		return { links };
 	}
 }
@@ -292,6 +265,7 @@ export function createSut(options: SutOptions = {}): Sut {
 	const transcript = options.transcript ?? TRANSCRIPT;
 	const app = new App();
 	const mock = asMockApp(app);
+
 	mock.vault.seed([
 		{ path: AUDIO_PATH, data: new ArrayBuffer(8) },
 		{
@@ -304,18 +278,21 @@ export function createSut(options: SutOptions = {}): Sut {
 		},
 		{ path: SRT_PATH, content: 'original subtitles' },
 	]);
+
 	const audio = app.vault.getFileByPath(AUDIO_PATH);
 	const note = app.vault.getFileByPath(NOTE_PATH);
+
 	const editor = new FakeEditor(
 		`${renderedNote(transcript, options.inCallout)}${options.appended ?? ''}`,
 	);
 	const seededCache = editor.linkCache();
-	mock.metadataCache.getFileCache.mockImplementation(() =>
+	seedFileCaches(app, () =>
 		options.staleCache ? seededCache : editor.linkCache(),
 	);
 	mock.metadataCache.getFirstLinkpathDest.mockImplementation(
 		(path: string) => (path === 'rec.m4a' ? audio : null),
 	);
+
 	const sidecar = {
 		getTranscript: jest
 			.fn()
@@ -323,6 +300,7 @@ export function createSut(options: SutOptions = {}): Sut {
 		isSidecarCorrupt: jest.fn().mockReturnValue(options.corrupt ?? false),
 		addSpeakers: jest.fn().mockResolvedValue(undefined),
 	};
+
 	const settings = mergeSettings({
 		transcriptionEnabled: true,
 		...options.settings,
@@ -332,12 +310,15 @@ export function createSut(options: SutOptions = {}): Sut {
 		getSettings: () => settings,
 		recordingSidecar: sidecar,
 	});
+
 	if (!note) {
 		throw new Error('The note was not seeded');
 	}
+
 	const probeDuration = jest
 		.fn()
 		.mockReturnValue(options.duration ?? Promise.resolve(60));
+
 	return { app, editor, note, sidecar, services, probeDuration };
 }
 

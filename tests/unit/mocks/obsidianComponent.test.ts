@@ -191,17 +191,13 @@ describe('Component.registerInterval', () => {
 
 	it('clears the interval on unload', () => {
 		jest.useFakeTimers();
-		try {
-			const { parent, child } = createSut();
-			const tick = jest.fn();
-			child.registerInterval(window.setInterval(tick, 100));
+		const { parent, child } = createSut();
+		const tick = jest.fn();
+		child.registerInterval(window.setInterval(tick, 100));
 
-			parent.removeChild(child);
-			jest.advanceTimersByTime(500);
+		parent.removeChild(child);
+		jest.advanceTimersByTime(500);
 
-			expect(tick).not.toHaveBeenCalled();
-		} finally {
-			jest.useRealTimers();
-		}
+		expect(tick).not.toHaveBeenCalled();
 	});
 });

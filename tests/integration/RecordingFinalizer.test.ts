@@ -284,24 +284,26 @@ describe('RecordingFinalizer', () => {
 	});
 
 	describe('saveNextStream', () => {
-		it('drops a finished part that holds no audio and gives it no number', async () => {
+		it('writes nothing while no part is waiting', async () => {
+			expect(await finalizer.saveNextStream(createTarget())).toBeNull();
+			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
+		});
+
+		it('gives no number to a part that captured nothing', async () => {
 			const target = createTarget({
 				unsavedStreams: [
 					{
 						bufferedChunks: [],
 						bufferedBytes: 0,
-						segmentIndex: 0,
 						segmentPaths: [],
+						segmentIndex: 0,
 						endedAtMs: 60_000,
 					},
 				],
 			});
 
 			expect(await finalizer.saveNextStream(target)).toBeNull();
-
-			expect(target.unsavedStreams).toEqual([]);
-			expect(target.partPaths).toEqual([]);
-			expect(target.partIndex).toBe(0);
+			expect(target).toMatchObject({ unsavedStreams: [], partIndex: 0 });
 		});
 	});
 

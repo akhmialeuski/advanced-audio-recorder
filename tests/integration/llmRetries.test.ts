@@ -152,10 +152,6 @@ beforeEach(() => {
 	silenceConsole('warn');
 });
 
-afterEach(() => {
-	jest.useRealTimers();
-});
-
 describe('an LLM step refused for now', () => {
 	it('is sent again and recorded once, at what the answer cost', async () => {
 		const complete = jest

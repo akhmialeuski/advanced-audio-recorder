@@ -156,79 +156,66 @@ describe('waiting for Obsidian to populate the embed', () => {
 
 	it('waits for the embed to appear, then takes over exactly once', async () => {
 		jest.useFakeTimers();
-		try {
-			const container = makeContainer();
-			const player = makePlayer(container, makeRegistry(makeFakeAudio()));
-			let loaded = false;
-			jest.spyOn(internals(player), 'isEmbedLoaded').mockImplementation(
-				() => loaded,
-			);
-			const run = jest.fn();
-			internals(player).whenEmbedReady(run);
-			expect(run).not.toHaveBeenCalled();
+		const container = makeContainer();
+		const player = makePlayer(container, makeRegistry(makeFakeAudio()));
 
-			// Obsidian fills the container in; the observer notices.
-			loaded = true;
-			container.appendChild(document.createElement('span'));
-			// A MutationObserver delivers on a microtask, not a timer.
-			await Promise.resolve();
+		let loaded = false;
+		jest.spyOn(internals(player), 'isEmbedLoaded').mockImplementation(
+			() => loaded,
+		);
 
-			expect(run).toHaveBeenCalledTimes(1);
+		const run = jest.fn();
+		internals(player).whenEmbedReady(run);
+		expect(run).not.toHaveBeenCalled();
 
-			// The fallback timer must not fire a second takeover.
-			await jest.advanceTimersByTimeAsync(10_000);
-			expect(run).toHaveBeenCalledTimes(1);
-		} finally {
-			jest.useRealTimers();
-		}
+		// Obsidian fills the container in; the observer notices.
+		loaded = true;
+		container.appendChild(document.createElement('span'));
+		// A MutationObserver delivers on a microtask, not a timer.
+		await Promise.resolve();
+
+		expect(run).toHaveBeenCalledTimes(1);
+
+		// The fallback timer must not fire a second takeover.
+		await jest.advanceTimersByTimeAsync(10_000);
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 
 	it('takes over on the fallback timer when the embed signal never arrives', () => {
 		jest.useFakeTimers();
-		try {
-			const player = makePlayer(
-				makeContainer(),
-				makeRegistry(makeFakeAudio()),
-			);
-			jest.spyOn(internals(player), 'isEmbedLoaded').mockReturnValue(
-				false,
-			);
-			const run = jest.fn();
+		const player = makePlayer(
+			makeContainer(),
+			makeRegistry(makeFakeAudio()),
+		);
+		jest.spyOn(internals(player), 'isEmbedLoaded').mockReturnValue(false);
+		const run = jest.fn();
 
-			internals(player).whenEmbedReady(run);
-			jest.advanceTimersByTime(10_000);
+		internals(player).whenEmbedReady(run);
+		jest.advanceTimersByTime(10_000);
 
-			// Better a late takeover than an embed that stays native forever.
-			expect(run).toHaveBeenCalledTimes(1);
-		} finally {
-			jest.useRealTimers();
-		}
+		// Better a late takeover than an embed that stays native forever.
+		expect(run).toHaveBeenCalledTimes(1);
 	});
 
 	it('stops waiting when the player unloads first', async () => {
 		jest.useFakeTimers();
-		try {
-			const player = makePlayer(
-				makeContainer(),
-				makeRegistry(makeFakeAudio()),
-			);
-			// load(), not onload(): the teardown that cancels the wait is
-			// registered with the component, and unload() only runs those for a
-			// component the framework actually loaded.
-			player.load();
-			jest.spyOn(internals(player), 'isEmbedLoaded').mockReturnValue(
-				false,
-			);
-			const run = jest.fn();
-			internals(player).whenEmbedReady(run);
+		const player = makePlayer(
+			makeContainer(),
+			makeRegistry(makeFakeAudio()),
+		);
+		// load(), not onload(): the teardown that cancels the wait is
+		// registered with the component, and unload() only runs those for a
+		// component the framework actually loaded.
+		player.load();
+		jest.spyOn(internals(player), 'isEmbedLoaded').mockReturnValue(false);
+		const run = jest.fn();
 
-			player.unload();
-			await jest.advanceTimersByTimeAsync(10_000);
+		internals(player).whenEmbedReady(run);
 
-			expect(run).not.toHaveBeenCalled();
-		} finally {
-			jest.useRealTimers();
-		}
+		player.unload();
+		await jest.advanceTimersByTimeAsync(10_000);
+
+		expect(run).not.toHaveBeenCalled();
 	});
 });
 

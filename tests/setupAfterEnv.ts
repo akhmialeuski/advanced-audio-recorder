@@ -9,6 +9,9 @@
  * is a convention rather than a guarantee - and one that a failing assertion
  * skips.
  *
+ * The clock is the third thing no mock reset reaches: a test that installs fake
+ * timers has them taken down here, whether it passed or threw.
+ *
  * Resetting here makes every test start from the same place no matter what ran
  * before it, which is what lets the suite run in a random order.
  *
@@ -60,6 +63,15 @@ function describeDefaults(): string {
 
 /** The defaults as the current test found them. */
 let defaultsBefore = '';
+
+// Fake timers outlive the test that installed them: neither `clearMocks` nor
+// `restoreMocks` touches the clock. Hooks of one block run in the order they
+// were defined and a block's hooks run before its parent's, so a teardown inside
+// a describe still sees the test's fake clock, and a file's top-level one runs
+// after this and sees the real one.
+afterEach(() => {
+	jest.useRealTimers();
+});
 
 afterEach(() => {
 	// A test that edits a shallow copy of DEFAULT_SETTINGS edits the defaults

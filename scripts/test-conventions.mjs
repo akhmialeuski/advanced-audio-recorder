@@ -72,6 +72,14 @@ const RULES = [
 		limit: 0,
 		fix: 'extend elements through addObsidianDomExtensions in tests/mocks/domExtensions.ts',
 	},
+	{
+		// A restore written by hand is skipped by the assertion that fails
+		// before it, and the suite that forgets one leaks its clock.
+		name: 'real timers restored by hand',
+		pattern: /useRealTimers/g,
+		limit: 0,
+		fix: 'delete it; tests/setupAfterEnv.ts restores real timers after every test',
+	},
 ];
 
 /**

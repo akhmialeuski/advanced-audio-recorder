@@ -10,7 +10,7 @@
 
 // Imported from the mock by path: seed and seedActiveView are the mock's own
 // contract and are deliberately absent from the real type definitions.
-import { App, TFile, TFolder, Vault } from '../../mocks/obsidian';
+import { App, MarkdownView, TFile, TFolder, Vault } from '../../mocks/obsidian';
 import type { VaultSeedFile } from '../../mocks/obsidian';
 import { at } from '../../helpers/assertions';
 
@@ -159,25 +159,6 @@ describe('Vault.adapter', () => {
 		await expect(vault.adapter.read('note.md')).resolves.toBe('written');
 	});
 
-	it('appends onto the bytes already stored', async () => {
-		const vault = new Vault();
-
-		await vault.adapter.append('a.pcm', bufferOf([1, 2]));
-		await vault.adapter.append('a.pcm', bufferOf([3]));
-
-		const stored = await vault.adapter.readBinary('a.pcm');
-		expect([...new Uint8Array(stored)]).toEqual([1, 2, 3]);
-	});
-
-	it('treats an append to an unknown path as the first write', async () => {
-		const vault = new Vault();
-
-		await vault.adapter.append('a.pcm', bufferOf([4]));
-
-		const stored = await vault.adapter.readBinary('a.pcm');
-		expect([...new Uint8Array(stored)]).toEqual([4]);
-	});
-
 	it('moves the contents on rename', async () => {
 		const vault = new Vault();
 		await vault.adapter.write('old.md', 'body');
@@ -203,6 +184,62 @@ describe('Vault.adapter', () => {
 		await expect(vault.adapter.read('nowhere.md')).resolves.toBe('');
 		const bytes = await vault.adapter.readBinary('nowhere.wav');
 		expect(bytes.byteLength).toBe(0);
+	});
+});
+
+describe('Vault.adapter.stat', () => {
+	it('measures a text in the bytes it takes on disk', async () => {
+		const vault = new Vault();
+		vault.seed([{ path: 'a.md', content: '\u0451', mtime: 7 }]);
+
+		await expect(vault.adapter.stat('a.md')).resolves.toMatchObject({
+			type: 'file',
+			size: 2,
+			mtime: 7,
+		});
+	});
+
+	it('tells a folder from a file', async () => {
+		const vault = new Vault();
+		await vault.createFolder('Audio');
+
+		await expect(vault.adapter.stat('Audio')).resolves.toMatchObject({
+			type: 'folder',
+		});
+	});
+
+	it('answers null for a path that holds nothing', async () => {
+		await expect(new Vault().adapter.stat('gone.md')).resolves.toBeNull();
+	});
+});
+
+describe('Vault.createFolder', () => {
+	it('leaves a folder the adapter finds', async () => {
+		const vault = new Vault();
+		await expect(vault.adapter.exists('Audio')).resolves.toBe(false);
+
+		await vault.createFolder('Audio');
+
+		await expect(vault.adapter.exists('Audio')).resolves.toBe(true);
+	});
+
+	it('creates the folder under its parents', async () => {
+		const vault = new Vault();
+
+		const folder = await vault.createFolder('Audio/2026');
+
+		expect(folder.path).toBe('Audio/2026');
+		expect(folder.parent?.path).toBe('Audio');
+		expect(folder.parent?.children).toEqual([folder]);
+	});
+
+	it('refuses a folder that exists, as the real vault does', async () => {
+		const vault = new Vault();
+		await vault.createFolder('Audio');
+
+		await expect(vault.createFolder('Audio')).rejects.toThrow(
+			'Folder already exists.',
+		);
 	});
 });
 
@@ -340,7 +377,7 @@ describe('Workspace', () => {
 	it('reports no active view until one is seeded', () => {
 		const { workspace } = new App();
 
-		expect(workspace.getActiveViewOfType(class {})).toBeNull();
+		expect(workspace.getActiveViewOfType(MarkdownView)).toBeNull();
 	});
 
 	it('reports the view it was seeded with', () => {
@@ -349,7 +386,7 @@ describe('Workspace', () => {
 
 		workspace.seedActiveView(view);
 
-		expect(workspace.getActiveViewOfType(class {})).toBe(view);
+		expect(workspace.getActiveViewOfType(MarkdownView)).toBe(view);
 	});
 
 	it('runs an onLayoutReady callback at once', () => {

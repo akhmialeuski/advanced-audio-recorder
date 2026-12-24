@@ -248,10 +248,6 @@ describe('AssemblyAiProvider', () => {
 			jest.useFakeTimers();
 		});
 
-		afterEach(() => {
-			jest.useRealTimers();
-		});
-
 		/**
 		 * How a job ends that is given two poll intervals to complete, read
 		 * once three of them have passed.

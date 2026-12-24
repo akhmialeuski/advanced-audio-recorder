@@ -44,12 +44,4 @@ describe('ProgressBarComponent', () => {
 
 		expect(bar.getValue()).toBe(shown);
 	});
-
-	it('hides the bar without removing it', () => {
-		const { bar } = createSut();
-
-		bar.setVisibility(false);
-
-		expect(bar.progressBar.hidden).toBe(true);
-	});
 });

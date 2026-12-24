@@ -1,0 +1,35 @@
+name: Mutation testing
+
+on:
+    schedule:
+        # Mondays. It takes minutes and judges the tests rather than a change,
+        # so it is not part of the pull request gate.
+        - cron: "17 5 * * 1"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    mutation:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            # The npm the lock file is written with; ci.yml says why.
+            - name: Use the npm the lock file is written with
+              run: npm install -g npm@11.6.4
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Mutate the pure modules
+              run: npm run test:mutation
