@@ -298,6 +298,20 @@ describe('ProfileNoteStore', () => {
 		expect(glossary().body).toBe('- Kubernetes');
 	});
 
+	it('still reads a note that was renamed before it could be read', async () => {
+		const note = seedNote('- Kubernetes');
+		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+		vault().cachedRead.mockRejectedValueOnce(new Error('EBUSY'));
+		store.register(plugin);
+		await settle();
+
+		await vault().rename(note, 'Daily.md');
+
+		expect(glossary().sourcePath).toBe('Daily.md');
+		expect(await store.reconcile()).toBe(true);
+		expect(glossary().body).toBe('- Kubernetes');
+	});
+
 	it('reads the note again when it is picked back after changing while detached', async () => {
 		const note = seedNote('- Kubernetes');
 		store.register(plugin);
