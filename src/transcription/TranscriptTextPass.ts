@@ -339,6 +339,7 @@ export class TranscriptTextPass {
 	private async translate(text: TextTask): Promise<TranscriptTranslation> {
 		const { settings, transcript } = text.source;
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
+
 		const {
 			transcript: translated,
 			language,
