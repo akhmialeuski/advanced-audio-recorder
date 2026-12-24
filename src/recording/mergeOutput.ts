@@ -85,7 +85,7 @@ export function mergedFileFormat(outputFormat: string): string {
  *
  * Most reasons the streaming mix gives up are a property of the route - an
  * unusable rate, an adapter without stat - and the Web Audio mix takes another
- * route to the same file, so those answer false. Three are not, and are
+ * route to the same file, so those answer null. Three are not, and are
  * rethrown. The container ceiling is a property of the audio: that mix encodes
  * through mediabunny, which is outside the check entirely, so it would spend
  * the decode only to write a file whose stated sizes have wrapped. A disk that
@@ -96,8 +96,8 @@ export function mergedFileFormat(outputFormat: string): string {
  * @param target - Where the file is written
  * @param app - Obsidian App instance
  * @param options - Progress, sample format, and whether to align levels
- * @returns Whether the file was written; when it was not, the caller has to mix
- *   another way
+ * @returns Path of the file, or null when it was not written and the caller has
+ *   to mix another way
  * @throws WavSizeLimitError when the mix would pass the container ceiling
  * @throws AssembledFileError when the file cannot be written
  * @throws SegmentChangedError when a segment changed while it was mixed
@@ -107,10 +107,11 @@ export async function streamMixToWav(
 	target: AssemblyTarget,
 	app: App,
 	options: MixOptions,
-): Promise<boolean> {
+): Promise<string | null> {
 	if (!canStreamMix(tracks)) {
-		return false;
+		return null;
 	}
+
 	try {
 		return await writeAssembledFile(
 			app,
@@ -125,10 +126,11 @@ export async function streamMixToWav(
 		) {
 			throw error;
 		}
+
 		console.warn(
 			`${PLUGIN_LOG_PREFIX} Streaming mix failed, falling back to the Web Audio mix:`,
 			error,
 		);
-		return false;
+		return null;
 	}
 }

@@ -169,25 +169,27 @@ describe('RecordingFinalizer', () => {
 	});
 
 	describe('finalizeSegmentsToFile', () => {
-		it('returns null for an empty segment list', async () => {
+		it('writes no file for an empty segment list', async () => {
 			const result = await finalizer.finalizeSegmentsToFile(
 				createTarget(),
 				[],
 				'final.webm',
 			);
 
-			expect(result).toBeNull();
+			expect(result).toBe(false);
 			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
 		});
 
 		it('passes segments through unchanged for the recorder format', async () => {
+			const target = createTarget();
 			const result = await finalizer.finalizeSegmentsToFile(
-				createTarget(),
+				target,
 				['seg1.tmp', 'seg2.tmp'],
 				'final.webm',
 			);
 
-			expect(result).toBe('final.webm');
+			expect(result).toBe(true);
+			expect(target.partPaths).toEqual(['final.webm']);
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
 				'final.webm',
@@ -221,7 +223,7 @@ describe('RecordingFinalizer', () => {
 						['seg1.tmp'],
 						`final.${outputFormat}`,
 					),
-				).toBeNull();
+				).toBe(false);
 
 				expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
 				expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
@@ -293,13 +295,15 @@ describe('RecordingFinalizer', () => {
 			);
 			jest.spyOn(console, 'warn').mockImplementation();
 
+			const target = createTarget();
 			const result = await finalizer.finalizeSegmentsToFile(
-				createTarget(),
+				target,
 				['seg1.tmp'],
 				'final.webm',
 			);
 
-			expect(result).toBe('final.webm');
+			expect(result).toBe(true);
+			expect(target.partPaths).toEqual(['final.webm']);
 			expect(noticeMessages()).toContainEqual(
 				expect.stringContaining('temporary files could not be removed'),
 			);
@@ -331,6 +335,17 @@ describe('RecordingFinalizer', () => {
 	});
 
 	describe('assembleWavFile', () => {
+		it('lists no file when the segments hold no sample', async () => {
+			jest.mocked(wavPiecesFromPcmSegmentFiles).mockReturnValueOnce(
+				piecesOf([]),
+			);
+			const target = createTarget({ segmentPaths: ['pcm1.tmp'] });
+
+			await finalizer.assembleWavFile(target, 'final.wav');
+
+			expect(target.partPaths).toEqual([]);
+		});
+
 		it('delegates assembly to the shared streaming helper', async () => {
 			const target = createTarget({
 				segmentPaths: ['pcm1.tmp', 'pcm2.tmp'],
@@ -338,7 +353,7 @@ describe('RecordingFinalizer', () => {
 				pcmSampleRate: 48000,
 			});
 
-			await finalizer.assembleWavFile(target, '/final.wav');
+			await finalizer.assembleWavFile(target, 'final.wav');
 
 			// The streaming behavior itself is covered by the WavEncoder
 			// suite; the finalizer must hand over the capture-order
@@ -364,11 +379,11 @@ describe('RecordingFinalizer', () => {
 				segmentPaths: ['pcm1.tmp', 'pcm2.tmp'],
 			});
 
-			await finalizer.assembleWavFile(target, '/final.wav');
+			await finalizer.assembleWavFile(target, 'final.wav');
 
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
-				'/final.wav',
+				'final.wav',
 			);
 			expect(mockApp.vault.adapter.remove).toHaveBeenCalledTimes(2);
 		});
@@ -386,7 +401,7 @@ describe('RecordingFinalizer', () => {
 			const target = createTarget({ segmentPaths: ['pcm1.tmp'] });
 
 			await expect(
-				finalizer.assembleWavFile(target, '/final.wav'),
+				finalizer.assembleWavFile(target, 'final.wav'),
 			).rejects.toThrow(/too long for a WAV file/);
 
 			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
@@ -400,13 +415,13 @@ describe('RecordingFinalizer', () => {
 			jest.spyOn(console, 'warn').mockImplementation();
 			const target = createTarget({ segmentPaths: ['pcm1.tmp'] });
 
-			await finalizer.assembleWavFile(target, '/final.wav');
+			await finalizer.assembleWavFile(target, 'final.wav');
 
 			// The assembled recording is the point: a segment that would not
 			// delete must not cost the user the file it was assembled into.
 			expect(mockApp.vault.adapter.rename).toHaveBeenCalledWith(
 				expect.stringMatching(TEMPORARY_NAME),
-				'/final.wav',
+				'final.wav',
 			);
 			expect(noticeMessages()).toContainEqual(
 				expect.stringContaining('temporary files could not be removed'),

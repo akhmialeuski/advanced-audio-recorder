@@ -452,7 +452,9 @@ export interface MeasuredSegment {
 }
 
 /**
- * Measures PCM segments, for a header that has to state what follows it.
+ * Measures PCM segments, for a header that has to state what follows it. A path
+ * that changes in the list afterwards changes in the answer too: the folder may
+ * be renamed before the segment is read.
  * @param segmentPaths - Segment files in capture order (vault-relative)
  * @param app - Obsidian App instance
  * @returns Each segment with its size, in the same order
@@ -463,13 +465,19 @@ export async function measureSegments(
 	app: App,
 ): Promise<MeasuredSegment[]> {
 	const segments: MeasuredSegment[] = [];
-	for (const path of segmentPaths) {
+	for (const [index, path] of segmentPaths.entries()) {
 		const stat = await app.vault.adapter.stat(path);
 		if (!stat) {
 			throw new Error(`PCM segment is missing: ${path}`);
 		}
 
-		segments.push({ path, size: stat.size });
+		segments.push({
+			// Read from the list each time, which follows a renamed folder
+			get path(): string {
+				return segmentPaths[index] ?? path;
+			},
+			size: stat.size,
+		});
 	}
 
 	return segments;

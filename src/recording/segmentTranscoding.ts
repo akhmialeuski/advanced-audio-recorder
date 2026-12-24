@@ -19,11 +19,7 @@ import { audioMimeForExtension } from '../audio/formatRegistry';
 import { wavPiecesFromPcmSegmentFiles } from '../audio/WavEncoder';
 import { FORMAT_WAV } from '../constants';
 import type { RecordingSessionConfig, RecordingTarget } from '../types';
-import {
-	segmentPieces,
-	writeAssembledFile,
-	type AssemblyTarget,
-} from './assembledFile';
+import { segmentPieces, writeAssembledFile } from './assembledFile';
 
 /**
  * Reads segment files sequentially and accumulates them into one
@@ -118,8 +114,13 @@ async function transcodeRecording(
 
 /** Where a recorder stream is written, and how. */
 export interface SegmentFileOptions {
-	/** The final file and the device writing it. */
-	readonly target: AssemblyTarget;
+	/**
+	 * Chooses the path of the final file. Asked when the audio is ready to be
+	 * written, since the folder may be renamed during a long encode.
+	 */
+	readonly resolvePath: () => Promise<string>;
+	/** Tag of the device writing the file. */
+	readonly device: string;
 	/** Session configuration snapshot. */
 	readonly session: RecordingSessionConfig;
 	/** Worker to encode in, or null to encode here. */
@@ -133,14 +134,15 @@ export interface SegmentFileOptions {
  * of the session.
  * @param app - The Obsidian App instance
  * @param segmentPaths - Segment files in capture order
- * @param options - Target file, session, worker and progress sink
- * @returns False, with no file written, when the segments hold no data
+ * @param options - Final path, session, worker and progress sink
+ * @returns Path of the file, or null, with no file written, when the segments
+ *   hold no data
  */
 export async function writeSegmentsToFile(
 	app: App,
 	segmentPaths: readonly string[],
-	{ target, session, workerClient, report }: SegmentFileOptions,
-): Promise<boolean> {
+	{ resolvePath, device, session, workerClient, report }: SegmentFileOptions,
+): Promise<string | null> {
 	const { outputFormat, recorderFormat } = session;
 
 	if (
@@ -152,7 +154,7 @@ export async function writeSegmentsToFile(
 		report(60, 'Writing file...');
 		return writeAssembledFile(
 			app,
-			target,
+			{ path: await resolvePath(), device },
 			segmentPieces(segmentPaths, app),
 		);
 	}
@@ -163,7 +165,7 @@ export async function writeSegmentsToFile(
 		app,
 	);
 	if (blob.size === 0) {
-		return false;
+		return null;
 	}
 
 	const output = await transcodeRecording(
@@ -173,6 +175,8 @@ export async function writeSegmentsToFile(
 		report,
 	);
 	report(60, 'Writing file...');
-	await app.vault.createBinary(target.path, output);
-	return true;
+	const path = await resolvePath();
+	await app.vault.createBinary(path, output);
+
+	return path;
 }
