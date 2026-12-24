@@ -409,8 +409,9 @@ export class EnhancedPlayerRegistrar {
 		this.scheduleRerender.cancel();
 
 		// Nor a player in an open view, which nothing would draw or drive any
-		// more. Now rather than debounced, while the stores its players write
-		// to on the way out are still there.
+		// more. Now rather than debounced, while the stores are still there: the
+		// players of a note write their positions to them on the way out. A
+		// board lets go of its cards later, so the registry saves those.
 		if (this.lastEnabled) {
 			this.rerenderAll();
 		}

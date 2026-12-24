@@ -83,9 +83,9 @@ export function mergedFileFormat(outputFormat: string): string {
  * Mixes PCM tracks into a WAV file from their segment files in bounded memory,
  * where the streaming mixer takes them.
  *
- * Most reasons the streaming mix gives up are a property of the route - an
- * unusable rate, an adapter without stat - and the Web Audio mix takes another
- * route to the same file, so those answer null. Three are not, and are
+ * Most reasons the streaming mix gives up are a property of the route, such as
+ * a rate or a channel count it does not take, and the Web Audio mix takes
+ * another route to the same file, so those answer null. Three are not, and are
  * rethrown. The container ceiling is a property of the audio: that mix encodes
  * through mediabunny, which is outside the check entirely, so it would spend
  * the decode only to write a file whose stated sizes have wrapped. A disk that

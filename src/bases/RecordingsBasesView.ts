@@ -538,12 +538,13 @@ export class RecordingsBasesView extends BasesView {
 		await readEach(SIDECAR_READS, (row) => this.readStored(row));
 		await readEach(LENGTH_READS, async (row) => {
 			const { mtime } = row.file.stat;
-			if (row.details.secondsAt === mtime) {
-				return;
+			if (row.details.secondsAt !== mtime) {
+				row.details.seconds = await this.host.readDuration(row.file);
+				row.details.secondsAt = mtime;
 			}
 
-			row.details.seconds = await this.host.readDuration(row.file);
-			row.details.secondsAt = mtime;
+			// Also when the length is known: a read begun before a redraw has
+			// painted the cells that were there then.
 			this.paint(row);
 		});
 	}
@@ -588,8 +589,6 @@ export class RecordingsBasesView extends BasesView {
 				button.ownerDocument,
 			);
 		} else if (row && (button || !target.closest('a, button, input'))) {
-			// A link Bases drew in one of its own cells opens what it names,
-			// and nothing here.
 			this.openFrom(event, row, button?.dataset.note);
 		}
 	}
@@ -613,8 +612,16 @@ export class RecordingsBasesView extends BasesView {
 		[...this.rows.values()][drawn]?.controls.get('open')?.focus();
 	}
 
-	/** The row an event happened in. */
+	/**
+	 * The row an event happened in, unless something in it has answered the
+	 * event. Bases draws a link to a file as a span, whose own handlers open
+	 * the file and its menu before the event gets here.
+	 */
 	private rowAt(event: Event): Row | undefined {
+		if (event.defaultPrevented) {
+			return undefined;
+		}
+
 		const line = (event.target as HTMLElement).closest<HTMLElement>(
 			'[data-path]',
 		);
