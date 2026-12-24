@@ -425,8 +425,10 @@ describe('a data.json an earlier version wrote, arriving while the plugin runs',
 			const { plugin, app, loadData, saveData } = await loadPlugin({});
 			const tab = at(asMockPlugin(plugin).settingTabs, 0);
 			tab.getSettingDefinitions();
+
 			saveData.mockRejectedValueOnce(new Error('ENOSPC'));
 			await tab.setControlValue(key, value);
+
 			loadData.mockResolvedValue({ ...LINKED_PLAIN_TEXT_KEYS });
 
 			await plugin.onExternalSettingsChange();

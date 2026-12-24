@@ -35,3 +35,40 @@ export function fileStemOf(path: string): string {
 	const dot = name.lastIndexOf('.');
 	return dot > 0 ? name.slice(0, dot) : name;
 }
+
+/**
+ * Where a path leads once a file or folder of the vault was renamed or moved.
+ * @param path - Vault-relative path, of the renamed item or of any other
+ * @param oldPath - Path of the item before the rename
+ * @param newPath - Path of the item after it
+ * @returns The path after the rename, or the same path when it is not affected
+ */
+export function movedPath(
+	path: string,
+	oldPath: string,
+	newPath: string,
+): string {
+	return path === oldPath || path.startsWith(`${oldPath}/`)
+		? `${newPath}${path.slice(oldPath.length)}`
+		: path;
+}
+
+/**
+ * Follows a rename in a list of paths. The list is changed in place, because
+ * a save under way may hold the same one.
+ * @param paths - Vault-relative paths
+ * @param oldPath - Path of the renamed item before the rename
+ * @param newPath - Path of the item after it
+ * @returns Whether any path of the list moved
+ */
+export function movePaths(
+	paths: string[],
+	oldPath: string,
+	newPath: string,
+): boolean {
+	const moved = paths.map((path) => movedPath(path, oldPath, newPath));
+	const changed = moved.some((path, index) => path !== paths[index]);
+
+	paths.splice(0, paths.length, ...moved);
+	return changed;
+}

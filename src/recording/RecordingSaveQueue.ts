@@ -22,8 +22,9 @@ import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { DebugLogger } from '../utils/DebugLogger';
 import type { EncodingWorkerClient } from '../audio/EncodingWorkerClient';
 import { errorMessage } from '../errors';
+import { moveInsertionContext } from './NoteInserter';
 import { RecordingFinalizer } from './RecordingFinalizer';
-import { TrackWriteQueue } from './TrackWriteQueue';
+import { moveTargetPaths, TrackWriteQueue } from './TrackWriteQueue';
 import type { SessionJournal } from './SessionJournal';
 import type { RecordingMarkerCoordinator } from './RecordingMarkerCoordinator';
 import type { RecordingMarkerDraft } from './recordingMarkers';
@@ -131,6 +132,10 @@ export class RecordingSaveQueue {
 	/** The saves queued and not started, oldest first, as the chain runs them. */
 	private readonly waiting: QueuedRecording[] = [];
 	private running: RunningSave | null = null;
+	/** The sessions of every save that waits or runs. */
+	private readonly unsaved = new Set<RecordingSnapshot>();
+	/** The write queue of the running save. */
+	private writeQueue: TrackWriteQueue | null = null;
 	private abandoned = false;
 	private settings: AudioRecorderSettings;
 
@@ -148,6 +153,22 @@ export class RecordingSaveQueue {
 	 */
 	updateSettings(settings: AudioRecorderSettings): void {
 		this.settings = settings;
+	}
+
+	/**
+	 * Follows a rename in the sessions still to be saved.
+	 * @param oldPath - Path of the renamed file or folder before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		for (const { targets, insertionContext } of this.unsaved) {
+			for (const target of targets) {
+				moveTargetPaths(target, oldPath, newPath);
+			}
+			moveInsertionContext(insertionContext, oldPath, newPath);
+		}
+
+		this.writeQueue?.followRename(oldPath, newPath);
 	}
 
 	/** What the queue is doing right now. */
@@ -174,8 +195,11 @@ export class RecordingSaveQueue {
 			durationSeconds: snapshot.durationSeconds,
 		};
 		this.waiting.push(recording);
+		this.unsaved.add(snapshot);
 		this.report();
-		const save = this.tail.then(() => this.run(snapshot, recording));
+		const save = this.tail
+			.then(() => this.run(snapshot, recording))
+			.finally(() => this.unsaved.delete(snapshot));
 		this.tail = save.then(() => undefined);
 		return save;
 	}
@@ -217,6 +241,7 @@ export class RecordingSaveQueue {
 
 		const writeQueue = new TrackWriteQueue(app, this.settings, journal);
 		writeQueue.beginSession(snapshot.session);
+		this.writeQueue = writeQueue;
 
 		const finalizer = new RecordingFinalizer(
 			app,
@@ -284,6 +309,7 @@ export class RecordingSaveQueue {
 			return failure;
 		} finally {
 			this.running = null;
+			this.writeQueue = null;
 			this.report();
 		}
 	}
