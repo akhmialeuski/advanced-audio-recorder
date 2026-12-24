@@ -434,7 +434,8 @@ describe('reading whisper.cpp JSON', () => {
 		// The language decides how the transcript is post-processed, and an
 		// empty recording still has one.
 		const result = mapWhisperCppJson({
-			language: 'ru',
+			params: { language: 'auto' },
+			result: { language: 'ru' },
 			transcription: [],
 		});
 

@@ -19,11 +19,11 @@ file shows: a ceiling over the suite, duplication, coverage.
 
 ## 1. Three layers, and what decides which one a test belongs to
 
-| Layer | Directory | What it covers |
-| --- | --- | --- |
-| unit | `tests/unit/` | One module, its collaborators stubbed |
-| integration | `tests/integration/` | A handful of real modules wired together |
-| e2e | `tests/e2e/` | The plugin driven the way Obsidian drives it |
+| Layer       | Directory            | What it covers                               |
+| ----------- | -------------------- | -------------------------------------------- |
+| unit        | `tests/unit/`        | One module, its collaborators stubbed        |
+| integration | `tests/integration/` | A handful of real modules wired together     |
+| e2e         | `tests/e2e/`         | The plugin driven the way Obsidian drives it |
 
 A fourth, small suite runs the built plugin in the real app, see
 [§12](#12-the-smoke-suite-the-plugin-in-real-obsidian).
@@ -145,7 +145,8 @@ spy's calls carry one overload only.
 **A parser also reads what the vendor published.** A response body written by the
 hand that wrote its parser repeats the same mistake about a field.
 `tests/fixtures/vendorResponses/` holds an example from the documentation of each
-engine and LLM vendor, read through `vendorBody(name)`, with its source and date.
+engine and LLM vendor, read through `vendorBody(name)`, with its source and date;
+the one of whisper.cpp follows the code that writes its JSON, which no page shows.
 They are documentation examples, not recorded answers; the README there says what
 each one leaves out and how to put an anonymised real answer in its place.
 
@@ -230,14 +231,14 @@ apology: "nothing was written" is a strong claim with no arguments to name.
 `clearMocks` and `restoreMocks` are on, and Jest 30 applies both before every
 test. They cover less than their names suggest:
 
-| What a test did | What the next test finds |
-| --- | --- |
-| `jest.spyOn(object, 'method')` | The original method: `restoreMocks` |
-| `jest.replaceProperty(object, 'key', value)` | The original value: `restoreMocks` |
-| Called a `jest.fn()` | An empty call record: `clearMocks` |
-| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too |
-| Assigned a property directly | The assigned value |
-| `jest.useFakeTimers()` | Real timers, but only through `setupAfterEnv` |
+| What a test did                                 | What the next test finds                      |
+| ----------------------------------------------- | --------------------------------------------- |
+| `jest.spyOn(object, 'method')`                  | The original method: `restoreMocks`           |
+| `jest.replaceProperty(object, 'key', value)`    | The original value: `restoreMocks`            |
+| Called a `jest.fn()`                            | An empty call record: `clearMocks`            |
+| Gave a `jest.fn()` an implementation or a value | The same one still in place, `...Once` too    |
+| Assigned a property directly                    | The assigned value                            |
+| `jest.useFakeTimers()`                          | Real timers, but only through `setupAfterEnv` |
 
 `jest.restoreAllMocks()`, which `restoreMocks` stands for, reaches only what
 `jest.spyOn` and `jest.replaceProperty` made. Some Jest 29 releases (29.4.3 among them) also reset

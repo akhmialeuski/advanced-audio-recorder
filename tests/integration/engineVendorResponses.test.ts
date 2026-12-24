@@ -7,6 +7,7 @@
 import { mapAssemblyAiResponse } from 'src/transcription/providers/assemblyAiResponse';
 import { mapDeepgramResponse } from 'src/transcription/providers/deepgramResponse';
 import { mapGeminiResponse } from 'src/transcription/providers/geminiResponse';
+import { mapWhisperCppJson } from 'src/transcription/providers/LocalWhisperProvider';
 import { mapWhisperResponse } from 'src/transcription/providers/whisperResponse';
 import * as fs from 'fs';
 import {
@@ -51,6 +52,17 @@ describe('the engines on their documented responses', () => {
 				},
 			],
 			usage: { audioSeconds: 3.32 },
+		});
+	});
+
+	it('reads the JSON file whisper.cpp writes', () => {
+		expect(mapWhisperCppJson(vendorBody('whisper-cpp'))).toEqual({
+			language: 'en',
+			segments: [
+				{ start: 0, end: 0.85, text: 'And so my' },
+				{ start: 0.85, end: 1.59, text: 'fellow' },
+				{ start: 1.59, end: 4.14, text: 'Americans, ask' },
+			],
 		});
 	});
 

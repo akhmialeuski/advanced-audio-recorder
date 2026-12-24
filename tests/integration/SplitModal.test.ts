@@ -749,6 +749,8 @@ describe('SplitModal', () => {
 
 			await internals(modal).runSplit(progressEl);
 
+			// trashFile keeps the rollback recoverable; the raw adapter path is
+			// only for a part the vault has no TFile for.
 			expect(
 				jest.mocked(mockApp.fileManager.trashFile).mock.calls,
 			).toEqual([[written]]);
@@ -795,26 +797,6 @@ describe('SplitModal', () => {
 			await internals(modal).runSplit(progressEl);
 
 			expect(Notice).toHaveBeenCalledWith('Split failed: raw failure');
-		});
-
-		it('rolls back written parts by trashing them when a write fails', async () => {
-			jest.mocked(mockApp.vault.createBinary)
-				.mockImplementationOnce((path: string) =>
-					Promise.resolve(makePartFile(path)),
-				)
-				.mockRejectedValueOnce(new Error('disk full'));
-			const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
-
-			await internals(modal).runSplit(progressEl);
-
-			// trashFile keeps the rollback recoverable; the raw adapter
-			// path is only a fallback for non-TFile createBinary results
-			expect(mockApp.fileManager.trashFile).toHaveBeenCalledWith(
-				expect.objectContaining({
-					path: 'Recordings/recording-part1.wav',
-				}),
-			);
-			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
 		});
 
 		it('reports partial success when updating links fails after parts are written', async () => {

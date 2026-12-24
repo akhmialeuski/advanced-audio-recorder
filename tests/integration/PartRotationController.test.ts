@@ -97,6 +97,7 @@ describe('PartRotationController', () => {
 			assembleWavFile: jest.fn(
 				async (target: RecordingTarget, fileName: string) => {
 					target.partPaths.push(`Audio/${fileName}`);
+					return true;
 				},
 			),
 		};
@@ -555,6 +556,22 @@ describe('PartRotationController', () => {
 			expect(target.pcmBufferedBytes).toBe(8);
 			// Accounting restarts so the retry happens one part later
 			expect(target.partPcmBytes).toBe(0);
+		});
+
+		it('keeps the audio for the next part when the segments hold no sample', async () => {
+			finalizer.assembleWavFile.mockResolvedValue(false);
+			const target = createTarget({
+				segmentPaths: ['pcm1.tmp'],
+				pcmBuffers: [new Uint8Array([1, 2, 3, 4]).buffer],
+				partPcmBytes: 4,
+			});
+
+			await controller.finalizePcmPart(target, 2);
+
+			expect(target.partIndex).toBe(0);
+			expect(target.segmentPaths).toEqual(['pcm1.tmp']);
+			expect(target.pcmBufferedBytes).toBe(4);
+			expect(journal.addPart).not.toHaveBeenCalled();
 		});
 
 		it('resets segments without a part when nothing was flushed', async () => {

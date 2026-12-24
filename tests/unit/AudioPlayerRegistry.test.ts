@@ -78,6 +78,7 @@ function makePlayer(connected = true): SeekablePlayer & {
 		setVoiceBoost(enabled: boolean): void {
 			this.voiceBoosts.push(enabled);
 		},
+		rememberPosition: jest.fn(),
 	};
 }
 
