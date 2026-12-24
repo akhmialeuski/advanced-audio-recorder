@@ -723,6 +723,7 @@ describe('RecordingSidecarStore', () => {
 			await expect(
 				new RecordingSidecarStore(app).getMarkers('rec.wav'),
 			).resolves.toEqual([]);
+
 			// Obsidian has said that the file stayed, see tests/smoke/trash.smoke.ts
 			expect(noticeMessages()).toEqual([]);
 		});

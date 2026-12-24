@@ -79,6 +79,7 @@ export async function decode(path: string): Promise<SavedAudio> {
 		const audio = await context.decodeAudioData(
 			await app.vault.readBinary(file),
 		);
+
 		await context.close();
 
 		return {
@@ -106,6 +107,7 @@ export async function startRecording(): Promise<void> {
  */
 export async function newAudioFile(before: string[]): Promise<string> {
 	let added: string | undefined;
+
 	await browser.waitUntil(
 		async () => {
 			added = (await audioFiles()).find((path) => !before.includes(path));
@@ -113,6 +115,7 @@ export async function newAudioFile(before: string[]): Promise<string> {
 		},
 		{ timeout: 30_000, timeoutMsg: 'no recording appeared in the vault' },
 	);
+
 	return added!;
 }
 
@@ -151,6 +154,7 @@ function isRunning(pid: number): boolean {
 	} catch {
 		return false;
 	}
+
 	const stat = `/proc/${String(pid)}/stat`;
 	return !(
 		fs.existsSync(stat) && fs.readFileSync(stat, 'utf8').includes(') Z ')
@@ -167,6 +171,7 @@ export async function consoleErrors(): Promise<string[]> {
 		message: string;
 		source: string;
 	}[];
+
 	return entries
 		.filter((entry) => entry.level === 'SEVERE' && !isElectronNoise(entry))
 		.map((entry) => entry.message);
@@ -212,6 +217,7 @@ export async function inSettings<T>(work: () => Promise<T>): Promise<T> {
 		const handles = await browser.getWindowHandles();
 		return handles.length > 1 && handles;
 	});
+
 	await browser.switchToWindow(windows.find((handle) => handle !== main)!);
 
 	try {

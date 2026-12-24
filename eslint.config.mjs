@@ -302,6 +302,20 @@ export default tseslint.config(
             globals: globals.jest,
         },
         rules: {
+            // scripts/layer-check.mjs tells the layer of a test by its imports
+            // from src/, and it knows them by the alias.
+            '@typescript-eslint/no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: '^(\\.\\./)+src/',
+                            message:
+                                'Import from src/ through its alias, which is how the layer check counts it.',
+                        },
+                    ],
+                },
+            ],
             // A suite is only worth what its weakest test is worth, and these
             // are the ways a test quietly stops being one. Errors, not
             // warnings: a warning in a 3000-test suite is invisible.

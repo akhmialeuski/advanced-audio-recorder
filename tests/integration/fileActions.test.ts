@@ -19,6 +19,7 @@ import {
 import { describeRetryOutcome } from 'src/actions/file/recordingEdits';
 import type { RetryOutcome } from 'src/transcription/retryFailedParts';
 import type { ActionServices } from 'src/actions/core/actionServices';
+import { FileNotTrashedError } from 'src/obsidian/trash';
 import {
 	COMMAND_IDS,
 	LLM_PROVIDER_IDS,
@@ -27,7 +28,6 @@ import {
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { at, defined } from '../helpers/assertions';
-import { FileNotTrashedError } from '../../src/obsidian/trash';
 import { createFile, createMockApp, refuseTrash } from '../helpers/createApp';
 import { noticeMessages } from '../mocks/obsidian';
 
