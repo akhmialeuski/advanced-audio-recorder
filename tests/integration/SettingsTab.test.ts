@@ -3503,6 +3503,17 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 				expect('sourcePath' in preset).toBe(false);
 			});
 
+			it('saves the preset without the file on a switch to a note', async () => {
+				const preset = await pickFile();
+				saveSettings.mockClear();
+
+				await tab.setControlValue(choiceKey, 'note');
+
+				expect(saveSettings).toHaveBeenCalledTimes(1);
+				expect('sourcePath' in preset).toBe(false);
+				expect(tab.getControlValue(choiceKey)).toBe('note');
+			});
+
 			it('keeps the typed options in force, and shows them no form, until a file is picked', async () => {
 				tab.getSettingDefinitions();
 				saveSettings.mockClear();
