@@ -29,7 +29,9 @@ import type { TranscribeOptions } from '../providers/TranscriptionProvider';
 import { plainText, stitchChunks } from '../transcriptModel';
 import type { Transcript, TranscriptionUsage } from '../TranscriptTypes';
 import type { CancellationToken } from '../../utils/cancellation';
+import { llmRetryProgress } from '../retryPolicy';
 import type { PartFailure } from '../partFailure';
+import { rethrowIfRunCancelled, throwIfRunCancelled } from '../runCancellation';
 import {
 	AdvancedBiasChannel,
 	advancedBiasChannel,
@@ -120,13 +122,6 @@ export interface AdvancedTwoPassInput {
 	readonly costSink?: LlmCostSink | undefined;
 	/** Cancels the run. */
 	readonly token: CancellationToken;
-	/** Re-throws a cancellation instead of letting it read as a failure. */
-	readonly rethrowIfCancelled: (
-		error: unknown,
-		token: CancellationToken,
-	) => void;
-	/** Refuses a cancelled run between steps. */
-	readonly throwIfCancelled: (token: CancellationToken) => void;
 	/** Why this engine cannot carry a bias, when it cannot. */
 	readonly unsupportedReason: string | null;
 }
@@ -203,10 +198,11 @@ export class AdvancedTwoPassRunner {
 				detail: unsupportedReason,
 			};
 		}
+
 		try {
 			return await this.attempt();
 		} catch (error) {
-			this.input.rethrowIfCancelled(error, this.input.token);
+			rethrowIfRunCancelled(error, this.input.token);
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Advanced two-pass transcription failed; keeping the single-pass transcript.`,
 				error,
@@ -218,10 +214,12 @@ export class AdvancedTwoPassRunner {
 	/** The scenario proper, from context generation to the adoption decision. */
 	private async attempt(): Promise<AdvancedPassOutcome> {
 		const { settings, baseline, transcribeOptions } = this.input;
-		this.input.onProgress?.(
-			this.input.progressBase,
-			'Analyzing transcript context...',
-		);
+		const report = (label: string): void => {
+			this.input.onProgress?.(this.input.progressBase, label);
+		};
+		const analyzing = 'Analyzing transcript context...';
+		report(analyzing);
+
 		// The agents run on the engine the two-pass mode names, which is a
 		// choice of its own rather than whatever post-processing points at.
 		// This run's Dictionary terms join as bias candidates, vetted against
@@ -232,6 +230,7 @@ export class AdvancedTwoPassRunner {
 			settings,
 			jobVendorId(settings, LlmJobId.ContextAgents),
 		);
+
 		const context = await generateContext(baseline, llm, {
 			// With several languages the first one typed is only the first in
 			// the list, so the agents write in the one most of the draft is in,
@@ -247,7 +246,9 @@ export class AdvancedTwoPassRunner {
 			settings,
 			durationSeconds: baseline.segments.at(-1)?.end ?? null,
 			costSink: this.input.costSink,
+			retryObserver: llmRetryProgress(report, analyzing),
 		});
+
 		const bias = context
 			? planAdvancedBias(settings.transcriptionProvider, context)
 			: {};
@@ -266,6 +267,7 @@ export class AdvancedTwoPassRunner {
 			language: transcribeOptions.language ?? baseline.language,
 			...bias,
 		};
+
 		const secondFailed: PartFailure[] = [];
 		await this.input.transcribePass(
 			secondPassOptions,
@@ -275,7 +277,7 @@ export class AdvancedTwoPassRunner {
 			this.input.progressSpan,
 			'Second pass: transcribing',
 		);
-		this.input.throwIfCancelled(this.input.token);
+		throwIfRunCancelled(this.input.token);
 
 		const secondPass = stitchChunks(this.input.secondPassResults, {
 			model: this.input.engineId,

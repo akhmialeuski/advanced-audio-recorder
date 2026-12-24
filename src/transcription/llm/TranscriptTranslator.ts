@@ -24,9 +24,11 @@ import { tokenUpperBound } from '../dictionaryBias';
 import { buildPostProcessPrompt, LlmTask } from '../llmPostProcess';
 import type { Transcript, TranscriptSegment } from '../TranscriptTypes';
 import { AnswerEnding } from '../answerEnding';
+import { HttpError } from '../httpClient';
 import type { LlmProvider } from './LlmProvider';
 import { LlmIncompleteAnswerError } from './llmResponse';
-import { runLlmStep, type LlmCostSink } from './llmStep';
+import { runLlmStep, type LlmCallScope } from './llmStep';
+import { isGatewayTimeout, RetryBudget } from '../retryPolicy';
 import { LlmJobId } from './vendors';
 
 /** Field separator of one wire line: number, speaker, text. */
@@ -38,10 +40,12 @@ export interface TranslationResult {
 	transcript: Transcript;
 	/** The language it was translated into; never empty. */
 	language: string;
+	/** The service's refusal that left lines untranslated, if one did. */
+	refusal: HttpError | undefined;
 }
 
 /** What one translation pass needs. */
-export interface TranslationRequest {
+export interface TranslationRequest extends LlmCallScope {
 	/** The transcript to translate; never modified. */
 	transcript: Transcript;
 	/** The run's settings, which carry the prompt and the target language. */
@@ -50,10 +54,6 @@ export interface TranslationRequest {
 	llm: LlmProvider;
 	/** Output-token ceiling of the configured model. */
 	maxTokens: number;
-	/** Where to report the cost of each call. */
-	costSink?: LlmCostSink | undefined;
-	/** Releases the calls when the run is cancelled. */
-	signal?: AbortSignal | undefined;
 	/**
 	 * Fills the run's facts into the translation prompt. Absent, the prompt
 	 * is sent as it was typed.
@@ -143,14 +143,39 @@ function isRefusedOrInterrupted(
 }
 
 /**
+ * Whether a call failed on a refusal that passes, which stood after all the
+ * attempts the retry rule allows. For a gateway that timed out that is one.
+ * A bad key, a spent account and a timeout of the client are no such refusal:
+ * every other call would meet them too.
+ * @param error - What the call threw
+ */
+function isPassingRefusal(error: unknown): error is HttpError {
+	return error instanceof HttpError && error.retryable;
+}
+
+/** What one call answered for the segments it was asked about. */
+interface ChunkAnswer {
+	/** The translated text of each segment the answer covered. */
+	readonly lines: Map<number, string>;
+	/** Whether asking again for the rest may help. */
+	readonly mayAskAgain: boolean;
+}
+
+/**
  * Translates one transcript through a language model.
  */
 export class TranscriptTranslator {
 	/** The translation prompt with the run's facts filled in, once per run. */
 	private expandedPrompt: string | undefined;
 
-	/** Why the last refused or interrupted call gave no lines, if one did. */
-	private lastGap: LlmIncompleteAnswerError | undefined;
+	/** What the chunks may wait for refusals between them all. */
+	private readonly retryBudget = new RetryBudget();
+
+	/** Why the last call that gave no lines gave none, if one did. */
+	private lastGap: LlmIncompleteAnswerError | HttpError | undefined;
+
+	/** The last refusal of the service that cost a call its lines. */
+	private refusal: HttpError | undefined;
 
 	/**
 	 * @param request - The transcript, the provider, and how to account it
@@ -177,14 +202,20 @@ export class TranscriptTranslator {
 	 * transcript's language, the target, covers it. One left untranslated
 	 * keeps it, because its text is still in that language.
 	 * @returns The translated transcript and the language it is in
-	 * @throws {LlmIncompleteAnswerError} When the model refused or broke off
-	 *   and no segment was translated at all
+	 * @throws {LlmIncompleteAnswerError | HttpError} When the calls were
+	 *   refused or broken off and no segment was translated at all
 	 */
 	async translate(): Promise<TranslationResult> {
 		const translated = new Map<number, string>();
 		for (const chunk of this.chunks()) {
 			for (const [index, text] of await this.translateChunk(chunk)) {
 				translated.set(index, text);
+			}
+
+			// The chunks are of one size, so the next would meet the same
+			// limit, and each may be billed behind the gateway.
+			if (translated.size === 0 && isGatewayTimeout(this.lastGap)) {
+				throw this.lastGap;
 			}
 		}
 
@@ -195,6 +226,7 @@ export class TranscriptTranslator {
 		const language = this.targetLanguage();
 		return {
 			language,
+			refusal: this.refusal,
 			transcript: {
 				...this.request.transcript,
 				language,
@@ -260,6 +292,9 @@ export class TranscriptTranslator {
 	 * came back with ninety-five of a hundred lines followed by a second that
 	 * came back with five left ninety-five segments untranslated that were
 	 * already translated.
+	 *
+	 * After a refusal that stood there is no second call: the retry rule has
+	 * sent the first one as often as it may.
 	 * @param indices - Segment indices to translate
 	 * @returns The translated text of each segment the answer covered
 	 */
@@ -269,16 +304,19 @@ export class TranscriptTranslator {
 		const wanted = new Set(indices);
 		// Extra lines are dropped by the wanted check, and a missing one
 		// leaves the count short; either way the run is not trustworthy.
-		const answered = await this.askOrGap(indices);
+		const { lines: answered, mayAskAgain } = await this.askOrGap(indices);
 		if (answered.size === wanted.size) {
 			return answered;
 		}
 
-		this.warnMismatch(answered.size, wanted.size, true);
-		for (const [index, text] of await this.askOrGap(
-			indices.filter((index) => !answered.has(index)),
-		)) {
-			answered.set(index, text);
+		if (mayAskAgain) {
+			this.warnMismatch(answered.size, wanted.size, true);
+			const { lines: rest } = await this.askOrGap(
+				indices.filter((index) => !answered.has(index)),
+			);
+			for (const [index, text] of rest) {
+				answered.set(index, text);
+			}
 		}
 
 		if (answered.size !== wanted.size) {
@@ -289,22 +327,22 @@ export class TranscriptTranslator {
 	}
 
 	/**
-	 * Asks for one run of segments, taking a refused or interrupted answer for
-	 * one that left every line out. Lines are matched by number, so such an
-	 * answer cannot pass for a whole one, and failing on it would throw away
-	 * the chunks already translated and billed. An answer cut at a limit stays
+	 * Asks for one run of segments, taking a refused or interrupted answer,
+	 * and a passing refusal of the service that stood, for one that left every
+	 * line out. Lines are matched by number, so such an answer cannot pass for
+	 * a whole one, and failing on it would throw away the chunks already
+	 * translated and billed. An answer cut at a limit stays
 	 * an error, because every chunk would be cut the same way and the message
 	 * says how to raise it.
 	 * @param indices - Segment indices to translate
-	 * @returns The translated text of each segment the answer covered
+	 * @returns The lines it answered, and whether to ask for the rest
 	 */
-	private async askOrGap(
-		indices: readonly number[],
-	): Promise<Map<number, string>> {
+	private async askOrGap(indices: readonly number[]): Promise<ChunkAnswer> {
 		try {
-			return await this.askFor(indices);
+			return { lines: await this.askFor(indices), mayAskAgain: true };
 		} catch (error) {
-			if (!isRefusedOrInterrupted(error)) {
+			const standing = isPassingRefusal(error);
+			if (!standing && !isRefusedOrInterrupted(error)) {
 				throw error;
 			}
 
@@ -313,7 +351,11 @@ export class TranscriptTranslator {
 				error,
 			);
 			this.lastGap = error;
-			return new Map();
+			if (standing) {
+				this.refusal = error;
+			}
+
+			return { lines: new Map(), mayAskAgain: !standing };
 		}
 	}
 
@@ -348,6 +390,7 @@ export class TranscriptTranslator {
 	): Promise<Map<number, string>> {
 		const wanted = new Set(indices);
 		const chunk = this.resolve(indices);
+
 		const text = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm: this.request.llm,
@@ -368,7 +411,10 @@ export class TranscriptTranslator {
 			durationSeconds: spanOf(chunk),
 			costSink: this.request.costSink,
 			signal: this.request.signal,
+			retryObserver: this.request.retryObserver,
+			retryBudget: this.retryBudget,
 		});
+
 		const answered = new Map<number, string>();
 		for (const line of text.split('\n')) {
 			const parsed = decodeLine(line);
@@ -376,6 +422,7 @@ export class TranscriptTranslator {
 				answered.set(parsed.index, parsed.text);
 			}
 		}
+
 		return answered;
 	}
 

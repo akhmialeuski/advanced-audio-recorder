@@ -56,6 +56,63 @@ async function failureFor(
 }
 
 /**
+ * A Gemini 429 the way the API sends it: the message is the same for a quota
+ * per minute and one per day, and only the details behind it tell them apart.
+ * @param quotaId - Id of the exceeded quota
+ * @param retryDelay - The wait the body names
+ * @returns The JSON body, longer than the excerpt a user is shown
+ */
+function geminiQuotaBody(quotaId: string, retryDelay: string): string {
+	return JSON.stringify({
+		error: {
+			code: 429,
+			message:
+				'You exceeded your current quota, please check your plan and ' +
+				'billing details. For more information on this error, head to: ' +
+				'https://ai.google.dev/gemini-api/docs/rate-limits.',
+			status: 'RESOURCE_EXHAUSTED',
+			details: [
+				{
+					'@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+					violations: [
+						{
+							quotaMetric:
+								'generativelanguage.googleapis.com/generate_content_free_tier_requests',
+							quotaId,
+							quotaDimensions: {
+								location: 'global',
+								model: 'gemini-3.5-flash',
+							},
+							quotaValue: '10',
+						},
+					],
+				},
+				{
+					'@type': 'type.googleapis.com/google.rpc.Help',
+					links: [
+						{
+							description: 'Learn more about Gemini API quotas',
+							url: 'https://ai.google.dev/gemini-api/docs/rate-limits',
+						},
+					],
+				},
+				{
+					'@type': 'type.googleapis.com/google.rpc.RetryInfo',
+					retryDelay,
+				},
+			],
+		},
+	});
+}
+
+/** Quota id of a Gemini limit that is back within the minute. */
+const GEMINI_PER_MINUTE =
+	'GenerateRequestsPerMinutePerProjectPerModel-FreeTier';
+
+/** Quota id of a Gemini limit that is back the next day. */
+const GEMINI_PER_DAY = 'GenerateRequestsPerDayPerProjectPerModel-FreeTier';
+
+/**
  * The sentence a failed request hands the user, lowercased for matching.
  * @param status - Status the endpoint answers with
  * @param body - Body the endpoint answers with
@@ -644,6 +701,30 @@ describe('a failure the run could try again', () => {
 		},
 		{ name: 'a provider outage', status: 503, body: '', retryable: true },
 		{ name: 'an internal error', status: 500, body: '', retryable: true },
+		{
+			name: 'the HTML page of a gateway',
+			status: 502,
+			body: '<html><body>Bad Gateway</body></html>',
+			retryable: true,
+		},
+		{
+			name: 'a request larger than the limit per minute',
+			status: 413,
+			body: '{"error":{"message":"Request too large for model on tokens per minute (TPM): Limit 12000, Requested 21044, please reduce your message size and try again. Need more tokens? Upgrade at https://console.groq.com/settings/billing","type":"tokens","code":"rate_limit_exceeded"}}',
+			retryable: false,
+		},
+		{
+			name: 'a refused request echoed with a transcript about rate limits',
+			status: 422,
+			body: '{"detail":[{"msg":"Field required","input":{"text":"we hit the rate limit"}}]}',
+			retryable: false,
+		},
+		{
+			name: 'a request larger than the limit that is refused as a rate limit',
+			status: 429,
+			body: '{"error":{"message":"Request too large for gpt-4o on tokens per min (TPM): Limit 30000, Requested 41000.","type":"tokens","code":"rate_limit_exceeded"}}',
+			retryable: false,
+		},
 		{ name: 'a bad key', status: 401, body: '', retryable: false },
 		{ name: 'a forbidden key', status: 403, body: '', retryable: false },
 		{
@@ -669,6 +750,42 @@ describe('a failure the run could try again', () => {
 		'reports $name as retryable: $retryable',
 		async ({ status, body, retryable }) => {
 			expect((await failureFor(status, body)).retryable).toBe(retryable);
+		},
+	);
+
+	// An error page and an echoed request hold words of their own, however
+	// far down they stand.
+	it.each([
+		{ name: 'billing', words: 'See the Billing page' },
+		{ name: 'a quota', words: 'the sales quota for May' },
+		{ name: 'a region', words: 'the location is not supported by a beam' },
+	])(
+		'does not read $name out of an error page or an echo',
+		async ({ words }) => {
+			const body = `${'x'.repeat(600)} ${words}`;
+
+			const outage = await failureFor(503, body);
+			expect(outage.retryable).toBe(true);
+			expect(outage.message).toContain('server error');
+
+			const echo = await failureFor(422, body);
+			expect(echo.retryable).toBe(false);
+			expect(echo.message).not.toMatch(/quota or credit|your region/);
+		},
+	);
+
+	it.each([413, 429])(
+		"keeps the provider's advice for a request that is too large on a %i",
+		async (status) => {
+			const failure = await failureFor(
+				status,
+				'{"error":{"message":"Request too large, please reduce your message size.","code":"rate_limit_exceeded"}}',
+			);
+
+			expect(failure.message).toContain(
+				'please reduce your message size',
+			);
+			expect(failure.message).not.toContain('Rate limit reached');
 		},
 	);
 
@@ -708,6 +825,27 @@ describe('a failure the run could try again', () => {
 	});
 
 	it.each([
+		{ name: 'alone', headers: { 'Retry-After-Ms': '9000' }, waitMs: 9000 },
+		{
+			name: 'beside the seconds it rounds up to',
+			headers: { 'retry-after-ms': '1200', 'retry-after': '2' },
+			waitMs: 1200,
+		},
+		{
+			name: 'unless it names none',
+			headers: { 'retry-after-ms': 'soon', 'retry-after': '2' },
+			waitMs: 2000,
+		},
+	])(
+		'reads the pause given in milliseconds, $name',
+		async ({ headers, waitMs }) => {
+			const failure = await failureFor(503, '', headers);
+
+			expect(failure.retryAfterMs).toBe(waitMs);
+		},
+	);
+
+	it.each([
 		{ name: 'no header at all', headers: {} },
 		{ name: 'a value that is neither', headers: { 'Retry-After': 'soon' } },
 		{
@@ -718,5 +856,147 @@ describe('a failure the run could try again', () => {
 		const failure = await failureFor(429, '', headers);
 
 		expect(failure.retryAfterMs).toBeUndefined();
+	});
+
+	it('waits out a Gemini limit per minute for as long as the body asks', async () => {
+		const failure = await failureFor(
+			429,
+			geminiQuotaBody(GEMINI_PER_MINUTE, '17.5s'),
+		);
+
+		expect(failure).toMatchObject({
+			retryable: true,
+			retryAfterMs: 17_500,
+		});
+		expect(failure.message).toContain('Rate limit reached');
+	});
+
+	it('reads the wait out of the list the OpenAI-compatible endpoint answers with', async () => {
+		const failure = await failureFor(
+			429,
+			`[${geminiQuotaBody(GEMINI_PER_MINUTE, '3s')}]`,
+		);
+
+		expect(failure).toMatchObject({ retryable: true, retryAfterMs: 3000 });
+	});
+
+	it('takes the header over the body when both name a wait', async () => {
+		const failure = await failureFor(
+			429,
+			geminiQuotaBody(GEMINI_PER_MINUTE, '3s'),
+			{ 'Retry-After': '12' },
+		);
+
+		expect(failure.retryAfterMs).toBe(12_000);
+	});
+
+	it.each([
+		{ name: 'a zero wait', delay: '0s' },
+		{ name: 'a wait in another unit', delay: '5m' },
+		{ name: 'an empty wait', delay: '' },
+	])('advises no particular pause for $name', async ({ delay }) => {
+		const failure = await failureFor(
+			429,
+			geminiQuotaBody(GEMINI_PER_MINUTE, delay),
+		);
+
+		expect(failure.retryAfterMs).toBeUndefined();
+	});
+
+	// The body names a wait of a second for it all the same.
+	it('does not wait for a Gemini quota per day', async () => {
+		const failure = await failureFor(
+			429,
+			geminiQuotaBody(GEMINI_PER_DAY, '1s'),
+		);
+
+		expect(failure.retryable).toBe(false);
+		expect(failure.message).toContain('Out of API quota');
+	});
+
+	// Each is worded with the account in mind and passes within the minute.
+	it.each([
+		{
+			name: 'a Gemini body with no details',
+			body: '{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}',
+		},
+		{
+			name: 'a Groq limit that links to its billing page',
+			body: '{"error":{"message":"Rate limit reached for model `whisper-large-v3` on tokens per minute (TPM): Limit 6000. Please try again in 4.77s. Upgrade at https://console.groq.com/settings/billing","code":"rate_limit_exceeded"}}',
+		},
+	])('retries $name', async ({ body }) => {
+		expect((await failureFor(429, body)).retryable).toBe(true);
+	});
+
+	// Each arrives on a status, or under an error type, of its vendor's
+	// ordinary rate limit.
+	it.each([
+		{
+			name: "Anthropic's monthly spend cap",
+			status: 429,
+			body: '{"error":{"type":"rate_limit_error","message":"You have reached your API usage limits.","details":{"error_code":"enforced_spend_limit_reached"}}}',
+		},
+		{
+			name: 'an Anthropic spend limit the user set',
+			status: 400,
+			body: '{"error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits."}}',
+		},
+		{
+			name: 'an OpenAI project spend limit',
+			status: 429,
+			body: '{"error":{"message":"Limit reached","code":"project_spend_limit_exceeded"}}',
+		},
+		{
+			name: 'spent OpenAI credit',
+			status: 429,
+			body: '{"error":{"type":"insufficient_quota","message":"You exceeded your current quota","code":"credit_balance_exhausted"}}',
+		},
+		{
+			name: 'spent Gemini credit',
+			status: 429,
+			body: '{"error":{"code":429,"message":"Your prepayment credits are depleted.","status":"RESOURCE_EXHAUSTED"}}',
+		},
+		{
+			name: 'a Gemini spending cap',
+			status: 429,
+			body: '{"error":{"code":429,"message":"Your project has exceeded its monthly spending cap.","status":"RESOURCE_EXHAUSTED"}}',
+		},
+		{
+			name: 'billing switched off, with no word of a rate limit',
+			status: 403,
+			body: '{"error":{"message":"This API method requires billing to be enabled."}}',
+		},
+	])('does not retry $name', async ({ status, body }) => {
+		const failure = await failureFor(status, body);
+
+		expect(failure.retryable).toBe(false);
+		expect(failure.message).toContain('Out of API quota');
+	});
+
+	it.each([
+		{ value: 'false', status: 500, retryable: false },
+		{ value: 'false', status: 429, retryable: false },
+		{ value: 'true', status: 500, retryable: true },
+		// A refusal that fails the same way every time stays one.
+		{ value: 'true', status: 401, retryable: false },
+	])(
+		'reports a $status with x-should-retry: $value as retryable: $retryable',
+		async ({ value, status, retryable }) => {
+			const failure = await failureFor(status, '', {
+				'X-Should-Retry': value,
+			});
+
+			expect(failure.retryable).toBe(retryable);
+		},
+	);
+
+	it("shows the provider's sentence and not the envelope of a long body", async () => {
+		const failure = await failureFor(
+			429,
+			geminiQuotaBody(GEMINI_PER_MINUTE, '1s'),
+		);
+
+		expect(failure.message).toContain('You exceeded your current quota');
+		expect(failure.message).not.toContain('google.rpc');
 	});
 });

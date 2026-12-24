@@ -24,16 +24,9 @@ import type { App, TFile } from 'obsidian';
 import { NEVER_CANCELLED, type CancellationToken } from '../utils/cancellation';
 import {
 	BYTES_PER_MB,
-	MS_PER_SECOND,
 	PLUGIN_LOG_PREFIX,
 	TRANSCRIBE_CHUNK_PROGRESS_CEILING,
-	TRANSCRIBE_RETRY_BASE_DELAY_MS,
-	TRANSCRIBE_RETRY_MAX_ATTEMPTS,
-	TRANSCRIBE_RETRY_MAX_DELAY_MS,
 } from '../constants';
-import { HttpError } from './httpClient';
-import { delay } from '../utils/TimeUtils';
-import type { WhisperResult } from './providers/whisperResponse';
 import type {
 	AudioRecorderSettings,
 	LlmProviderId,
@@ -52,14 +45,10 @@ import {
 	type PreparedPayload,
 } from './audioPrep';
 import type {
-	AudioPayload,
 	TranscribeOptions,
 	TranscriptionProvider,
 } from './providers/TranscriptionProvider';
-import { billedUsageOf, TranscriptTruncatedError } from './transcriptionErrors';
-import { formatTimecode } from '../utils/TimeUtils';
 import {
-	buildTranscript,
 	collectFirstTurns,
 	plainText,
 	renameSpeakers,
@@ -138,12 +127,8 @@ import {
 	undeliveredDiarizationNotice,
 } from './providers/capabilities';
 import type { LlmProvider } from './llm/LlmProvider';
-import { runLlmStep, type LlmCostSink } from './llm/llmStep';
-import type {
-	Transcript,
-	TranscriptSegment,
-	TranscriptionUsage,
-} from './TranscriptTypes';
+import { runLlmStep, type LlmCallScope, type LlmCostSink } from './llm/llmStep';
+import type { Transcript, TranscriptionUsage } from './TranscriptTypes';
 import {
 	type PromptExpander,
 	type RunFactsSource,
@@ -170,21 +155,21 @@ import {
 	selectedEngineModel,
 	sumUsage,
 } from './costs';
-import { errorMessage } from '../errors';
 import { joinSeams } from './partSeams';
 import { runBounded } from '../utils/workerPool';
-import { probeDurationSeconds } from '../utils/AudioFileAnalyzer';
+import { describePart, runPart } from './partRunner';
+import { llmRetryProgress, retryWaitLabel } from './retryPolicy';
 import {
-	judgePartTimeline,
-	timelineFaultMessage,
-	trimToPart,
-	type PartSpan,
-} from './partTimeline';
+	rethrowIfRunCancelled,
+	throwIfRunCancelled,
+	TranscriptionCancelledError,
+} from './runCancellation';
+import { probeDurationSeconds } from '../utils/AudioFileAnalyzer';
 
 // Cancellation belongs to every long job, not to transcription alone, so it
 // lives in utils and is re-exported here for the callers that already reach
 // for it through the service.
-export { NEVER_CANCELLED, type CancellationToken };
+export { NEVER_CANCELLED, TranscriptionCancelledError, type CancellationToken };
 
 /** Options for a transcription run. */
 export interface TranscribeRunOptions {
@@ -416,14 +401,6 @@ export interface TranscriptTranslation {
 	language: string;
 }
 
-/** Raised when a run is cancelled. */
-export class TranscriptionCancelledError extends Error {
-	constructor() {
-		super('Transcription cancelled');
-		this.name = 'TranscriptionCancelledError';
-	}
-}
-
 /**
  * The narrow slice of the recording sidecar store the service needs: read the
  * stored transcript section (for previously assigned speaker names) and write
@@ -564,82 +541,6 @@ export interface DictateOptions {
 /** File name a dictation is uploaded under, before its extension. */
 const DICTATION_FILE_STEM = 'quick-note';
 
-/** One part of a run, and everywhere its outcome is recorded. */
-interface PartRun {
-	/** The active transcription provider. */
-	readonly provider: TranscriptionProvider;
-	/** The prepared part to transcribe. */
-	readonly prepared: PreparedPayload;
-	/** Per-request provider options (language, diarize, bias). */
-	readonly providerOptions: TranscribeOptions;
-	/** Cancellation for the run this part belongs to. */
-	readonly token: CancellationToken;
-	/** Human label for the part ('' for a single indivisible job). */
-	readonly label: string;
-	/**
-	 * Where the recording's last part ends, in seconds, or undefined when the
-	 * parts carry no measured end. Tells a part that ends the recording from
-	 * one that ends mid-conversation.
-	 */
-	readonly recordingEndSeconds: number | undefined;
-	/** Accumulates successful per-part transcripts (mutated). */
-	readonly results: PassResult[];
-	/** Accumulates recoverable per-part failures (mutated). */
-	readonly failedParts: PartFailure[];
-	/**
-	 * Accumulates usage from billed-but-discarded truncated attempts, so their
-	 * cost is counted even though their transcript is thrown away and retried
-	 * (mutated).
-	 */
-	readonly discardedUsage: TranscriptionUsage[];
-	/**
-	 * Reports that the part is waiting before being sent again, so the dialog
-	 * says the run is still working rather than sitting on a frozen line.
-	 * @param waitMs - How long the run is about to wait
-	 * @param label - The part that is waiting. Passed rather than captured,
-	 *   because a subdivided piece carries its parent's callback and does not
-	 *   share its label
-	 */
-	onRetryWait(waitMs: number, label: string): void;
-}
-
-/**
- * How long to wait before sending a part again, or null when it should not be
- * sent again at all.
- *
- * Retrying was designed around one situation - a model that truncated its own
- * answer, where the point is to send smaller input - and the far more common
- * class of failure had no place in it: the temporary refusals that come with
- * every paid endpoint. A rate limit is temporary by definition and clears in
- * seconds, and the plugin already told the user so while doing nothing about it
- * itself.
- *
- * What the provider asks for beats any guess, so `Retry-After` wins when it
- * arrives. A provider asking for longer than the run is willing to sit out is
- * telling the user to come back later rather than to wait, so the part is
- * reported missing instead of freezing the run on a dialog that says nothing is
- * happening.
- * @param error - What the attempt failed with
- * @param attempt - Which attempt just failed, counting from one
- * @returns The pause in milliseconds, or null to stop trying
- */
-function retryWaitMs(error: unknown, attempt: number): number | null {
-	if (attempt >= TRANSCRIBE_RETRY_MAX_ATTEMPTS) {
-		return null;
-	}
-	if (!(error instanceof HttpError) || !error.retryable) {
-		return null;
-	}
-	const advised = error.retryAfterMs;
-	if (advised !== undefined) {
-		return advised <= TRANSCRIBE_RETRY_MAX_DELAY_MS ? advised : null;
-	}
-	return Math.min(
-		TRANSCRIBE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
-		TRANSCRIBE_RETRY_MAX_DELAY_MS,
-	);
-}
-
 /**
  * The prompt of one post-processing task, with the run's facts filled in when
  * that task is the one that runs. The others are handed over as typed: the
@@ -659,89 +560,6 @@ function taskPrompt(
 }
 
 /**
- * Whether a buffer was transferred away, which leaves it empty for good.
- *
- * Read through the ES2024 `detached` property, typed here because the plugin
- * compiles against ES2022. A runtime without the property answers false, which
- * leaves the send to go ahead exactly as it did before the check existed.
- * @param buffer - The bytes about to be sent
- * @returns True when the buffer was detached
- */
-function isDetached(buffer: ArrayBuffer): boolean {
-	return (
-		(buffer as ArrayBuffer & { readonly detached?: boolean }).detached ===
-		true
-	);
-}
-
-/**
- * Refuses to send audio that something has already used up.
- *
- * A part is sent more than once - again after a refusal the run waits out, and
- * again for the advanced second pass - and the browser's decoder empties any
- * buffer it is handed. Audio decoded inside a provider was exactly that: the
- * retry after a 503 found the bytes gone, and the run reported a decode
- * failure instead of the refusal it had been waiting out (issue #136).
- * Preparation now does every decode once, from bytes nothing reads again, so
- * this cannot happen on the shipping path; asked anyway because the failure
- * it stands guard over is a paid upload of nothing, or an error naming the
- * wrong cause, and both are far easier to fix when they say what they are.
- * @param payload - The part about to be sent
- * @param label - The part, as the run names it ('' for a single-part run)
- * @throws When the part's bytes were detached before the send
- */
-function assertUnconsumed(payload: AudioPayload, label: string): void {
-	if (isDetached(payload.data)) {
-		throw new Error(
-			`The audio for ${label || 'the recording'} was used up before it ` +
-				'could be sent. This is a defect in the plugin; please report it.',
-		);
-	}
-}
-
-/**
- * The part as its answer is judged, or null when the answer is taken as it
- * is: the engine measures its timecodes on the audio, or the part's end was
- * never measured, as on the whole-file path.
- * @param part - The part being transcribed
- * @returns Its length and whether it ends the recording
- */
-function estimatedSpan(part: PartRun): PartSpan | null {
-	const { prepared, recordingEndSeconds } = part;
-	if (
-		!part.provider.capabilities.estimatesTimecodes ||
-		prepared.endSeconds === undefined
-	) {
-		return null;
-	}
-	return {
-		durationSeconds: prepared.endSeconds - prepared.offsetSeconds,
-		isLast:
-			recordingEndSeconds === undefined ||
-			prepared.endSeconds >= recordingEndSeconds,
-	};
-}
-
-/**
- * An answer with every line ending inside the part it was sent for. The line
- * the part's end cut off is kept, ending where the part ends.
- * @param result - The answer kept for the part
- * @param span - The part, when its timecodes are the model's estimate
- * @returns The answer, trimmed to the part when there is a span to trim to
- */
-function fittedToPart<T extends { segments: TranscriptSegment[] }>(
-	result: T,
-	span: PartSpan | null,
-): T {
-	return span
-		? {
-				...result,
-				segments: trimToPart(result.segments, span.durationSeconds),
-			}
-		: result;
-}
-
-/**
  * Tells the user when an endpoint they declared as diarizing answered a
  * diarized run without a single speaker label. That is the one sign the
  * declaration is wrong, so it is named rather than passed off as a transcript
@@ -757,43 +575,6 @@ function reportUndeliveredDiarization(
 	if (notice) {
 		new Notice(notice);
 	}
-}
-
-/**
- * The payload a provider is lent for a part: its bytes, and what the plan
- * knows about the stretch they cover.
- * @param prepared - The planned part
- * @param data - Its bytes, materialized
- * @returns The payload
- */
-function payloadOf(prepared: PreparedPayload, data: ArrayBuffer): AudioPayload {
-	const { contentType, filename, offsetSeconds, endSeconds, clip } = prepared;
-	return {
-		data,
-		contentType,
-		filename,
-		offsetSeconds,
-		...(endSeconds === undefined
-			? {}
-			: { durationSeconds: endSeconds - offsetSeconds }),
-		...(clip ? { clip } : {}),
-	};
-}
-
-/**
- * Where a transcribed part sits among its neighbours: what the pass needs to
- * join it to the part before it.
- * @param prepared - The planned part
- * @returns Its lead-in and its end, each when the plan has one
- */
-function placeOf(
-	prepared: PreparedPayload,
-): Pick<PassResult, 'leadInSeconds' | 'endSeconds'> {
-	const { leadInSeconds, endSeconds } = prepared;
-	return {
-		...(leadInSeconds === undefined ? {} : { leadInSeconds }),
-		...(endSeconds === undefined ? {} : { endSeconds }),
-	};
 }
 
 /**
@@ -862,6 +643,7 @@ export class TranscriptionService {
 		await using lent = releasedWithRun(this.createProvider(settings));
 		const provider = lent.provider;
 		const token = options.token ?? NEVER_CANCELLED;
+
 		// One gate for the whole run: a stale "on" left from a diarizing engine
 		// is ignored and a non-diarizing engine never sends a field it would
 		// silently drop. The same value decides both whether to request speaker
@@ -881,10 +663,12 @@ export class TranscriptionService {
 				translateToEnglish: settings.transcriptionTranslateToEnglish,
 			},
 		);
+
 		// One decision for whether the post-processing pass runs, read by the
 		// pass below and by the warning about the prompt it would send.
 		const postProcessing =
 			settings.llmPostProcessEnabled && !options.skipPostProcessing;
+
 		// The glossary, the roster, and the post-processing prompt of this run
 		// may be read from notes, and a note that went missing or could not be
 		// read leaves its profile on the text last read from it rather than on
@@ -897,9 +681,11 @@ export class TranscriptionService {
 		if (lostSourceNotice) {
 			new Notice(lostSourceNotice);
 		}
+
 		options.onProgress?.(0, 'Preparing audio...');
 		const bytes =
 			options.audioBytes ?? (await this.app.vault.readBinary(file));
+
 		const prepared = await this.prepareParts(
 			bytes,
 			file.name,
@@ -909,7 +695,7 @@ export class TranscriptionService {
 			transcribeOptions.diarize,
 			await this.knownDurationSeconds(provider, file),
 		);
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
 
 		const payloads = selectRanges(prepared.payloads, options.onlyRanges);
 		const ledger = this.openLedger(
@@ -971,6 +757,7 @@ export class TranscriptionService {
 		// them, so the mode can never lose a completed (and paid) transcription.
 		let working = stitched;
 		let missingParts = failedParts;
+
 		if (advancedRequested) {
 			const outcome = await new AdvancedTwoPassRunner({
 				settings,
@@ -988,12 +775,6 @@ export class TranscriptionService {
 				createLlm: this.createLlm,
 				costSink: this.costSink,
 				token,
-				rethrowIfCancelled: (error, cancellation) => {
-					this.rethrowIfCancelled(error, cancellation);
-				},
-				throwIfCancelled: (cancellation) => {
-					this.throwIfCancelled(cancellation);
-				},
 				unsupportedReason: advancedUnsupportedReason,
 			}).run();
 			if (outcome.status === 'improved') {
@@ -1080,6 +861,7 @@ export class TranscriptionService {
 		let noteTranscript: WrittenTranscript | undefined;
 		// The template that wrote the note, and the properties it gives it.
 		let noteTemplate: AppliedNoteTemplate | undefined;
+
 		// The facts a prompt can name are the ones this run holds: the note
 		// the result goes to, the recording, and the finished transcript.
 		const factsSource = {
@@ -1094,16 +876,19 @@ export class TranscriptionService {
 			transcript,
 		};
 		const expandPrompt = promptExpander(factsSource);
+
 		if (postProcessing) {
-			this.throwIfCancelled(token);
+			throwIfRunCancelled(token);
 			const translating =
 				settings.llmPostProcessTask === LlmTask.Translate;
-			options.onProgress?.(
-				TRANSCRIBE_CHUNK_PROGRESS_CEILING,
+			const calls = this.llmCalls(
+				token,
+				options.onProgress,
 				translating
 					? 'Translating with LLM...'
 					: 'Post-processing with LLM...',
 			);
+
 			// Post-processing is best-effort: a failure (bad key, network,
 			// timeout) must not discard the completed transcript, so fall back
 			// to the raw Markdown and tell the user the cleanup was skipped.
@@ -1114,7 +899,7 @@ export class TranscriptionService {
 					translation = await this.translate(
 						settings,
 						transcript,
-						token,
+						calls,
 						render,
 						expandPrompt,
 					);
@@ -1122,7 +907,7 @@ export class TranscriptionService {
 					const note = await this.rewrite(
 						factsSource,
 						markdown,
-						token,
+						calls,
 						expandPrompt,
 						noteRendering(transcript, markdownOptions, links),
 					);
@@ -1134,7 +919,8 @@ export class TranscriptionService {
 				// failure, so a Cancel pressed here is not the pass breaking:
 				// reporting it as one told the user their own doing had gone
 				// wrong and then saved the transcript they had cancelled.
-				this.rethrowIfCancelled(error, token);
+				rethrowIfRunCancelled(error, token);
+
 				console.warn(
 					`${PLUGIN_LOG_PREFIX} LLM post-processing failed; keeping the raw transcript.`,
 					error,
@@ -1196,7 +982,7 @@ export class TranscriptionService {
 		const token = options.token ?? NEVER_CANCELLED;
 		// A dictation cancelled while its clip was being read is refused before
 		// it reads notes, raises notices, or decodes anything.
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
 
 		const { settings: read, unread } = await readProfileNotes(
 			this.app,
@@ -1249,7 +1035,7 @@ export class TranscriptionService {
 			false,
 		);
 
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
 
 		// The rewrite rides in the transcription request when the engine can
 		// hear and rewrite at once, when the rewrite is configured on that same
@@ -1358,9 +1144,10 @@ export class TranscriptionService {
 			onProgress: DictateOptions['onProgress'];
 		},
 	): Promise<string> {
-		this.throwIfCancelled(run.token);
-		run.onProgress?.(
-			TRANSCRIBE_CHUNK_PROGRESS_CEILING,
+		throwIfRunCancelled(run.token);
+		const calls = this.llmCalls(
+			run.token,
+			run.onProgress,
 			'Rewriting with LLM...',
 		);
 
@@ -1378,13 +1165,12 @@ export class TranscriptionService {
 				maxTokens: vendorMaxTokens(settings, vendorId),
 				settings,
 				durationSeconds: run.durationSeconds,
-				costSink: this.costSink,
-				signal: run.token.signal,
+				...calls,
 			});
 
 			return output.trim() || text;
 		} catch (error) {
-			this.rethrowIfCancelled(error, run.token);
+			rethrowIfRunCancelled(error, run.token);
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Quick note rewrite failed; keeping the dictated text.`,
 				error,
@@ -1395,12 +1181,38 @@ export class TranscriptionService {
 	}
 
 	/**
+	 * Names the LLM stage on the progress line and wires its calls to the run:
+	 * the cancel, the spending, and the line while a refused call waits.
+	 * @param token - Cancellation for the run, so a Cancel pressed here ends
+	 *   the request instead of leaving it to its own timeout and the bill
+	 * @param onProgress - The run's progress line
+	 * @param running - What the line says while the stage runs
+	 */
+	private llmCalls(
+		token: CancellationToken,
+		onProgress: TranscribeRunOptions['onProgress'],
+		running: string,
+	): LlmCallScope {
+		const report = (label: string): void => {
+			onProgress?.(TRANSCRIBE_CHUNK_PROGRESS_CEILING, label);
+		};
+		report(running);
+		return {
+			signal: token.signal,
+			costSink: this.costSink,
+			retryObserver: llmRetryProgress(report, running),
+		};
+	}
+
+	/**
 	 * Translates the transcript into the configured language, rendering the
 	 * result with the same Markdown options the original was rendered with so
-	 * the two documents read alike.
+	 * the two documents read alike. A refusal that left lines untranslated is
+	 * told to the user: once the service stops answering, the calls after it
+	 * are refused too, so it may be most of the recording.
 	 * @param settings - The run's settings snapshot
 	 * @param transcript - The transcript to translate
-	 * @param token - Cancellation token for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param render - Renders a transcript the way this run renders them
 	 * @param expandPrompt - Fills the run's facts into the translation prompt
 	 * @returns The translated transcript and its Markdown
@@ -1408,21 +1220,30 @@ export class TranscriptionService {
 	private async translate(
 		settings: AudioRecorderSettings,
 		transcript: Transcript,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		render: (source: Transcript) => string,
 		expandPrompt: PromptExpander,
 	): Promise<TranscriptTranslation> {
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
-		const { transcript: translated, language } =
-			await new TranscriptTranslator({
-				transcript,
-				settings,
-				llm: this.createLlm(settings, vendorId),
-				maxTokens: vendorMaxTokens(settings, vendorId),
-				costSink: this.costSink,
-				signal: token.signal,
-				expandPrompt,
-			}).translate();
+		const {
+			transcript: translated,
+			language,
+			refusal,
+		} = await new TranscriptTranslator({
+			transcript,
+			settings,
+			llm: this.createLlm(settings, vendorId),
+			maxTokens: vendorMaxTokens(settings, vendorId),
+			...calls,
+			expandPrompt,
+		}).translate();
+
+		if (refusal) {
+			new Notice(
+				`Part of the transcript was not translated and keeps its original text. ${refusal.message}`,
+			);
+		}
+
 		return {
 			transcript: translated,
 			markdown: render(translated),
@@ -1594,12 +1415,13 @@ export class TranscriptionService {
 					: 'Transcription produced no output.',
 			);
 		}
+
 		// Honor a cancel pressed during the final (or only) request: requestUrl
 		// cannot abort it, but a cancelled run must not silently write output.
 		// Without this, single-request jobs (whole-file Deepgram, a sub-limit
 		// Whisper upload, local whisper.cpp) would ignore Cancel and report
 		// success, since the per-chunk check only fires before the next chunk.
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
 		return stitchChunks(ledger.results, {
 			model: ledger.context.provider.id,
 			createdAt: new Date().toISOString(),
@@ -1780,18 +1602,20 @@ export class TranscriptionService {
 		index: number,
 	): Promise<void> {
 		const { partCount, token } = context;
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
 		const payload = context.payloads[index];
 		if (!payload) {
 			return;
 		}
+
 		const partLabel =
-			partCount > 1 ? this.describePart(payload, index, partCount) : '';
+			partCount > 1 ? describePart(payload, index, partCount) : '';
 		context.onProgress?.(
 			pass.progress(),
 			partLabel ? `${pass.verb} ${partLabel}...` : `${pass.verb}...`,
 		);
-		await this.transcribePart({
+
+		await runPart({
 			provider: context.provider,
 			prepared: payload,
 			providerOptions: pass.options,
@@ -1803,18 +1627,10 @@ export class TranscriptionService {
 			discardedUsage: context.discardedUsage,
 			onRetryWait: (waitMs, label) => {
 				// A pause is the run still working, and a progress line
-				// that stopped moving reads as a hang. It says what is
-				// happening and not why: the same pause covers a rate
-				// limit and a provider fault, this line cannot tell them
-				// apart, and naming one of them told a user waiting out a
-				// 502 that they had been sending too many requests. Which
-				// refusal it was reaches them in the error the run reports
-				// if the attempts run out.
+				// that stopped moving reads as a hang.
 				context.onProgress?.(
 					pass.progress(),
-					`Retrying ${label || 'the audio'} in ${String(
-						Math.ceil(waitMs / MS_PER_SECOND),
-					)}s...`,
+					retryWaitLabel(label || 'the audio', waitMs),
 				);
 			},
 		});
@@ -1933,281 +1749,20 @@ export class TranscriptionService {
 	}
 
 	/**
-	 * Transcribes one prepared part, pushing its stitched result or, on failure,
-	 * recording the failure so the surrounding parts are still kept. When a
-	 * provider truncates the part because its output token budget was exhausted
-	 * ({@link TranscriptTruncatedError}), the part is split into smaller pieces
-	 * and each is transcribed in turn, recovering a dense stretch that overran
-	 * the cap instead of losing it; only when the part is already at the minimum
-	 * length (subdivision yields nothing) does it count as a failure. A part with
-	 * an empty label is a single indivisible job and fails the whole run as
-	 * before.
-	 * @param part - The part to transcribe and everything it reports into
-	 */
-	private async transcribePart(part: PartRun): Promise<void> {
-		const { prepared, token, label, results, failedParts, discardedUsage } =
-			part;
-		this.throwIfCancelled(token);
-
-		// Materialize this payload's bytes only now, so a multi-chunk job never
-		// holds more than one chunk's WAV in memory at a time.
-		const payload = payloadOf(prepared, await prepared.createData());
-
-		try {
-			let chunkResult = await this.transcribeWithRetries(part, payload);
-			const span = estimatedSpan(part);
-			const firstFault =
-				span && judgePartTimeline(chunkResult.segments, span);
-
-			if (span && firstFault) {
-				// The timecodes are the model's estimate and drift from one
-				// request to the next, so the same part sent once more usually
-				// comes back inside it. The rejected answer was billed all the
-				// same, so its usage stays in the run's total.
-				console.warn(
-					`${PLUGIN_LOG_PREFIX} ${label || 'The audio'} came back ` +
-						'with timecodes that do not fit the part; sending it again.',
-				);
-				if (chunkResult.usage) {
-					discardedUsage.push(chunkResult.usage);
-				}
-
-				const rejected = chunkResult;
-				let retryFailure: string | undefined;
-
-				try {
-					chunkResult = await this.transcribeWithRetries(
-						part,
-						payload,
-					);
-				} catch (error) {
-					// A cancel ends the run. Any other failure leaves the first
-					// answer, whose lines inside the part were billed and are
-					// kept rather than lost with the part. That includes an
-					// answer cut off at the output limit: splitting the part
-					// would send it twice more for an answer already in hand,
-					// so only the failed request's usage is counted. The first
-					// answer's usage is already counted with the discarded
-					// requests, so it is not carried again.
-					this.rethrowIfCancelled(error, token);
-
-					discardedUsage.push(...billedUsageOf(error));
-					retryFailure = errorMessage(error);
-					chunkResult = {
-						segments: rejected.segments,
-						language: rejected.language,
-					};
-				}
-
-				const fault = judgePartTimeline(chunkResult.segments, span);
-				if (fault) {
-					// What fits the part is kept, and the part is recorded as
-					// incomplete so the note says so and a top-up can ask for
-					// it again.
-					failedParts.push({
-						label: label || this.partTimeLabel(prepared),
-						message: timelineFaultMessage(
-							fault,
-							span,
-							part.provider.label,
-							retryFailure === undefined
-								? { firstFault }
-								: { retryFailure },
-						),
-						startSeconds: ownStartSeconds(prepared),
-						endSeconds:
-							prepared.offsetSeconds + span.durationSeconds,
-					});
-				}
-			}
-
-			chunkResult = fittedToPart(chunkResult, span);
-			results.push({
-				offsetSeconds: payload.offsetSeconds,
-				...placeOf(prepared),
-				transcript: buildTranscript(chunkResult.segments, {
-					language: chunkResult.language,
-				}),
-				// Carried per part so the run's cost sums what the provider
-				// actually reported billing for, across chunks and retries.
-				...(chunkResult.usage ? { usage: chunkResult.usage } : {}),
-				...(chunkResult.rewritten === undefined
-					? {}
-					: { rewritten: chunkResult.rewritten }),
-			});
-		} catch (error) {
-			// A cancel aborts the whole run; never salvage past it. An abort
-			// of the in-flight request surfaces as a transport error, so map
-			// it back to the cancellation the user asked for.
-			this.rethrowIfCancelled(error, token);
-
-			// An answer cut short, refused or broken off was billed, so its
-			// reported usage is counted before it is discarded; otherwise the
-			// run total omits every such request.
-			discardedUsage.push(...billedUsageOf(error));
-
-			// The part overran the provider's output token budget. Retrying it as
-			// smaller pieces keeps each piece's output under the cap, so a dense
-			// stretch is recovered rather than discarded. Each retry is a real
-			// (and, on a paid API, billed) request, so the subdivision is logged:
-			// the recursion is bounded only by the MIN_SUBDIVIDE_SECONDS floor, so
-			// a consistently dense part can fan out into several extra requests.
-			if (error instanceof TranscriptTruncatedError) {
-				const halves = prepared.subdivide?.() ?? [];
-				if (halves.length > 0) {
-					console.debug(
-						`${PLUGIN_LOG_PREFIX} ${label || 'The audio'} overran ` +
-							'the output token limit; retrying as ' +
-							`${String(halves.length)} smaller pieces.`,
-					);
-					for (const half of halves) {
-						await this.transcribePart({
-							...part,
-							prepared: half,
-							label: this.partTimeLabel(half),
-						});
-					}
-					return;
-				}
-				// At the minimum subdividable length a further split would cost
-				// more requests than it saves, so stop here and let the part be
-				// reported (or fail the run, for a single indivisible job).
-				console.debug(
-					`${PLUGIN_LOG_PREFIX} ${label || 'The audio'} still ` +
-						'overran the output token limit at the minimum segment ' +
-						'length; reporting it without subdividing further.',
-				);
-			}
-
-			const detail = errorMessage(error);
-			// A single indivisible job has nothing to keep, so fail as before. A
-			// labelled part (one of several, or a subdivision) records the failure
-			// and carries on: discarding a completed - and, on a paid API, already
-			// billed - part because another part hit a provider limit would throw
-			// away good work.
-			if (!label) {
-				throw error;
-			}
-
-			// The bounds come from the payload rather than the label: a
-			// label is prose for the user, and asking for exactly this part
-			// again needs the numbers the plan produced.
-			failedParts.push({
-				label,
-				message: detail,
-				startSeconds: ownStartSeconds(prepared),
-				...(prepared.endSeconds === undefined
-					? {}
-					: { endSeconds: prepared.endSeconds }),
-			});
-		}
-	}
-
-	/**
-	 * Sends one part, trying again while the refusal is a temporary one.
-	 *
-	 * The pause is interruptible, because a Cancel pressed while the run is
-	 * waiting must end it there rather than after the wait it was already
-	 * regretting.
-	 * @param part - The part being transcribed
-	 * @param payload - Its materialized bytes
-	 * @returns What the provider answered
-	 */
-	private async transcribeWithRetries(
-		part: PartRun,
-		payload: AudioPayload,
-	): Promise<WhisperResult> {
-		for (let attempt = 1; ; attempt++) {
-			assertUnconsumed(payload, part.label);
-			try {
-				return await part.provider.transcribe(
-					payload,
-					part.providerOptions,
-				);
-			} catch (error) {
-				const waitMs = retryWaitMs(error, attempt);
-				if (waitMs === null) {
-					throw error;
-				}
-				// The refusal is only ever shown as a passing progress line,
-				// and the error a run ends with is the last attempt's. Written
-				// here so the cause that started the retries is on record even
-				// when a later attempt fails differently - which is how a 503
-				// once hid behind an unrelated decode error.
-				console.warn(
-					`${PLUGIN_LOG_PREFIX} ${part.label || 'The audio'} was ` +
-						`refused on attempt ${String(attempt)}; sending it ` +
-						`again in ${String(Math.ceil(waitMs / MS_PER_SECOND))}s.`,
-					error,
-				);
-				part.onRetryWait(waitMs, part.label);
-				try {
-					await delay(waitMs, part.token.signal);
-				} catch {
-					// The only thing that ends the pause early is the cancel.
-					throw new TranscriptionCancelledError();
-				}
-				this.throwIfCancelled(part.token);
-			}
-		}
-	}
-
-	/**
-	 * Labels a subdivided part by its span on the timeline, e.g. "the
-	 * 7:30-15:00 segment", so a salvage warning names which stretch is missing
-	 * rather than an opaque part number that no longer maps to the split.
-	 * @param part - The prepared sub-part
-	 * @returns A human label for the part's time range
-	 */
-	private partTimeLabel(part: PreparedPayload): string {
-		const ownStart = ownStartSeconds(part);
-		const reference = part.endSeconds ?? ownStart;
-		const start = formatTimecode(ownStart, reference);
-		if (part.endSeconds === undefined) {
-			return `the segment at ${start}`;
-		}
-		return `the ${start}-${formatTimecode(part.endSeconds, reference)} segment`;
-	}
-
-	/**
-	 * Labels a top-level part for progress and salvage messages. A part whose
-	 * span is known (the decode path stamps {@link PreparedPayload.endSeconds})
-	 * is named by its timeline range, matching how a subdivided part is named so
-	 * the incomplete-transcription warning never mixes a "part N of M" label with
-	 * a timecode span. Only when the span was never measured (no endSeconds) does
-	 * it fall back to the ordinal position.
-	 * @param part - The prepared top-level part
-	 * @param index - Zero-based position of the part
-	 * @param count - Total number of top-level parts
-	 * @returns A human label for the part
-	 */
-	private describePart(
-		part: PreparedPayload,
-		index: number,
-		count: number,
-	): string {
-		if (part.endSeconds !== undefined) {
-			return this.partTimeLabel(part);
-		}
-		return `part ${String(index + 1)} of ${String(count)}`;
-	}
-
-	/**
 	 * Runs the configured LLM post-processing step and returns the new
 	 * Markdown body (cleanup/custom replace the body; summary is prepended).
 	 * @param settings - The run's settings, with any task but a note template,
 	 *   which runs apart
 	 * @param transcript - The transcript the pass reads
 	 * @param markdown - The rendered body a cleanup or custom pass replaces
-	 * @param token - Cancellation for the run, so a Cancel pressed here ends
-	 *   the request instead of leaving it to its own timeout and the bill
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into the selected prompt
 	 */
 	private async postProcess(
 		settings: AudioRecorderSettings & { llmPostProcessTask: TextLlmTask },
 		transcript: Transcript,
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 	): Promise<string> {
 		const task = settings.llmPostProcessTask;
@@ -2215,6 +1770,7 @@ export class TranscriptionService {
 		const llm = this.createLlm(settings, vendorId);
 		const promptOf = (task: LlmTask): string =>
 			taskPrompt(settings, task, expandPrompt);
+
 		const prompt = buildPostProcessPrompt(
 			task === LlmTask.Summary ? plainText(transcript) : markdown,
 			{
@@ -2232,6 +1788,7 @@ export class TranscriptionService {
 				glossary: resolveDictionaryTermList(settings),
 			},
 		);
+
 		const output = await runLlmStep({
 			step: LlmJobId.PostProcess,
 			llm,
@@ -2241,9 +1798,9 @@ export class TranscriptionService {
 			// The transcript is what the pass reads, so its extent sizes the
 			// estimate exactly as the pre-run breakdown does.
 			durationSeconds: transcript.segments.at(-1)?.end ?? null,
-			costSink: this.costSink,
-			signal: token.signal,
+			...calls,
 		});
+
 		if (!output) {
 			return markdown;
 		}
@@ -2258,7 +1815,7 @@ export class TranscriptionService {
 	 * or a single prompt over the transcript.
 	 * @param source - The facts of the run, with its settings and transcript
 	 * @param markdown - The transcript as the note writes it
-	 * @param token - Cancellation for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into the prompts
 	 * @param rendering - How the transcript is written into a template
 	 * @returns The new body, and what a template changed about the transcript
@@ -2266,27 +1823,29 @@ export class TranscriptionService {
 	private async rewrite(
 		source: RunFactsSource & { readonly transcript: Transcript },
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
 		const { settings } = source;
 		const task = settings.llmPostProcessTask;
+
 		if (task === LlmTask.Template) {
 			return this.applyNoteTemplate(
 				source,
 				markdown,
-				token,
+				calls,
 				expandPrompt,
 				rendering,
 			);
 		}
+
 		return {
 			markdown: await this.postProcess(
 				{ ...settings, llmPostProcessTask: task },
 				source.transcript,
 				markdown,
-				token,
+				calls,
 				expandPrompt,
 			),
 			transcript: { overrides: {} },
@@ -2299,16 +1858,16 @@ export class TranscriptionService {
 	 * the model, with the transcript where the template writes it.
 	 * @param source - The facts of the run, with its settings and transcript
 	 * @param markdown - The transcript as the note writes it
-	 * @param token - Cancellation for the run
+	 * @param calls - What the run's LLM calls are wired to
 	 * @param expandPrompt - Fills the run's facts into a profile a part names
 	 * @param rendering - How the transcript is written into the template
 	 * @returns The note, or the transcript unchanged when there is no
 	 *   template or it cannot be rendered
 	 */
 	private async applyNoteTemplate(
-		source: RunFactsSource,
+		source: RunFactsSource & { readonly transcript: Transcript },
 		markdown: string,
-		token: CancellationToken,
+		calls: LlmCallScope,
 		expandPrompt: PromptExpander,
 		rendering: NoteRendering,
 	): Promise<TemplateNote> {
@@ -2319,6 +1878,7 @@ export class TranscriptionService {
 		};
 		const { settings } = source;
 		const template = selectedProfile(settings, ProfileKindId.LlmTemplate);
+
 		if (!template || isEmptyTemplate(template)) {
 			// A template its Templater commands left with no text is selected
 			// all the same, and the user is told which happened.
@@ -2329,6 +1889,7 @@ export class TranscriptionService {
 			);
 			return unchanged;
 		}
+
 		try {
 			return await new TemplatePass({
 				template: template.body,
@@ -2341,7 +1902,7 @@ export class TranscriptionService {
 					createLlm: this.createLlm,
 					costSink: this.costSink,
 				}),
-				signal: token.signal,
+				...calls,
 			}).run();
 		} catch (error) {
 			if (!(error instanceof TemplateRenderError)) {
@@ -2426,8 +1987,10 @@ export class TranscriptionService {
 		if (!templating) {
 			return { ...read, notePath: () => notePath, added: [] };
 		}
+
 		const run = await runTemplateCommands(this.app, read, notePath);
-		this.throwIfCancelled(token);
+		throwIfRunCancelled(token);
+
 		const lost = new ProfileTextSource(
 			this.app.vault,
 			run.unread,
@@ -2435,39 +1998,8 @@ export class TranscriptionService {
 		if (lost) {
 			new Notice(lost);
 		}
+
 		return run;
-	}
-
-	/**
-	 * Throws if the run was cancelled.
-	 */
-	private throwIfCancelled(token: CancellationToken): void {
-		if (token.isCancelled()) {
-			throw new TranscriptionCancelledError();
-		}
-	}
-
-	/**
-	 * Re-raises the run's own cancellation when this failure is it.
-	 *
-	 * A cancel does not reach a catch in one shape. A step that checked the
-	 * token between calls throws {@link TranscriptionCancelledError}; a
-	 * request the abort reached first throws the transport's own failure; a
-	 * spend refused before it started throws the platform's AbortError. Every
-	 * step that has to tell a cancel from a genuine failure needs the same
-	 * two questions asked in the same order, and each of them used to ask
-	 * them for itself: the one that asked only the first read the user's own
-	 * Cancel as a broken post-processing pass, told them the pass had failed,
-	 * and saved the transcript they had just cancelled.
-	 * @param error - What the step failed with
-	 * @param token - Cancellation for the run the step belongs to
-	 * @throws TranscriptionCancelledError when this failure is the cancel
-	 */
-	private rethrowIfCancelled(error: unknown, token: CancellationToken): void {
-		if (error instanceof TranscriptionCancelledError) {
-			throw error;
-		}
-		this.throwIfCancelled(token);
 	}
 }
 

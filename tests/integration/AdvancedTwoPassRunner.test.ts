@@ -16,6 +16,7 @@ import {
 	type TranscribePass,
 } from 'src/transcription/advanced/AdvancedTwoPassRunner';
 import { generateContext } from 'src/transcription/advanced/contextPipeline';
+import { TranscriptionCancelledError } from 'src/transcription/runCancellation';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { Transcript } from 'src/transcription/TranscriptTypes';
 import { EngineLabel } from 'src/providers/providers';
@@ -124,6 +125,7 @@ function createSut(
 	const baseline =
 		overrides.baseline ??
 		transcriptOf('a first pass of comparable length here now');
+
 	const runner = new AdvancedTwoPassRunner({
 		settings: mergeSettings({ transcriptionAdvancedSettingsEnabled: true }),
 		baseline,
@@ -141,11 +143,10 @@ function createSut(
 			complete: jest.fn(),
 		}),
 		token: { isCancelled: (): boolean => false },
-		rethrowIfCancelled: (): void => {},
-		throwIfCancelled: (): void => {},
 		unsupportedReason: null,
 		...overrides,
 	});
+
 	return { runner, secondPassResults };
 }
 
@@ -332,12 +333,10 @@ describe('a second pass that is declined', () => {
 	it('re-throws a cancellation instead of declining', async () => {
 		mockGenerateContext.mockRejectedValue(new Error('aborted'));
 		const { runner } = createSut({
-			rethrowIfCancelled: (error): void => {
-				throw error;
-			},
+			token: { isCancelled: (): boolean => true },
 		});
 
-		await expect(runner.run()).rejects.toThrow('aborted');
+		await expect(runner.run()).rejects.toThrow(TranscriptionCancelledError);
 	});
 });
 

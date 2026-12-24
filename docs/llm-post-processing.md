@@ -234,7 +234,7 @@ An answer that did not end on its own is never saved, not even in part: the tran
 | The model declined, or a content filter blocked the request or the answer | Change the prompt or choose another model                |
 | The service broke the answer off, for example when overloaded             | Try again or choose another model                        |
 
-A long translation goes in several calls, and there a declined or interrupted call costs only its own segments. It is asked once more, then those segments keep their original text and the rest of the translation is saved, without a notice. When no call gave a translation, the step fails with the service's reason as above.
+A long translation goes in several calls, and there a declined or interrupted call costs only its own segments. It is asked once more, then those segments keep their original text and the rest of the translation is saved, without a notice. A call the provider keeps refusing as busy costs only its segments too, once its [attempts](#behavior-and-reliability) are spent, and so does a gateway timeout (504, 524) after the first translated lines. The other calls may meet the same refusal, so a notice then says that part of the transcript was not translated, and why. A gateway timeout before anything was translated ends the step at once, because the other calls would meet the same limit. When no call gave a translation, the step fails with the service's reason as above.
 
 What the service billed for such an answer still counts into **Spent this session**.
 
@@ -278,6 +278,7 @@ the early users before we lock the API.
 ## Behavior and reliability
 
 - **Best-effort.** A failed call (bad key, network, timeout, blocked or empty answer) keeps the **raw transcript** with the notice `LLM post-processing failed; saving the raw transcript.` and the reason.
+- **A passing refusal is waited out.** When the provider answers that it is busy or that you sent too many requests, the same request is sent up to three times, after the pause it asks for or from two seconds, and the progress line says so with **Retrying the LLM request**. A job of several calls (a note template, a long translation, the context agents) waits two minutes in all, and once one call has given up the rest are tried once. A request that hit the timeout below, or that a gateway in front of the provider timed out (504, 524), is not repeated, because it may still be running and billed.
 - **Timeout:** each LLM request has a fixed 5-minute limit, separate from the transcription **Request timeout**.
 - **Cancel** reaches the LLM request at once. A call already sent finishes in the background and may be billed, but nothing is written and the run is reported as cancelled. The same applies to [context agents](transcription-dictionary.md#advanced-two-pass-transcription) and [auto chapters](transcription.md#auto-chapters). Closing the dialog cancels. [Minimize](transcription.md#progress-and-minimizing) keeps the run going.
 - **Truncation is never silent**: a reply cut by the token limit (or blocked by Gemini's safety policy) fails the step, so you never get a half-cleaned transcript.

@@ -8,11 +8,11 @@
 import { requestUrl } from 'obsidian';
 import type { RequestUrlResponse } from 'obsidian';
 import {
-	MS_PER_SECOND,
 	TRANSCRIBE_MAX_REQUEST_TIMEOUT_MS,
 	TRANSCRIBE_REQUEST_TIMEOUT_MS,
 	TRANSCRIBE_UPLOAD_BYTES_PER_MS,
 } from '../constants';
+import { classifyHttpFailure } from './httpFailure';
 import { randomToken } from '../utils/ids';
 import { scaledTimeoutMs } from '../utils/TimeUtils';
 import { isRecord } from '../utils/objects';
@@ -164,7 +164,7 @@ export function inferenceTimeoutMs(
 }
 
 /** Status used for errors that never reached an HTTP response (transport/timeout). */
-const NO_HTTP_STATUS = 0;
+export const NO_HTTP_STATUS = 0;
 
 /** Maximum length of a response-body excerpt embedded in an error message. */
 const ERROR_BODY_EXCERPT_LENGTH = 500;
@@ -182,53 +182,6 @@ const HTTP_OK_MAX_EXCLUSIVE = 300;
 function isSuccess(status: number): boolean {
 	return status >= HTTP_OK_MIN && status < HTTP_OK_MAX_EXCLUSIVE;
 }
-
-/** Authentication failed (bad or missing key). */
-const HTTP_UNAUTHORIZED = 401;
-
-/** Payment required - always a billing/quota problem. */
-const HTTP_PAYMENT_REQUIRED = 402;
-
-/** Forbidden (the key lacks access). */
-const HTTP_FORBIDDEN = 403;
-
-/** Too many requests (rate limited). */
-const HTTP_TOO_MANY_REQUESTS = 429;
-
-/** Lowest 5xx server-error status. */
-const HTTP_SERVER_ERROR_MIN = 500;
-
-/**
- * Body substrings that signal an out-of-quota / billing problem (any provider).
- * Deliberately specific (e.g. `insufficient_quota`, `credit balance`) rather than
- * bare `insufficient`/`credit`, so an auth message like "insufficient permissions"
- * on a 403 is not misread as a billing problem and is left to the auth branch.
- */
-const QUOTA_BODY_MARKERS = [
-	'quota',
-	'insufficient_quota',
-	'insufficient_credits',
-	'insufficient credits',
-	'credit balance',
-	'billing',
-];
-
-/**
- * Body substrings that signal the service does not serve the caller's country.
- *
- * A refusal no key, no model, and no retry can fix, and one the provider states
- * plainly while the status code does not: Gemini answers 400 with
- * `FAILED_PRECONDITION` and "User location is not supported for the API use",
- * which reads as a malformed request unless the body is looked at.
- */
-const REGION_BODY_MARKERS = [
-	// Gemini's own wording is "User location is not supported for the API use",
-	// which this shorter fragment already covers: the match is a substring test,
-	// so a longer phrase beside it could never be the one that fires.
-	'location is not supported',
-	'country, region, or territory not supported',
-	'unsupported_country_region_territory',
-];
 
 /**
  * Strips a quoted multipart header parameter of the characters that could
@@ -265,8 +218,8 @@ export class HttpError extends Error {
 		 */
 		readonly retryable: boolean = false,
 		/**
-		 * The pause the provider asked for through `Retry-After`, in
-		 * milliseconds, when it named one. Undefined leaves the caller to
+		 * The pause the provider asked for, in milliseconds, when it named
+		 * one in `Retry-After` or in the body. Undefined leaves the caller to
 		 * choose its own backoff.
 		 */
 		readonly retryAfterMs?: number,
@@ -274,34 +227,6 @@ export class HttpError extends Error {
 		super(message);
 		this.name = 'HttpError';
 	}
-}
-
-/**
- * Reads the pause a provider asked for, in milliseconds.
- *
- * The header comes in two forms by specification: a whole number of seconds,
- * or an HTTP date to wait until. A date already in the past means the wait is
- * over, which is the same as having asked for nothing.
- * @param headers - The response headers as they arrived
- * @returns The requested pause, or undefined when none was named
- */
-function retryAfterMs(headers: Record<string, string>): number | undefined {
-	const raw = Object.entries(headers).find(
-		([name]) => name.toLowerCase() === 'retry-after',
-	)?.[1];
-	if (!raw) {
-		return undefined;
-	}
-	const seconds = Number(raw.trim());
-	if (Number.isFinite(seconds) && seconds > 0) {
-		return seconds * MS_PER_SECOND;
-	}
-	const until = Date.parse(raw);
-	if (Number.isNaN(until)) {
-		return undefined;
-	}
-	const wait = until - Date.now();
-	return wait > 0 ? wait : undefined;
 }
 
 /**
@@ -384,88 +309,6 @@ function cancelledError(safeUrl: string): HttpError {
 	);
 }
 
-/** What one HTTP failure is, as far as the run is concerned. */
-interface HttpFailureKind {
-	/** Human-readable guidance, or '' when none applies. */
-	readonly hint: string;
-	/** Whether sending the same request again could succeed. */
-	readonly retryable: boolean;
-}
-
-/**
- * Decides what a failure is: what to tell the user, and whether the run should
- * try the same request again.
- *
- * The two answers come from the same branches on purpose. The plugin already
- * recognised a rate limit well enough to advise waiting and retrying; deciding
- * separately whether to retry would be a second reading of the same response,
- * free to disagree with the first. So the branch that says "wait a moment and
- * try again" is the branch that says the run may.
- *
- * The hint is provider-neutral: it matches OpenAI `insufficient_quota`,
- * Anthropic "credit balance is too low", and Deepgram `INSUFFICIENT_CREDITS`
- * alike. {@link requestRaw} is the only caller, and appends the raw status and
- * body excerpt to whatever comes back here.
- * @param status - HTTP status code (0 for transport/timeout failures)
- * @param body - Response body excerpt (may be empty)
- */
-function classifyHttpFailure(status: number, body: string): HttpFailureKind {
-	const lower = body.toLowerCase();
-	// Before the billing and auth branches: a region refusal arrives on a
-	// status those branches would otherwise claim, and it is neither.
-	if (REGION_BODY_MARKERS.some((marker) => lower.includes(marker))) {
-		// Two ways out, and the second is the one a user in a blocked country
-		// already relies on: the same page holds the endpoint, so a request can
-		// be sent somewhere that does serve them.
-		return {
-			hint:
-				'This provider does not serve your region. Under Engines, either ' +
-				'pick a different engine for this job, or point this one at an ' +
-				'endpoint that serves you via its Base URL.',
-			retryable: false,
-		};
-	}
-	const looksLikeBilling =
-		status === HTTP_PAYMENT_REQUIRED ||
-		QUOTA_BODY_MARKERS.some((marker) => lower.includes(marker));
-	if (looksLikeBilling) {
-		// A quota that ran out arrives shaped like a rate limit and is fixed by
-		// nothing a retry can do, so this branch stands ahead of that one.
-		return {
-			hint:
-				'Out of API quota or credit. Check the provider plan and billing ' +
-				'details - a chat subscription (e.g. ChatGPT Plus) does not include ' +
-				'API credit.',
-			retryable: false,
-		};
-	}
-	if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
-		return {
-			hint:
-				'Authentication failed. Check that the API key is correct and ' +
-				'authorized for this provider.',
-			retryable: false,
-		};
-	}
-	if (
-		status === HTTP_TOO_MANY_REQUESTS ||
-		lower.includes('rate limit') ||
-		lower.includes('too many requests')
-	) {
-		return {
-			hint: 'Rate limit reached. Wait a moment and try again.',
-			retryable: true,
-		};
-	}
-	if (status >= HTTP_SERVER_ERROR_MIN) {
-		return {
-			hint: 'The provider had a server error. Try again shortly.',
-			retryable: true,
-		};
-	}
-	return { hint: '', retryable: false };
-}
-
 /**
  * What a provider said went wrong, taken out of the envelope it said it in.
  *
@@ -476,8 +319,8 @@ function classifyHttpFailure(status: number, body: string): HttpFailureKind {
  * request ids, in a Notice that disappears while they are still reading. The
  * sentence alone is what a person can act on; the rest is in the console log
  * with the error.
- * @param body - Response body excerpt
- * @returns The provider's own message, or the excerpt when there is none
+ * @param body - Response body
+ * @returns The provider's own message, or the body when there is none
  */
 export function providerMessage(body: string): string {
 	try {
@@ -495,7 +338,7 @@ export function providerMessage(body: string): string {
 		return body;
 	} catch {
 		// Not JSON at all (an HTML error page, a proxy banner, a truncated
-		// excerpt): there is no sentence to lift out, so it is shown as it came.
+		// body): there is no sentence to lift out, so it is shown as it came.
 		return body;
 	}
 }
@@ -554,6 +397,7 @@ export async function requestRaw(
 	const safeUrl = urlForMessage(options.url);
 	const timeoutMs = options.timeoutMs ?? TRANSCRIBE_REQUEST_TIMEOUT_MS;
 	let response: HttpResponse;
+
 	try {
 		if (options.signal?.aborted) {
 			throw cancelledError(safeUrl);
@@ -586,26 +430,35 @@ export async function requestRaw(
 			`Request to ${safeUrl} failed: ${message}`,
 		);
 	}
+
 	if (!isSuccess(response.status)) {
-		const excerpt = (response.text || '').slice(
+		const body = response.text || '';
+		// Classified on the whole body, and the sentence lifted out of the
+		// whole body: what tells a rate limit from a spent account sits behind
+		// the message, and a cut JSON has no field left to read. Only what the
+		// user is shown is shortened.
+		// Named one by one: `json` of the response is a getter that parses the
+		// body, so a spread throws on the HTML page of a gateway.
+		const { hint, retryable, retryAfterMs } = classifyHttpFailure({
+			status: response.status,
+			headers: response.headers,
+			text: body,
+		});
+
+		const excerpt = providerMessage(body).slice(
 			0,
 			ERROR_BODY_EXCERPT_LENGTH,
 		);
-		// Classified on the whole excerpt, because what it looks for is as
-		// likely to be in a status field as in the message. Done here, where
-		// the status, the body, and the headers are all still in hand.
-		const { hint, retryable } = classifyHttpFailure(
-			response.status,
-			excerpt,
-		);
-		const detail = `Request to ${safeUrl} failed with status ${String(response.status)}: ${providerMessage(excerpt)}`;
+		const detail = `Request to ${safeUrl} failed with status ${String(response.status)}: ${excerpt}`;
+
 		throw new HttpError(
 			response.status,
 			hint ? `${hint} (${detail})` : detail,
 			retryable,
-			retryAfterMs(response.headers),
+			retryAfterMs,
 		);
 	}
+
 	return response;
 }
 
