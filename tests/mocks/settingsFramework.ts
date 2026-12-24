@@ -133,6 +133,8 @@ interface RenderedRow {
 	readonly settingEl: HTMLElement;
 	/** The containers it sits inside, outermost first. */
 	readonly ancestors: readonly SettingContainer[];
+	/** The element that holds the row's control. */
+	readonly controlEl: HTMLElement;
 	/** Applies a disabled state to the row's control, when it has one. */
 	readonly setDisabled: ((disabled: boolean) => void) | undefined;
 	/** Cleanup returned by a render definition, if it returned one. */
@@ -236,6 +238,12 @@ export class SettingsFramework {
 	private readonly filters = new Map<SettingDefinitionGroup, string>();
 
 	/**
+	 * The row in use while the tab is drawn again, and what stands in its
+	 * place among the new rows once that place is reached.
+	 */
+	private kept: { row: RenderedRow; placeEl?: HTMLElement } | undefined;
+
+	/**
 	 * Creates a renderer bound to a settings tab.
 	 * @param host - Where rendered controls read and write their values
 	 */
@@ -243,7 +251,10 @@ export class SettingsFramework {
 
 	/**
 	 * Clears the container and renders the definitions into it, releasing the
-	 * previous rows first, which is what Obsidian does on every `update()`.
+	 * previous rows first, which is what Obsidian does on every `update()`. A
+	 * declared control that has the focus is the exception, there and here: its
+	 * row stays as it is, so the caret and the text in it are kept. A row drawn
+	 * by a render callback has no such protection.
 	 * @param containerEl - Element the tab body is rendered into
 	 * @param items - The tab's definition tree
 	 */
@@ -251,12 +262,43 @@ export class SettingsFramework {
 		containerEl: HTMLElement,
 		items: readonly SettingDefinitionItem[],
 	): void {
+		const inUse = this.rowInUse();
 		this.release();
-		containerEl.empty();
+		this.kept = inUse && { row: inUse };
+
+		const drawn = createDiv();
 		for (const item of items) {
-			this.renderItem(containerEl, item, []);
+			this.renderItem(drawn, item, []);
 		}
 		this.refreshState();
+
+		const { placeEl } = this.kept ?? {};
+		if (!inUse || !placeEl) {
+			containerEl.replaceChildren(...drawn.childNodes);
+			return;
+		}
+
+		// The kept row is never taken out of the page, which would end its
+		// focus: everything around it is replaced instead.
+		for (const el of [...containerEl.childNodes]) {
+			if (el !== inUse.settingEl) {
+				el.remove();
+			}
+		}
+
+		const rows = [...drawn.childNodes];
+		const place = rows.indexOf(placeEl);
+		inUse.settingEl.before(...rows.slice(0, place));
+		inUse.settingEl.after(...rows.slice(place + 1));
+	}
+
+	/** The rendered row whose declared control has the focus, if one has it. */
+	private rowInUse(): RenderedRow | undefined {
+		return this.rows.find(
+			({ definition, controlEl }) =>
+				definition.control !== undefined &&
+				controlEl.contains(controlEl.ownerDocument.activeElement),
+		);
 	}
 
 	/**
@@ -457,6 +499,14 @@ export class SettingsFramework {
 		ancestors: readonly SettingContainer[],
 		list?: { onDelete?: (index: number) => void },
 	): void {
+		// Its value is not read either, as Obsidian does not read it.
+		const key = definition.control?.key;
+		if (this.kept && key === this.kept.row.definition.control?.key) {
+			this.kept.placeEl = containerEl.createDiv();
+			this.rows.push({ ...this.kept.row, definition, ancestors });
+			return;
+		}
+
 		const setting = new Setting(containerEl).setName(definition.name);
 		if (definition.desc) {
 			setting.setDesc(definition.desc);
@@ -464,6 +514,7 @@ export class SettingsFramework {
 		const row: RenderedRow = {
 			definition,
 			settingEl: setting.settingEl,
+			controlEl: setting.controlEl,
 			ancestors,
 			setDisabled: undefined,
 			cleanup: undefined,

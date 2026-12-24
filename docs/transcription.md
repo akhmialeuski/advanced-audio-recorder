@@ -410,7 +410,7 @@ Related: [Recording](recording.md) · [Multi-track recording](multi-track-record
 - **"Transcribe audio" is missing from the menu**: turn on **Enable transcription**.
 - **The palette command does nothing**: the active file must be audio (open the file or its note).
 - **No speaker labels**: use a diarizing engine (Whisper API only with **Endpoint returns speaker labels**), and turn on **Speaker diarization** and **Include speakers**.
-- **Speaker names change partway through a Gemini transcript**: nobody spoke in the 30 seconds two parts share, so nothing matched. Use **Rename speakers** to merge them, or Deepgram, which sends the file whole.
+- **Speaker names change partway through a Gemini or Voxtral transcript**: the recording was sent in parts (over 10 minutes on Gemini, over an hour on `voxtral-mini-transcribe-latest`) and nobody spoke in the 30 seconds two parts share, so nothing matched. Use **Rename speakers** to merge them, or Deepgram, which sends the file whole.
 - **"Could not insert the transcript into the note"**: the note was deleted or moved during the run. The transcript was saved as a file (path in the notice).
 - **A request times out**: raise **Request timeout** (up to 60) or split the file.
 - **whisper.cpp is stopped early**: raise **Local run timeout** (up to 720) or use a smaller model.

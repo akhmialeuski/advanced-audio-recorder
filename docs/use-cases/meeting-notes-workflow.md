@@ -158,7 +158,7 @@ A meeting can also be processed from a script: transcribed, named, chaptered and
 ## Troubleshooting
 
 - **Speaker diarization is greyed out** - the engine cannot diarize. Pick one from the table above, or turn on **Endpoint returns speaker labels** for a self-hosted Whisper server that does.
-- **Speaker names change partway through a long Gemini transcript** - its parts could not be matched across a silent stretch. Merge the labels with **Rename speakers**, or use Deepgram for long meetings.
+- **Speaker names change partway through a long Gemini or Voxtral transcript** - its parts could not be matched across a silent stretch. Merge the labels with **Rename speakers**, or use Deepgram for long meetings.
 - **One person came back as two speakers** - give both rows the same name in **Rename speakers** and confirm the merge. It cannot be undone except by transcribing again.
 - **Play buttons in Rename speakers are greyed out** - the roster predates speaker samples. Transcribe again with diarization on.
 - **No summary** - check **LLM post-processing**, the **Summarize** task, and the engine's key under **Engines**.

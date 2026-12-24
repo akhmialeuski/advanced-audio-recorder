@@ -74,6 +74,33 @@ type MismatchedMembers = {
 	]: `${K}.${Mismatched<Instance<Double[K]>, Instance<Real[K]>>}`;
 }[SharedClass];
 
+/**
+ * The exports whose members are read off the export itself: `Platform`,
+ * `MarkdownRenderer`, and the statics of a class.
+ */
+type SharedHolder = {
+	[K in Shared]: Double[K] extends AnyFunction
+		? never
+		: Double[K] extends object
+			? K
+			: never;
+}[Shared];
+
+type MismatchedStatics = {
+	[
+		K in SharedHolder
+	]: `${K}.${Mismatched<Omit<Double[K], 'prototype'>, Real[K]>}`;
+}[SharedHolder];
+
+/** What a holder has and Obsidian's has not, without the spy `Notice` is. */
+type AddedStatics = {
+	[K in SharedHolder]: `${K}.${Exclude<
+		keyof Double[K],
+		keyof Real[K] | keyof jest.MockInstance<unknown, []>
+	> &
+		string}`;
+}[SharedHolder];
+
 type MismatchedExports = Mismatched<
 	Omit<Double, SharedClass>,
 	Omit<Real, SharedClass>
@@ -113,6 +140,14 @@ describe('the Obsidian mock against the published typings', () => {
 
 	it('types every function and value it shares the same way', () => {
 		expectTypeOf<never>().toEqualTypeOf<MismatchedExports>();
+	});
+
+	it('types every member of a shared object and every static the same way', () => {
+		expectTypeOf<never>().toEqualTypeOf<MismatchedStatics>();
+	});
+
+	it('adds no member to a shared object and no static to a class', () => {
+		expectTypeOf<never>().toEqualTypeOf<AddedStatics>();
 	});
 
 	it('names each member it adds to a class as a test hook', () => {
