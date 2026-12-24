@@ -183,6 +183,7 @@ export const SETTING = {
 /** The recordings view of Bases. */
 export const RECORDINGS_BASE = {
 	view: '.aar-recordings-view',
+	table: '.aar-recordings-table',
 	/** What the view says in place of rows. */
 	empty: '.pane-empty',
 	columnTitle: 'thead th',
