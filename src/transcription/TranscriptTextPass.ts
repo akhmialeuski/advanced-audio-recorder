@@ -330,22 +330,33 @@ export class TranscriptTextPass {
 	/**
 	 * Translates the transcript into the configured language, rendering the
 	 * result with the same Markdown options the original was rendered with so
-	 * the two documents read alike.
+	 * the two documents read alike. A refusal that left lines untranslated is
+	 * told to the user: once the service stops answering, the calls after it
+	 * are refused too, so it may be most of the recording.
 	 * @param text - What the task reads
 	 * @returns The translated transcript and its Markdown
 	 */
 	private async translate(text: TextTask): Promise<TranscriptTranslation> {
 		const { settings, transcript } = text.source;
 		const vendorId = jobVendorId(settings, LlmJobId.PostProcess);
-		const { transcript: translated, language } =
-			await new TranscriptTranslator({
-				transcript,
-				settings,
-				llm: this.request.engine.createLlm(settings, vendorId),
-				maxTokens: vendorMaxTokens(settings, vendorId),
-				...text.calls,
-				expandPrompt: text.expandPrompt,
-			}).translate();
+		const {
+			transcript: translated,
+			language,
+			refusal,
+		} = await new TranscriptTranslator({
+			transcript,
+			settings,
+			llm: this.request.engine.createLlm(settings, vendorId),
+			maxTokens: vendorMaxTokens(settings, vendorId),
+			...text.calls,
+			expandPrompt: text.expandPrompt,
+		}).translate();
+
+		if (refusal) {
+			new Notice(
+				`Part of the transcript was not translated and keeps its original text. ${refusal.message}`,
+			);
+		}
 
 		return {
 			transcript: translated,
