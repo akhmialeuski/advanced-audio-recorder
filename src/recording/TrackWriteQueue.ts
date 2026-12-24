@@ -18,6 +18,7 @@ import type {
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import { PLUGIN_LOG_PREFIX, SEGMENT_FLUSH_INTERVAL_MS } from '../constants';
 import { concatArrayBuffers } from '../utils/buffers';
+import { movedPath, movePaths } from '../utils/paths';
 import {
 	ensureFolderExists,
 	getBaseSaveDirectory,
@@ -25,6 +26,27 @@ import {
 } from '../audio/RecordingFileManager';
 import { segmentFileName } from './segmentFiles';
 import { SessionJournal } from './SessionJournal';
+
+/**
+ * Follows a rename in every path a track keeps: the segments of each of its
+ * recorder streams and the parts already saved.
+ * @param target - The track
+ * @param oldPath - Path of the renamed file or folder before the rename
+ * @param newPath - Path after it
+ */
+export function moveTargetPaths(
+	target: RecordingTarget,
+	oldPath: string,
+	newPath: string,
+): void {
+	const streams = [...target.unsavedStreams, target];
+	for (const paths of [
+		...streams.map(({ segmentPaths }) => segmentPaths),
+		target.partPaths,
+	]) {
+		movePaths(paths, oldPath, newPath);
+	}
+}
 
 /**
  * Serializes buffer and flush operations per recording target and
@@ -42,6 +64,8 @@ export class TrackWriteQueue {
 	 * read during a long meeting.
 	 */
 	private segmentDirectory = '';
+	/** The segments being written now, which no track lists yet. */
+	private readonly writing = new Set<{ path: string }>();
 	/** When the session began, on the monotonic clock. */
 	private sessionBeganAt = 0;
 	/** When each track's buffer last went to disk, or was last tried. */
@@ -80,6 +104,24 @@ export class TrackWriteQueue {
 		this.writeFailureNotified = false;
 		this.segmentDirectory = getBaseSaveDirectory(this.settings, this.app);
 		this.sessionBeganAt = performance.now();
+	}
+
+	/**
+	 * Follows a rename of the folder the segments go to, or of one above it,
+	 * so the next segment joins those already written.
+	 * @param oldPath - Path of the renamed file or folder before the rename
+	 * @param newPath - Path after it
+	 */
+	followRename(oldPath: string, newPath: string): void {
+		this.segmentDirectory = movedPath(
+			this.segmentDirectory,
+			oldPath,
+			newPath,
+		);
+
+		for (const segment of this.writing) {
+			segment.path = movedPath(segment.path, oldPath, newPath);
+		}
 	}
 
 	/**
@@ -330,6 +372,8 @@ export class TrackWriteQueue {
 		);
 
 		const bytes = await read();
+		const segment = { path: segmentPath };
+		this.writing.add(segment);
 		try {
 			// Temporary segment: a plain adapter write skips
 			// createBinary's synchronous vault-index update and event
@@ -337,16 +381,18 @@ export class TrackWriteQueue {
 			// reconciles the file later); final files use createBinary
 			await this.app.vault.adapter.writeBinary(segmentPath, bytes);
 		} catch (error) {
-			await this.dropPartialSegment(segmentPath);
+			await this.dropPartialSegment(segment.path);
 			throw error;
+		} finally {
+			this.writing.delete(segment);
 		}
 
 		stream.segmentIndex += 1;
-		stream.segmentPaths.push(segmentPath);
+		stream.segmentPaths.push(segment.path);
 		this.journal.addSegment(
 			session.sessionId,
 			target.fileBaseName,
-			segmentPath,
+			segment.path,
 		);
 
 		// A successful flush ends the failure streak: re-arm the Notice

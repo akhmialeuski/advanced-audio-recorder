@@ -426,6 +426,12 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.recordingManager.cleanup();
 		});
 
+		this.registerEvent(
+			this.app.vault.on('rename', (file, oldPath) => {
+				this.recordingManager.followRename(oldPath, file.path);
+			}),
+		);
+
 		this.releaseOnUnload(() => {
 			this.withdrawSilentChannelNotice();
 		});

@@ -94,6 +94,7 @@ jest.mock('src/recording/RecordingManager', () => ({
 		cleanup: jest.fn(),
 		updateSettings: jest.fn(),
 		getStatus: jest.fn(),
+		followRename: jest.fn(),
 	})),
 }));
 
@@ -1645,6 +1646,26 @@ describe('AudioRecorderPlugin crash recovery wiring', () => {
 			readJournal?: unknown;
 		};
 		expect(typeof journalArg.readJournal).toBe('function');
+	});
+
+	it('tells the recorder of a folder that was renamed', async () => {
+		const { plugin } = createPlugin([null]);
+		await onloadWithTimers(plugin);
+
+		plugin.app.vault.trigger(
+			'rename',
+			createFile('Meetings/Final'),
+			'Meetings/Draft',
+		);
+
+		const { followRename } = at(
+			(RecordingManager as jest.Mock).mock.results,
+			0,
+		).value as { followRename: jest.Mock };
+		expect(followRename).toHaveBeenCalledWith(
+			'Meetings/Draft',
+			'Meetings/Final',
+		);
 	});
 
 	it('passes one shared sidecar store to every consumer', async () => {
