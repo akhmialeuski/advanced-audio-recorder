@@ -114,6 +114,15 @@ describe('a recording that should be transcribed', () => {
 		expect(options).toMatchObject({ notePath: 'Notes/meeting.md' });
 	});
 
+	it('names no note for a recording that was saved without one', async () => {
+		await loadWithRecording(transcribingSettings());
+
+		reportSaved({ notePath: null });
+
+		const options = at(jest.mocked(TranscriptionModal).mock.calls, 0)[3];
+		expect(options?.notePath).toBeUndefined();
+	});
+
 	it('opens the dialog it built', async () => {
 		await loadWithRecording(transcribingSettings());
 
