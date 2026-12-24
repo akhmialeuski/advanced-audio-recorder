@@ -19,7 +19,7 @@ import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
 import { openSettingTab } from '../helpers/declarativeSettings';
 import { useDesktopPlatform } from '../helpers/platform';
-import { rowInput, settingRow } from '../helpers/settingRows';
+import { rowInput, rowTextarea, settingRow } from '../helpers/settingRows';
 import {
 	asMockPlugin,
 	asMockVault,
@@ -1082,17 +1082,6 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			},
 		);
 
-		it('redraw the settings tab when they arrived from outside', async () => {
-			const { plugin, loadData } = createPlugin([{}]);
-			await onloadWithTimers(plugin);
-			const { update } = tabOf(plugin);
-			loadData.mockResolvedValueOnce({ filePrefix: 'after' });
-
-			await plugin.onExternalSettingsChange();
-
-			expect(update).toHaveBeenCalledTimes(1);
-		});
-
 		it('leave the settings tab alone after a save here', async () => {
 			const { plugin } = createPlugin([{}]);
 			await onloadWithTimers(plugin);
@@ -1217,37 +1206,12 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			expect(noticeMessages()).toEqual([]);
 		});
 
-		it('redraw the tab only once the text field in use is left', async () => {
-			const { plugin, loadData } = createPlugin([{}]);
-			await onloadWithTimers(plugin);
-
-			loadData
-				.mockResolvedValueOnce({ filePrefix: 'after' })
-				.mockResolvedValueOnce({ filePrefix: 'later' });
-			const { update } = tabOf(plugin);
-
-			const field = document.createElement('textarea');
-			document.body.appendChild(field);
-			field.focus();
-
-			await plugin.onExternalSettingsChange();
-			await plugin.onExternalSettingsChange();
-			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
-			const whileTyping = update.mock.calls.length;
-
-			field.blur();
-			field.remove();
-			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
-
-			expect(whileTyping).toBe(0);
-			expect(update).toHaveBeenCalledTimes(1);
-		});
-
 		/**
-		 * The settings tab of a loaded plugin, on screen and with a path being
-		 * typed into one of its fields.
+		 * The settings tab of a loaded plugin, on screen and with the focus in
+		 * one of its fields.
 		 */
-		const createTypingSut = async (
+		const createFocusedSut = async (
+			name: string,
 			stored: Partial<AudioRecorderSettings> = {},
 		): Promise<
 			PluginHarness & {
@@ -1255,8 +1219,8 @@ describe('AudioRecorderPlugin settings persistence', () => {
 				field: HTMLInputElement;
 				/** The field of a named row, as it is on the screen now. */
 				inputOf: (name: string) => HTMLInputElement;
-				/** What the named fields hold on the screen. */
-				shown: (...names: string[]) => string[];
+				/** Settings that arrive, and the redraw Obsidian does then. */
+				sync: (settings: unknown) => Promise<void>;
 			}
 		> => {
 			useDesktopPlatform();
@@ -1269,83 +1233,135 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			document.body.appendChild(tab.containerEl);
 			openSettingTab(tab);
 
-			const inputOf = (name: string): HTMLInputElement =>
-				rowInput(settingRow(tab.containerEl, name));
-			const field = inputOf('Model path');
+			const inputOf = (row: string): HTMLInputElement =>
+				rowInput(settingRow(tab.containerEl, row));
+			const field = inputOf(name);
 			field.focus();
-			field.value = '/models/typed.bin';
-			field.dispatchEvent(new Event('input'));
 
 			return {
 				...harness,
 				tab,
 				field,
 				inputOf,
-				shown: (...names) => names.map((name) => inputOf(name).value),
+				sync: async (settings) => {
+					harness.loadData.mockResolvedValueOnce(settings);
+					await harness.plugin.onExternalSettingsChange();
+					tab.update();
+				},
 			};
 		};
 
-		// Obsidian draws the tab itself once the hook has ended, without
-		// asking whether a field is in use.
+		/** Types text into a field, as one edit. */
+		const typeInto = (
+			field: HTMLInputElement | HTMLTextAreaElement,
+			text: string,
+		): void => {
+			field.focus();
+			field.value = text;
+			field.dispatchEvent(new Event('input'));
+		};
+
 		it('leave the field being typed in on the screen when Obsidian redraws the tab', async () => {
-			const { plugin, loadData, tab, field, shown } =
-				await createTypingSut();
-			loadData.mockResolvedValueOnce({
+			const { tab, field, inputOf, sync } =
+				await createFocusedSut('Model path');
+
+			typeInto(field, '/models/typed.bin');
+			await sync({
 				transcriptionEnabled: true,
 				localWhisperBinaryPath: '/bin/synced',
+				localWhisperModelPath: '/models/synced.bin',
 			});
 
-			await plugin.onExternalSettingsChange();
-			tab.update();
-			const inUse = document.activeElement;
-			field.blur();
-			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
-
-			expect(inUse).toBe(field);
-			expect(field.isConnected).toBe(false);
-			expect(shown('whisper.cpp binary path', 'Model path')).toEqual([
+			expect(document.activeElement).toBe(field);
+			expect(field.isConnected).toBe(true);
+			expect(field.value).toBe('/models/typed.bin');
+			expect(inputOf('whisper.cpp binary path').value).toBe(
 				'/bin/synced',
-				'/models/typed.bin',
-			]);
+			);
+
 			tab.containerEl.remove();
 		});
 
+		// A text field stores its whole value on each keystroke, so one still
+		// showing the replaced text would write it over the synced one.
+		it('are what the next text field shows and edits', async () => {
+			const glossary = (
+				body: string,
+			): Partial<AudioRecorderSettings> => ({
+				...SHIPPED_PROFILES_GIVEN,
+				profiles: [
+					{
+						...createProfile(
+							ProfileKindId.Dictionary,
+							'Boats',
+							body,
+						),
+						id: 'boats',
+					},
+				],
+			});
+
+			const { plugin, tab, field, inputOf, sync } =
+				await createFocusedSut('File prefix', {
+					fileNameTemplate: '{{prefix}}-old',
+					...glossary('Helm'),
+				});
+
+			typeInto(field, 'typed');
+			await sync({
+				transcriptionEnabled: true,
+				fileNameTemplate: '{{prefix}}-synced',
+				...glossary('Helm\nKeel'),
+			});
+
+			const template = inputOf('File name template');
+			typeInto(template, `${template.value}X`);
+			const terms = rowTextarea(settingRow(tab.containerEl, 'Terms'));
+			typeInto(terms, `${terms.value}\nTyped`);
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
+
+			expect(plugin.settings).toMatchObject({
+				filePrefix: 'typed',
+				fileNameTemplate: '{{prefix}}-syncedX',
+				profiles: [{ id: 'boats', body: 'Helm\nKeel\nTyped' }],
+			});
+
+			tab.containerEl.remove();
+		});
+
+		// Obsidian writes a number whenever its field is left, and does not
+		// draw the field in use again, so it still shows the old number.
 		it.each([
 			{ name: 'left as it was drawn', typed: null, expected: 50 },
 			{ name: 'edited', typed: '40', expected: 40 },
 		])(
-			'take the place of a number field $name before the redraw',
+			'take the place of the number of a field in use that is $name',
 			async ({ typed, expected }) => {
-				const { plugin, loadData, tab, field, inputOf } =
-					await createTypingSut({ splitChunkMinutes: 30 });
-				loadData.mockResolvedValueOnce({
+				const { plugin, tab, field, sync } = await createFocusedSut(
+					'Part duration',
+					{ splitChunkMinutes: 30 },
+				);
+
+				await sync({
 					transcriptionEnabled: true,
 					splitChunkMinutes: 50,
 				});
-				await plugin.onExternalSettingsChange();
 
-				// The redraw is still waiting, so the row shows the old number.
+				const drawn = field.value;
+				field.value = typed ?? drawn;
 				field.blur();
-				const number = inputOf('Part duration');
-				number.focus();
-				const drawn = number.value;
-
-				number.value = typed ?? drawn;
-				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
-				number.blur();
 				await jest.advanceTimersByTimeAsync(TEXT_SAVE_DELAY_MS);
 
 				expect(drawn).toBe('30');
 				expect(plugin.settings.splitChunkMinutes).toBe(expected);
-				expect(inputOf('Part duration').value).toBe(String(expected));
 				tab.containerEl.remove();
 			},
 		);
 
-		it('leave that field on the screen also when the file cannot be read', async () => {
+		it('leave the field in use on the screen also when the file cannot be read', async () => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
 			const { plugin, loadData, adapterExists, tab, field } =
-				await createTypingSut();
+				await createFocusedSut('Model path');
 			adapterExists.mockResolvedValue(true);
 			loadData
 				.mockResolvedValueOnce(undefined)

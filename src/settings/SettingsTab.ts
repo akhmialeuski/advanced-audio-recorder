@@ -71,7 +71,6 @@ import { MemoryRecorder } from '../recording/MemoryRecorder';
 import { DOCS_URL, FORMAT_WAV } from '../constants';
 import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
-import { renderLocalWhisperSettings } from './sections/transcriptionEngineSection';
 import {
 	isNoteBacked,
 	addProfile,
@@ -122,7 +121,6 @@ import {
 } from '../providers/engineSettings';
 import { ModelIdModal } from '../ui/ModelIdModal';
 import { fillBitrateDropdown } from './settingControls';
-import type { SettingsSectionContext } from './settingControls';
 import { BITRATE_ROW_DESC } from './sections/outputFormatSection';
 import {
 	isMultiTrackCaptureSupported,
@@ -156,10 +154,6 @@ const EMPTY_DEVICE_SNAPSHOT: AudioInputDeviceSnapshot = {
 	devices: [],
 	channelLimits: new Map(),
 };
-
-/** Fields that hold a caret, which a redraw of the tab would throw out. */
-const TEXT_FIELD_SELECTOR =
-	'textarea, input:not([type="checkbox"], [type="range"], [type="color"])';
 
 /** A field of a profile its page edits as text. */
 type ProfileTextField = 'body' | 'routeTag' | 'routeFolder';
@@ -272,22 +266,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	 */
 	private readonly unsavedText = new Map<string, () => void>();
 
-	/** The text field a redraw is waiting for the user to leave. */
-	private redrawWaitsFor: Element | null = null;
-
-	/**
-	 * Draws the tab again shortly after a text field was left. Not at once: a
-	 * field is often left by clicking another control, and a redraw between
-	 * the press and the release of that click would swallow it.
-	 */
-	private readonly redrawSoon = debounce(
-		() => {
-			this.redraw();
-		},
-		TEXT_SETTING_SAVE_DEBOUNCE_MS,
-		true,
-	);
-
 	/**
 	 * The Template variables row of each profile page on screen, by profile id,
 	 * kept as the row was drawn. A profile page is drawn in an element of its
@@ -325,8 +303,8 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 
 	/**
 	 * What each number field on screen shows. Obsidian writes a number field
-	 * whenever it is left, edited or not, and one still waiting for its redraw
-	 * shows a value of the settings that were replaced.
+	 * whenever it is left, edited or not, and its redraw passes over the field
+	 * in use, which then shows a value of the settings that were replaced.
 	 */
 	private readonly shownNumbers = new Map<string, unknown>();
 
@@ -438,12 +416,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 			// rules rather than with a block of its own here.
 			profiles: PROFILE_KINDS.map((kind) => this.profileCatalogue(kind)),
 			transcriptionBlocks: {
-				renderLocalWhisperFields: (host): void => {
-					this.renderTranscriptionBlock(
-						host,
-						renderLocalWhisperSettings,
-					);
-				},
 				// One mechanism for every catalogue: the page names the engine
 				// it belongs to and that engine's own store performs the edit,
 				// so the tab needs no idea which provider or which capability
@@ -1031,24 +1003,15 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * Saves text typed into a control once the typing pauses.
-	 * @param key - The control key
+	 * Saves text typed into a control once the typing pauses, and keeps how to
+	 * write it again until it is saved.
+	 * @param key - The control key, under which later text replaces earlier
 	 * @param value - The value the control produced, already written
 	 */
 	private saveControlTextLater(key: string, value: unknown): void {
-		this.saveTextLater(key, () => {
+		this.unsavedText.set(key, () => {
 			void this.setControlValue(key, value);
 		});
-	}
-
-	/**
-	 * Saves text once the typing pauses, and keeps how to write it again until
-	 * it is saved.
-	 * @param field - Names the field, so its latest text replaces the earlier
-	 * @param write - Writes the text into the live settings
-	 */
-	private saveTextLater(field: string, write: () => void): void {
-		this.unsavedText.set(field, write);
 		this.saveTextSettingDebounced();
 	}
 
@@ -1096,51 +1059,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		if (edits.length > 0) {
 			this.saveTextSettingDebounced();
 		}
-	}
-
-	/**
-	 * Draws the tab again for settings that changed outside it. While a text
-	 * field has the focus the redraw waits until the user leaves it, because
-	 * drawing it again would take the caret and the text not committed yet.
-	 */
-	redraw(): void {
-		const { activeElement } = this.containerEl.ownerDocument;
-		if (!activeElement?.matches(TEXT_FIELD_SELECTOR)) {
-			this.update();
-			return;
-		}
-
-		if (this.redrawWaitsFor === activeElement) {
-			return;
-		}
-
-		this.redrawWaitsFor = activeElement;
-		activeElement.addEventListener(
-			'blur',
-			() => {
-				this.redrawWaitsFor = null;
-				this.redrawSoon();
-			},
-			{ once: true },
-		);
-	}
-
-	/**
-	 * Draws the tab again, unless a redraw is waiting for the text field in
-	 * use. Obsidian calls this itself once the plugin has reloaded settings
-	 * that arrived, and would take the field away under the caret; leaving the
-	 * field draws the tab.
-	 */
-	override update(): void {
-		const { activeElement } = this.containerEl.ownerDocument;
-		if (
-			this.redrawWaitsFor !== null &&
-			this.redrawWaitsFor === activeElement
-		) {
-			return;
-		}
-
-		super.update();
 	}
 
 	/**
@@ -1762,38 +1680,6 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		return this.plugin.saveSettingsInBackground().then(() => {
 			this.update();
 		});
-	}
-
-	/**
-	 * Renders one transcription block that is not a definition yet, into the row
-	 * its section keeps for it. A reveal inside the block redraws the block,
-	 * which is confined to that row.
-	 * @param host - The row element the block is rendered into
-	 * @param render - Draws the block into the section context it is given
-	 */
-	private renderTranscriptionBlock(
-		host: HTMLElement,
-		render: (ctx: SettingsSectionContext) => void,
-	): void {
-		const { plugin } = this;
-		const draw = (): void => {
-			host.empty();
-			render({
-				containerEl: host,
-				// Asked per use: a reload replaces the settings under a block
-				// that is still on screen.
-				get settings(): AudioRecorderSettings {
-					return plugin.settings;
-				},
-				save: () => this.plugin.saveSettingsInBackground(),
-				rerender: draw,
-				saveDebounced: (field, write) => {
-					this.saveTextLater(field, write);
-				},
-			});
-		};
-
-		draw();
 	}
 
 	/**

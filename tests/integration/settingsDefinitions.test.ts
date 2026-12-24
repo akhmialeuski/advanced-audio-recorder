@@ -47,6 +47,7 @@ import {
 } from 'src/providers/providers';
 import {
 	CLEANUP_HIGHPASS_STEP_HZ,
+	LOCAL_WHISPER_MODELS_DOC_URL,
 	MAX_CLEANUP_HIGHPASS_HZ,
 	MIN_CLEANUP_HIGHPASS_HZ,
 	MIN_SPLIT_CHUNK_MINUTES,
@@ -197,7 +198,6 @@ describe('settings definitions', () => {
 			catalogue('quickNotes', 'Quick note profiles', 'Instruction'),
 		],
 		transcriptionBlocks: {
-			renderLocalWhisperFields: jest.fn(),
 			addModel: addModel as (engine: EngineId) => void,
 			removeModel: removeModel as (
 				engine: EngineId,
@@ -403,10 +403,8 @@ describe('settings definitions', () => {
 			}
 		});
 
-		it('makes the fields inside a hand-rendered block findable', () => {
-			// The search indexes definitions, and the paths block is one
-			// definition, so its fields have no rows of their own to match.
-			expect(aliasesOf('Binary and model paths')).toContain('offline');
+		it('finds the local engine by what sets it apart', () => {
+			expect(aliasesOf('whisper.cpp binary path')).toContain('offline');
 		});
 
 		it('declares no alias that repeats the row name', () => {
@@ -1573,8 +1571,62 @@ describe('settings definitions', () => {
 				pageOf(build(), EngineLabel.LocalWhisper),
 			).not.toThrow();
 			expect(pageEntryNames(EngineLabel.LocalWhisper)).toEqual([
-				'Binary and model paths',
+				'whisper.cpp binary path',
+				'Model path',
+				'Extra arguments',
 			]);
+		});
+	});
+
+	describe('the rows of the local engine', () => {
+		const LOCAL_ROWS = {
+			'whisper.cpp binary path': 'localWhisperBinaryPath',
+			'Model path': 'localWhisperModelPath',
+			'Extra arguments': 'localWhisperExtraArgs',
+		};
+
+		const localRow = (name: string): RowDefinition =>
+			rowOf(build(), EngineLabel.LocalWhisper, name);
+
+		// Obsidian keeps a control in use on the screen when it draws the tab
+		// again, but not a row that draws its field itself.
+		it.each(Object.entries(LOCAL_ROWS))(
+			'declares %s as a text control of its setting',
+			(name, key) => {
+				useDesktopPlatform();
+
+				expect(localRow(name).control).toEqual({
+					type: 'text',
+					key,
+					disabled: false,
+				});
+			},
+		);
+
+		it('blocks them on mobile and says why, rather than hiding them', () => {
+			useMobilePlatform();
+
+			const blocked = Object.keys(LOCAL_ROWS).map((name) =>
+				disabledOf(localRow(name).control),
+			);
+
+			expect(blocked).toEqual([true, true, true]);
+			// A synced desktop selection lands here; the user needs to see why
+			// transcription will not run, not an empty section.
+			expect(localRow('whisper.cpp binary path').desc).toContain(
+				'not available on this device',
+			);
+		});
+
+		it('links the models from the row that asks for one', () => {
+			const { desc } = localRow('Model path');
+
+			expect(desc).toBeInstanceOf(DocumentFragment);
+			expect(
+				(desc as DocumentFragment)
+					.querySelector('a')
+					?.getAttribute('href'),
+			).toBe(LOCAL_WHISPER_MODELS_DOC_URL);
 		});
 	});
 

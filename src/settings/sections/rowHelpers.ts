@@ -17,11 +17,9 @@ import type {
 import {
 	type DeviceOptions,
 	FILTER_LINE_LIST_CLASS,
-	SETTINGS_ROOT_CLASS,
 	SETTINGS_SECTION_CLASS,
 } from './context';
 import type {
-	Setting,
 	SettingDefinition,
 	SettingDefinitionItem,
 	SettingGroupItem,
@@ -94,30 +92,6 @@ export function toggleSummary(
 		(key) => settings[key as keyof AudioRecorderSettings] === true,
 	).length;
 	return `${String(on)} of ${String(keys.length)} on`;
-}
-
-/**
- * A row whose body is rendered by hand, hosted in the row itself, which is the
- * only DOM a render definition owns. The fields inside such a block are
- * invisible to the settings search - it indexes definitions, and the block is
- * one - so the row carries what a user would type looking for them.
- * @param row - Row name, its extra search terms, its body and when it applies
- */
-export function imperativeBlockRow(row: {
-	name: string;
-	aliases: string[];
-	render: (host: HTMLElement) => void;
-}): SettingDefinition {
-	return {
-		name: row.name,
-		aliases: row.aliases,
-		render: (setting: Setting): void => {
-			const host = setting.settingEl;
-			host.empty();
-			host.addClass(SETTINGS_ROOT_CLASS);
-			row.render(host);
-		},
-	};
 }
 
 /**
