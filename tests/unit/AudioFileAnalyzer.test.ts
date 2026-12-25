@@ -10,6 +10,7 @@ import {
 	probeDurationSeconds,
 	readAudioMetadata,
 } from 'src/utils/AudioFileAnalyzer';
+import { drainPromises } from '../helpers/async';
 import { App, Notice } from 'obsidian';
 import type { TFile } from 'obsidian';
 import { createFile } from '../helpers/createApp';
@@ -238,6 +239,7 @@ describe('getAudioFileInfo', () => {
 		async ({ rangedFails }) => {
 			jest.spyOn(console, 'warn').mockImplementation();
 			let refuseRange = rangedFails;
+
 			mockGetPrimaryAudioTrack.mockImplementation(
 				async (input: { disposed: boolean }) => {
 					if (refuseRange) {
@@ -247,13 +249,14 @@ describe('getAudioFileInfo', () => {
 					// One turn of the event loop is all a real read needs to
 					// outlive a scope that ended at the return instead of at
 					// the answer.
-					await Promise.resolve();
+					await drainPromises();
 					if (input.disposed) {
 						throw new Error('Input has been disposed.');
 					}
 					return parsedTrack({ sampleRate: 48000, channels: 2 });
 				},
 			);
+
 			mockComputeDuration.mockResolvedValue(90);
 
 			const result = await getAudioFileInfo(app, file);

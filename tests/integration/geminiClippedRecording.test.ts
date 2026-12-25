@@ -144,7 +144,7 @@ interface Wire {
  * @param refuseEveryPart - Answers every stretch with a refusal that is not
  *   tried again, so the run has nothing to return
  * @param refusedAfter - Stretches refused the same way, by where each starts,
- *   with how many further turns its refusal takes to arrive
+ *   with how many milliseconds later its refusal arrives
  * @returns What was asked
  */
 function scriptGemini(
@@ -161,14 +161,17 @@ function scriptGemini(
 	};
 	let inFlight = 0;
 	const file = { name: 'files/lesson', uri: 'https://files/lesson' };
+
 	withRequestUrl(async (param) => {
 		const ok = { status: 200, headers: {}, text: '' };
+
 		if (param.url.endsWith('/upload/v1beta/files')) {
 			wire.uploadTypes.push(
 				param.headers?.['X-Goog-Upload-Header-Content-Type'] ?? '',
 			);
 			return { ...ok, headers: { 'x-goog-upload-url': 'https://up' } };
 		}
+
 		if (param.url === 'https://up') {
 			wire.uploadedBytes.push((param.body as ArrayBuffer).byteLength);
 			return { ...ok, text: JSON.stringify({ file }) };
@@ -177,12 +180,14 @@ function scriptGemini(
 			wire.deleted.push(param.url);
 			return ok;
 		}
+
 		if (!param.url.includes(':generateContent')) {
 			return {
 				...ok,
 				text: JSON.stringify({ ...file, state: 'ACTIVE' }),
 			};
 		}
+
 		const body = jsonBody<
 			Parameters<typeof stretchOf>[0] & {
 				generationConfig: { maxOutputTokens: number };
@@ -191,19 +196,24 @@ function scriptGemini(
 		const stretch = stretchOf(body);
 		wire.stretches.push(stretch);
 		wire.outputLimits.push(body.generationConfig.maxOutputTokens);
+
 		inFlight++;
 		wire.mostAtOnce = Math.max(wire.mostAtOnce, inFlight);
 		await tick();
 		const wait = refusedAfter.get(stretch.from);
-		for (let turn = 0; turn < (wait ?? 0); turn++) {
-			await tick();
+		if (wait !== undefined) {
+			await new Promise((resolve) => {
+				setTimeout(resolve, wait);
+			});
 		}
+
 		inFlight--;
 		if (refuseEveryPart || wait !== undefined) {
 			return { ...ok, status: 400, text: '{"error":{"message":"bad"}}' };
 		}
 		return { ...ok, text: answerFor(stretch.from, stretch.to) };
 	});
+
 	return wire;
 }
 

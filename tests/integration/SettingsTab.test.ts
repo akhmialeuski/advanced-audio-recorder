@@ -49,7 +49,7 @@ import {
 	useDesktopPlatform,
 	useMobilePlatform,
 } from '../helpers/platform';
-import { deferred, tick, tickTimes } from '../helpers/async';
+import { deferred, tick } from '../helpers/async';
 import { allEls, el, maybeEl, textsOf } from '../helpers/dom';
 import { SETTING } from '../helpers/selectors';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
@@ -161,8 +161,6 @@ jest.mock('src/ui/ModelIdModal', () => ({
  * definition from there rather than from a copy of its own.
  */
 const PLUGIN_MANIFEST_NAME = 'Advanced Audio Recorder';
-
-/** Lets pending promise callbacks (a save, then a re-render) run. */
 
 /**
  * Names of every setting row rendered under a host, in render order.
@@ -453,8 +451,8 @@ describe('AudioRecorderSettingTab', () => {
 			// The device-bound rows are built from the last enumeration, so a
 			// changed device list is a changed tree. This is the documented way
 			// to react to state the settings tab does not own.
-			(
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mockResolvedValue([mediaDevice('mic-1', 'Built-in microphone')]);
 			const updateSpy = jest
 				.spyOn(tab, 'update')
@@ -497,21 +495,25 @@ describe('AudioRecorderSettingTab', () => {
 			const channelRowLocked = async (
 				devices: MediaDeviceInfo[] | Error,
 			): Promise<boolean> => {
-				const enumerate = navigator.mediaDevices
-					.enumerateDevices as jest.Mock;
+				const enumerate = jest.mocked(
+					navigator.mediaDevices.enumerateDevices,
+				);
 				if (devices instanceof Error) {
 					enumerate.mockRejectedValue(devices);
 				} else {
 					enumerate.mockResolvedValue(devices);
 				}
+
 				jest.spyOn(tab, 'update').mockImplementation(() => undefined);
 				renderDeclaratively();
 				await tick();
+
 				const disabled = rowOf(
 					tab.getSettingDefinitions(),
 					'Audio input',
 					'Recording channels',
 				).control?.disabled;
+
 				return typeof disabled === 'function' ? disabled() : false;
 			};
 
@@ -1164,8 +1166,8 @@ describe('AudioRecorderSettingTab', () => {
 
 	describe('opening the tab', () => {
 		it('renders the devices an enumeration finds while the tab is open', async () => {
-			(
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mockResolvedValue([mediaDevice('mic-1', 'Desk microphone')]);
 
 			openSettingTab(tab);
@@ -1183,8 +1185,8 @@ describe('AudioRecorderSettingTab', () => {
 		// The input that carries the far side of a call is the one a user has
 		// to find, and its own name rarely says what it does.
 		it('marks an input that carries the system output', async () => {
-			(
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mockResolvedValue([
 				mediaDevice('mix-1', 'Stereo Mix (Realtek(R) Audio)'),
 				mediaDevice('mic-1', 'Desk microphone'),
@@ -1203,8 +1205,8 @@ describe('AudioRecorderSettingTab', () => {
 
 		it('drops an enumeration that lands after the tab was left', async () => {
 			let answer = (): void => undefined;
-			(
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mockImplementation(
 				() =>
 					new Promise((resolve) => {
@@ -1215,6 +1217,7 @@ describe('AudioRecorderSettingTab', () => {
 						};
 					}),
 			);
+
 			openSettingTab(tab);
 			tab.hide();
 			const afterHide = tab.containerEl.innerHTML;
@@ -1338,8 +1341,8 @@ describe('AudioRecorderSettingTab', () => {
 		});
 
 		it('renders the tab once more when the device list changes', async () => {
-			(
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mockResolvedValue([mediaDevice('mic-1', 'Built-in microphone')]);
 
 			openSettingTab(tab);
@@ -1661,7 +1664,7 @@ describe('AudioRecorderSettingTab', () => {
 		it('revokes the previous playback when the test is run again', async () => {
 			const container = tab.containerEl;
 			await recordUntilPlayback(tab, container);
-			(URL.createObjectURL as jest.Mock).mockReturnValue('blob:second');
+			jest.mocked(URL.createObjectURL).mockReturnValue('blob:second');
 
 			await recordUntilPlayback(tab, container);
 
@@ -2652,7 +2655,6 @@ describe('AudioRecorderSettingTab', () => {
 		async function renderAndSettle(): Promise<void> {
 			openSettingTab(tab);
 			await tick();
-			await tick();
 		}
 
 		/** Toggles the named setting the way a click would. */
@@ -2662,8 +2664,8 @@ describe('AudioRecorderSettingTab', () => {
 
 		it('redraws only its own section when a reveal toggle flips', async () => {
 			await renderAndSettle();
-			const enumerateCalls = (
-				navigator.mediaDevices.enumerateDevices as jest.Mock
+			const enumerateCalls = jest.mocked(
+				navigator.mediaDevices.enumerateDevices,
 			).mock.calls.length;
 
 			// "Save near active file" reveals one row inside the storage
@@ -2675,8 +2677,7 @@ describe('AudioRecorderSettingTab', () => {
 
 			expect(mockSettings.saveNearActiveFile).toBe(true);
 			expect(
-				(navigator.mediaDevices.enumerateDevices as jest.Mock).mock
-					.calls,
+				jest.mocked(navigator.mediaDevices.enumerateDevices).mock.calls,
 			).toHaveLength(enumerateCalls);
 		});
 
@@ -2908,7 +2909,6 @@ describe('AudioRecorderSettingTab', () => {
 			openSettingTab(tab);
 			// The availability probe is async: let it annotate the options
 			await tick();
-			await tick();
 
 			const options = new Map(
 				Array.from(dropdownIn('Recording format').options).map(
@@ -2941,7 +2941,6 @@ describe('AudioRecorderSettingTab', () => {
 			);
 			openSettingTab(tab);
 			await tick();
-			await tick();
 
 			const note = el(
 				rowNamed('Recording format'),
@@ -2957,7 +2956,6 @@ describe('AudioRecorderSettingTab', () => {
 
 		it('keeps every recordable format selectable on a permissive desktop profile', async () => {
 			openSettingTab(tab);
-			await tick();
 			await tick();
 
 			const options = Array.from(dropdownIn('Recording format').options);
@@ -3728,7 +3726,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 	async function probedBitrateRow(): Promise<HTMLSelectElement> {
 		const dropdown = bitrateRow();
 		await tick();
-		await tick();
 		return dropdown;
 	}
 
@@ -3764,10 +3761,11 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		lowest: number,
 		lowestInStereo: number = lowest,
 	): void {
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
-		(probeOfflineEncodingSupport as jest.Mock).mockImplementation(
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
+
+		jest.mocked(probeOfflineEncodingSupport).mockImplementation(
 			(
 				_format: string,
 				quality?: { bitrate?: number; numberOfChannels?: number },
@@ -3825,6 +3823,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 			},
 			writable: true,
 		});
+
 		(global as Record<string, unknown>).MediaRecorder = jest.fn();
 		(
 			(global as Record<string, unknown>).MediaRecorder as Record<
@@ -3832,23 +3831,28 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 				unknown
 			>
 		).isTypeSupported = jest.fn().mockReturnValue(true);
+
 		mockSettings = defaultSettings();
 		// clearMocks keeps an implementation a test installed, and the probe
 		// answer is what half the cases below set up.
-		(
-			jest.requireMock('src/audio/AudioEncoder')
-				.probeOfflineEncodingSupport as jest.Mock
+		jest.mocked(
+			jest.requireMock<typeof import('src/audio/AudioEncoder')>(
+				'src/audio/AudioEncoder',
+			).probeOfflineEncodingSupport,
 		).mockImplementation(() => Promise.resolve(false));
+
 		// Whether there is an encoder to ask at all is set the same way, by the
 		// one case about an environment that has none.
-		(
-			jest.requireMock('src/audio/AudioEncoder')
-				.isOfflineEncodingSupported as jest.Mock
+		jest.mocked(
+			jest.requireMock<typeof import('src/audio/AudioEncoder')>(
+				'src/audio/AudioEncoder',
+			).isOfflineEncodingSupported,
 		).mockImplementation((format: string) =>
 			['mp3', 'flac', 'wav', 'webm', 'ogg', 'mp4', 'm4a'].includes(
 				format,
 			),
 		);
+
 		tab = tabOver(mockSettings);
 		device = null;
 	});
@@ -3863,12 +3867,11 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		// A failed probe says nothing about the device. Blocking everything
 		// would leave the user unable to pick any format at all; the
 		// recording-start validation still catches a bad one.
-		(listFormatAvailability as jest.Mock).mockRejectedValueOnce(
+		jest.mocked(listFormatAvailability).mockRejectedValueOnce(
 			new Error('probe failed'),
 		);
 
 		const { dropdown, descEl } = formatRow();
-		await tick();
 		await tick();
 
 		for (const option of Array.from(dropdown.options)) {
@@ -3883,7 +3886,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		mockSettings.recordingFormat = 'aiff';
 
 		const { dropdown } = formatRow();
-		await tick();
 		await tick();
 
 		expect(dropdown.value).toBe('aiff');
@@ -3984,7 +3986,6 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		tab.plugin.settings = arrived;
 
 		await tick();
-		await tick();
 
 		expect(arrived.bitrate).toBe(24000);
 	});
@@ -4050,7 +4051,7 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		);
 		channels.value = 'source';
 		channels.dispatchEvent(new Event('change'));
-		await tickTimes(4);
+		await tick();
 
 		expect(inMono).toContain('32000');
 		expect(shownBitrates()).not.toContain('32000');
@@ -4106,20 +4107,18 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 		// probe per candidate rate and still holding a callback able to write
 		// settings.bitrate for a row nobody can see.
 		mockSettings.recordingFormat = 'wav';
-		const { probeOfflineEncodingSupport } = jest.requireMock(
-			'src/audio/AudioEncoder',
-		);
-		const asked = probeOfflineEncodingSupport as jest.Mock;
+		const { probeOfflineEncodingSupport } = jest.requireMock<
+			typeof import('src/audio/AudioEncoder')
+		>('src/audio/AudioEncoder');
+		const asked = jest.mocked(probeOfflineEncodingSupport);
 
 		openSettingTab(tab);
 		asked.mockClear();
 		await tick();
-		await tick();
 
 		expect(
 			asked.mock.calls.filter(
-				([, quality]: [string, { bitrate?: number } | undefined]) =>
-					quality?.bitrate !== undefined,
+				([, quality]) => quality?.bitrate !== undefined,
 			),
 		).toEqual([]);
 	});
@@ -4224,8 +4223,11 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 
 	it('says only that the format is unusable when no fallback can be worked out', async () => {
 		const { listFormatAvailability, resolveEffectiveOutputFormat } =
-			jest.requireMock('src/audio/AudioCapabilityDetector');
-		(listFormatAvailability as jest.Mock).mockResolvedValueOnce([
+			jest.requireMock<
+				typeof import('src/audio/AudioCapabilityDetector')
+			>('src/audio/AudioCapabilityDetector');
+
+		jest.mocked(listFormatAvailability).mockResolvedValueOnce([
 			{
 				format: 'webm',
 				available: false,
@@ -4233,13 +4235,13 @@ describe('AudioRecorderSettingTab probing the output rows', () => {
 				direct: false,
 			},
 		]);
-		(resolveEffectiveOutputFormat as jest.Mock).mockRejectedValueOnce(
+		jest.mocked(resolveEffectiveOutputFormat).mockRejectedValueOnce(
 			new Error('nothing works here'),
 		);
+
 		mockSettings.recordingFormat = 'webm';
 
 		const { descEl } = formatRow();
-		await tick();
 		await tick();
 
 		expect(el(descEl, SETTING.formatFallbackNote).textContent).toBe(

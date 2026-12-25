@@ -31,7 +31,7 @@ import {
 } from '../helpers/recordingManagerTestKit';
 import { useDesktopPlatform } from '../helpers/platform';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks, waitFor } from '../helpers/async';
+import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { noticeMessages } from '../mocks/obsidian';
 import {
 	getAudioStreams,
@@ -93,7 +93,7 @@ function recorderThatWillNotStop(): MediaStream[] {
  * @param app - The app double the manager was built over
  */
 function failTheWorkspace(app: App): void {
-	(app.workspace.getActiveViewOfType as jest.Mock).mockImplementation(() => {
+	jest.mocked(app.workspace.getActiveViewOfType).mockImplementation(() => {
 		throw new Error('the workspace is gone');
 	});
 }
@@ -492,7 +492,7 @@ describe('RecordingManager', () => {
 				);
 
 				const started = manager.startRecording();
-				await flushMicrotasks();
+				await drainPromises();
 
 				manager.cleanup();
 				jest.mocked(stopAllStreams).mockClear();
@@ -542,7 +542,7 @@ describe('RecordingManager', () => {
 				new Error('worklet gone'),
 			);
 			manager.cleanup();
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(consoleErrorSpy).toHaveBeenCalledWith(
 				expect.stringContaining(
@@ -602,7 +602,7 @@ describe('RecordingManager', () => {
 			failNextPcmRecorderStop(new Error('worklet gone'));
 
 			await manager.startRecording();
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(consoleErrorSpy).toHaveBeenCalledWith(
 				expect.stringContaining(
@@ -1067,7 +1067,7 @@ describe('an input device that disappears mid-session', () => {
 		await startedSession(1, { useSourceNamesForTracks: false });
 
 		endStream(0);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(noticeMessages().join(' ')).toContain('Track1');
 	});
@@ -1081,7 +1081,7 @@ describe('an input device that disappears mid-session', () => {
 		});
 
 		endStream(1);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(sut.manager.getStatus()).toBe(RecordingStatus.Recording);
 		expect(noticeMessages().join(' ')).toContain('Track2');
@@ -1158,7 +1158,7 @@ describe('an input device that disappears mid-session', () => {
 		const before = noticeMessages().length;
 
 		endStream(0);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(noticeMessages()).toHaveLength(before);
 	});
@@ -1191,7 +1191,7 @@ describe('an input device that disappears mid-session', () => {
 		loseTheSelectedDevice(1);
 
 		at(listeners, 0)();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(sut.manager.getStatus()).toBe(RecordingStatus.Recording);
 		expect(noticeMessages().join(' ')).toContain('Track2');
@@ -1208,7 +1208,7 @@ describe('an input device that disappears mid-session', () => {
 		);
 
 		at(listeners, 0)();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(sut.manager.getStatus()).toBe(RecordingStatus.Recording);
 	});

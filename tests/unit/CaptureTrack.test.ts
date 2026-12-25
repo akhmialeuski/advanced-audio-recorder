@@ -16,7 +16,7 @@ import {
 } from 'src/recording/CaptureTrack';
 import type { PcmStreamRecorder } from 'src/recording/PcmStreamRecorder';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { partial } from '../helpers/doubles';
 import { makeMediaRecorderDouble } from '../helpers/recordingManagerTestKit';
 
@@ -126,7 +126,7 @@ describe('a PCM capture track', () => {
 		const track = new PcmCaptureTrack(recorder);
 
 		track.release('on unload');
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(consoleError).toHaveBeenCalledWith(
 			expect.stringContaining('on unload'),
@@ -194,7 +194,7 @@ describe('a browser capture track', () => {
 		const second = jest.fn();
 
 		void track.stop().then(second);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(second).not.toHaveBeenCalled();
 		const [, stopped] = at(recorder.addEventListener.mock.calls, 0) as [

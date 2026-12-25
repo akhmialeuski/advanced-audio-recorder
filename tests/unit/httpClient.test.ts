@@ -24,7 +24,7 @@ import {
 } from 'src/constants';
 import { captureRequests, withRequestUrl } from '../helpers/network';
 import { defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 
 /**
  * Sends one request against a scripted answer and returns the failure it
@@ -521,15 +521,17 @@ describe("the run's cancel", () => {
 					? { onAbandoned: (late) => abandoned.push(late.text) }
 					: {}),
 			}).catch(() => undefined);
+
 			if (release === 'cancel') {
 				controller.abort();
 			}
 			if (release === 'deadline') {
 				await jest.advanceTimersByTimeAsync(5_000);
 			}
+
 			answer();
 			await settled;
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(abandoned).toHaveLength(handedOver);
 		},

@@ -60,9 +60,7 @@ describe('RecordingFileManager', () => {
 		};
 	});
 
-	// -----------------------------------------------------------------------
 	// getActiveFileDirectory
-	// -----------------------------------------------------------------------
 	describe('getActiveFileDirectory', () => {
 		it.each([
 			{
@@ -99,9 +97,7 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// getBaseSaveDirectory
-	// -----------------------------------------------------------------------
 	describe('getBaseSaveDirectory', () => {
 		it('returns saveFolder when saveNearActiveFile is false', () => {
 			mockSettings.saveNearActiveFile = false;
@@ -115,7 +111,7 @@ describe('RecordingFileManager', () => {
 		it('returns active file directory when saveNearActiveFile is true and subfolder is empty', () => {
 			mockSettings.saveNearActiveFile = true;
 			mockSettings.activeFileSubfolder = '';
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Notes/Daily/today.md'),
 			);
 
@@ -127,7 +123,7 @@ describe('RecordingFileManager', () => {
 		it('returns active file directory + subfolder when saveNearActiveFile is true and subfolder set', () => {
 			mockSettings.saveNearActiveFile = true;
 			mockSettings.activeFileSubfolder = 'audio';
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Notes/Daily/today.md'),
 			);
 
@@ -139,7 +135,7 @@ describe('RecordingFileManager', () => {
 		it('handles whitespace-only subfolder as empty', () => {
 			mockSettings.saveNearActiveFile = true;
 			mockSettings.activeFileSubfolder = '   ';
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Notes/today.md'),
 			);
 
@@ -151,9 +147,7 @@ describe('RecordingFileManager', () => {
 		it('returns subfolder relative to root when no active .md file', () => {
 			mockSettings.saveNearActiveFile = true;
 			mockSettings.activeFileSubfolder = 'recordings';
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
-				null,
-			);
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(null);
 
 			const result = getBaseSaveDirectory(mockSettings, mockApp);
 
@@ -162,12 +156,10 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// ensureFolderExists
-	// -----------------------------------------------------------------------
 	describe('ensureFolderExists', () => {
 		it('does not create folder if it already exists', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(true);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(true);
 
 			await ensureFolderExists('Recordings', mockApp);
 
@@ -178,9 +170,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('creates folder if it does not exist', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			await ensureFolderExists('Recordings/new', mockApp);
 
@@ -207,9 +197,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('normalizes backslashes in path', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			await ensureFolderExists('Recordings\\subfolder', mockApp);
 
@@ -223,14 +211,10 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// resolveUniquePathInDirectory
-	// -----------------------------------------------------------------------
 	describe('resolveUniquePathInDirectory', () => {
 		it('returns the path directly when free', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			const result = await resolveUniquePathInDirectory(
 				'Recordings',
@@ -242,7 +226,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('appends a counter on collision', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(true)
 				.mockResolvedValueOnce(false);
 
@@ -256,7 +240,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('keeps multi-dot names intact', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(true)
 				.mockResolvedValueOnce(false);
 
@@ -270,9 +254,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('sanitizes illegal characters', async () => {
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			const result = await resolveUniquePathInDirectory(
 				'Recordings',
@@ -284,15 +266,11 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// resolveUniquePath
-	// -----------------------------------------------------------------------
 	describe('resolveUniquePath', () => {
 		it('returns the path directly when no collision', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			const result = await resolveUniquePath(
 				'test.webm',
@@ -305,7 +283,7 @@ describe('RecordingFileManager', () => {
 
 		it('appends counter when file already exists', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(false) // ensureFolderExists check
 				.mockResolvedValueOnce(true) // first path exists
 				.mockResolvedValueOnce(false); // counter path does not exist
@@ -323,7 +301,7 @@ describe('RecordingFileManager', () => {
 			// The implementation mutates sanitizedFileName each iteration,
 			// so counters accumulate: test -> test_1 -> test_1_2 -> test_1_2_3
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(false) // ensureFolderExists check
 				.mockResolvedValueOnce(true) // Recordings/test.webm exists
 				.mockResolvedValueOnce(true) // Recordings/test_1.webm exists
@@ -341,9 +319,7 @@ describe('RecordingFileManager', () => {
 
 		it('sanitizes special characters in filename', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			const result = await resolveUniquePath(
 				'test:file*name?.webm',
@@ -356,9 +332,7 @@ describe('RecordingFileManager', () => {
 
 		it('ensures folder is created before resolving path', async () => {
 			mockSettings.saveFolder = 'NewFolder';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			await resolveUniquePath('file.mp3', mockApp, mockSettings);
 
@@ -369,7 +343,7 @@ describe('RecordingFileManager', () => {
 
 		it('handles filename with multiple dots', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(false) // ensureFolderExists
 				.mockResolvedValueOnce(true) // first attempt exists
 				.mockResolvedValueOnce(false); // counter path free
@@ -385,9 +359,7 @@ describe('RecordingFileManager', () => {
 
 		it('sanitizes all invalid characters from filename', async () => {
 			mockSettings.saveFolder = '';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 
 			const result = await resolveUniquePath(
 				'a\\b/c:d*e?f"g<h>i|j.ogg',
@@ -399,15 +371,11 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// saveAudioFile
-	// -----------------------------------------------------------------------
 	describe('saveAudioFile', () => {
 		it('saves a non-empty blob and return the file path', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 			const blob = new Blob(['audio data'], { type: 'audio/webm' });
 
 			const result = await saveAudioFile(
@@ -443,7 +411,7 @@ describe('RecordingFileManager', () => {
 
 		it('uses resolveUniquePath to determine the final path', async () => {
 			mockSettings.saveFolder = 'Recordings';
-			(mockApp.vault.adapter.exists as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.exists)
 				.mockResolvedValueOnce(false) // ensureFolderExists
 				.mockResolvedValueOnce(true) // first path collision
 				.mockResolvedValueOnce(false); // counter path free
@@ -465,9 +433,7 @@ describe('RecordingFileManager', () => {
 
 		it('converts blob to ArrayBuffer before saving', async () => {
 			mockSettings.saveFolder = '';
-			(mockApp.vault.adapter.exists as jest.Mock).mockResolvedValue(
-				false,
-			);
+			jest.mocked(mockApp.vault.adapter.exists).mockResolvedValue(false);
 			const blob = new Blob(['hello world'], { type: 'audio/wav' });
 
 			await saveAudioFile(blob, 'test.wav', mockApp, mockSettings);
@@ -484,12 +450,10 @@ describe('RecordingFileManager', () => {
 		});
 	});
 
-	// -----------------------------------------------------------------------
 	// removeTemporaryArtifacts
-	// -----------------------------------------------------------------------
 	describe('removeTemporaryArtifacts', () => {
 		it('removes all paths successfully and return empty array', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockResolvedValue(
 				undefined,
 			);
 
@@ -513,7 +477,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('returns failed paths when some removals fail', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.remove)
 				.mockResolvedValueOnce(undefined) // a.tmp succeeds
 				.mockRejectedValueOnce(new Error('ENOENT')) // b.tmp fails
 				.mockResolvedValueOnce(undefined); // c.tmp succeeds
@@ -536,7 +500,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('returns all paths when all removals fail', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('Permission denied'),
 			);
 
@@ -563,7 +527,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('includes log prefix in warning messages', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('fail'),
 			);
 
@@ -583,7 +547,7 @@ describe('RecordingFileManager', () => {
 	// cleanupIntermediateFiles
 	describe('cleanupIntermediateFiles', () => {
 		it('collects segment paths from all targets and remove them', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockResolvedValue(
 				undefined,
 			);
 
@@ -608,7 +572,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('returns failed paths from multiple targets', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock)
+			jest.mocked(mockApp.vault.adapter.remove)
 				.mockResolvedValueOnce(undefined) // seg1 ok
 				.mockRejectedValueOnce(new Error('fail')) // seg2 fail
 				.mockResolvedValueOnce(undefined); // seg3 ok
@@ -640,7 +604,7 @@ describe('RecordingFileManager', () => {
 		});
 
 		it('uses correct log context for failed removals', async () => {
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('fail'),
 			);
 

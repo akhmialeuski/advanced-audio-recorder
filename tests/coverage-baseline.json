@@ -2338,9 +2338,9 @@
 		}
 	},
 	"suite": {
-		"suites": 436,
-		"tests": 10416,
-		"passed": 10416,
+		"suites": 441,
+		"tests": 10562,
+		"passed": 10562,
 		"failed": 0,
 		"todo": 0
 	}

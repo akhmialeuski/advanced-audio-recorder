@@ -17,13 +17,12 @@ import {
 	createRecordingSut,
 	installRecordingMediaStubs,
 	makeFakeMarkerStore,
-	makeMediaRecorderDouble,
 	makeStatefulMarkerStore,
 	recordingManagerOver,
-	stubAudioStreams,
 	type MockMediaRecorder,
+	installReadBackRecorder,
 } from '../helpers/recordingManagerTestKit';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { Notice } from 'obsidian';
 
 // Mock AudioStreamHandler
@@ -67,13 +66,7 @@ describe('RecordingManager', () => {
 		let mockMediaRecorder: MockMediaRecorder;
 
 		beforeEach(() => {
-			mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			mockMediaRecorder = installReadBackRecorder(mockApp);
 		});
 
 		const feedChunkAndStop = async (): Promise<void> => {
@@ -81,7 +74,7 @@ describe('RecordingManager', () => {
 				type: 'audio/webm',
 			});
 			mockMediaRecorder.ondataavailable?.({ data: chunk } as BlobEvent);
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 		};
 
@@ -243,7 +236,7 @@ describe('RecordingManager', () => {
 			// is still open; the user then finishes naming it.
 			await feedChunkAndStop();
 			handle?.commit('Renamed live', MARKER_KIND.chapter);
-			await flushMicrotasks();
+			await drainPromises();
 
 			const path = at(writes, 0).path;
 			const final = read(path);
@@ -275,7 +268,7 @@ describe('RecordingManager', () => {
 			expect(read(path)).toHaveLength(1);
 
 			handle?.cancel();
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(read(path)).toHaveLength(0);
 		});

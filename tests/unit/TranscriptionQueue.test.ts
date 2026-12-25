@@ -5,6 +5,7 @@
  */
 
 import type { App } from 'obsidian';
+import { deferred, drainPromises } from '../helpers/async';
 import {
 	TranscriptionQueue,
 	TRANSCRIPTION_QUEUE_FILE,
@@ -280,11 +281,14 @@ describe('surviving a restart', () => {
 	});
 
 	it('still has a change pending that arrived during a write', async () => {
-		const { queue } = await queued();
+		const { queue, adapter } = await queued();
+		const disk = deferred<void>();
+		adapter.write.mockImplementationOnce(() => disk.promise);
 		const writing = queue.flush();
-		await Promise.resolve();
+		await drainPromises();
 
 		queue.setPaused(true);
+		disk.resolve();
 		await writing;
 
 		expect(queue.pendingFlush()).not.toBeNull();

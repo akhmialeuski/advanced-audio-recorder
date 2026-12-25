@@ -22,7 +22,7 @@ import type {
 	ChapterGenerationOptions,
 } from 'src/chapters/AutoChapterService';
 import { at, defined } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { tenMinuteSource } from '../helpers/transcriptFixtures';
 import { modalInstances } from '../mocks/obsidian';
 
@@ -51,7 +51,10 @@ function build(
 	});
 
 	const saveSettings = jest.fn<Promise<void>, []>().mockResolvedValue();
-	const generate = jest.fn<Promise<boolean>, unknown[]>();
+	const generate = jest.fn<
+		Promise<boolean>,
+		Parameters<AutoChapterService['generate']>
+	>();
 	const hasExistingChapters = jest.fn<Promise<boolean>, [TFile]>();
 	hasExistingChapters.mockResolvedValue(false);
 	const autoChapters = {
@@ -73,9 +76,7 @@ function build(
 /** Opens the dialog and lets its async render settle. */
 async function open(modal: ChapterGenerationModal): Promise<void> {
 	modal.onOpen();
-	await Promise.resolve();
-	await Promise.resolve();
-	await Promise.resolve();
+	await drainPromises();
 }
 
 /** The dialog's buttons, in render order. */
@@ -186,7 +187,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
+		await drainPromises();
 		modal.onClose();
 
 		expect(settings.chaptersLlmProvider).toBe(LLM_PROVIDER_IDS.GEMINI);
@@ -226,8 +227,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		at(buttons(modal), 0).click();
 
@@ -256,14 +256,12 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.ANTHROPIC;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		const model = at(dropdowns(modal), 2);
 		model.value = 'claude-sonnet-5-6';
 		model.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		at(buttons(modal), 0).click();
 
@@ -306,8 +304,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const provider = at(dropdowns(modal), 1);
 		provider.value = LLM_PROVIDER_IDS.GEMINI;
 		provider.dispatchEvent(new Event('change'));
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(descriptionOf(modal, optionLabel('chaptersllm'))).toContain(
 			'the model picked here is the one transcription runs on too',
@@ -342,7 +339,7 @@ describe('ChapterGenerationModal run settings', () => {
 		const profile = at(dropdowns(modal), 0);
 		profile.value = 'p1';
 		profile.dispatchEvent(new Event('change'));
-		await Promise.resolve();
+		await drainPromises();
 
 		// The picker names the text of the guidance it now holds.
 		expect(descriptionOf(modal, 'Chapter guidance profile')).toContain(
@@ -396,7 +393,7 @@ describe('ChapterGenerationModal with existing chapters', () => {
 		[...defined(confirm).modalEl.querySelectorAll('button')]
 			.find((button) => button.textContent === 'Continue')
 			?.click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(generate).toHaveBeenCalledTimes(1);
 	});
@@ -421,20 +418,18 @@ describe('closing the chapter dialog', () => {
 // with nothing able to stop it. That is a paid call on a transcript of any
 // length, so it stays open while it runs and offers a way out.
 describe('a generation the user can stop', () => {
+	type GenerateMock = jest.MockedFunction<AutoChapterService['generate']>;
+
 	/** A generate that only settles when its signal aborts. */
-	function abortableGenerate(): jest.Mock<Promise<boolean>, unknown[]> {
+	function abortableGenerate(): GenerateMock {
 		return jest.fn(
-			(
-				_file: unknown,
-				_transcript: unknown,
-				{ signal }: ChapterGenerationOptions,
-			) =>
+			(_file, _transcript, options) =>
 				new Promise<boolean>((resolve) => {
-					signal?.addEventListener('abort', () => {
+					options?.signal?.addEventListener('abort', () => {
 						resolve(false);
 					});
 				}),
-		) as jest.Mock<Promise<boolean>, unknown[]>;
+		);
 	}
 
 	/**
@@ -444,14 +439,15 @@ describe('a generation the user can stop', () => {
 	 */
 	async function generationInFlight(): Promise<{
 		modal: ChapterGenerationModal;
-		running: jest.Mock<Promise<boolean>, unknown[]>;
+		running: GenerateMock;
 	}> {
 		const { modal, generate } = build();
 		const running = abortableGenerate();
 		generate.mockImplementation(running);
 		await open(modal);
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
+
+		await drainPromises();
 		return { modal, running };
 	}
 
@@ -460,13 +456,8 @@ describe('a generation the user can stop', () => {
 	 * @param running - The generate double it was handed to
 	 * @returns That signal
 	 */
-	function handedSignal(
-		running: jest.Mock<Promise<boolean>, unknown[]>,
-	): AbortSignal {
-		return defined(
-			(at(at(running.mock.calls, 0), 2) as ChapterGenerationOptions)
-				.signal,
-		);
+	function handedSignal(running: GenerateMock): AbortSignal {
+		return defined(at(running.mock.calls, 0)[2]?.signal);
 	}
 
 	it('stays open while the chapters are being generated', async () => {
@@ -480,7 +471,7 @@ describe('a generation the user can stop', () => {
 		const { modal, running } = await generationInFlight();
 
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(handedSignal(running).aborted).toBe(true);
 	});
@@ -505,7 +496,7 @@ describe('a generation the user can stop', () => {
 		await open(modal);
 
 		at(buttons(modal), 0).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		const signal = defined(
 			(at(at(generate.mock.calls, 0), 2) as ChapterGenerationOptions)
@@ -521,9 +512,7 @@ describe('a generation the user can stop', () => {
 		await open(modal);
 
 		at(buttons(modal), 0).click();
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(close).toHaveBeenCalledTimes(1);
 	});

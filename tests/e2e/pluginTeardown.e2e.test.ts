@@ -28,7 +28,7 @@ import { RecordingBanner } from 'src/ui/RecordingBanner';
 import { TranscriptionModal } from 'src/ui/TranscriptionModal';
 import { getDefaultDeviceId } from 'src/utils/DeviceUtils';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks, waitFor } from '../helpers/async';
+import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { internalsOf, partial } from '../helpers/doubles';
 import {
 	asMockApp,
@@ -279,7 +279,7 @@ describe('the notices still up when the plugin unloads', () => {
 		internalsOf<{ handleRecordingSaved(result: object): void }>(
 			plugin,
 		).handleRecordingSaved({ audioPaths: ['take.wav'], notePath: null });
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		const notice = at(noticeInstances, 0);
 		expect(notice.hide).not.toHaveBeenCalled();
@@ -306,7 +306,7 @@ describe('the notices still up when the plugin unloads', () => {
 
 		plugin.unload();
 		check.resolve(partial({ silentChannel: 1, keepMode: 'mono-left' }));
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(noticeInstances).toHaveLength(0);
 	});
@@ -433,7 +433,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 
 		plugin.unload();
 		layoutReady();
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(liveHandlers(app)).toBe(0);
 		expect(modalInstances).toHaveLength(0);
@@ -453,7 +453,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 		const { plugin } = await loadPlugin(null, app);
 
 		plugin.unload();
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(await app.vault.adapter.read(path)).toBe(stored);
 	});
@@ -479,7 +479,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 		check.resolve([
 			partial<JournalSession>({ sessionId: 's', tracks: [] }),
 		]);
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		expect(modalInstances).toHaveLength(0);
 	});
@@ -523,7 +523,7 @@ describe('work the plugin put off that comes due after the unload', () => {
 		const { plugin, app, saveData, loading, answer } = createLoadingSut();
 		const write = jest.spyOn(app.vault.adapter, 'write');
 		answer({ whisperApiKey: 'sk-plain' });
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		plugin.unload();
 		probe.resolve('mic');

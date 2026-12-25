@@ -24,9 +24,7 @@ jest.mock('src/audio/AudioFormatConverter', () => ({
 	decodeAudioBlob: jest.fn(),
 }));
 
-const mockDecodeAudioBlob = decodeAudioBlob as jest.MockedFunction<
-	typeof decodeAudioBlob
->;
+const mockDecodeAudioBlob = jest.mocked(decodeAudioBlob);
 
 /** Reads a WAV buffer's header fields and its int16 PCM samples. */
 function readWav(buffer: ArrayBuffer): {

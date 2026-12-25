@@ -19,6 +19,7 @@ import {
 	throwIfCancelled,
 	type CancellationToken,
 } from 'src/utils/cancellation';
+import { drainPromises } from '../helpers/async';
 
 describe('NEVER_CANCELLED', () => {
 	it('never reports a cancellation', () => {
@@ -159,8 +160,7 @@ describe('reaching work a step boundary cannot', () => {
 		onCancelled(source.token, () => Promise.reject(new Error('busy')));
 
 		source.cancel();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringContaining('could not be stopped'),

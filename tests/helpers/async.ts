@@ -13,6 +13,8 @@
  * @module tests/helpers/async
  */
 
+import { setImmediate } from 'node:timers';
+
 /** Options for {@link waitFor}. */
 export interface WaitForOptions {
 	/** Give up after this many milliseconds. */
@@ -50,27 +52,24 @@ export const tick = (): Promise<void> =>
 		setTimeout(resolve, 0);
 	});
 
-/**
- * Yields several macrotask turns in a row, for a chain that resumes a few
- * awaits deep.
- * @param turns - How many turns to yield
- */
-export const tickTimes = async (turns: number): Promise<void> => {
-	for (let i = 0; i < turns; i++) {
-		await tick();
-	}
-};
+/** Node's own timer, which jest's fake timers never replace. */
+const afterPromises = setImmediate;
 
 /**
- * Drains the microtask queue without yielding a macrotask turn, for a
- * fire-and-forget promise chain that never touches a timer.
- * @param turns - How many microtask turns to drain
+ * Lets every promise chain that needs no timer run to its end, on the real
+ * clock or a fake one, for work a test starts and gets no promise for.
+ *
+ * It takes no count: Node runs a macrotask only once the promise queue is
+ * empty, however many awaits deep a chain resumes. A helper that yielded a
+ * number of turns was a guess about the code under test, which one more await
+ * there made wrong. Where there is a promise to await or a result to
+ * {@link waitFor}, use that; a chain waiting on a timer needs the clock moved.
+ * @returns Settles once no promise is left to run
  */
-export const flushMicrotasks = async (turns = 5): Promise<void> => {
-	for (let i = 0; i < turns; i++) {
-		await Promise.resolve();
-	}
-};
+export const drainPromises = (): Promise<void> =>
+	new Promise((resolve) => {
+		afterPromises(resolve);
+	});
 
 /** How a watched promise ended: with a value, or with what it threw. */
 export type Outcome<T> = { value: T } | { error: unknown };

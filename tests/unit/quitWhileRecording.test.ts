@@ -9,7 +9,7 @@ import { App } from 'obsidian';
 import { finishBeforeQuit } from 'src/obsidian/quitTasks';
 import { RecordingStatus } from 'src/types';
 import { at } from '../helpers/assertions';
-import { deferred, tickTimes } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import {
 	recoverNextLaunch,
 	startCrashRig,
@@ -141,7 +141,7 @@ describe('closing the app while it records', () => {
 		await rig.capture([1]);
 
 		await closeApp(rig).closed;
-		await tickTimes(3);
+		await drainPromises();
 
 		expect([...rig.files.binary.keys()]).toEqual(rig.segments());
 		expect(rig.manager.getStatus()).toBe(RecordingStatus.Idle);
@@ -164,10 +164,10 @@ describe('closing the app while a recording stops', () => {
 		const write = jest.mocked(rig.app.vault.adapter.writeBinary);
 
 		const stop = rig.manager.stopRecording();
-		await tickTimes(1);
+		await drainPromises();
 
 		const { closed } = closeApp(rig);
-		await tickTimes(1);
+		await drainPromises();
 		expect(recorder.stop).toHaveBeenCalledTimes(1);
 		deliver(rig, 2);
 		stopped.resolve(undefined);
@@ -183,7 +183,7 @@ describe('closing the app while a recording stops', () => {
 		useDesktopPlatform();
 		const rig = await startCrashRigWhilePartEncodes(1);
 		void rig.manager.stopRecording();
-		await tickTimes(1);
+		await drainPromises();
 		deliver(rig, 2);
 
 		await closeApp(rig).closed;

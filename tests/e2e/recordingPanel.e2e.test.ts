@@ -10,7 +10,7 @@ import {
 	RECORDING_PANEL_PLACED_KEY,
 	RECORDING_PANEL_VIEW_TYPE,
 } from 'src/constants';
-import { flushMicrotasks, waitFor } from '../helpers/async';
+import { drainPromises, waitFor } from '../helpers/async';
 import {
 	asMockApp,
 	asMockPlugin,
@@ -56,7 +56,7 @@ describe('the recording panel', () => {
 
 	it('is put in the right sidebar on the first start, without taking focus', async () => {
 		const { app } = await loadPlugin();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(
 			asMockWorkspace(app.workspace).ensureSideLeaf,
@@ -68,7 +68,7 @@ describe('the recording panel', () => {
 
 	it('remembers on this device that it was placed', async () => {
 		const { app } = await loadPlugin();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(
 			asMockApp(app).localStorage.get(RECORDING_PANEL_PLACED_KEY),
@@ -79,14 +79,14 @@ describe('the recording panel', () => {
 		const { saveData } = await loadPlugin({
 			lastReleaseNotesVersion: '2.2.2',
 		});
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(saveData).not.toHaveBeenCalled();
 	});
 
 	it('is not put back after the user closed it', async () => {
 		const { app } = await loadPlugin(null, placedApp());
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(
 			asMockWorkspace(app.workspace).ensureSideLeaf,
@@ -101,7 +101,7 @@ describe('the recording panel', () => {
 		jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
 		await loadPlugin(null, app);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(
 			asMockApp(app).localStorage.has(RECORDING_PANEL_PLACED_KEY),
@@ -113,7 +113,7 @@ describe('the recording panel', () => {
 		const workspace = asMockWorkspace(app.workspace);
 
 		asMockPlugin(plugin).invokeCommand(COMMAND_IDS.openRecordingPanel);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(workspace.ensureSideLeaf).toHaveBeenCalledWith(
 			RECORDING_PANEL_VIEW_TYPE,
@@ -354,7 +354,7 @@ async function panelOverRecording(): Promise<RecordingPanelView> {
 	asMockWorkspace(app.workspace).seedActiveFile(file ?? null);
 
 	await view.refresh();
-	await flushMicrotasks();
+	await drainPromises();
 	return view;
 }
 

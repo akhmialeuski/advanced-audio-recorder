@@ -24,8 +24,8 @@ import {
 import { parseWavLayout } from 'src/recording/AudioSplitter';
 import { defined } from '../helpers/assertions';
 import { internalsOf } from '../helpers/doubles';
+import { drainPromises } from '../helpers/async';
 import { int16Wav } from '../helpers/pcmFixtures';
-import { flushMicrotasks } from '../helpers/async';
 import {
 	AAC_LC_STREAM,
 	muxPlaceholderPackets,
@@ -251,7 +251,7 @@ describe('a streamed split', () => {
 			Promise.reject(new Error('decoder gone'));
 
 		split[Symbol.dispose]();
-		await flushMicrotasks();
+		await drainPromises();
 		// The stub left the real decoder running; stopping it closes the
 		// samples it had already queued
 		await stopDecoder(undefined);

@@ -10,7 +10,7 @@ import {
 	RunningWork,
 	type QuitWork,
 } from 'src/obsidian/quitTasks';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { mockPluginHost } from '../helpers/obsidianMock';
 import { quitApp, type Quit } from '../helpers/quit';
 
@@ -48,11 +48,11 @@ describe('finishBeforeQuit', () => {
 		const work = deferred<undefined>();
 		const closed = jest.fn();
 		void quitWith(() => work.promise).closed.then(closed);
-		await flushMicrotasks();
+		await drainPromises();
 		expect(closed).not.toHaveBeenCalled();
 
 		work.resolve(undefined);
-		await flushMicrotasks(10);
+		await drainPromises();
 
 		expect(closed).toHaveBeenCalledTimes(1);
 	});

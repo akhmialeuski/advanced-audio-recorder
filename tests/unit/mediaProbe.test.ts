@@ -20,7 +20,7 @@ import {
 	getVideoTracks,
 	inputDispose,
 } from '../mocks/modules/mediabunny';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { partial } from '../helpers/doubles';
 
 type Listener = () => void;
@@ -93,7 +93,7 @@ async function probeByElement(): Promise<{
 	result: ReturnType<typeof probeMediaKind>;
 }> {
 	const result = probeMediaKind('app://media');
-	await flushMicrotasks(20);
+	await drainPromises();
 	expect(fakeVideo.src).toBe('app://media');
 	return { result };
 }

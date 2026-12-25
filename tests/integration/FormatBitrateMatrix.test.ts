@@ -82,12 +82,6 @@ describe('every format on a Windows desktop', () => {
 		);
 	});
 
-	/**
-	 * One row per format: whether a bitrate can be chosen, what the codec's
-	 * own floor is at the two rates that matter, what the encoder says at the
-	 * device rate, and whether a single-track and a merged session may start
-	 * in it at the device rate and at 22.05 kHz.
-	 */
 	/** What every AAC container shares; the format and the direct path differ. */
 	const AAC_ROW = {
 		takesBitrate: true,
@@ -100,6 +94,12 @@ describe('every format on a Windows desktop', () => {
 		mergedAt22k: false,
 	};
 
+	/**
+	 * One row per format: whether a bitrate can be chosen, what the codec's
+	 * own floor is at the two rates that matter, what the encoder says at the
+	 * device rate, and whether a single-track and a merged session may start
+	 * in it at the device rate and at 22.05 kHz.
+	 */
 	const MATRIX: readonly {
 		format: string;
 		takesBitrate: boolean;

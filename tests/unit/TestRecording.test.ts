@@ -117,7 +117,7 @@ describe('a test recording', () => {
 		test.release();
 		test.release();
 
-		expect((URL.revokeObjectURL as jest.Mock).mock.calls).toEqual([
+		expect(jest.mocked(URL.revokeObjectURL).mock.calls).toEqual([
 			['blob:clip-1'],
 		]);
 	});

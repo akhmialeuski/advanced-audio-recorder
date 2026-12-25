@@ -14,7 +14,7 @@ import { TRANSCRIPT_ACTIONS } from 'src/actions/transcript/transcriptActions';
 import { TranscriptMergeModal } from 'src/ui/TranscriptMergeModal';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 import { silenceConsole } from '../helpers/doubles';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { installControlledAudio } from '../helpers/mediaMocks';
 import { clickControl, control, maybeControl } from '../helpers/dom';
 import { rowButton, rowSelect, settingRow } from '../helpers/settingRows';
@@ -64,16 +64,17 @@ async function pressMerge(
 ): Promise<string | null> {
 	const opened = modalInstances.length;
 	rowButton(modal.contentEl, 'Merge').click();
-	await flushMicrotasks(5);
+	await drainPromises();
+
 	const confirmation =
 		modalInstances.length > opened ? modalInstances.at(-1) : undefined;
 	if (!confirmation) {
-		await flushMicrotasks(20);
 		return null;
 	}
+
 	const asked = confirmation.contentEl.textContent;
 	rowButton(confirmation.modalEl, answer).click();
-	await flushMicrotasks(20);
+	await drainPromises();
 	return asked;
 }
 

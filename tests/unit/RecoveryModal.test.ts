@@ -7,7 +7,7 @@ import { RecoveryModal } from 'src/ui/RecoveryModal';
 import { at } from '../helpers/assertions';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { App, Notice } from 'obsidian';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { allEls, el, textsOf } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 
@@ -61,7 +61,7 @@ describe('RecoveryModal', () => {
 			throw new Error(`Button "${text}" not rendered`);
 		}
 		button.click();
-		await flushMicrotasks();
+		await drainPromises();
 	};
 
 	/** The row of each session still waiting for an answer. */
@@ -243,7 +243,7 @@ describe('RecoveryModal', () => {
 		expect(discard.disabled).toBe(true);
 
 		recovery.resolve(null);
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(discard.disabled).toBe(false);
 		await press(second, 'Discard');

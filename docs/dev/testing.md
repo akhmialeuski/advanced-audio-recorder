@@ -5,9 +5,17 @@ to follow. It is a developer document: `docs/` proper is the user manual linked
 from the README and from the plugin's settings tab, and nothing here is part of
 it.
 
-Everything below is enforced somewhere - by `eslint-plugin-jest`, by
-`scripts/layer-check.mjs`, or by `scripts/coverage-diff.mjs`. Where it is, the
-section says so.
+Everything below is enforced somewhere - by ESLint, by `scripts/layer-check.mjs`,
+by `scripts/test-conventions.mjs`, or by `scripts/coverage-diff.mjs`. Where it
+is, the section says so.
+
+**A rule about how code is written is an ESLint rule**, reported on the line that
+breaks it: one of `eslint-plugin-jest`, or one of this project's own in
+`scripts/eslint-local-rules.mjs`, not a test or a script that searches the
+sources with a regular expression, which misses a wrapped line and counts a
+comment. A new local rule gets the code it must refuse, and the module that is
+let off, in `tests/unit/localLintRules.test.ts`. A script is for what no single
+file shows: a ceiling over the suite, duplication, coverage.
 
 ## 1. Three layers, and what decides which one a test belongs to
 
@@ -95,7 +103,8 @@ End engages the timeline instead of seeking on a live stream
 ```
 
 `jest/valid-title` is configured with a `mustNotMatch` pattern, so a title
-starting with `should` fails `npm run lint`.
+starting with `should` fails `npm run lint`; `local/no-should-template-title`
+does the same for a title with a value put into it.
 
 Read as `<describe> <it>`, the pair should be a sentence. `describe` names the
 thing or the situation ("pointer seeking", "starting up with an interrupted
@@ -110,15 +119,46 @@ pure function tests the mock.
 
 The Obsidian package ships types and no runtime (`"main": ""`), so
 `tests/mocks/obsidian.ts` supplies one, wired in through `moduleNameMapper`.
-**Never shadow it** with a local `jest.mock('obsidian', () => ({ … }))`: a
-partial double silently no-ops whatever it left out, and the tests that did
-this were passing against a `Setting` that rendered nothing. Extend the shared
+**Never shadow it** with a local `jest.mock('obsidian', () => ({ … }))`, which
+`local/no-shadowed-obsidian-mock` refuses: a partial double silently no-ops
+whatever it left out, and the tests that did this were passing against a
+`Setting` that rendered nothing. Extend the shared
 mock instead (§9), or spread it and swap one export the way
 `tests/mocks/modules/obsidianWithCapturingSetting.ts` does.
 
+**A stub answers what the real thing can.** Reach a mocked function through
+`jest.mocked(fn)`, never `fn as jest.Mock`: the cast erases the signature, and a
+stub answering what the function never would compiles. Vault doubles whose
+`createBinary` resolved to nothing had the split's cleanup tested on a branch
+the app hardly ever takes. `jest/prefer-jest-mocked` refuses the cast, and
+`local/no-untyped-require-mock` refuses `jest.requireMock()` without the type of
+the module, whose `any` checks no more than the cast did. When the
+type check then refuses a stub, the stub is what is wrong: build the answer with
+`createFile`, `createMarkdownView` or `noteReferences`
+(`tests/helpers/createApp.ts`), and take a menu handler from `menuHandler`
+(`tests/helpers/obsidianMock.ts`), because `Workspace.on` is overloaded and a
+spy's calls carry one overload only.
+
+**A parser also reads what the vendor published.** A response body written by the
+hand that wrote its parser repeats the same mistake about a field.
+`tests/fixtures/vendorResponses/` holds an example from the documentation of each
+engine and LLM vendor, read through `vendorBody(name)`, with its source and date;
+the one of whisper.cpp follows the code that writes its JSON, which no page shows.
+They are documentation examples, not recorded answers; the README there says what
+each one leaves out and how to put an anonymised real answer in its place.
+
 Timers, randomness, and platform are switched through helpers, never by
-assignment: `tests/helpers/async.ts` (`tick`, `waitFor`),
+assignment: `tests/helpers/async.ts` (`waitFor`, `drainPromises`, `tick`),
 `tests/helpers/platform.ts` (`useMobilePlatform`), `jest.spyOn(Math, 'random')`.
+
+**Wait for the work, never for a number of turns.** Await the promise the code
+returns. Where it returns none, `waitFor()` the condition; where nothing is
+left to observe, `drainPromises()` runs every started promise chain to its end,
+on the real clock or a fake one. Work that waits on a timer needs the clock
+moved: `jest.advanceTimersByTimeAsync(ms)`, or `tick()` for a real
+`setTimeout(0)`. A count of turns is right only for the awaits the code has
+today. ESLint refuses `await Promise.resolve()` as a wait, two yields in a row,
+and a yield in a `for` or `for...of` loop.
 
 ## 6. Tables for three or more cases of the same shape
 
@@ -160,6 +200,16 @@ ones in this codebase:
   two calls overlapping.
 - **Platform**: mobile as well as desktop for anything touching hardware,
   files, or the status bar.
+
+**Where a statement holds for every input, let the inputs be generated.** What is
+written has to be read back, a second load of the settings changes nothing, and
+a reader of someone else's JSON never throws: `expectForAll(arbitrary, statement)`
+in `tests/helpers/property.ts` checks such a statement on 200 inputs from
+[fast-check](https://fast-check.dev). The seed is fixed, so every run checks the
+same cases; a failure prints it with the smallest input that still fails. Add
+that input as an ordinary test beside the fix. `PROPERTY_SEED=7 npx jest
+properties` looks at other cases. Do not restate the implementation as a
+property: with no rule to state, a table is the better test.
 
 An error path is a behaviour: assert what the user is told, not only that
 something threw.
@@ -207,7 +257,7 @@ Module state the config cannot reach is reset centrally in
 tests, it belongs there rather than in each suite's `afterEach`.
 
 Real timers come back there as well, so a test that calls `jest.useFakeTimers()`
-does not undo it, and `scripts/test-conventions.mjs` refuses one that does. A
+does not undo it, and `jest/no-restricted-jest-methods` refuses one that does. A
 suite that wants fake timers in every test installs them in `beforeEach`. Jest
 runs a describe's `afterEach` hooks before the file's, and hooks of one level in
 the order they were defined, which puts the setup file's first among the
@@ -321,15 +371,17 @@ npm test                 # everything
 npm run test:coverage    # with coverage, writes coverage/
 npm run test:guard       # coverage plus the per-file regression check
 npm run test:layers      # the unit/integration boundary
-npm run test:conventions # the ceilings the sections above describe
+npm run test:conventions # the ceilings on what the suite has too much of
 ```
 
-`test:conventions` is what keeps sections 4, 5, 7, 8, 9 and 10 from being
-suggestions: it counts CSS selectors and bare `as unknown as` casts in test
-bodies, `should` titles, inline mocks shadowing the Obsidian one, argument-less
-`toHaveBeenCalled()`, and timers restored by hand, and fails when a count creeps
-above the ceiling the suite currently sits at. The ceilings are lowered
-deliberately, in the commit that does the work to lower them.
+`test:conventions` holds what the suite still has some of to a ceiling:
+`querySelector` calls and bare `as unknown as` casts in test bodies, and
+argument-less `toHaveBeenCalled()`. It counts them with ESLint and fails when a
+count creeps above the one the suite currently sits at. The ceilings are lowered
+deliberately, in the commit that does the work to lower them. What the suite has
+none of is a lint rule instead: the plugin's CSS classes in a test body, `should`
+titles, inline mocks shadowing the Obsidian one, DOM extensions written by hand,
+timers restored by hand, and waits that count turns.
 
 Two mechanisms guard coverage, and they catch different things.
 

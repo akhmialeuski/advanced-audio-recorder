@@ -15,12 +15,14 @@ describe('moving a file to the trash', () => {
 		{ name: 'true, as Obsidian 1.15.1 and later do', answer: true },
 		{ name: 'nothing, as the older apps do', answer: undefined },
 	])('resolves when the app answers $name', async ({ answer }) => {
-		const { app, mock } = createMockApp();
-		mock.fileManager.trashFile.mockResolvedValue(answer);
+		// The installed typings promise a boolean, which the older apps never
+		// answered, so the double takes this one untyped.
+		const trashFile = jest.fn().mockResolvedValue(answer);
+		const { app } = createMockApp({ fileManager: { trashFile } });
 
 		await expect(moveToTrash(app, file)).resolves.toBeUndefined();
 
-		expect(mock.fileManager.trashFile).toHaveBeenCalledWith(file);
+		expect(trashFile).toHaveBeenCalledWith(file);
 	});
 
 	it('throws naming the file when the app answers that it stayed', async () => {

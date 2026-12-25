@@ -208,11 +208,7 @@ describe('ConversionModal', () => {
 				'webm';
 			const progressEl = document.createElement('div');
 			addObsidianDomExtensions(progressEl);
-			(progressEl as unknown as Record<string, unknown>).setText = (
-				text: string,
-			): void => {
-				progressEl.textContent = text;
-			};
+
 			return { modal, progressEl };
 		};
 
@@ -658,7 +654,6 @@ describe('ConversionModal', () => {
 
 			settle();
 			await tick();
-			await tick();
 			expect(convert.disabled).toBe(false);
 			expect(
 				jest.mocked(convertBlobToFormatBuffer),
@@ -698,7 +693,6 @@ describe('ConversionModal', () => {
 
 			await cancel.click();
 			await tick();
-			await tick();
 
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
 			expect(jest.mocked(updateLinksInVault)).not.toHaveBeenCalled();
@@ -722,7 +716,6 @@ describe('ConversionModal', () => {
 			expect(noticeText(background)).toBe(
 				'Converting "recording.wav": cancelling... Cancel',
 			);
-			await tick();
 			await tick();
 
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();

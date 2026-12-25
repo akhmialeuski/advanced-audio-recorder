@@ -5,7 +5,7 @@
 
 import { RecordingProbe } from 'src/transcription/RecordingProbe';
 import { readAudioMetadata } from 'src/utils/AudioFileAnalyzer';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { createFile } from '../helpers/createApp';
 
 jest.mock('src/utils/AudioFileAnalyzer', () => ({
@@ -49,7 +49,7 @@ describe('the measurement of a recording', () => {
 		const { probe } = createSut();
 
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 
 		expect(probe.durationSeconds).toBe(600);
 		expect(probe.bytes).toBe(BYTES);
@@ -60,9 +60,9 @@ describe('the measurement of a recording', () => {
 
 		probe.start();
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 
 		expect(readBinary).toHaveBeenCalledTimes(1);
 		expect(onFinished).toHaveBeenCalledTimes(1);
@@ -73,7 +73,7 @@ describe('the measurement of a recording', () => {
 		const { probe } = createSut();
 
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 
 		expect(probe.finished).toBe(true);
 		expect(probe.durationSeconds).toBeNull();
@@ -87,7 +87,7 @@ describe('the measurement of a recording', () => {
 		);
 
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 
 		expect(onFinished).toHaveBeenCalledTimes(1);
 		expect(probe.durationSeconds).toBeNull();
@@ -97,7 +97,7 @@ describe('the measurement of a recording', () => {
 	it('lets go of the bytes and keeps the length', async () => {
 		const { probe } = createSut();
 		probe.start();
-		await flushMicrotasks(5);
+		await drainPromises();
 
 		probe.releaseBytes();
 

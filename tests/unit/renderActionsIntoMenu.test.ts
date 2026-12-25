@@ -8,7 +8,7 @@ import { renderActionsIntoMenu } from 'src/actions/core/renderActionsIntoMenu';
 import type { PluginCommand } from 'src/actions/core/PluginAction';
 import { at } from '../helpers/assertions';
 import { asMockMenu } from '../helpers/obsidianMock';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { FAILING_RUNS } from '../helpers/doubles';
 
 /** An action that fails the way its run does. */
@@ -36,7 +36,7 @@ describe('a menu entry whose action fails', () => {
 			renderActionsIntoMenu(menu, [failingAction(run)], null, new Set());
 
 			at(asMockMenu(menu).items, 0).click();
-			await flushMicrotasks();
+			await drainPromises();
 
 			expect(error).toHaveBeenCalledWith(
 				expect.stringContaining('broken-action failed from a menu'),

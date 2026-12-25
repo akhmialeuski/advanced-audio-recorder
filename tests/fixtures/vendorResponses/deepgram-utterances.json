@@ -1,0 +1,32 @@
+{
+	"origin": "documentation example",
+	"source": "https://developers.deepgram.com/docs/utterances",
+	"retrieved": "2026-12-22",
+	"copied": "field by field from the page",
+	"note": "The example of a request with utterances, diarize and punctuate. The page prints the utterances list alone, cut to the first utterance and its first word; the \"results\" object around it is added here from the API reference.",
+	"body": {
+		"results": {
+			"utterances": [
+				{
+					"start": 0.41874,
+					"end": 5.42518,
+					"confidence": 0.88211584,
+					"channel": 0,
+					"transcript": "four score and seven years ago, our fathers brought forth on this continent a new nation",
+					"words": [
+						{
+							"word": "four",
+							"start": 0.41874,
+							"end": 0.85742,
+							"confidence": 0.5821198,
+							"speaker": 0,
+							"punctuated_word": "four"
+						}
+					],
+					"speaker": 0,
+					"id": "ec11ce4b-2d5c-4b95-9183-ba102bea1d62"
+				}
+			]
+		}
+	}
+}

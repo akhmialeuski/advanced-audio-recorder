@@ -1,0 +1,35 @@
+{
+	"origin": "documentation example",
+	"source": "https://api-docs.deepseek.com/api/create-chat-completion",
+	"retrieved": "2026-12-22",
+	"copied": "field by field from the page",
+	"note": "The 200 example of a request that does not stream.",
+	"body": {
+		"id": "88beaa90-17fd-45fc-939c-2ef75e2d913c",
+		"object": "chat.completion",
+		"created": 1793084842,
+		"model": "deepseek-flash",
+		"choices": [
+			{
+				"index": 0,
+				"message": {
+					"role": "assistant",
+					"content": "Hello! \ud83d\udc4b How can I help you today?"
+				},
+				"logprobs": null,
+				"finish_reason": "stop"
+			}
+		],
+		"usage": {
+			"prompt_tokens": 7,
+			"completion_tokens": 11,
+			"total_tokens": 18,
+			"prompt_tokens_details": {
+				"cached_tokens": 0
+			},
+			"prompt_cache_hit_tokens": 0,
+			"prompt_cache_miss_tokens": 7
+		},
+		"system_fingerprint": "e72d3c7f663d3e1383b00b3884cb4501"
+	}
+}

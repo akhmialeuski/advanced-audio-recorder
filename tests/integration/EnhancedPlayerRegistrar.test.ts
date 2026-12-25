@@ -48,7 +48,7 @@ import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import type { RecordingSidecar } from 'src/sidecar/recordingSidecarModel';
 import { asMockApp, partialPlugin } from '../helpers/obsidianMock';
 import { partial } from '../helpers/doubles';
-import { pastDebounce } from '../helpers/async';
+import { drainPromises, pastDebounce } from '../helpers/async';
 import { makePlaybackState } from '../helpers/playbackHarness';
 import { createMockApp } from '../helpers/createApp';
 import { mountLiveEditor, rangeOf } from '../helpers/liveEditor';
@@ -168,10 +168,6 @@ function kindStoreStub(): jest.Mocked<
 	};
 }
 
-/**
- * Builds a registrar wired to fakes and registers it. Returns the installed
- * embed creator plus the spies needed to assert behaviour.
- */
 /** The sidecar store as the registrar drives it: four spies, nothing else. */
 function markerStoreStub(): {
 	handleRename: jest.Mock;
@@ -193,6 +189,10 @@ function markerStoreStub(): {
 	};
 }
 
+/**
+ * Builds a registrar wired to fakes and registers it. Returns the installed
+ * embed creator plus the spies needed to assert behaviour.
+ */
 function setup(
 	enabled = true,
 	kindStore: ReturnType<typeof kindStoreStub> | null = null,
@@ -791,9 +791,9 @@ describe('EnhancedPlayerRegistrar vault rename/delete wiring', () => {
 describe('EnhancedPlayerRegistrar timecode links', () => {
 	/** Returns the document click handler the registrar installed on register. */
 	function clickHandler(_plugin: Plugin): (event: MouseEvent) => void {
-		const call = (
-			registerDomEventOnAllWindows as jest.Mock
-		).mock.calls.find((args: unknown[]) => args[2] === 'click');
+		const call = jest
+			.mocked(registerDomEventOnAllWindows)
+			.mock.calls.find((args: unknown[]) => args[2] === 'click');
 		if (!call) {
 			throw new Error('Expected a click handler registration');
 		}
@@ -1420,9 +1420,9 @@ describe('EnhancedPlayerRegistrar probing a file it already knows', () => {
 describe('EnhancedPlayerRegistrar timecode links that go nowhere', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
-		const call = (
-			registerDomEventOnAllWindows as jest.Mock
-		).mock.calls.find((args: unknown[]) => args[2] === 'click');
+		const call = jest
+			.mocked(registerDomEventOnAllWindows)
+			.mock.calls.find((args: unknown[]) => args[2] === 'click');
 		if (!call) {
 			throw new Error('Expected a click handler registration');
 		}
@@ -1488,9 +1488,9 @@ describe('EnhancedPlayerRegistrar handing playback between surfaces', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
 		return at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
 	}
@@ -1579,9 +1579,9 @@ describe('EnhancedPlayerRegistrar resolving a Live Preview link', () => {
 	/** The document click handler the registrar installed on register. */
 	function clicks(): (event: MouseEvent) => void {
 		return at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
 	}
@@ -1684,21 +1684,25 @@ describe('EnhancedPlayerRegistrar forgetting a finished playback', () => {
 		jest.spyOn(AudioPlayerRegistry.prototype, 'seek').mockReturnValue(
 			false,
 		);
+
 		const first = detachedStubOfPath('rec.mp4');
 		const second = detachedStubOfPath('rec.mp4');
 		detachedStartMock
 			.mockReturnValueOnce(partial<DetachedPlayback>(first))
 			.mockReturnValueOnce(partial<DetachedPlayback>(second));
+
 		setup(true);
 		const click = at(
-			(registerDomEventOnAllWindows as jest.Mock).mock.calls.filter(
-				(args: unknown[]) => args[2] === 'click',
-			),
+			jest
+				.mocked(registerDomEventOnAllWindows)
+				.mock.calls.filter((args: unknown[]) => args[2] === 'click'),
 			0,
 		)[3] as (event: MouseEvent) => void;
+
 		const anchor = document.createElement('a');
 		anchor.className = 'internal-link';
 		anchor.setAttribute('data-href', 'rec.mp4#t=30');
+
 		const event = new MouseEvent('click', { bubbles: true });
 		Object.defineProperty(event, 'target', { value: anchor });
 
@@ -1887,7 +1891,7 @@ describe('EnhancedPlayerRegistrar keeping the marker index current', () => {
 		]);
 
 		vaultHandler(app, event)(fileFromPath('rec.mp4.markers.json'));
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(markerStore.getMarkers).toHaveBeenCalledWith('rec.mp4');
 	});
@@ -1896,7 +1900,7 @@ describe('EnhancedPlayerRegistrar keeping the marker index current', () => {
 		const { app, markerStore } = await indexed();
 
 		vaultHandler(app, 'modify')(fileFromPath('note.md'));
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(markerStore.getMarkers).not.toHaveBeenCalled();
 	});

@@ -20,7 +20,7 @@ import {
 	type CrashRig,
 } from '../helpers/crashRig';
 import { internalsOf } from '../helpers/doubles';
-import { deferred, tickTimes, waitFor } from '../helpers/async';
+import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import {
 	installRecordingMediaStubs,
@@ -305,7 +305,7 @@ describe('writing buffered audio out on time', () => {
 		await waitFor(() => jest.mocked(writeBinary).mock.calls.length === 1);
 
 		rig.manager.togglePauseResume();
-		await tickTimes(5);
+		await drainPromises();
 		writing.resolve();
 		await rig.settle();
 

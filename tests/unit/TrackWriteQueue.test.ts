@@ -11,6 +11,7 @@ import {
 } from 'src/settings/settingsSchema';
 import type { App } from 'obsidian';
 import { Notice } from 'obsidian';
+import { at } from '../helpers/assertions';
 import { createMockApp } from '../helpers/createApp';
 import { createSession, createTarget } from '../helpers/recordingFixtures';
 
@@ -184,15 +185,15 @@ describe('TrackWriteQueue', () => {
 
 			await queue.flushPcmBuffer(target);
 
-			const writeBinary = mockApp.vault.adapter.writeBinary as jest.Mock;
+			const writeBinary = jest.mocked(mockApp.vault.adapter.writeBinary);
 			expect(writeBinary).toHaveBeenCalledWith(
 				expect.stringMatching(/-pcm-part1\.tmp$/),
 				expect.any(ArrayBuffer),
 			);
-			const written = new Uint8Array(
-				writeBinary.mock.calls[0][1] as ArrayBuffer,
-			);
+
+			const written = new Uint8Array(at(writeBinary.mock.calls, 0)[1]);
 			expect(Array.from(written)).toEqual([1, 2, 3, 4]);
+
 			expect(target.pcmBuffers).toEqual([]);
 			expect(target.pcmBufferedBytes).toBe(0);
 			expect(target.segmentIndex).toBe(1);

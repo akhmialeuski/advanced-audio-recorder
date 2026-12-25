@@ -22,7 +22,7 @@ import {
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
 import { defined } from '../helpers/assertions';
-import { flushMicrotasks, waitFor } from '../helpers/async';
+import { drainPromises, waitFor } from '../helpers/async';
 import { useDesktopPlatform } from '../helpers/platform';
 import {
 	createVaultApp,
@@ -146,14 +146,17 @@ async function recordAndStop(
 ): Promise<string | null> {
 	const now =
 		clock && jest.spyOn(Date, 'now').mockReturnValue(clock.startedAt);
+
 	expect(await rig.manager.startRecording()).toBeNull();
 	rig.recorder.ondataavailable?.({
 		data: new Blob([new Uint8Array([byte])], { type: 'audio/webm' }),
 	} as BlobEvent);
-	await flushMicrotasks();
+	await drainPromises();
+
 	if (now && clock) {
 		now.mockReturnValue(clock.startedAt + clock.seconds * 1000);
 	}
+
 	try {
 		return await rig.manager.stopRecording();
 	} finally {
@@ -250,7 +253,7 @@ describe('a recording saved in the background', () => {
 		await recordAndStop(rig, 1, first);
 		await untilWrites(rig, 1);
 		await recordAndStop(rig, 2, second);
-		await flushMicrotasks(20);
+		await drainPromises();
 
 		// The second save waits behind the first and says which recording
 		// each one is, and has not started a write of its own.
@@ -333,11 +336,13 @@ describe('a recording saved in the background', () => {
 		const rig = createRig();
 		await recordAndStop(rig, 1);
 		await untilWrites(rig, 1);
+
 		await rig.manager.startRecording();
 		rig.recorder.ondataavailable?.({
 			data: new Blob([new Uint8Array([2])], { type: 'audio/webm' }),
 		} as BlobEvent);
-		await flushMicrotasks();
+		await drainPromises();
+
 		const waiting = rig.manager.stopRecording({ untilSaved: true });
 		await waitFor(() => rig.manager.getSaveState().waiting.length === 1, {
 			message: 'the second save to be queued',

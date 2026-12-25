@@ -6,6 +6,7 @@
  */
 
 import { SpeakerPreviewPlayer } from 'src/player/SpeakerPreviewPlayer';
+import { drainPromises } from '../helpers/async';
 import { installControlledAudio } from '../helpers/mediaMocks';
 import type { ControlledAudio } from '../helpers/mediaMocks';
 
@@ -217,8 +218,7 @@ describe('SpeakerPreviewPlayer', () => {
 		harness.blockAutoplay();
 		const { player, changes } = makePlayer(harness);
 		player.toggle('Speaker 1', { start: 10, end: 20 });
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(player.playingId).toBeNull();
 		expect(changes).toEqual(['Speaker 1', null]);

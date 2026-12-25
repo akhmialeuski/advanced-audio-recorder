@@ -7,58 +7,80 @@
  */
 
 import { MarkdownView, TFile } from 'obsidian';
-import type { App, Editor } from 'obsidian';
+import type {
+	App,
+	CachedMetadata,
+	DataAdapter,
+	Editor,
+	FileManager,
+	MetadataCache,
+	Vault,
+	Workspace,
+} from 'obsidian';
 
-/** The mutable double returned by createMockApp. */
+/** A spied method that keeps the type Obsidian publishes for it. */
+type Spied<T, K extends keyof T> = T[K] extends (...args: never[]) => unknown
+	? jest.MockedFunction<T[K]>
+	: never;
+
+/** The spied methods of one Obsidian class, by name. */
+type SpiedMethods<T, K extends keyof T> = { [P in K]: Spied<T, P> };
+
+/**
+ * The mutable double returned by createMockApp. Its spies keep the published
+ * signatures, so a stub answering what Obsidian never would does not compile.
+ */
 export interface MockApp {
 	vault: {
-		adapter: {
-			exists: jest.Mock;
-			stat: jest.Mock;
-			rename: jest.Mock;
-			readBinary: jest.Mock;
-			writeBinary: jest.Mock;
-			read: jest.Mock;
-			write: jest.Mock;
-			append: jest.Mock;
-			mkdir: jest.Mock;
-			remove: jest.Mock;
-		};
-		createBinary: jest.Mock;
-		createFolder: jest.Mock;
-		create: jest.Mock;
-		readBinary: jest.Mock;
-		read: jest.Mock;
-		cachedRead: jest.Mock;
-		modify: jest.Mock;
-		process: jest.Mock;
-		rename: jest.Mock;
-		delete: jest.Mock;
-		getFiles: jest.Mock;
-		getAbstractFileByPath: jest.Mock;
-		getFileByPath: jest.Mock;
-		getResourcePath: jest.Mock;
-		on: jest.Mock;
-	};
-	workspace: {
-		getActiveFile: jest.Mock;
-		getActiveViewOfType: jest.Mock;
-		getLeavesOfType: jest.Mock;
-		iterateAllLeaves: jest.Mock;
-		on: jest.Mock;
-		trigger: jest.Mock;
-		onLayoutReady: jest.Mock;
-	};
-	metadataCache: {
-		getFirstLinkpathDest: jest.Mock;
-		getFileCache: jest.Mock;
-		on: jest.Mock;
-		resolvedLinks: Record<string, Record<string, number>>;
-	};
-	fileManager: {
-		trashFile: jest.Mock;
-		generateMarkdownLink: jest.Mock;
-	};
+		adapter: SpiedMethods<
+			DataAdapter,
+			| 'exists'
+			| 'stat'
+			| 'rename'
+			| 'readBinary'
+			| 'writeBinary'
+			| 'read'
+			| 'write'
+			| 'append'
+			| 'mkdir'
+			| 'remove'
+		>;
+	} & SpiedMethods<
+		Vault,
+		| 'createBinary'
+		| 'createFolder'
+		| 'create'
+		| 'readBinary'
+		| 'read'
+		| 'cachedRead'
+		| 'modify'
+		| 'process'
+		| 'rename'
+		| 'delete'
+		| 'getFiles'
+		| 'getAbstractFileByPath'
+		| 'getFileByPath'
+		| 'getResourcePath'
+		| 'on'
+	>;
+	workspace: SpiedMethods<
+		Workspace,
+		| 'getActiveFile'
+		| 'getActiveViewOfType'
+		| 'getLeavesOfType'
+		| 'iterateAllLeaves'
+		| 'on'
+		| 'trigger'
+		| 'onLayoutReady'
+	>;
+	metadataCache: SpiedMethods<
+		MetadataCache,
+		'getFirstLinkpathDest' | 'getFileCache' | 'on'
+	> & { resolvedLinks: Record<string, Record<string, number>> };
+	fileManager: SpiedMethods<
+		FileManager,
+		'trashFile' | 'generateMarkdownLink'
+	>;
 }
 
 /**
@@ -98,9 +120,14 @@ export function createMockApp(overrides: MockAppOverrides = {}): {
 				...(overrides.vault as { adapter?: object } | undefined)
 					?.adapter,
 			},
-			createBinary: jest.fn().mockResolvedValue(undefined),
+			createBinary: jest.fn<
+				Promise<TFile>,
+				Parameters<Vault['createBinary']>
+			>((path) => Promise.resolve(createFile(path))),
 			createFolder: jest.fn().mockResolvedValue(undefined),
-			create: jest.fn().mockResolvedValue(undefined),
+			create: jest.fn<Promise<TFile>, Parameters<Vault['create']>>(
+				(path) => Promise.resolve(createFile(path)),
+			),
 			readBinary: jest.fn().mockResolvedValue(new ArrayBuffer(0)),
 			read: jest.fn().mockResolvedValue(''),
 			cachedRead: jest.fn().mockResolvedValue(''),
@@ -496,32 +523,38 @@ export interface NoteCache {
  * positions and all, read off its text.
  * @param content - The note's text
  */
-export function noteReferences(content: string): NoteCache & {
-	links: LinkRef[];
-	embeds: LinkRef[];
-	frontmatterLinks: { link: string; key?: string }[];
-} {
-	const found: {
-		links: LinkRef[];
-		embeds: LinkRef[];
-		frontmatterLinks: { link: string; key?: string }[];
-	} = { links: [], embeds: [], frontmatterLinks: [] };
+export function noteReferences(
+	content: string,
+): Required<Pick<CachedMetadata, 'links' | 'embeds' | 'frontmatterLinks'>> {
+	const found: ReturnType<typeof noteReferences> = {
+		links: [],
+		embeds: [],
+		frontmatterLinks: [],
+	};
+
 	// A link in the properties block is a property's value, which the cache
 	// reports apart from the body's, with no position.
 	const frontmatterEnd = content.startsWith('---\n')
 		? content.indexOf('\n---', 4)
 		: -1;
 	let offset = 0;
+
 	content.split('\n').forEach((line, index) => {
 		for (const match of line.matchAll(
 			/(!?)\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g,
 		)) {
 			const start = offset + match.index;
 			const link = match[2] ?? '';
+
 			if (start < frontmatterEnd) {
-				found.frontmatterLinks.push({ link, key: 'audio' });
+				found.frontmatterLinks.push({
+					link,
+					key: 'audio',
+					original: match[0],
+				});
 				continue;
 			}
+
 			(match[1] ? found.embeds : found.links).push({
 				link,
 				original: match[0],
@@ -537,5 +570,6 @@ export function noteReferences(content: string): NoteCache & {
 		}
 		offset += line.length + 1;
 	});
+
 	return found;
 }

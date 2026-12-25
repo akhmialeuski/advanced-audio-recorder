@@ -93,12 +93,6 @@ function clickToggle(container: HTMLElement, name: string): void {
 	toggle.click();
 }
 
-/** Lets the queued run() settle (one yield plus the async pipeline). */
-async function settle(): Promise<void> {
-	await tick();
-	await tick();
-}
-
 describe('AudioProcessingModal', () => {
 	beforeEach(() => {
 		processMock.mockReset();
@@ -130,7 +124,7 @@ describe('AudioProcessingModal', () => {
 		);
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(processMock).not.toHaveBeenCalled();
 		expect(Notice).toHaveBeenCalledWith(
@@ -158,7 +152,7 @@ describe('AudioProcessingModal', () => {
 		channelsSelect.dispatchEvent(new Event('change'));
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(processMock).toHaveBeenCalledWith(
 			expect.anything(),
@@ -178,7 +172,7 @@ describe('AudioProcessingModal', () => {
 		const closeSpy = jest.spyOn(modal, 'close').mockImplementation();
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(processMock).toHaveBeenCalledTimes(1);
 		expect(onProcessed).toHaveBeenCalledWith({
@@ -207,7 +201,7 @@ describe('AudioProcessingModal', () => {
 		clickToggle(modal.contentEl, 'Delete source after processing');
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(onProcessed).toHaveBeenCalledWith({
 			outputPath: 'recordings/take-processed.wav',
@@ -231,7 +225,7 @@ describe('AudioProcessingModal', () => {
 		clickToggle(modal.contentEl, 'Delete source after processing');
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(Notice).toHaveBeenCalledWith(
 			'Processed audio saved to recordings/take-processed.wav, but the source could not be deleted.',
@@ -247,7 +241,7 @@ describe('AudioProcessingModal', () => {
 		const closeSpy = jest.spyOn(modal, 'close').mockImplementation();
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(Notice).toHaveBeenCalledWith(
 			'Audio processing failed: decode failed',
@@ -265,7 +259,7 @@ describe('AudioProcessingModal', () => {
 		jest.spyOn(modal, 'close').mockImplementation();
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(Notice).toHaveBeenCalledWith(
 			'Audio processing failed: worker crashed',
@@ -284,7 +278,7 @@ describe('AudioProcessingModal', () => {
 		const closeSpy = jest.spyOn(modal, 'close').mockImplementation();
 
 		processButton.click();
-		await settle();
+		await tick();
 
 		expect(Notice).toHaveBeenCalledWith(
 			'Processed audio saved to recordings/take-processed.wav',
@@ -333,7 +327,7 @@ describe('AudioProcessingModal', () => {
 			input.value = typed;
 			input.dispatchEvent(new Event('change'));
 			processButton.click();
-			await settle();
+			await tick();
 
 			const [, config] = at(processMock.mock.calls, 0) as [
 				unknown,
@@ -373,7 +367,7 @@ describe('AudioProcessingModal', () => {
 		const closed = jest.spyOn(modal, 'close');
 
 		cancel?.click();
-		await settle();
+		await tick();
 
 		expect(closed).toHaveBeenCalled();
 		expect(processMock).not.toHaveBeenCalled();

@@ -21,7 +21,7 @@ import {
 	discardSession,
 	recoverSession,
 } from 'src/recording/RecoveryService';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { allEls, el } from '../helpers/dom';
 import { loadPlugin } from '../helpers/pluginHarness';
 import { MODAL } from '../helpers/selectors';
@@ -361,7 +361,7 @@ describe('the dialog after an answer that failed', () => {
 	const press = async (dialog: HTMLElement, index: number): Promise<void> => {
 		const row = el(dialog, MODAL.recoverySession);
 		at(allEls<HTMLButtonElement>(row, 'button'), index).click();
-		await flushMicrotasks();
+		await drainPromises();
 	};
 
 	it.each([
@@ -373,7 +373,7 @@ describe('the dialog after an answer that failed', () => {
 			jest.spyOn(console, 'error').mockImplementation(() => undefined);
 			const dialog = await openDialog(interruptedSession('a'));
 
-			const outcome = action as jest.Mock;
+			const outcome = jest.mocked(action);
 			outcome.mockRejectedValue(new Error('disk full'));
 			await press(dialog, button);
 			expect(allEls(dialog, MODAL.recoverySession)).toHaveLength(1);

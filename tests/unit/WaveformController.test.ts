@@ -674,7 +674,6 @@ describe('work that lands after the player is gone', () => {
 
 		controller.scheduleLoad(document.createElement('div'));
 		await tick();
-		await tick();
 
 		expect(decode).toHaveBeenCalledTimes(1);
 		expect(canvas.rectsOf(seekEl)).toHaveLength(0);
@@ -703,7 +702,6 @@ describe('work that lands after the player is gone', () => {
 		unloaded = true;
 
 		controller.scheduleLoad(document.createElement('div'));
-		await tick();
 		await tick();
 
 		expect(canvas.rectsOf(seekEl)).toHaveLength(0);

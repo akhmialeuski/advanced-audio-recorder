@@ -9,6 +9,7 @@
  */
 
 import { noSelectedProfiles } from 'src/settings/profiles';
+import { drainPromises } from '../helpers/async';
 import { AutoChapterService } from 'src/chapters/AutoChapterService';
 import { AUTO_CHAPTER_ID_PREFIX } from 'src/chapters/chapterGeneration';
 import {
@@ -39,9 +40,7 @@ jest.mock('src/chapters/transcriptSources', () => ({
 	loadTranscriptLines: jest.fn(),
 }));
 
-const mockLoadTranscriptLines = loadTranscriptLines as jest.MockedFunction<
-	typeof loadTranscriptLines
->;
+const mockLoadTranscriptLines = jest.mocked(loadTranscriptLines);
 
 const file = { path: 'Recordings/talk.webm', name: 'talk.webm' } as TFile;
 
@@ -155,18 +154,11 @@ describe('AutoChapterService duration probe', () => {
 	});
 
 	/**
-	 * Lets the awaits before the probe settle. Fake timers are installed, so a
-	 * timer-based flush would deadlock; microtask ticks are enough because
-	 * everything between generate() and the probe is already-resolved promises.
+	 * Lets the awaits before the probe settle. `drainPromises()` runs on Node's
+	 * own timer, so the fake clock this suite installs does not hold it.
 	 */
 	async function untilProbeStarted(): Promise<AudioElementDouble> {
-		for (
-			let tick = 0;
-			tick < 10 && audioMock.instances.length === 0;
-			tick++
-		) {
-			await Promise.resolve();
-		}
+		await drainPromises();
 		return defined(audioMock.instances.at(-1), 'audio element');
 	}
 
@@ -343,10 +335,9 @@ describe('AutoChapterService transcript discovery', () => {
 		).toBe(true);
 		// The sidecar's language rides along, so the titles are requested in the
 		// transcript's language rather than left to the model to guess.
-		const call = at((llm.complete as jest.Mock).mock.calls, 0) as [
-			{ system: string },
-		];
-		expect(at(call, 0).system).toContain('de');
+		expect(at(jest.mocked(llm.complete).mock.calls, 0)[0].system).toContain(
+			'de',
+		);
 	});
 
 	it('stops with guidance when no transcript output exists', async () => {

@@ -1,0 +1,29 @@
+{
+	"origin": "documentation example",
+	"source": "https://docs.mistral.ai/inference/conversations/chat-completion",
+	"retrieved": "2026-12-22",
+	"copied": "field by field from the page",
+	"note": "The answer of the multi-turn example.",
+	"body": {
+		"id": "b43f553c4988428aa0c615be4c8f9381",
+		"created": 1756907722,
+		"model": "mistral-medium-latest",
+		"usage": {
+			"prompt_tokens": 26,
+			"total_tokens": 36,
+			"completion_tokens": 10
+		},
+		"object": "chat.completion",
+		"choices": [
+			{
+				"index": 0,
+				"finish_reason": "stop",
+				"message": {
+					"role": "assistant",
+					"tool_calls": null,
+					"content": "La capitale de la France est **Paris**."
+				}
+			}
+		]
+	}
+}

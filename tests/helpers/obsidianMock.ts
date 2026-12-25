@@ -14,12 +14,17 @@
 import { TFile, WorkspaceLeaf } from 'obsidian';
 import type {
 	App,
+	Editor,
+	MarkdownFileInfo,
+	MarkdownView,
 	Menu,
 	Plugin,
 	PluginManifest,
+	TAbstractFile,
 	Vault,
 	Workspace,
 } from 'obsidian';
+import { defined } from './assertions';
 import { partial } from './doubles';
 import {
 	Plugin as MockPluginClass,
@@ -60,6 +65,41 @@ export function asMockVault(vault: Vault): MockVault {
  */
 export function asMockWorkspace(workspace: Workspace): MockWorkspace {
 	return workspace as unknown as MockWorkspace;
+}
+
+/** What Obsidian hands the handler of each workspace menu event. */
+interface MenuEventHandlers {
+	'file-menu': (
+		menu: Menu,
+		file: TAbstractFile,
+		source: string,
+		leaf?: WorkspaceLeaf,
+	) => void;
+	'editor-menu': (
+		menu: Menu,
+		editor: Editor,
+		info: MarkdownView | MarkdownFileInfo,
+	) => void;
+}
+
+/**
+ * The handler last registered for a workspace menu event, over a workspace
+ * whose `on` is a spy.
+ *
+ * `Workspace.on` is overloaded per event and a spy's calls carry the types of
+ * the last overload alone, so what a handler takes is said here once.
+ * @param workspace - The workspace the plugin registered on
+ * @param event - The event's name
+ * @returns The handler, typed as Obsidian calls it
+ */
+export function menuHandler<E extends keyof MenuEventHandlers>(
+	workspace: Workspace,
+	event: E,
+): MenuEventHandlers[E] {
+	const registered: readonly unknown[][] = jest.mocked(workspace.on).mock
+		.calls;
+	const call = registered.filter(([name]) => name === event).at(-1);
+	return defined(call, `handler of ${event}`)[1] as MenuEventHandlers[E];
 }
 
 /**

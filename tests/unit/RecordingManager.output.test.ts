@@ -7,13 +7,14 @@
 
 import { RecordingManager } from 'src/recording/RecordingManager';
 import { TEMPORARY_NAME } from '../helpers/assembledFiles';
+import { drainPromises } from '../helpers/async';
 import { at } from '../helpers/assertions';
 import { RecordingStatus } from 'src/types';
 import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
-import type { App } from 'obsidian';
+import type { App, WorkspaceLeaf } from 'obsidian';
 import {
 	createRecordingSut,
 	installMediaRecorder,
@@ -25,10 +26,17 @@ import {
 	recordingManagerOver,
 	stubAudioStreams,
 	type MockMediaRecorder,
+	installReadBackRecorder,
 } from '../helpers/recordingManagerTestKit';
 import { useDesktopPlatform } from '../helpers/platform';
-import { MarkdownView, Notice } from 'obsidian';
+import { Notice } from 'obsidian';
 import { noticeMessages } from '../mocks/obsidian';
+import {
+	createFile,
+	createMarkdownView,
+	type SpiedMarkdownView,
+} from '../helpers/createApp';
+import { partial } from '../helpers/doubles';
 import { fileInFolder } from '../helpers/obsidianMock';
 import { PcmStreamRecorder } from 'src/recording/PcmStreamRecorder';
 import {
@@ -68,6 +76,18 @@ describe('RecordingManager', () => {
 	let mockApp: App;
 	let mockSettings: AudioRecorderSettings;
 	let statusChangeCallback: jest.Mock;
+
+	/**
+	 * Makes a view the active one for the recording to find.
+	 * @param view - The view of the active note
+	 * @returns The same view, for the editor its links are written through
+	 */
+	const showActiveNote = (view: SpiedMarkdownView): SpiedMarkdownView => {
+		jest.mocked(mockApp.workspace.getActiveViewOfType).mockReturnValue(
+			view,
+		);
+		return view;
+	};
 
 	beforeEach(() => {
 		jest.spyOn(console, 'error').mockImplementation();
@@ -218,7 +238,7 @@ describe('RecordingManager', () => {
 
 			const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
 			pcmChunkCallback()(pcmData);
-			await Promise.resolve();
+			await drainPromises();
 
 			await manager.stopRecording({ untilSaved: true });
 
@@ -230,8 +250,8 @@ describe('RecordingManager', () => {
 			);
 			expect(mockApp.vault.adapter.remove).not.toHaveBeenCalled();
 
-			const keptNotice = (Notice as jest.Mock).mock.calls.find((call) =>
-				String(call[0]).includes('Temporary track files were kept'),
+			const keptNotice = noticeMessages().find((message) =>
+				message.includes('Temporary track files were kept'),
 			);
 			expect(keptNotice).toBeDefined();
 			expect(manager.getStatus()).toBe(RecordingStatus.Idle);
@@ -339,14 +359,16 @@ describe('RecordingManager', () => {
 				outputMode: 'multiple',
 				fileNameTemplate: '{{notename}}-{{source}}-{{track}}',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Songs/Chorus idea.md'),
 			);
+
 			setupTwoTrackRecording([
 				{ trackNumber: 1, deviceId: 'device-a', channelMode: 'source' },
 				{ trackNumber: 2, deviceId: 'device-b', channelMode: 'source' },
@@ -413,7 +435,7 @@ describe('RecordingManager', () => {
 
 			const mockMediaRecorders = installMultiTrackRecorders(2);
 
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 
@@ -426,7 +448,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			// Multi-track single output encodes to target format (webm) via offline encoding
@@ -465,10 +487,10 @@ describe('RecordingManager', () => {
 
 			const mockMediaRecorders = installMultiTrackRecorders(2);
 
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
-			(mockApp.vault.adapter.remove as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.remove).mockImplementation(
 				async (path: string) => {
 					if (path.includes('.tmp')) {
 						throw new Error('cleanup failed');
@@ -486,7 +508,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
@@ -547,7 +569,7 @@ describe('RecordingManager', () => {
 
 			const mockMediaRecorders = installMultiTrackRecorders(2);
 
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 
@@ -560,7 +582,7 @@ describe('RecordingManager', () => {
 				recorder.ondataavailable?.({ data: chunk } as BlobEvent);
 			});
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			// Must produce MP4 (properly mixed via OfflineAudioContext + offline encoding)
@@ -597,7 +619,7 @@ describe('RecordingManager', () => {
 			const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
 			pcmChunkCallback()(pcmData);
 
-			await Promise.resolve();
+			await drainPromises();
 			await manager.stopRecording({ untilSaved: true });
 
 			expect(
@@ -618,12 +640,14 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: '',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
 
@@ -647,12 +671,14 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
 
@@ -680,12 +706,14 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: false,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Meetings/2026/Meeting Note.md'),
 			);
 
@@ -706,21 +734,10 @@ describe('RecordingManager', () => {
 
 	describe('linking the saved recording into the note', () => {
 		it('embeds the link the vault generates for the saved file', async () => {
-			const mockReplaceSelection = jest.fn();
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				getMode: () => 'source',
-				editor: { replaceSelection: mockReplaceSelection },
-			});
+			const { replaceSelection: mockReplaceSelection } =
+				showActiveNote(createMarkdownView()).editor;
 
-			const mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			const mockMediaRecorder = installReadBackRecorder(mockApp);
 
 			await recordOneChunk(manager, mockMediaRecorder);
 
@@ -737,30 +754,21 @@ describe('RecordingManager', () => {
 				saveNearActiveFile: true,
 				activeFileSubfolder: 'Audio',
 			};
+
 			manager = recordingManagerOver(
 				mockApp,
 				mockSettings,
 				statusChangeCallback,
 			);
-			(mockApp.workspace.getActiveFile as jest.Mock).mockReturnValue(
+
+			jest.mocked(mockApp.workspace.getActiveFile).mockReturnValue(
 				fileInFolder('Projects/Notes/Daily.md'),
 			);
 
-			const mockReplaceSelection = jest.fn();
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				getMode: () => 'source',
-				editor: { replaceSelection: mockReplaceSelection },
-			});
+			const { replaceSelection: mockReplaceSelection } =
+				showActiveNote(createMarkdownView()).editor;
 
-			const mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			const mockMediaRecorder = installReadBackRecorder(mockApp);
 
 			await recordOneChunk(manager, mockMediaRecorder);
 
@@ -777,23 +785,12 @@ describe('RecordingManager', () => {
 		let mockMediaRecorder: MockMediaRecorder;
 
 		beforeEach(() => {
-			mockMediaRecorder = makeMediaRecorderDouble();
-
-			stubAudioStreams();
-
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
-				new Uint8Array([1, 2, 3]).buffer,
-			);
+			mockMediaRecorder = installReadBackRecorder(mockApp);
 		});
 
 		it('uses replaceSelection on active note when insertAtOriginalPosition is disabled', async () => {
-			const mockReplaceSelection = jest.fn();
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				getMode: () => 'source',
-				editor: { replaceSelection: mockReplaceSelection },
-			});
+			const { replaceSelection: mockReplaceSelection } =
+				showActiveNote(createMarkdownView()).editor;
 
 			mockSettings = {
 				...DEFAULT_SETTINGS,
@@ -815,13 +812,9 @@ describe('RecordingManager', () => {
 			// links landed in, so an auto-transcription targets that note rather
 			// than whatever file is active when the async job runs.
 			const onRecordingSaved = jest.fn();
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				file: { path: 'Notes/active.md' },
-				getMode: () => 'source',
-				editor: { replaceSelection: jest.fn() },
-			});
+			showActiveNote(
+				createMarkdownView({ file: createFile('Notes/active.md') }),
+			);
 
 			mockSettings = {
 				...DEFAULT_SETTINGS,
@@ -878,39 +871,17 @@ describe('RecordingManager', () => {
 		});
 
 		it('uses replaceRange at stored position when insertAtOriginalPosition is enabled', async () => {
-			const mockReplaceRange = jest.fn();
-			const mockGetCursor = jest.fn().mockReturnValue({ line: 5, ch: 3 });
-
-			// Mock getActiveViewOfType to return a view with file and editor for capture
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				file: { path: 'Notes/my-note.md' },
-				getMode: () => 'source',
-				editor: {
-					getCursor: mockGetCursor,
-					replaceRange: mockReplaceRange,
-					replaceSelection: jest.fn(),
-				},
-			});
-
-			// Mock getLeavesOfType for finding the stored note
-			const mockLeafView = {
-				file: { path: 'Notes/my-note.md' },
-				getMode: () => 'source',
-				editor: {
-					lastLine: () => 20,
-					replaceRange: mockReplaceRange,
-					replaceSelection: jest.fn(),
-				},
-			};
-			// The production code narrows leaves with instanceof MarkdownView.
-			Object.setPrototypeOf(mockLeafView, MarkdownView.prototype);
-			(
-				mockApp.workspace as unknown as Record<string, unknown>
-			).getLeavesOfType = jest
-				.fn()
-				.mockReturnValue([{ view: mockLeafView }]);
+			// The note the recording is started in, still open when it ends.
+			const view = showActiveNote(
+				createMarkdownView({
+					file: createFile('Notes/my-note.md'),
+					cursor: { line: 5, ch: 3 },
+				}),
+			);
+			view.editor.lastLine.mockReturnValue(20);
+			jest.mocked(mockApp.workspace.getLeavesOfType).mockReturnValue([
+				partial<WorkspaceLeaf>({ view }),
+			]);
 
 			mockSettings = {
 				...DEFAULT_SETTINGS,
@@ -924,32 +895,22 @@ describe('RecordingManager', () => {
 
 			await recordOneChunk(manager, mockMediaRecorder);
 
-			expect(mockReplaceRange).toHaveBeenCalledWith(
+			expect(view.editor.replaceRange).toHaveBeenCalledWith(
 				expect.stringMatching(/^!\[\[recording-.*\]\]\n$/),
 				{ line: 6, ch: 0 },
 			);
 		});
 
 		it('writes the stored note through the vault when it is no longer open', async () => {
-			const mockReplaceSelection = jest.fn();
-			const mockGetCursor = jest.fn().mockReturnValue({ line: 2, ch: 0 });
-
-			// During capture, return a view with file and editor
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				file: { path: 'Notes/original.md' },
-				getMode: () => 'source',
-				editor: {
-					getCursor: mockGetCursor,
-					replaceSelection: mockReplaceSelection,
-				},
-			});
+			const { replaceSelection: mockReplaceSelection } = showActiveNote(
+				createMarkdownView({
+					file: createFile('Notes/original.md'),
+					cursor: { line: 2, ch: 0 },
+				}),
+			).editor;
 
 			// No matching leaf found
-			(
-				mockApp.workspace as unknown as Record<string, unknown>
-			).getLeavesOfType = jest.fn().mockReturnValue([]);
+			jest.mocked(mockApp.workspace.getLeavesOfType).mockReturnValue([]);
 			const process = jest.fn().mockResolvedValue('');
 			Object.assign(mockApp.vault, {
 				getFileByPath: (path: string) => ({ path }),
@@ -978,20 +939,10 @@ describe('RecordingManager', () => {
 		});
 
 		it('clears insertionContext after stopRecording', async () => {
-			const mockGetCursor = jest.fn().mockReturnValue({ line: 0, ch: 0 });
-			(
-				mockApp.workspace.getActiveViewOfType as jest.Mock
-			).mockReturnValue({
-				file: { path: 'Notes/test.md' },
-				getMode: () => 'source',
-				editor: {
-					getCursor: mockGetCursor,
-					replaceSelection: jest.fn(),
-				},
-			});
-			(
-				mockApp.workspace as unknown as Record<string, unknown>
-			).getLeavesOfType = jest.fn().mockReturnValue([]);
+			showActiveNote(
+				createMarkdownView({ file: createFile('Notes/test.md') }),
+			);
+			jest.mocked(mockApp.workspace.getLeavesOfType).mockReturnValue([]);
 
 			mockSettings = {
 				...DEFAULT_SETTINGS,

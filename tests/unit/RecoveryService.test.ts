@@ -991,9 +991,10 @@ describe('RecoveryService', () => {
 
 		it('keeps paths that could not be removed journaled', async () => {
 			binaryFiles.set('Audio/rec-part1.webm.tmp', new ArrayBuffer(4));
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
+
 			const session = createJournalSession({
 				tracks: [
 					createTrack({
@@ -1001,6 +1002,7 @@ describe('RecoveryService', () => {
 					}),
 				],
 			});
+
 			storeJournal([session]);
 
 			const { failedPaths, remaining } = await discardSession(
@@ -1051,7 +1053,7 @@ describe('RecoveryService', () => {
 
 		it('keeps a rotation part that could not be removed journaled', async () => {
 			seedFiles(['Audio/rec-part1.webm']);
-			(mockApp.vault.adapter.remove as jest.Mock).mockRejectedValue(
+			jest.mocked(mockApp.vault.adapter.remove).mockRejectedValue(
 				new Error('locked'),
 			);
 			const session = rotationSession({

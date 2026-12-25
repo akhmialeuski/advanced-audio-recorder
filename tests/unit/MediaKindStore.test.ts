@@ -7,6 +7,7 @@
  */
 
 import { TFile } from 'obsidian';
+import { drainPromises } from '../helpers/async';
 import type { App } from 'obsidian';
 import { MediaKindStore } from 'src/player/MediaKindStore';
 import { createMockApp } from '../helpers/createApp';
@@ -52,10 +53,12 @@ describe('MediaKindStore', () => {
 	it('persists entries and loads them back in a later session', async () => {
 		const { app, files } = makeApp();
 		const first = new MediaKindStore(app, STORE_PATH);
+
 		first.set(fileWithStat('a.webm', 111, 5), 'audio');
 		first.set(fileWithStat('b.mp4', 222, 9), 'video');
+
 		first.flush();
-		await Promise.resolve();
+		await drainPromises();
 		expect(files.has(STORE_PATH)).toBe(true);
 
 		// A fresh store (next session) reads the same file back
@@ -189,7 +192,7 @@ describe('MediaKindStore', () => {
 		store.set(fileWithStat('a.webm', 1, 1), 'audio');
 		store.flush();
 		await store.load();
-		await Promise.resolve();
+		await drainPromises();
 
 		expect(write).not.toHaveBeenCalled();
 		// The in-memory side still works for the current session
@@ -204,14 +207,13 @@ describe('MediaKindStore', () => {
 
 		store.set(fileWithStat('a.webm', 1, 1), 'audio');
 		store.flush();
-		await Promise.resolve();
-		await Promise.resolve();
+		await drainPromises();
 
 		// The failed write left the store dirty; another change + flush
 		// writes everything
 		store.set(fileWithStat('b.webm', 2, 2), 'audio');
 		store.flush();
-		await Promise.resolve();
+		await drainPromises();
 		expect(write).toHaveBeenCalledTimes(2);
 		const lastPayload = JSON.parse(write.mock.calls[1][1] as string) as {
 			entries: Record<string, unknown>;

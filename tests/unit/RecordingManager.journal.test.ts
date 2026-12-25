@@ -104,7 +104,7 @@ describe('RecordingManager', () => {
 		it('journals the session on desktop start and end it on stop', async () => {
 			createDesktopRecorder();
 			manager = createManager();
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 
@@ -170,7 +170,7 @@ describe('RecordingManager', () => {
 		it('records flushed segments in the journal', async () => {
 			const recorder = createDesktopRecorder();
 			manager = createManager();
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
 
@@ -206,10 +206,10 @@ describe('RecordingManager', () => {
 		it('keeps the journal when saving fails', async () => {
 			const recorder = createDesktopRecorder();
 			manager = createManager();
-			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
+			jest.mocked(mockApp.vault.adapter.readBinary).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
-			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
+			jest.mocked(mockApp.vault.adapter.writeBinary).mockImplementation(
 				(path: string) =>
 					TEMPORARY_NAME.test(path)
 						? Promise.reject(new Error('disk full'))
@@ -236,7 +236,7 @@ describe('RecordingManager', () => {
 			manager.cleanup();
 
 			const recorderInstance = at(
-				(PcmStreamRecorder as jest.Mock).mock.results,
+				jest.mocked(PcmStreamRecorder).mock.results,
 				0,
 			).value as { stop: jest.Mock };
 			expect(recorderInstance.stop).toHaveBeenCalled();

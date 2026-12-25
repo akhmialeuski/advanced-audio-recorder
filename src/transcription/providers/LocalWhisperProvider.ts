@@ -21,7 +21,7 @@ import {
 import { EngineLabel } from '../../providers/providers';
 import { whisperPromptValue } from '../dictionaryBias';
 import type { TranscriptSegment } from '../TranscriptTypes';
-import { LOCAL_WHISPER_CAPABILITIES } from './capabilities';
+import { AUTO_LANGUAGE, LOCAL_WHISPER_CAPABILITIES } from './capabilities';
 import type { WhisperResult } from './whisperResponse';
 import { num } from './responseUtils';
 import { isRecord } from '../../utils/objects';
@@ -96,34 +96,49 @@ function loadNodeModules(): NodeModules | null {
 }
 
 /**
- * Maps whisper.cpp `-oj` JSON (offsets in milliseconds) to segments.
+ * Reads one line of the transcription.
+ * @param entry - An item of the `transcription` list
+ * @returns The line, or none for an item without text
+ */
+function whisperCppSegments(entry: unknown): TranscriptSegment[] {
+	if (!isRecord(entry) || typeof entry.text !== 'string') {
+		return [];
+	}
+
+	const text = entry.text.trim();
+	if (text === '') {
+		return [];
+	}
+
+	const offsets = isRecord(entry.offsets) ? entry.offsets : {};
+	const fromMs = num(offsets.from);
+	const toMs = num(offsets.to, fromMs);
+	return [{ start: fromMs / 1000, end: toMs / 1000, text }];
+}
+
+/**
+ * Maps whisper.cpp `-oj` JSON (offsets in milliseconds) to segments. The
+ * language is the one it settled on, under `result`; the one under `params` is
+ * what it was asked for, which may be `auto`.
  * @param body - Parsed whisper.cpp JSON
  */
 export function mapWhisperCppJson(body: unknown): WhisperResult {
 	if (!isRecord(body)) {
 		return { segments: [] };
 	}
-	const items = body.transcription;
+
+	const { result, transcription } = body;
 	const language =
-		typeof body.language === 'string' ? body.language : undefined;
-	if (!Array.isArray(items)) {
-		return { language, segments: [] };
-	}
-	const segments: TranscriptSegment[] = [];
-	for (const entry of items) {
-		if (!isRecord(entry)) {
-			continue;
-		}
-		const offsets = isRecord(entry.offsets) ? entry.offsets : undefined;
-		const text = typeof entry.text === 'string' ? entry.text.trim() : '';
-		if (text === '') {
-			continue;
-		}
-		const fromMs = offsets ? num(offsets.from) : 0;
-		const toMs = offsets ? num(offsets.to, fromMs) : 0;
-		segments.push({ start: fromMs / 1000, end: toMs / 1000, text });
-	}
-	return { language, segments };
+		isRecord(result) && typeof result.language === 'string'
+			? result.language
+			: undefined;
+
+	return {
+		language,
+		segments: Array.isArray(transcription)
+			? transcription.flatMap(whisperCppSegments)
+			: [],
+	};
 }
 
 /** Node's code for a child killed for outgrowing `maxBuffer`. */
@@ -235,7 +250,10 @@ export class LocalWhisperProvider implements TranscriptionProvider {
 			'-oj',
 			'-of',
 			base,
-			...(options.language ? ['-l', options.language] : []),
+			// Always named: whisper.cpp takes a run without -l for English, not
+			// for a request to detect the language.
+			'-l',
+			options.language ?? AUTO_LANGUAGE,
 			// whisper.cpp seeds recognition from --prompt. Placed before extraArgs
 			// so a user-supplied --prompt in extraArgs can still override it.
 			...(promptValue ? ['--prompt', promptValue] : []),

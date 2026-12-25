@@ -5,6 +5,7 @@
  */
 
 import { runBounded } from 'src/utils/workerPool';
+import { drainPromises } from '../helpers/async';
 
 /** A task the test finishes by hand, so what runs together can be counted. */
 interface Gate {
@@ -33,13 +34,6 @@ function gate(): Gate {
 	};
 }
 
-/** Lets every promise that is ready run. */
-async function settle(): Promise<void> {
-	for (let turn = 0; turn < 10; turn++) {
-		await Promise.resolve();
-	}
-}
-
 /**
  * A list to run over, each item its own position.
  * @param count - How many items it has
@@ -50,17 +44,17 @@ describe('runBounded', () => {
 	it('starts no more tasks than the limit until one of them ends', async () => {
 		const tasks = gate();
 		const run = runBounded(items(5), 2, tasks.task);
-		await settle();
+		await drainPromises();
 
 		expect(tasks.started).toEqual([0, 1]);
 
 		tasks.release(0);
-		await settle();
+		await drainPromises();
 
 		expect(tasks.started).toEqual([0, 1, 2]);
 
 		[1, 2, 3, 4].forEach(tasks.release);
-		await settle();
+		await drainPromises();
 		[3, 4].forEach(tasks.release);
 		await run;
 	});
@@ -79,12 +73,12 @@ describe('runBounded', () => {
 	it('runs one at a time when the limit is not a positive number', async () => {
 		const tasks = gate();
 		const run = runBounded(items(2), 0, tasks.task);
-		await settle();
+		await drainPromises();
 
 		expect(tasks.started).toEqual([0]);
 
 		tasks.release(0);
-		await settle();
+		await drainPromises();
 		tasks.release(1);
 		await run;
 	});
@@ -113,7 +107,7 @@ describe('runBounded', () => {
 		);
 		await expect(run).rejects.toThrow('part failed');
 		tasks.release(0);
-		await settle();
+		await drainPromises();
 
 		expect(tasks.started).toEqual([0]);
 	});

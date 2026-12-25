@@ -22,7 +22,7 @@ import {
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
 import { at } from '../helpers/assertions';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { useMobilePlatform } from '../helpers/platform';
 import {
@@ -105,7 +105,7 @@ async function rotateAt(session: MobileSession, atMs: number): Promise<void> {
 	} as BlobEvent);
 	const internals = internalsOf<ManagerInternals>(session.manager);
 	await at(internals.chunkTargets, 0).pendingWrite;
-	await flushMicrotasks(10);
+	await drainPromises();
 	await internals.rotation.rotationPromise;
 }
 

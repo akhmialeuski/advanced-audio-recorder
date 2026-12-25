@@ -12,7 +12,7 @@ import { RecordingManager } from 'src/recording/RecordingManager';
 import { AudioRecorderSettingTab } from 'src/settings/SettingsTab';
 import { TranscriptionQueue } from 'src/transcription/TranscriptionQueue';
 import { at } from '../helpers/assertions';
-import { deferred, flushMicrotasks } from '../helpers/async';
+import { deferred, drainPromises } from '../helpers/async';
 import { internalsOf } from '../helpers/doubles';
 import { openSettingTab } from '../helpers/declarativeSettings';
 import { asMockPlugin } from '../helpers/obsidianMock';
@@ -40,7 +40,7 @@ async function loadSettled(): Promise<{
 	saveData: jest.Mock;
 }> {
 	const loaded = await loadPlugin();
-	await flushMicrotasks(50);
+	await drainPromises();
 	loaded.saveData.mockClear();
 	return loaded;
 }
@@ -61,10 +61,10 @@ describe('closing Obsidian', () => {
 		const closed = jest.fn();
 
 		void quitApp(app).closed.then(closed);
-		await flushMicrotasks(10);
+		await drainPromises();
 		expect(closed).not.toHaveBeenCalled();
 		secured.resolve(undefined);
-		await flushMicrotasks(10);
+		await drainPromises();
 
 		expect(closed).toHaveBeenCalledTimes(1);
 	});
@@ -102,10 +102,10 @@ describe('closing Obsidian', () => {
 		const closed = jest.fn();
 
 		void quitApp(app).closed.then(closed);
-		await flushMicrotasks(50);
+		await drainPromises();
 		expect(closed).not.toHaveBeenCalled();
 		written.resolve(undefined);
-		await flushMicrotasks(50);
+		await drainPromises();
 
 		expect(closed).toHaveBeenCalledTimes(1);
 	});

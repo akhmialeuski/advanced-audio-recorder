@@ -15,7 +15,7 @@ import { TranscriptSplitModal } from 'src/ui/TranscriptSplitModal';
 import { formatLineTime } from 'src/speakers/transcriptRows';
 import { noticeMessages } from '../mocks/obsidian';
 import { silenceConsole } from '../helpers/doubles';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { MODAL } from '../helpers/selectors';
 import { installControlledAudio } from '../helpers/mediaMocks';
 import { allEls, clickControl, control } from '../helpers/dom';
@@ -115,7 +115,7 @@ function timeFields(modal: TranscriptSplitModal): string[] {
 /** Presses Split and lets the writes settle. */
 async function pressSplit(modal: TranscriptSplitModal): Promise<void> {
 	rowButton(modal.contentEl, 'Split').click();
-	await flushMicrotasks(20);
+	await drainPromises();
 }
 
 describe('TranscriptSplitModal', () => {

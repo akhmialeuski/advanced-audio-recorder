@@ -22,7 +22,7 @@ import {
 	dictionaryTermsAction,
 } from 'src/ui/DictionaryTermsModal';
 import { asMockVault } from '../helpers/obsidianMock';
-import { flushMicrotasks } from '../helpers/async';
+import { drainPromises } from '../helpers/async';
 import { allEls, el, maybeEl } from '../helpers/dom';
 import { MODAL } from '../helpers/selectors';
 import { partial, silenceConsole } from '../helpers/doubles';
@@ -187,13 +187,15 @@ describe('the dialog picking the terms', () => {
 			throw new Error('The dialog did not open.');
 		}
 		expect(addButton(modal).disabled).toBe(true);
+
 		rowToggle(settingRow(modal.contentEl, 'SLO')).click();
 		rowToggle(settingRow(modal.contentEl, 'meeting')).click();
 		rowToggle(settingRow(modal.contentEl, 'meeting')).click();
 		rowToggle(settingRow(modal.contentEl, 'Argo CD')).click();
+
 		expect(addButton(modal).disabled).toBe(false);
 		addButton(modal).click();
-		await flushMicrotasks();
+		await drainPromises();
 
 		expect(sut.settings.profiles[0]?.body).toBe('Helm\nArgo CD\nSLO');
 		expect(noticeMessages()).toContain(
