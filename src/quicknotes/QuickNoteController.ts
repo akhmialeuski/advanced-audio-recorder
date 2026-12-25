@@ -36,7 +36,7 @@ import type {
 	DictateOptions,
 	DictationAudio,
 	DictationCharge,
-} from '../transcription/TranscriptionService';
+} from '../transcription/DictationRunner';
 import { TranscriptionCancelledError } from '../transcription/TranscriptionService';
 import type { RunCostSink } from '../transcription/SessionCostTracker';
 import type { SaveProgress } from '../types';

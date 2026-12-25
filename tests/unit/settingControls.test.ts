@@ -39,9 +39,8 @@ function makeCtx(): SettingsSectionContext {
 	return {
 		containerEl: document.createElement('div'),
 		settings: {} as AudioRecorderSettings,
-		save: jest.fn().mockResolvedValue(undefined),
 		rerender: jest.fn(),
-		saveDebounced: jest.fn(),
+		onValueChanged: jest.fn(),
 	};
 }
 
@@ -307,20 +306,5 @@ describe('onValueChanged', () => {
 		changeSetting('Language', 'text', 'ru');
 
 		expect(order).toEqual(['set:ru', 'refreshed']);
-	});
-
-	it('leaves a context without the hook writing and saving as before', () => {
-		// The settings tab renders no derived figure, so it leaves the hook out;
-		// a control there must behave exactly as it did.
-		const ctx = makeCtx();
-		addToggle(ctx, {
-			name: 'Show cost estimates',
-			get: () => true,
-			set: () => undefined,
-		});
-
-		changeSetting('Show cost estimates', 'toggle', false);
-
-		expect(ctx.save).toHaveBeenCalledTimes(1);
 	});
 });

@@ -15,6 +15,7 @@ import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import type { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
 import type { PlayerMarker } from 'src/markers/markerModel';
 import type { TrackAudioSource } from 'src/recording/AudioStreamHandler';
+import { countingAdapter, storingAdapter } from './assembledFiles';
 import { createFile } from './createApp';
 import { partial } from './doubles';
 import type { PcmRecorderDouble } from '../mocks/modules/pcmStreamRecorder';
@@ -135,9 +136,8 @@ export const createRecordingMockApp = (): App =>
 		vault: {
 			adapter: {
 				exists: jest.fn().mockResolvedValue(false),
-				rename: jest.fn().mockResolvedValue(undefined),
 				readBinary: jest.fn().mockResolvedValue(new ArrayBuffer(0)),
-				writeBinary: jest.fn().mockResolvedValue(undefined),
+				...countingAdapter(),
 				remove: jest.fn().mockResolvedValue(undefined),
 			},
 			createBinary: jest.fn().mockResolvedValue(undefined),
@@ -195,10 +195,7 @@ export function createVaultApp(files: VaultFiles): App {
 						? Promise.reject(new Error(`missing: ${path}`))
 						: Promise.resolve(content);
 				}),
-				writeBinary: jest.fn((path: string, data: ArrayBuffer) => {
-					files.binary.set(path, data);
-					return Promise.resolve();
-				}),
+				...storingAdapter(files.binary),
 				remove: jest.fn((path: string) => {
 					files.text.delete(path);
 					files.binary.delete(path);

@@ -12,10 +12,11 @@ import {
 } from 'src/recording/StreamingMixer';
 import type { MixOptions, PcmMixTrack } from 'src/recording/StreamingMixer';
 import type { App } from 'obsidian';
+import { joined } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import { decodePcmSamples, PcmSampleFormat } from 'src/audio/pcm';
 import { encodePcmSamples } from '../helpers/pcmFixtures';
-import { wavHeaderSize } from 'src/audio/WavEncoder';
+import { SegmentChangedError, wavHeaderSize } from 'src/audio/WavEncoder';
 
 const WAV_HEADER_SIZE = 44;
 
@@ -44,7 +45,7 @@ describe('StreamingMixer', () => {
 		tracks: PcmMixTrack[],
 		options: MixOptions = {},
 	): Promise<Int16Array> => {
-		const wav = await mixPcmTracksToWav(tracks, mockApp, options);
+		const wav = await joined(mixPcmTracksToWav(tracks, mockApp, options));
 		return new Int16Array(wav, WAV_HEADER_SIZE);
 	};
 
@@ -181,9 +182,8 @@ describe('StreamingMixer', () => {
 		it('writes a valid WAV header for the mix', async () => {
 			storeSegment('a.tmp', [1, 2]);
 
-			const wav = await mixPcmTracksToWav(
-				[createTrack(['a.tmp'], 1, 48000)],
-				mockApp,
+			const wav = await joined(
+				mixPcmTracksToWav([createTrack(['a.tmp'], 1, 48000)], mockApp),
 			);
 
 			const header = new Uint8Array(wav, 0, 4);
@@ -286,10 +286,12 @@ describe('StreamingMixer', () => {
 			storeSegment('a.tmp', [1, 2, 3, 4]);
 			const onProgress = jest.fn();
 
-			await mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp, {
-				onProgress,
-				windowFrames: 2,
-			});
+			await joined(
+				mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp, {
+					onProgress,
+					windowFrames: 2,
+				}),
+			);
 
 			expect(onProgress).toHaveBeenLastCalledWith(100);
 		});
@@ -400,12 +402,14 @@ describe('StreamingMixer', () => {
 			storeSegment('slow.tmp', [1, 2]);
 			storeSegment('fast.tmp', [3, 4]);
 
-			const wav = await mixPcmTracksToWav(
-				[
-					createTrack(['slow.tmp'], 1, 22050),
-					createTrack(['fast.tmp'], 1, 48000),
-				],
-				mockApp,
+			const wav = await joined(
+				mixPcmTracksToWav(
+					[
+						createTrack(['slow.tmp'], 1, 22050),
+						createTrack(['fast.tmp'], 1, 48000),
+					],
+					mockApp,
+				),
 			);
 
 			expect(new DataView(wav).getUint32(24, true)).toBe(48000);
@@ -423,6 +427,7 @@ describe('StreamingMixer', () => {
 			): Promise<{ held: number; captured: number }> => {
 				const slow: string[] = [];
 				const fast: string[] = [];
+
 				for (let index = 0; index < segmentCount; index++) {
 					const names = [
 						`slow-${String(segmentCount)}-${String(index)}.tmp`,
@@ -439,17 +444,25 @@ describe('StreamingMixer', () => {
 						new Array<number>(segmentFrames).fill(index * 50),
 					);
 				}
+
 				jest.mocked(mockApp.vault.adapter.readBinary).mockClear();
-				await mixPcmTracksToWav(
-					[createTrack(slow, 1, 22050), createTrack(fast, 1, 44100)],
-					mockApp,
-					{ windowFrames: 128 },
+				await joined(
+					mixPcmTracksToWav(
+						[
+							createTrack(slow, 1, 22050),
+							createTrack(fast, 1, 44100),
+						],
+						mockApp,
+						{ windowFrames: 128 },
+					),
 				);
+
 				const reads = jest
 					.mocked(mockApp.vault.adapter.readBinary)
 					.mock.calls.map(
 						([path]) => segments.get(path)?.byteLength ?? 0,
 					);
+
 				return {
 					// A reader drops the segment before it reads the next, so
 					// what the mix holds at once is one segment per track
@@ -470,16 +483,45 @@ describe('StreamingMixer', () => {
 			expect(long.captured).toBe(short.captured * 4);
 		});
 
-		it('throws when the adapter cannot report sizes', async () => {
-			(mockApp.vault.adapter as unknown as Record<string, unknown>).stat =
-				undefined;
-			storeSegment('a.tmp', [1]);
+		it.each([
+			['shrinks', [1000]],
+			['grows', [1000, 1000, 1000, 1000]],
+		])(
+			'ends when a segment %s after it was measured',
+			async (_change, samples) => {
+				storeSegment('a1.tmp', [1000, 1000, 1000]);
+				storeSegment('a2.tmp', [2000, 2000, 2000]);
+				storeSegment('b.tmp', [10, 10, 10, 20, 20, 20]);
+				const pieces = mixPcmTracksToWav(
+					[createTrack(['a1.tmp', 'a2.tmp']), createTrack(['b.tmp'])],
+					mockApp,
+				);
 
-			await expect(
-				mixPcmTracksToWav([createTrack(['a.tmp'])], mockApp),
-			).rejects.toThrow('cannot report file sizes');
+				// The header states the sizes the segments have now
+				await pieces.next();
+				storeSegment('a1.tmp', samples);
+
+				await expect(joined(pieces)).rejects.toThrow(
+					new SegmentChangedError('a1.tmp'),
+				);
+			},
+		);
+
+		it('makes nothing of tracks that hold no sample, not even a header', async () => {
+			storeSegment('a.tmp', []);
+			storeSegment('b.tmp', []);
+
+			const mix = await joined(
+				mixPcmTracksToWav(
+					[createTrack(['a.tmp']), createTrack(['b.tmp'])],
+					mockApp,
+				),
+			);
+
+			expect(mix.byteLength).toBe(0);
 		});
 	});
+
 	// A session records every track in one representation, and the mix it is
 	// summed into has to hold that representation too: a twenty-four bit capture
 	// mixed back down to sixteen would throw away the headroom the setting was
@@ -499,14 +541,16 @@ describe('StreamingMixer', () => {
 			format: PcmSampleFormat,
 			paths: string[],
 		): Promise<number[]> => {
-			const wav = await mixPcmTracksToWav(
-				paths.map((path) => ({
-					segmentPaths: [path],
-					channels: 1,
-					sampleRate: 44100,
-				})),
-				mockApp,
-				{ format },
+			const wav = await joined(
+				mixPcmTracksToWav(
+					paths.map((path) => ({
+						segmentPaths: [path],
+						channels: 1,
+						sampleRate: 44100,
+					})),
+					mockApp,
+					{ format },
+				),
 			);
 			return Array.from(
 				decodePcmSamples(wav.slice(wavHeaderSize(format)), format),
@@ -522,16 +566,18 @@ describe('StreamingMixer', () => {
 			async (format, width) => {
 				storeWide('a.tmp', format, [1, 2]);
 
-				const wav = await mixPcmTracksToWav(
-					[
-						{
-							segmentPaths: ['a.tmp'],
-							channels: 1,
-							sampleRate: 48000,
-						},
-					],
-					mockApp,
-					{ format },
+				const wav = await joined(
+					mixPcmTracksToWav(
+						[
+							{
+								segmentPaths: ['a.tmp'],
+								channels: 1,
+								sampleRate: 48000,
+							},
+						],
+						mockApp,
+						{ format },
+					),
 				);
 
 				const view = new DataView(wav);

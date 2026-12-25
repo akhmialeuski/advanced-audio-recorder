@@ -8,6 +8,8 @@
 
 import { getPlatformCapabilities } from 'src/platform/capabilities';
 import type { PartRotationController } from 'src/recording/PartRotationController';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
+import { defined } from '../helpers/assertions';
 import {
 	recoverNextLaunch,
 	startCrashRig,
@@ -79,16 +81,35 @@ describe('a part that cannot be saved at its boundary', () => {
 		jest.spyOn(console, 'error').mockImplementation();
 	});
 
-	/** Makes the vault refuse the next files, final ones or segments. */
+	/**
+	 * Makes the vault refuse the next write of a kind of file.
+	 * @param rig - The recording
+	 * @param isRefused - Tells the kind by the path
+	 */
+	const refuseNext = (
+		rig: CrashRig,
+		isRefused: (path: string) => boolean,
+	): void => {
+		const { writeBinary } = rig.app.vault.adapter;
+		const write = defined(jest.mocked(writeBinary).getMockImplementation());
+		let refused = false;
+
+		jest.mocked(writeBinary).mockImplementation((path, data) => {
+			if (refused || !isRefused(path)) {
+				return write(path, data);
+			}
+			refused = true;
+			return Promise.reject(new Error('disk full'));
+		});
+	};
+
 	const refuse = {
-		'the encode': (rig: CrashRig) =>
-			jest
-				.mocked(rig.app.vault.createBinary)
-				.mockRejectedValueOnce(new Error('disk full')),
-		'the flush': (rig: CrashRig) =>
-			jest
-				.mocked(rig.app.vault.adapter.writeBinary)
-				.mockRejectedValueOnce(new Error('disk full')),
+		'the part file': (rig: CrashRig) => {
+			refuseNext(rig, (path) => TEMPORARY_NAME.test(path));
+		},
+		'the flush': (rig: CrashRig) => {
+			refuseNext(rig, (path) => !TEMPORARY_NAME.test(path));
+		},
 	};
 
 	it.each(Object.entries(refuse))(
@@ -124,9 +145,9 @@ describe('a part that cannot be saved at its boundary', () => {
 
 	it('keeps the parts after it in their order while it keeps failing', async () => {
 		const rig = await startSplitRig();
-		refuse['the encode'](rig);
+		refuse['the part file'](rig);
 		await rig.endPart(1);
-		refuse['the encode'](rig);
+		refuse['the part file'](rig);
 		await rig.endPart(2);
 
 		expect(await rig.savedFiles()).toEqual({ part1: [1], part2: [2] });
@@ -138,7 +159,7 @@ describe('a part that cannot be saved at its boundary', () => {
 		await rig.capture([1]);
 		rig.renameFolder('Audio', 'Meetings');
 
-		refuse['the encode'](rig);
+		refuse['the part file'](rig);
 		await rig.endPart(2);
 		await rig.endPart(3);
 		await rig.capture([4]);

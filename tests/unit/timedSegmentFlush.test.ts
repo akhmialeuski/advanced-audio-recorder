@@ -10,6 +10,7 @@ import { encodeAudioBuffer } from 'src/audio/AudioEncoder';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { RecordingStatus, type InsertionContext } from 'src/types';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at } from '../helpers/assertions';
 import { createFile } from '../helpers/createApp';
 import {
@@ -311,7 +312,8 @@ describe('writing buffered audio out on time', () => {
 		expect(
 			jest
 				.mocked(writeBinary)
-				.mock.calls.flatMap(([, data]) => [...new Uint8Array(data)]),
+				.mock.calls.filter(([path]) => !TEMPORARY_NAME.test(path))
+				.flatMap(([, data]) => [...new Uint8Array(data)]),
 		).toEqual([1, 2]);
 	});
 });
@@ -455,12 +457,18 @@ describe('a recording folder renamed while its segments are in it', () => {
 		expect(savedBytes(rig)).toEqual([7, 8, 9]);
 	});
 
-	it('is followed by a WAV file that is being assembled', async () => {
+	it.each([
+		{ made: 'a WAV file that is being assembled', tracks: 1, first: 1 },
+		{ made: 'the mix of two tracks', tracks: 2, first: 2 },
+	])('is followed by $made', async ({ tracks, first }) => {
 		const rig = await startCrashRig({
+			tracks,
 			settings: { ...NOTE_FOLDER, recordingFormat: 'wav' },
 		});
 		rig.at(30);
-		await rig.capture([1, 0]);
+		for (let track = 0; track < tracks; track += 1) {
+			await rig.capture([1, 0, 1, 0], track);
+		}
 
 		const read = jest.mocked(rig.app.vault.adapter.readBinary);
 		const readFile = read.getMockImplementation();
@@ -471,7 +479,7 @@ describe('a recording folder renamed while its segments are in it', () => {
 		});
 		await rig.manager.stopRecording({ untilSaved: true });
 
-		expect(pcmOf(savedBytes(rig))).toEqual([1, 0]);
+		expect(pcmOf(savedBytes(rig))?.slice(0, 1)).toEqual([first]);
 	});
 
 	/** Notes what a finished save tells the plugin. */

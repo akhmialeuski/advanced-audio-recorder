@@ -372,14 +372,13 @@ export class TrackWriteQueue {
 		);
 
 		const bytes = await read();
+
 		const segment = { path: segmentPath };
 		this.writing.add(segment);
 
 		try {
-			// Temporary segment: a plain adapter write skips
-			// createBinary's synchronous vault-index update and event
-			// dispatch on the hot recording path (the watcher
-			// reconciles the file later); final files use createBinary
+			// Written through the adapter: a segment needs no TFile, and
+			// its name was just checked to be free
 			await this.app.vault.adapter.writeBinary(segmentPath, bytes);
 		} catch (error) {
 			await this.dropPartialSegment(segment.path);

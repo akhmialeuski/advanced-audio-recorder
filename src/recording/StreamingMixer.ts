@@ -1,9 +1,9 @@
 /**
  * Bounded-memory mixer for multi-track PCM/WAV sessions. The tracks
  * already sit on disk as raw PCM segments, so they are mixed in
- * fixed-size windows directly into the preallocated WAV file buffer -
- * peak memory is the output file plus one window per track, instead
- * of decoding every track into float32 AudioBuffers and rendering
+ * fixed-size windows, and each mixed window is handed over as the
+ * next piece of the WAV file - peak memory is one segment and one window
+ * per track, instead of decoding every track into float32 AudioBuffers and rendering
  * them through an OfflineAudioContext (which costs multiple gigabytes
  * for hour-long multi-track sessions).
  *
@@ -19,7 +19,13 @@
 
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
-import { createWavFileBuffer, wavHeaderSize } from '../audio/WavEncoder';
+import {
+	createWavHeader,
+	type MeasuredSegment,
+	measureSegments,
+	readMeasuredSegment,
+	segmentsByteLength,
+} from '../audio/WavEncoder';
 import {
 	decodePcmSamples,
 	PCM_FULL_SCALE,
@@ -56,6 +62,12 @@ export interface PcmMixTrack {
 	gainDb?: number;
 	/** Stereo position from -1 (left) to 1 (right); absent means centre. */
 	pan?: number;
+}
+
+/** A track whose segments were measured before the header was written. */
+interface MeasuredTrack extends PcmMixTrack {
+	/** Its segments in capture order, each with the size the header counts. */
+	readonly segments: readonly MeasuredSegment[];
 }
 
 /** One track's captured PCM, as the mix sizing rule reads it. */
@@ -107,9 +119,9 @@ export interface MixOptions {
  * The WAV a mix of these tracks comes out as.
  *
  * Its own rule rather than an arithmetic the mixer keeps to itself, because
- * the size is asked for twice and from opposite ends: the mixer needs it to
- * allocate, and a running recording needs it to warn before the container
- * ceiling is reached. Mixing up to stereo is what makes the two answers
+ * the size is asked for twice and from opposite ends: the mixer states it in
+ * the header before the first sample, and a running recording needs it to warn
+ * before the container ceiling is reached. Mixing up to stereo is what makes the two answers
  * differ from a plain sum, and the case it decides is a long mono track
  * beside a short stereo one, where the mixed file is twice the mono track it
  * is mostly made of.
@@ -212,13 +224,13 @@ class PcmSegmentReader {
 
 	/**
 	 * Creates a new PcmSegmentReader.
-	 * @param segmentPaths - Segment files in capture order
+	 * @param segments - Measured segments in capture order
 	 * @param channels - Interleaved channel count
 	 * @param app - Obsidian App instance
 	 * @param format - How one sample of the segments is stored
 	 */
 	constructor(
-		private readonly segmentPaths: string[],
+		private readonly segments: readonly MeasuredSegment[],
 		private readonly channels: number,
 		private readonly app: App,
 		private readonly format: PcmSampleFormat,
@@ -230,22 +242,26 @@ class PcmSegmentReader {
 	 * @param frames - Frames to read
 	 * @param window - Reusable buffer of at least frames*channels
 	 * @returns Number of samples (not frames) actually read
+	 * @throws SegmentChangedError when a segment has another size by now
 	 */
 	async read(frames: number, window: Float32Array): Promise<number> {
 		const samplesWanted = frames * this.channels;
 		let written = 0;
+
 		while (written < samplesWanted) {
 			if (!this.current || this.currentOffset >= this.current.length) {
-				const path = this.segmentPaths[this.segmentIndex];
-				if (path === undefined) {
+				const segment = this.segments[this.segmentIndex];
+				if (segment === undefined) {
 					break;
 				}
-				const bytes = await this.app.vault.adapter.readBinary(path);
+
+				const bytes = await readMeasuredSegment(segment, this.app);
 				this.segmentIndex += 1;
 				// Whole samples only; a torn trailing one is dropped
 				this.current = decodePcmSamples(bytes, this.format);
 				this.currentOffset = 0;
 			}
+
 			const available = this.current.length - this.currentOffset;
 			const take = Math.min(available, samplesWanted - written);
 			window.set(
@@ -258,6 +274,7 @@ class PcmSegmentReader {
 			this.currentOffset += take;
 			written += take;
 		}
+
 		window.fill(0, written, samplesWanted);
 		return written;
 	}
@@ -292,24 +309,26 @@ class TrackWindowReader {
 	 * @param format - How one sample of the track's segments is stored
 	 */
 	constructor(
-		private readonly track: PcmMixTrack,
+		private readonly track: MeasuredTrack,
 		private readonly outputRate: number,
 		windowFrames: number,
 		app: App,
 		format: PcmSampleFormat,
 	) {
 		this.reader = new PcmSegmentReader(
-			track.segmentPaths,
+			track.segments,
 			track.channels,
 			app,
 			format,
 		);
 		this.window = new Float32Array(windowFrames * track.channels);
+
 		if (track.sampleRate === outputRate) {
 			this.state = null;
 			this.source = null;
 			return;
 		}
+
 		this.state = newResampleState(track.channels);
 		// A source slower than the output needs at most one frame per output
 		// frame, plus the one the last interpolation reaches into.
@@ -356,7 +375,7 @@ class TrackWindowReader {
  */
 interface MixLane {
 	/** The track this lane carries. */
-	readonly track: PcmMixTrack;
+	readonly track: MeasuredTrack;
 	/**
 	 * Frames the track itself captured, at the output rate. A track shorter
 	 * than the mix is read out as silence past this point, and that silence
@@ -573,7 +592,8 @@ function planMix(
 }
 
 /**
- * Mixes the given PCM tracks into one complete WAV file buffer.
+ * Mixes the given PCM tracks into one WAV file, piece by piece: the header,
+ * then the mix window after window.
  *
  * Output is mono when every input is mono, stereo otherwise (mono inputs are
  * duplicated into both channels); the rate is the highest any track runs at,
@@ -584,21 +604,15 @@ function planMix(
  * @param tracks - Tracks to mix (validate with canStreamMix first)
  * @param app - Obsidian App instance
  * @param options - Progress, window size, and whether to align levels
- * @returns Complete WAV file bytes
- * @throws Error when the adapter cannot report segment sizes (the
- * caller falls back to the Web Audio mixing path)
+ * @returns The pieces of the WAV file in order, each a buffer of its own, and
+ *   none when the tracks hold no sample
+ * @throws SegmentChangedError when a segment changed after it was measured
  */
-export async function mixPcmTracksToWav(
+export async function* mixPcmTracksToWav(
 	tracks: PcmMixTrack[],
 	app: App,
 	options: MixOptions = {},
-): Promise<ArrayBuffer> {
-	const adapter = app.vault.adapter;
-	if (typeof adapter.stat !== 'function') {
-		throw new Error(
-			'Vault adapter cannot report file sizes for streaming mix',
-		);
-	}
+): AsyncGenerator<ArrayBuffer> {
 	const windowFrames = options.windowFrames ?? DEFAULT_WINDOW_FRAMES;
 	const format = options.format ?? PcmSampleFormat.Int16;
 	const fullScale = PCM_FULL_SCALE[format];
@@ -606,44 +620,36 @@ export async function mixPcmTracksToWav(
 	if (tracks.length === 0) {
 		throw new Error('No tracks to mix');
 	}
+
 	// Captured bytes per track from the segment sizes on disk, kept paired
 	// with the track they were measured from: the lane below needs both, and
 	// two arrays walked by index is the shape that lets them drift apart.
-	const sized: { track: PcmMixTrack; size: PcmMixSize }[] = [];
+	const sized: { track: MeasuredTrack; size: PcmMixSize }[] = [];
 	for (const track of tracks) {
-		let bytes = 0;
-		for (const path of track.segmentPaths) {
-			const stat = await adapter.stat(path);
-			if (!stat) {
-				throw new Error('PCM segment is missing for the streaming mix');
-			}
-			bytes += stat.size;
-		}
+		const segments = await measureSegments(track.segmentPaths, app);
+
 		sized.push({
-			track,
+			track: { ...track, segments },
 			size: {
-				pcmBytes: bytes,
+				pcmBytes: segmentsByteLength(segments),
 				channels: track.channels,
 				sampleRate: track.sampleRate,
 				...(track.pan === undefined ? {} : { pan: track.pan }),
 			},
 		});
 	}
+
 	const { totalFrames, outChannels, sampleRate, pcmByteLength } = mixLayout(
 		sized.map((entry) => entry.size),
 		format,
 	);
 
-	const wavBuffer = createWavFileBuffer(
-		outChannels,
-		sampleRate,
-		pcmByteLength,
-		format,
-	);
-	const output = {
-		view: new DataView(wavBuffer, wavHeaderSize(format)),
-		format,
-	};
+	if (pcmByteLength === 0) {
+		return;
+	}
+
+	// First of all, because it refuses a mix past the container ceiling
+	yield createWavHeader(outChannels, sampleRate, pcmByteLength, format);
 
 	// Both passes read the same windows, so each reports half the progress.
 	const reportPass = (pass: number) => (framesDone: number) => {
@@ -651,8 +657,10 @@ export async function mixPcmTracksToWav(
 			Math.round(((pass + framesDone / totalFrames) / 2) * 100),
 		);
 	};
-	const newReader = (track: PcmMixTrack): TrackWindowReader =>
+
+	const newReader = (track: MeasuredTrack): TrackWindowReader =>
 		new TrackWindowReader(track, sampleRate, windowFrames, app, format);
+
 	const lanes: MixLane[] = sized.map(({ track, size }) => ({
 		track,
 		frames: trackFrames(size, sampleRate, format),
@@ -689,6 +697,7 @@ export async function mixPcmTracksToWav(
 	const report = reportPass(1);
 
 	let frameOffset = 0;
+
 	while (frameOffset < totalFrames) {
 		const frames = Math.min(windowFrames, totalFrames - frameOffset);
 		accumulator.fill(0, 0, frames * outChannels);
@@ -698,20 +707,22 @@ export async function mixPcmTracksToWav(
 			accumulateLane(lane, accumulator, frames, outChannels);
 		}
 
+		const samples = frames * outChannels;
+		const mixed = new ArrayBuffer(samples * PCM_SAMPLE_BYTES[format]);
 		writeScaled(
 			accumulator,
-			output,
-			frameOffset * outChannels,
-			frames * outChannels,
+			{ view: new DataView(mixed), format },
+			0,
+			samples,
 			scale,
 		);
+		yield mixed;
 
 		frameOffset += frames;
 		report(frameOffset);
 	}
+
 	console.debug(
 		`${PLUGIN_LOG_PREFIX} Mixed ${String(tracks.length)} tracks at ${String(sampleRate)} Hz, output scaled by ${scale.toFixed(3)}.`,
 	);
-
-	return wavBuffer;
 }

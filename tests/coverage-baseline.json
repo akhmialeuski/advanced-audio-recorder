@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.43,
-			"branches": 97.11,
-			"functions": 99.55,
-			"lines": 99.43
+			"statements": 99.44,
+			"branches": 97.12,
+			"functions": 99.57,
+			"lines": 99.44
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -171,7 +171,7 @@
 			},
 			"src/audio/WavEncoder.ts": {
 				"statements": 100,
-				"branches": 96.96,
+				"branches": 97.43,
 				"functions": 100,
 				"lines": 100
 			},
@@ -476,10 +476,10 @@
 				"lines": 100
 			},
 			"src/player/EnhancedPlayerRegistrar.ts": {
-				"statements": 98.88,
-				"branches": 95.31,
+				"statements": 98.9,
+				"branches": 95.38,
 				"functions": 97.5,
-				"lines": 98.88
+				"lines": 98.9
 			},
 			"src/player/LiveVoiceBoost.ts": {
 				"statements": 93.16,
@@ -722,10 +722,10 @@
 				"lines": 100
 			},
 			"src/recording/RecordingFinalizer.ts": {
-				"statements": 97.54,
-				"branches": 92.4,
-				"functions": 96.96,
-				"lines": 97.54
+				"statements": 97.98,
+				"branches": 92.59,
+				"functions": 100,
+				"lines": 97.98
 			},
 			"src/recording/RecordingManager.ts": {
 				"statements": 99.15,
@@ -770,10 +770,10 @@
 				"lines": 99.44
 			},
 			"src/recording/StreamingMixer.ts": {
-				"statements": 98.82,
+				"statements": 98.83,
 				"branches": 83.56,
 				"functions": 100,
-				"lines": 98.76
+				"lines": 98.77
 			},
 			"src/recording/TrackWriteQueue.ts": {
 				"statements": 100,
@@ -784,6 +784,12 @@
 			"src/recording/api.ts": {
 				"statements": 100,
 				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/recording/assembledFile.ts": {
+				"statements": 100,
+				"branches": 96.66,
 				"functions": 100,
 				"lines": 100
 			},
@@ -823,13 +829,13 @@
 				"functions": 100,
 				"lines": 94.28
 			},
-			"src/recording/segmentEncoding.ts": {
+			"src/recording/segmentFiles.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
-			"src/recording/segmentFiles.ts": {
+			"src/recording/segmentTranscoding.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1357,6 +1363,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/DictationRunner.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/QueueCoordinator.ts": {
 				"statements": 100,
 				"branches": 90,
@@ -1399,6 +1411,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/TranscriptTextPass.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/TranscriptTypes.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1418,10 +1436,10 @@
 				"lines": 99.15
 			},
 			"src/transcription/TranscriptionService.ts": {
-				"statements": 99.7,
-				"branches": 98.87,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 99.69
+				"lines": 100
 			},
 			"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
 				"statements": 100,
@@ -1544,6 +1562,12 @@
 				"lines": 100
 			},
 			"src/transcription/llm/llmResponse.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/llm/llmStage.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1807,9 +1831,21 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/runPasses.ts": {
+				"statements": 98.21,
+				"branches": 92.85,
+				"functions": 100,
+				"lines": 98.18
+			},
 			"src/transcription/runPreset.ts": {
 				"statements": 100,
 				"branches": 97,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/runRequest.ts": {
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1822,6 +1858,12 @@
 			"src/transcription/seamDrift.ts": {
 				"statements": 100,
 				"branches": 89.28,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/transcription/storedSpeakerNames.ts": {
+				"statements": 100,
+				"branches": 95.83,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2296,9 +2338,9 @@
 		}
 	},
 	"suite": {
-		"suites": 432,
-		"tests": 10373,
-		"passed": 10373,
+		"suites": 436,
+		"tests": 10416,
+		"passed": 10416,
 		"failed": 0,
 		"todo": 0
 	}

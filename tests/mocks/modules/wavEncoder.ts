@@ -53,6 +53,12 @@ export const WAV_SIZE_LIMIT_MESSAGE = jest.requireActual<
 	typeof import('src/audio/WavEncoder')
 >('src/audio/WavEncoder').WAV_SIZE_LIMIT_MESSAGE;
 
-export const assembleWavFromPcmSegmentFiles = jest
-	.fn()
-	.mockResolvedValue(new ArrayBuffer(WAV_HEADER_BYTES));
+/** Another refusal the code under test tells apart by its class. */
+export const SegmentChangedError = jest.requireActual<
+	typeof import('src/audio/WavEncoder')
+>('src/audio/WavEncoder').SegmentChangedError;
+
+/** A header alone, as the pieces a streamed file is written from. */
+export const wavPiecesFromPcmSegmentFiles = jest.fn(async function* () {
+	yield await Promise.resolve(new ArrayBuffer(WAV_HEADER_BYTES));
+});

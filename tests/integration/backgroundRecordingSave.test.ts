@@ -21,6 +21,7 @@ import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
+import { defined } from '../helpers/assertions';
 import { flushMicrotasks, waitFor } from '../helpers/async';
 import { useDesktopPlatform } from '../helpers/platform';
 import {
@@ -73,27 +74,30 @@ function createRig(): Rig {
 	const app = createVaultApp(files);
 	const writes: string[] = [];
 	const held: (() => void)[] = [];
-	jest.mocked(app.vault.createBinary).mockImplementation(
-		(path: string, data: ArrayBuffer) => {
-			writes.push(path);
-			return new Promise((resolve) => {
-				held.push(() => {
-					files.binary.set(path, data);
-					resolve(undefined as never);
-				});
+
+	const { rename } = app.vault.adapter;
+	const move = defined(jest.mocked(rename).getMockImplementation());
+	jest.mocked(rename).mockImplementation((from: string, to: string) => {
+		writes.push(to);
+		return new Promise((resolve) => {
+			held.push(() => {
+				resolve(move(from, to));
 			});
-		},
-	);
+		});
+	});
+
 	const settings: AudioRecorderSettings = {
 		...DEFAULT_SETTINGS,
 		recordingFormat: 'webm',
 		saveFolder: 'Audio',
 		showInputLevelMeter: false,
 	};
+
 	const recorder = makeMediaRecorderDouble();
 	stubAudioStreams();
 	const onSaved = jest.fn<void, [RecordingSaveResult]>();
 	const onSaveChange = jest.fn<void, [RecordingSaveState]>();
+
 	const manager = new RecordingManager(
 		app,
 		settings,
@@ -105,6 +109,7 @@ function createRig(): Rig {
 		undefined,
 		onSaveChange,
 	);
+
 	return {
 		app,
 		files,

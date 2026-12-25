@@ -8,9 +8,9 @@ import {
 	getWavHeaderInfo,
 	createWavHeader,
 	createWavFileBuffer,
-	assembleWavFromPcmSegments,
-	assembleWavFromPcmSegmentFiles,
 	wavHeaderSize,
+	wavPiecesFromPcmSegmentFiles,
+	WavSizeLimitError,
 	wavMaxPcmBytes,
 	WAV_MAX_PCM_BYTES,
 	WAV_SIZE_LIMIT_MESSAGE,
@@ -20,6 +20,7 @@ import {
 } from 'src/audio/WavEncoder';
 import { PcmSampleFormat, floatToInt16 } from 'src/audio/pcm';
 import { ALL_FORMATS, AudioSampleSink, BufferSource, Input } from 'mediabunny';
+import { joined } from '../helpers/assembledFiles';
 import { createMockApp } from '../helpers/createApp';
 import { defined } from '../helpers/assertions';
 
@@ -151,228 +152,132 @@ describe('createWavHeader', () => {
 	});
 });
 
-describe('assembleWavFromPcmSegments', () => {
-	it('assembles WAV from single segment', () => {
-		const pcmData = new Int16Array([100, -100, 200, -200]).buffer;
-		const result = assembleWavFromPcmSegments([pcmData], 1, 44100);
-
-		expect(result.byteLength).toBe(44 + pcmData.byteLength);
-	});
-
-	it('assembles WAV from multiple segments', () => {
-		const seg1 = new Int16Array([100, -100]).buffer;
-		const seg2 = new Int16Array([200, -200]).buffer;
-		const seg3 = new Int16Array([300, -300]).buffer;
-
-		const result = assembleWavFromPcmSegments([seg1, seg2, seg3], 1, 44100);
-
-		const totalPcm = seg1.byteLength + seg2.byteLength + seg3.byteLength;
-		expect(result.byteLength).toBe(44 + totalPcm);
-	});
-
-	it('preserves PCM data in correct order', () => {
-		const seg1 = new Int16Array([1000, 2000]).buffer;
-		const seg2 = new Int16Array([3000, 4000]).buffer;
-
-		const result = assembleWavFromPcmSegments([seg1, seg2], 1, 44100);
-
-		const int16View = new Int16Array(result, 44);
-		expect(int16View[0]).toBe(1000);
-		expect(int16View[1]).toBe(2000);
-		expect(int16View[2]).toBe(3000);
-		expect(int16View[3]).toBe(4000);
-	});
-
-	it('writes correct WAV header for assembled data', () => {
-		const pcmData = new Int16Array(100).buffer;
-		const result = assembleWavFromPcmSegments([pcmData], 2, 48000);
-
-		const view = new DataView(result);
-		// Verify RIFF marker
-		expect(
-			String.fromCharCode(
-				view.getUint8(0),
-				view.getUint8(1),
-				view.getUint8(2),
-				view.getUint8(3),
-			),
-		).toBe('RIFF');
-		// Verify channels
-		expect(view.getUint16(22, true)).toBe(2);
-		// Verify sample rate
-		expect(view.getUint32(24, true)).toBe(48000);
-		// Verify data size
-		expect(view.getUint32(40, true)).toBe(pcmData.byteLength);
-	});
-
-	it('handles empty segments array', () => {
-		const result = assembleWavFromPcmSegments([], 1, 44100);
-
-		// Header only, no data
-		expect(result.byteLength).toBe(44);
-		const view = new DataView(result);
-		expect(view.getUint32(40, true)).toBe(0);
-	});
-});
-
-describe('assembleWavFromPcmSegmentFiles', () => {
-	/**
-	 * Builds a mock App over an in-memory file map. With stat support
-	 * the reported size comes from the stored buffer (overridable per
-	 * path to simulate files changing between stat and read).
-	 */
-	const buildApp = (
-		files: Map<string, ArrayBuffer>,
-		options: {
-			withStat?: boolean;
-			statSizes?: Map<string, number | null>;
-		} = {},
-	): App => {
-		const adapter: Record<string, unknown> = {
-			readBinary: jest.fn((path: string) => {
-				const data = files.get(path);
-				return data
-					? Promise.resolve(data)
-					: Promise.reject(new Error(`Missing file: ${path}`));
-			}),
-		};
-		// The shared App double always carries a `stat`, so the
-		// no-stat-support path needs the key explicitly blanked out.
-		adapter.stat = undefined;
-		if (options.withStat ?? true) {
-			adapter.stat = jest.fn((path: string) => {
-				if (options.statSizes?.has(path)) {
-					const size = options.statSizes.get(path);
-					return Promise.resolve(size === null ? null : { size });
-				}
-				const data = files.get(path);
-				return Promise.resolve(data ? { size: data.byteLength } : null);
-			});
-		}
-		return createMockApp({ vault: { adapter } }).app;
+/**
+ * Builds a mock App over an in-memory file map. With stat support
+ * the reported size comes from the stored buffer (overridable per
+ * path to simulate files changing between stat and read).
+ */
+const buildApp = (
+	files: Map<string, ArrayBuffer>,
+	options: { statSizes?: Map<string, number | null> } = {},
+): App => {
+	const adapter = {
+		readBinary: jest.fn((path: string) => {
+			const data = files.get(path);
+			return data
+				? Promise.resolve(data)
+				: Promise.reject(new Error(`Missing file: ${path}`));
+		}),
+		stat: jest.fn((path: string) => {
+			const stated = options.statSizes?.get(path);
+			const size = stated ?? files.get(path)?.byteLength;
+			return Promise.resolve(
+				stated === null || size === undefined ? null : { size },
+			);
+		}),
 	};
 
-	it('streams segments into one preallocated buffer in capture order', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2, 3]).buffer],
-			['pcm2.tmp', new Uint8Array([4, 5, 6]).buffer],
-		]);
+	return createMockApp({ vault: { adapter } }).app;
+};
 
-		const result = await assembleWavFromPcmSegmentFiles(
-			['pcm1.tmp', 'pcm2.tmp'],
-			1,
-			44100,
-			buildApp(files),
-		);
+describe('wavPiecesFromPcmSegmentFiles', () => {
+	const LAYOUT = {
+		channels: 2,
+		sampleRate: 48000,
+		format: PcmSampleFormat.Int16,
+	};
+	const SEGMENTS = new Map<string, ArrayBuffer>([
+		['pcm1.tmp', new Uint8Array([1, 2, 3, 4]).buffer],
+		['pcm2.tmp', new Uint8Array([5, 6, 7, 8]).buffer],
+	]);
+	const PATHS = [...SEGMENTS.keys()];
 
-		expect(result.byteLength).toBe(50);
-		expect(Array.from(new Uint8Array(result).slice(44))).toEqual([
-			1, 2, 3, 4, 5, 6,
-		]);
-		const view = new DataView(result);
-		expect(
-			String.fromCharCode(
-				view.getUint8(0),
-				view.getUint8(1),
-				view.getUint8(2),
-				view.getUint8(3),
-			),
-		).toBe('RIFF');
-		expect(view.getUint32(40, true)).toBe(6);
-	});
+	it.each(Object.values(PcmSampleFormat))(
+		'puts %s segments in capture order behind their own header',
+		async (format) => {
+			const file = await joined(
+				wavPiecesFromPcmSegmentFiles(
+					PATHS,
+					{ ...LAYOUT, format },
+					buildApp(SEGMENTS),
+				),
+			);
 
-	it('falls back to read-all assembly without stat support', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2]).buffer],
-			['pcm2.tmp', new Uint8Array([3, 4]).buffer],
-		]);
+			expect([...new Uint8Array(file)]).toEqual([
+				...new Uint8Array(createWavHeader(2, 48000, 8, format)),
+				...[1, 2, 3, 4, 5, 6, 7, 8],
+			]);
+		},
+	);
 
-		const result = await assembleWavFromPcmSegmentFiles(
-			['pcm1.tmp', 'pcm2.tmp'],
-			1,
-			44100,
-			buildApp(files, { withStat: false }),
-		);
+	it('reads a segment only once the one before it was taken', async () => {
+		const app = buildApp(SEGMENTS);
+		const pieces = wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app);
 
-		expect(result.byteLength).toBe(48);
-		expect(Array.from(new Uint8Array(result).slice(44))).toEqual([
-			1, 2, 3, 4,
-		]);
-	});
+		await pieces.next();
+		await pieces.next();
 
-	it('falls back when stat cannot report a segment size', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2]).buffer],
-		]);
-
-		const result = await assembleWavFromPcmSegmentFiles(
+		expect(jest.mocked(app.vault.adapter.readBinary).mock.calls).toEqual([
 			['pcm1.tmp'],
-			1,
-			44100,
-			buildApp(files, {
-				statSizes: new Map([['pcm1.tmp', null]]),
-			}),
+		]);
+	});
+
+	it.each([
+		['where a renamed folder has it now', ['new/pcm1.tmp', 'new/pcm2.tmp']],
+		['where it was measured, once the list is cut short', []],
+	])('reads a segment %s', async (_where, listed) => {
+		const paths = [...PATHS];
+		const app = buildApp(
+			new Map([
+				...SEGMENTS,
+				['new/pcm2.tmp', defined(SEGMENTS.get('pcm2.tmp'))],
+			]),
+		);
+		const pieces = wavPiecesFromPcmSegmentFiles(paths, LAYOUT, app);
+		await pieces.next();
+		await pieces.next();
+
+		paths.splice(0, paths.length, ...listed);
+		await pieces.next();
+
+		expect(app.vault.adapter.readBinary).toHaveBeenLastCalledWith(
+			listed[1] ?? 'pcm2.tmp',
+		);
+	});
+
+	it('makes nothing of segments that hold no sample, not even a header', async () => {
+		const empty = new Map([['pcm1.tmp', new ArrayBuffer(0)]]);
+
+		const pieces = await joined(
+			wavPiecesFromPcmSegmentFiles(['pcm1.tmp'], LAYOUT, buildApp(empty)),
 		);
 
-		expect(result.byteLength).toBe(46);
+		expect(pieces.byteLength).toBe(0);
 	});
 
-	it('shrinks the output and fix the header when a segment shrank', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2, 3, 4]).buffer],
-			['pcm2.tmp', new Uint8Array([5, 6]).buffer],
-		]);
-
-		const result = await assembleWavFromPcmSegmentFiles(
-			['pcm1.tmp', 'pcm2.tmp'],
-			1,
-			44100,
-			buildApp(files, {
-				// stat believed the second segment held 4 bytes
-				statSizes: new Map([['pcm2.tmp', 4]]),
-			}),
-		);
-
-		expect(result.byteLength).toBe(50);
-		const view = new DataView(result);
-		expect(view.getUint32(40, true)).toBe(6);
-	});
-
-	// The refusal has to come from the size check rather than from the
-	// allocation: 4 GB is past what the engine hands out, so an unguarded run
-	// fails here too, with an error naming neither the cause nor the way out.
-	it('refuses segments that together outgrow the container', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2]).buffer],
-		]);
+	it('refuses segments past the container ceiling before reading one', async () => {
+		const app = buildApp(SEGMENTS, {
+			statSizes: new Map([['pcm1.tmp', 0xffffffff]]),
+		});
 
 		await expect(
-			assembleWavFromPcmSegmentFiles(
-				['pcm1.tmp'],
-				2,
-				48000,
-				buildApp(files, {
-					statSizes: new Map([['pcm1.tmp', WAV_MAX_PCM_BYTES + 1]]),
-				}),
-			),
-		).rejects.toThrow(/cannot exceed 4 GB/);
+			joined(wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app)),
+		).rejects.toThrow(WavSizeLimitError);
+		expect(app.vault.adapter.readBinary).toHaveBeenCalledTimes(0);
 	});
 
-	it('throws when a segment grew between stat and read', async () => {
-		const files = new Map<string, ArrayBuffer>([
-			['pcm1.tmp', new Uint8Array([1, 2, 3, 4]).buffer],
-		]);
+	it.each([
+		['is gone', null, /missing/],
+		['shrank after it was measured', 6, /changed/],
+		['grew after it was measured', 2, /changed/],
+	])('fails when a segment %s', async (_case, size, message) => {
+		const app = buildApp(SEGMENTS, {
+			statSizes: new Map([['pcm2.tmp', size]]),
+		});
 
 		await expect(
-			assembleWavFromPcmSegmentFiles(
-				['pcm1.tmp'],
-				1,
-				44100,
-				buildApp(files, {
-					statSizes: new Map([['pcm1.tmp', 2]]),
-				}),
-			),
-		).rejects.toThrow('PCM segment changed during WAV assembly');
+			joined(wavPiecesFromPcmSegmentFiles(PATHS, LAYOUT, app)),
+		).rejects.toThrow(message);
 	});
 });
 
@@ -415,14 +320,6 @@ describe('the WAV container ceiling', () => {
 		expect(() =>
 			createWavFileBuffer(2, 48000, WAV_MAX_PCM_BYTES + 1),
 		).toThrow(/cannot exceed 4 GB/);
-	});
-
-	it('refuses over-size segments read whole without stat support', () => {
-		const oversize = [{ byteLength: WAV_MAX_PCM_BYTES + 1 } as ArrayBuffer];
-
-		expect(() => assembleWavFromPcmSegments(oversize, 2, 48000)).toThrow(
-			/cannot exceed 4 GB/,
-		);
 	});
 });
 
@@ -496,26 +393,6 @@ describe('the header of each representation', () => {
 			expect(buffer.byteLength).toBe(headerBytes + 900);
 		},
 	);
-
-	it.each([
-		[PcmSampleFormat.Int16, 2],
-		[PcmSampleFormat.Int24, 3],
-		[PcmSampleFormat.Float32, 4],
-	])('assembles %s segments behind their own header', (format, width) => {
-		const segment = new ArrayBuffer(12 * width);
-
-		const wav = assembleWavFromPcmSegments(
-			[segment, segment],
-			1,
-			44100,
-			format,
-		);
-
-		expect(wav.byteLength).toBe(wavHeaderSize(format) + 24 * width);
-		expect(new DataView(wav).getUint16(34, true)).toBe(
-			format === PcmSampleFormat.Int16 ? 16 : width * 8,
-		);
-	});
 
 	// Every caller that predates the choice of width asks without naming one,
 	// and has to keep getting the canonical header it has always written.

@@ -16,6 +16,7 @@ import {
 	installRecordingMediaStubs,
 	makeFakeMarkerStore,
 } from '../helpers/recordingManagerTestKit';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at } from '../helpers/assertions';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import { tick, waitFor } from '../helpers/async';
@@ -59,6 +60,7 @@ describe('RecordingManager', () => {
 
 	describe('session journal integration', () => {
 		interface JournalMock {
+			device: string;
 			startSession: jest.Mock;
 			addSegment: jest.Mock;
 			addPart: jest.Mock;
@@ -89,6 +91,7 @@ describe('RecordingManager', () => {
 		beforeEach(() => {
 			useDesktopPlatform();
 			mockJournal = {
+				device: 'device01',
 				startSession: jest.fn(),
 				addSegment: jest.fn(),
 				addPart: jest.fn(),
@@ -206,8 +209,11 @@ describe('RecordingManager', () => {
 			(mockApp.vault.adapter.readBinary as jest.Mock).mockResolvedValue(
 				new Uint8Array([1, 2, 3]).buffer,
 			);
-			(mockApp.vault.createBinary as jest.Mock).mockRejectedValue(
-				new Error('disk full'),
+			(mockApp.vault.adapter.writeBinary as jest.Mock).mockImplementation(
+				(path: string) =>
+					TEMPORARY_NAME.test(path)
+						? Promise.reject(new Error('disk full'))
+						: Promise.resolve(),
 			);
 
 			await manager.startRecording();

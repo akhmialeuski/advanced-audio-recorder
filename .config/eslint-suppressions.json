@@ -73,7 +73,7 @@
 	},
 	"src/audio/WavEncoder.ts": {
 		"max-lines-per-function": {
-			"count": 2
+			"count": 1
 		}
 	},
 	"src/audio/downmix.ts": {
@@ -343,9 +343,6 @@
 		}
 	},
 	"src/recording/RecoveryService.ts": {
-		"complexity": {
-			"count": 1
-		},
 		"max-lines-per-function": {
 			"count": 1
 		}
@@ -588,28 +585,11 @@
 			"count": 1
 		}
 	},
-	"src/transcription/TranscriptionService.ts": {
-		"complexity": {
-			"count": 3
-		},
-		"max-lines": {
-			"count": 1
-		},
-		"max-lines-per-function": {
-			"count": 3
-		},
-		"max-params": {
-			"count": 3
-		}
-	},
 	"src/transcription/advanced/AdvancedTwoPassRunner.ts": {
 		"complexity": {
 			"count": 1
 		},
 		"max-lines-per-function": {
-			"count": 1
-		},
-		"max-params": {
 			"count": 1
 		}
 	},

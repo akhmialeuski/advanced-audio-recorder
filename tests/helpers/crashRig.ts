@@ -9,7 +9,7 @@
  * @module tests/helpers/crashRig
  */
 
-import type { App, TFile, TFolder } from 'obsidian';
+import type { App, TFolder } from 'obsidian';
 import type { RecordingManager } from 'src/recording/RecordingManager';
 import {
 	collectRecoverableSessions,
@@ -23,7 +23,8 @@ import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
-import { at } from './assertions';
+import { TEMPORARY_NAME } from './assembledFiles';
+import { at, defined } from './assertions';
 import { deferred, flushMicrotasks, waitFor } from './async';
 import { internalsOf, partial } from './doubles';
 import {
@@ -56,6 +57,12 @@ export interface CrashRig {
 	 * @param track - Which track it belongs to
 	 */
 	capture(bytes: readonly number[], track?: number): Promise<void>;
+	/**
+	 * Delivers a chunk of silence, for a recording of a real size.
+	 * @param byteLength - How long the chunk is
+	 * @param track - Which track it belongs to
+	 */
+	captureSilence(byteLength: number, track?: number): Promise<void>;
 	/** Waits until everything already asked of the disk is on it. */
 	settle(): Promise<void>;
 	/**
@@ -173,6 +180,7 @@ export async function startCrashRig(
 	);
 
 	const internals = internalsOf<ManagerInternals>(manager);
+
 	const settle = async (): Promise<void> => {
 		// A write that ends may queue the next one, so the tails are waited
 		// for until they stand still
@@ -187,6 +195,26 @@ export async function startCrashRig(
 		await journal.flush();
 	};
 
+	const deliver = async (
+		data: Uint8Array<ArrayBuffer>,
+		track: number,
+	): Promise<void> => {
+		if (settings.recordingFormat === 'wav') {
+			const { PcmStreamRecorder } = jest.requireMock<{
+				PcmStreamRecorder: jest.Mock;
+			}>('src/recording/PcmStreamRecorder');
+			const onChunk = at(PcmStreamRecorder.mock.calls, track)[2] as (
+				chunk: ArrayBuffer,
+			) => void;
+			onChunk(data.buffer);
+		} else {
+			at(recorders, track).ondataavailable?.({
+				data: new Blob([data], { type: 'audio/webm' }),
+			} as BlobEvent);
+		}
+		await settle();
+	};
+
 	return {
 		app,
 		files,
@@ -197,25 +225,9 @@ export async function startCrashRig(
 		at: (seconds) => {
 			now.mockReturnValue(seconds * 1000);
 		},
-		capture: async (bytes, track = 0) => {
-			const data = new Uint8Array(bytes);
-
-			if (settings.recordingFormat === 'wav') {
-				const { PcmStreamRecorder } = jest.requireMock<{
-					PcmStreamRecorder: jest.Mock;
-				}>('src/recording/PcmStreamRecorder');
-				const onChunk = at(PcmStreamRecorder.mock.calls, track)[2] as (
-					chunk: ArrayBuffer,
-				) => void;
-				onChunk(data.buffer);
-			} else {
-				at(recorders, track).ondataavailable?.({
-					data: new Blob([data], { type: 'audio/webm' }),
-				} as BlobEvent);
-			}
-
-			await settle();
-		},
+		capture: (bytes, track = 0) => deliver(new Uint8Array(bytes), track),
+		captureSilence: (byteLength, track = 0) =>
+			deliver(new Uint8Array(byteLength), track),
 		renameFolder: (oldPath, newPath) => {
 			for (const [path, data] of [...files.binary]) {
 				if (path.startsWith(`${oldPath}/`)) {
@@ -263,7 +275,7 @@ export async function recoverNextLaunch(rig: CrashRig): Promise<number[][]> {
 
 /**
  * Starts a recording that auto-split has just cut, and whose first part is
- * still being encoded: it stays so for the rest of the test, while the next
+ * still being written: it stays so for the rest of the test, while the next
  * part records.
  * @param bytes - The segments of the first part, one flushed per half minute
  * @returns The rig
@@ -276,8 +288,17 @@ export async function startCrashRigWhilePartEncodes(
 		settings: { autoSplitEnabled: true, splitChunkMinutes: 1 },
 	});
 
-	const createBinary = jest.mocked(rig.app.vault.createBinary);
-	createBinary.mockReturnValueOnce(deferred<TFile>().promise);
+	const { writeBinary } = rig.app.vault.adapter;
+	const write = defined(jest.mocked(writeBinary).getMockImplementation());
+	let started = false;
+	jest.mocked(writeBinary).mockImplementation((path, data) => {
+		if (started || !TEMPORARY_NAME.test(path)) {
+			return write(path, data);
+		}
+		started = true;
+		return deferred<void>().promise;
+	});
+
 	for (const [index, byte] of bytes.slice(0, -1).entries()) {
 		rig.at((index + 1) * 30);
 		await rig.capture([byte]);
@@ -285,6 +306,7 @@ export async function startCrashRigWhilePartEncodes(
 
 	jest.spyOn(Date, 'now').mockReturnValue(startedAt + 61_000);
 	await rig.capture(bytes.slice(-1));
-	await waitFor(() => createBinary.mock.calls.length === 1);
+	await waitFor(() => started);
+
 	return rig;
 }

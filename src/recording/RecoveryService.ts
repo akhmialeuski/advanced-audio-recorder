@@ -15,9 +15,8 @@
 
 import type { App } from 'obsidian';
 import { PLUGIN_LOG_PREFIX, FORMAT_WAV } from '../constants';
-import { concatArrayBuffers } from '../utils/buffers';
 import { directoryOf } from '../utils/paths';
-import { assembleWavFromPcmSegmentFiles } from '../audio/WavEncoder';
+import { wavPiecesFromPcmSegmentFiles } from '../audio/WavEncoder';
 import { normalizePcmSampleFormat } from '../audio/pcm';
 import {
 	removeTemporaryArtifacts,
@@ -25,6 +24,12 @@ import {
 } from '../audio/RecordingFileManager';
 import { mergeAudioTracks } from '../audio/AudioFormatConverter';
 import type { TrackMix } from '../types';
+import {
+	type AssemblyTarget,
+	removeAbandonedAssemblies,
+	segmentPieces,
+	writeAssembledFile,
+} from './assembledFile';
 import {
 	mergedFileFormat,
 	mergePlacement,
@@ -80,8 +85,9 @@ interface RecoveredTrack {
  * @param tracks - Tracks recovered from segments, in track order
  * @param mixes - Level and position of each track, in the same order
  * @param alignLevels - Whether the tracks are brought to one level first
+ * @param target - Where the mixed file is written
  * @param app - Obsidian App instance
- * @returns The WAV bytes, or null when the session is not PCM or the
+ * @returns Path of the file, or null when the session is not PCM or the
  * streaming mixer does not take it
  * @throws WavSizeLimitError when the mix would pass the WAV container ceiling
  */
@@ -89,11 +95,13 @@ async function streamMixPcmSegments(
 	tracks: readonly RecoveredTrack[],
 	mixes: readonly TrackMix[],
 	alignLevels: boolean,
+	target: AssemblyTarget,
 	app: App,
-): Promise<ArrayBuffer | null> {
+): Promise<string | null> {
 	if (!tracks.every(({ track }) => track.isPcm)) {
 		return null;
 	}
+
 	return streamMixToWav(
 		tracks.map(({ track }, index) => ({
 			segmentPaths: track.segmentPaths,
@@ -101,6 +109,7 @@ async function streamMixPcmSegments(
 			sampleRate: track.pcmSampleRate,
 			...mixes[index],
 		})),
+		target,
 		app,
 		{
 			alignLevels,
@@ -120,51 +129,54 @@ async function streamMixPcmSegments(
  * merge itself holds the session's audio at once.
  * @throws WavSizeLimitError when the mix would pass the WAV container ceiling
  * @param session - Journaled session with a merged file name
- * @param baseName - Base name of the merged file
- * @param directory - Folder the recovered tracks were written to
+ * @param format - Format of the merged file
  * @param tracks - Tracks recovered from segments, in track order
+ * @param target - Where the merged file is written
  * @param app - Obsidian App instance
  * @returns Path of the merged file
  */
 async function mergeRecoveredTracks(
 	session: JournalSession,
-	baseName: string,
-	directory: string,
+	format: string,
 	tracks: readonly RecoveredTrack[],
+	target: AssemblyTarget,
 	app: App,
 ): Promise<string> {
-	const format = mergedFileFormat(session.outputFormat);
 	const mixes = tracks.map(({ track }): TrackMix => ({
 		gainDb: track.gainDb ?? 0,
 		pan: track.pan ?? 0,
 	}));
 	const alignLevels = session.alignTrackLevels ?? false;
-	let mergedBytes =
+
+	const streamed =
 		format === FORMAT_WAV
-			? await streamMixPcmSegments(tracks, mixes, alignLevels, app)
+			? await streamMixPcmSegments(
+					tracks,
+					mixes,
+					alignLevels,
+					target,
+					app,
+				)
 			: null;
-	if (mergedBytes === null) {
-		const readTrack = async (track: RecoveredTrack): Promise<Blob> =>
-			new Blob([await app.vault.adapter.readBinary(track.path)]);
-		const merged = await mergeAudioTracks(
-			tracks,
-			format,
-			session.bitrate,
-			false,
-			readTrack,
-			readTrack,
-			undefined,
-			mergePlacement(mixes, alignLevels),
-		);
-		mergedBytes = await merged.arrayBuffer();
+	if (streamed !== null) {
+		return streamed;
 	}
-	const outputPath = await resolveUniquePathInDirectory(
-		directory,
-		`${baseName}.${format}`,
-		app,
+
+	const readTrack = async (track: RecoveredTrack): Promise<Blob> =>
+		new Blob([await app.vault.adapter.readBinary(track.path)]);
+	const merged = await mergeAudioTracks(
+		tracks,
+		format,
+		session.bitrate,
+		false,
+		readTrack,
+		readTrack,
+		undefined,
+		mergePlacement(mixes, alignLevels),
 	);
-	await app.vault.createBinary(outputPath, mergedBytes);
-	return outputPath;
+
+	await app.vault.createBinary(target.path, await merged.arrayBuffer());
+	return target.path;
 }
 
 /**
@@ -180,25 +192,28 @@ async function mergeRecoveredTracks(
  * the session then holds fewer tracks than it recorded, and the missing
  * merged file is reported.
  * @param session - Journaled session
- * @param adoptsParts - Whether the session's part files are the recording
  * @param tracks - Tracks recovered from segments, in track order
  * @param result - The recovery's outcome, extended in place
+ * @param device - Tag of this device
  * @param app - Obsidian App instance
  */
 async function mergeAsStopWould(
 	session: JournalSession,
-	adoptsParts: boolean,
 	tracks: readonly RecoveredTrack[],
 	result: RecoveryResult,
+	device: string,
 	app: App,
 ): Promise<void> {
-	const baseName = adoptsParts ? undefined : session.mergedFileBaseName;
-	const [firstTrack] = tracks;
+	const baseName = ownsPartFiles(session)
+		? undefined
+		: session.mergedFileBaseName;
 	if (baseName === undefined || result.failedTracks.length > 0) {
 		return;
 	}
+
 	// A track that never flushed a segment was pruned before this recovery
 	// began and is no failed track, yet its voice is missing all the same
+	const [firstTrack] = tracks;
 	if (
 		firstTrack === undefined ||
 		tracks.length !== session.mergedTrackCount
@@ -206,13 +221,21 @@ async function mergeAsStopWould(
 		result.mergeFailed = true;
 		return;
 	}
+
 	try {
+		const format = mergedFileFormat(session.outputFormat);
+		const path = await resolveUniquePathInDirectory(
+			directoryOf(firstTrack.path),
+			`${baseName}.${format}`,
+			app,
+		);
+
 		result.recoveredPaths.push(
 			await mergeRecoveredTracks(
 				session,
-				baseName,
-				directoryOf(firstTrack.path),
+				format,
 				tracks,
+				{ path, device },
 				app,
 			),
 		);
@@ -370,6 +393,9 @@ async function readableSessions(
  * auto-split deliverables and no unfinished stream behind them.
  * A session still recording, here or on another device, is neither
  * offered nor changed.
+ *
+ * A file whose assembly the crash cut short is removed first: everything in it
+ * is still in the segments offered here.
  * @param journal - Session journal
  * @param app - Obsidian App instance
  * @returns Sessions worth offering recovery for
@@ -378,6 +404,7 @@ export async function collectRecoverableSessions(
 	journal: SessionJournal,
 	app: App,
 ): Promise<JournalSession[]> {
+	await removeAbandonedAssemblies(app, journal.device);
 	const sessions = await readableSessions(journal);
 	if (!sessions) {
 		return [];
@@ -416,6 +443,63 @@ async function settleAnswer(
 	return tracks.length > 0 ? rest : null;
 }
 
+/** Where and as what a recovered track is written. */
+interface RecoveryTarget {
+	/** Folder the recording was going to. */
+	directory: string;
+	/** Container of the session's recorder streams. */
+	recorderFormat: string;
+	/** Tag of this device. */
+	device: string;
+}
+
+/**
+ * Puts the segments of one track back into the file they were cut from: a WAV
+ * for PCM, the recorder's own container for the rest. Read and written a segment
+ * at a time, because an interrupted long recording holds gigabytes.
+ * @param track - Track with at least one segment
+ * @param target - Where the file goes and what it is
+ * @param app - Obsidian App instance
+ * @returns Path of the recovered file
+ * @throws When the segments hold nothing, or could not be read or written
+ */
+async function recoverTrackFile(
+	track: JournalTrack,
+	target: RecoveryTarget,
+	app: App,
+): Promise<string> {
+	const path = await resolveUniquePathInDirectory(
+		target.directory,
+		`${track.fileBaseName}-recovered.${track.isPcm ? FORMAT_WAV : target.recorderFormat}`,
+		app,
+	);
+
+	const pieces = track.isPcm
+		? wavPiecesFromPcmSegmentFiles(
+				track.segmentPaths,
+				{
+					channels: track.pcmChannels,
+					sampleRate: track.pcmSampleRate,
+					// A journal written before the width became a choice
+					// names none, and every such session was sixteen bits.
+					format: normalizePcmSampleFormat(track.pcmFormat),
+				},
+				app,
+			)
+		: segmentPieces(track.segmentPaths, app);
+
+	const written = await writeAssembledFile(
+		app,
+		{ path, device: target.device },
+		pieces,
+	);
+	if (written === null) {
+		throw new Error('The segments hold no audio');
+	}
+
+	return written;
+}
+
 /**
  * Recovers one interrupted session. A rotation session's part files
  * are already complete recordings carrying the names the normal
@@ -452,6 +536,7 @@ export async function recoverSession(
 		if (adoptsParts) {
 			result.recoveredPaths.push(...track.partPaths);
 		}
+
 		// An adopted part is settled whatever happens to the segments of
 		// the same track, so a track kept for a retry keeps only those
 		const journaled = adoptsParts ? { ...track, partPaths: [] } : track;
@@ -469,39 +554,15 @@ export async function recoverSession(
 				continue;
 			}
 
-			let outputBytes: ArrayBuffer;
-			let extension: string;
-			if (track.isPcm) {
-				// Stream the segments into one preallocated buffer: an
-				// interrupted long recording holds gigabytes of PCM, and
-				// reading everything before assembly would double the
-				// peak memory in exactly the scenario recovery targets
-				outputBytes = await assembleWavFromPcmSegmentFiles(
-					track.segmentPaths,
-					track.pcmChannels,
-					track.pcmSampleRate,
-					app,
-					// A journal written before the width became a choice
-					// names none, and every such session was sixteen bits.
-					normalizePcmSampleFormat(track.pcmFormat),
-				);
-				extension = FORMAT_WAV;
-			} else {
-				const segments: ArrayBuffer[] = [];
-				for (const path of track.segmentPaths) {
-					segments.push(await app.vault.adapter.readBinary(path));
-				}
-				outputBytes = concatArrayBuffers(segments).buffer;
-				extension = session.recorderFormat;
-			}
-
-			const directory = directoryOf(firstSegmentPath);
-			const outputPath = await resolveUniquePathInDirectory(
-				directory,
-				`${track.fileBaseName}-recovered.${extension}`,
+			const outputPath = await recoverTrackFile(
+				track,
+				{
+					directory: directoryOf(firstSegmentPath),
+					recorderFormat: session.recorderFormat,
+					device: journal.device,
+				},
 				app,
 			);
-			await app.vault.createBinary(outputPath, outputBytes);
 			result.recoveredPaths.push(outputPath);
 			recoveredTracks.push({ path: outputPath, track });
 		} catch (error) {
@@ -515,7 +576,13 @@ export async function recoverSession(
 		}
 	}
 
-	await mergeAsStopWould(session, adoptsParts, recoveredTracks, result, app);
+	await mergeAsStopWould(
+		session,
+		recoveredTracks,
+		result,
+		journal.device,
+		app,
+	);
 
 	// Only now, because the merge of a PCM session streams from the segments,
 	// and a recovery cut short during the merge is offered again while they

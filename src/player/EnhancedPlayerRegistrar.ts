@@ -73,6 +73,7 @@ import { markdownViewContaining } from '../utils/windowScopedViews';
 import { MediaEmbedShell } from './MediaEmbedShell';
 import type { MediaKindStore } from './MediaKindStore';
 import { shouldEnhance } from './playerMode';
+import { isAssemblyInProgress } from '../recording/assembledFile';
 import type { RecordingSidecarStore } from '../sidecar/RecordingSidecarStore';
 import {
 	getEmbedRegistry,
@@ -234,7 +235,14 @@ export class EnhancedPlayerRegistrar {
 				if (!(file instanceof TFile)) {
 					return;
 				}
+
 				if (isAudioFile(file)) {
+					// A recording that has just been written, which has no
+					// sidecar or cached kind of an earlier name to bring along
+					if (isAssemblyInProgress(oldPath)) {
+						return;
+					}
+
 					void this.markerStore.handleRename(oldPath, file.path);
 					this.markerSearch.rename(oldPath, file.path);
 					const kind = this.mediaKindCache.get(oldPath);
@@ -243,8 +251,10 @@ export class EnhancedPlayerRegistrar {
 						this.mediaKindCache.set(file.path, kind);
 					}
 					this.mediaKindStore?.handleRename(oldPath, file.path);
+
 					return;
 				}
+
 				// A sidecar that arrives at a path by a rename is a new sidecar
 				// there, the same as one created: the store moves a recording's
 				// sidecar this way, and trashing an orphan at the destination
@@ -253,6 +263,7 @@ export class EnhancedPlayerRegistrar {
 				void this.markerStore.handleOutputRename(oldPath, file.path);
 			}),
 		);
+
 		this.plugin.registerEvent(
 			this.app.vault.on('delete', (file) => {
 				if (file instanceof TFile && isAudioFile(file)) {
@@ -273,6 +284,7 @@ export class EnhancedPlayerRegistrar {
 				}
 			}),
 		);
+
 		// A sidecar written outside a player - by a finished recording, by
 		// generated chapters - is how markers appear for a recording the index
 		// already scanned, so it re-reads that one rather than going stale
@@ -290,6 +302,7 @@ export class EnhancedPlayerRegistrar {
 				this.reindexSidecar(file);
 			}),
 		);
+
 		this.plugin.registerEvent(
 			this.app.vault.on('create', (file) => {
 				this.reindexSidecar(file);

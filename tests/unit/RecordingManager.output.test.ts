@@ -6,6 +6,7 @@
  */
 
 import { RecordingManager } from 'src/recording/RecordingManager';
+import { TEMPORARY_NAME } from '../helpers/assembledFiles';
 import { at } from '../helpers/assertions';
 import { RecordingStatus } from 'src/types';
 import {
@@ -222,6 +223,7 @@ describe('RecordingManager', () => {
 			await manager.stopRecording({ untilSaved: true });
 
 			// No final file, no cleanup of the only remaining audio copy
+			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalledWith(
 				expect.stringMatching(/multitrack-.*\.wav$/),
 				expect.anything(),
@@ -598,11 +600,14 @@ describe('RecordingManager', () => {
 			await Promise.resolve();
 			await manager.stopRecording({ untilSaved: true });
 
-			expect(mockApp.vault.createBinary).toHaveBeenCalledWith(
-				expect.stringMatching(/\.wav$/),
-				expect.any(ArrayBuffer),
-			);
-			expect(mockApp.vault.adapter.rename).not.toHaveBeenCalled();
+			expect(
+				jest.mocked(mockApp.vault.adapter.rename).mock.calls,
+			).toEqual([
+				[
+					expect.stringMatching(TEMPORARY_NAME),
+					expect.stringMatching(/\.wav$/),
+				],
+			]);
 		});
 	});
 
