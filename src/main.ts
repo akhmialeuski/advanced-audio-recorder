@@ -110,6 +110,11 @@ import {
 	type RecordingPanelHost,
 } from './panel/RecordingPanelView';
 import { probeDurationSeconds } from './utils/AudioFileAnalyzer';
+import { DurationCache } from './utils/durationCache';
+import { RecordingsBase } from './bases/RecordingsBase';
+
+/** How many recordings the recordings list keeps the length of. */
+const RECORDING_LENGTHS_KEPT = 5000;
 
 interface SilentChannelSuggestion {
 	file: TFile;
@@ -135,6 +140,8 @@ export default class AudioRecorderPlugin extends Plugin {
 	private sidecarStore!: RecordingSidecarStore;
 	/** Runs a recording's transcription for the dialog and the queue alike. */
 	private recordingTranscriber!: RecordingTranscriber;
+	/** The list of all recordings in Obsidian Bases. */
+	private recordingsBase!: RecordingsBase;
 	private journal!: SessionJournal;
 	private encodingWorker: EncodingWorkerClient | null = null;
 	/**
@@ -443,6 +450,12 @@ export default class AudioRecorderPlugin extends Plugin {
 					this.createRecordingPanelHost(registry, menuFamilies.file),
 				),
 		);
+
+		this.recordingsBase = this.createRecordingsBase();
+		this.recordingsBase.register();
+		this.releaseOnUnload(() => {
+			this.recordingsBase.release();
+		});
 
 		// The queue outlives a session, so it is built before anything can
 		// queue into it and offered back once the workspace is up.
@@ -1026,10 +1039,12 @@ export default class AudioRecorderPlugin extends Plugin {
 		// built once here; they read live state through their closures.
 		const services = this.createActionServices();
 		registry.add(sessionActionFamily(this.createSessionServices()));
+
 		const file = registry.add(fileActionFamily(services));
 		// A transcript action acts on a selection inside a transcript line,
 		// which the active editor's selection resolves to (or does not).
 		const transcript = registry.add(transcriptActionFamily(services));
+
 		// The player registrar is created after this method runs, so the
 		// resolvers reach it through the field it later fills. They pull the
 		// live playback rather than reusing the snapshot the status bar was
@@ -1038,8 +1053,10 @@ export default class AudioRecorderPlugin extends Plugin {
 		const playback = (): PlaybackControlsState | null =>
 			this.playerRegistrar.currentPlaybackState();
 		registry.add(playbackActionFamily(playback));
+
 		const position = registry.add(positionActionFamily(services, playback));
 		const folder = registry.add(folderActionFamily(services));
+
 		// A vault-wide search is bound to no file and no playback, so its
 		// context always resolves and the command is always offered.
 		registry.add(
@@ -1048,8 +1065,10 @@ export default class AudioRecorderPlugin extends Plugin {
 				markerHits: () => this.playerRegistrar.markerHits(),
 				transcriptionQueue: services.transcriptionQueue,
 				openRecordingPanel: () => this.openRecordingPanel(),
+				openRecordingsBase: () => this.recordingsBase.open(),
 			}),
 		);
+
 		// Asked for deliberately rather than met after an update, so it shows
 		// every release the bundle carries notes for instead of only the ones
 		// since the last announcement.
@@ -1063,6 +1082,7 @@ export default class AudioRecorderPlugin extends Plugin {
 				},
 			}),
 		);
+
 		return { file, transcript, position, folder };
 	}
 
@@ -1093,6 +1113,24 @@ export default class AudioRecorderPlugin extends Plugin {
 				this.transcriptionQueue?.open();
 			},
 		};
+	}
+
+	/**
+	 * The recordings list of Bases. Its lengths are kept for every open base
+	 * together, because Bases builds a view anew whenever a base is opened.
+	 * @returns The list, not registered yet
+	 */
+	private createRecordingsBase(): RecordingsBase {
+		const durations = new DurationCache(
+			(file) => probeDurationSeconds(this.app, file),
+			RECORDING_LENGTHS_KEPT,
+		);
+		return new RecordingsBase(this, {
+			app: this.app,
+			sidecar: this.sidecarStore,
+			readDuration: (file) => durations.read(file),
+			recordingsFolder: () => this.settings.saveFolder,
+		});
 	}
 
 	/**

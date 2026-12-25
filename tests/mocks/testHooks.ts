@@ -14,7 +14,7 @@
  */
 export interface TestHooks {
 	AbstractTextComponent: 'value' | 'changeCallback';
-	App: 'localStorage';
+	App: 'bases' | 'localStorage';
 	ConfirmationButton: 'handler';
 	DropdownComponent: 'value' | 'changeCallback';
 	Events: 'countHandlers';
@@ -50,6 +50,7 @@ export interface TestHooks {
 		| 'ribbonIcons'
 		| 'settingTabs'
 		| 'statusBarItems';
+	QueryController: 'app';
 	ProgressBarComponent: 'lineEl' | 'progressBar';
 	Scope: 'handleKey';
 	SecretStorage: 'deleteSecret' | 'validateId';
@@ -65,6 +66,7 @@ export interface TestHooks {
 export type TestHookExports =
 	| 'DEFAULT_MOCK_API_VERSION'
 	| 'SECRET_ID_INVALID_MESSAGE'
+	| 'BasesCorePlugin'
 	| '__openSettingTab'
 	| '__setApiVersion'
 	| '__setRequestUrlHandler'

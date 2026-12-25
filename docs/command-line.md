@@ -78,6 +78,7 @@ Every action is defined once and offered in the **command palette** (where it ca
 | `markers`            | Search markers and chapters                      |
 | `queue`              | Show the transcription queue                     |
 | `panel`              | Open the recording panel                         |
+| `base`               | Open the recordings base                         |
 | `whats-new`          | Show what's new                                  |
 
 Three commands exist only on the command line: `advanced-audio-recorder` alone reports what the recorder is doing and what is playing, `record` starts a recording and `stop` stops it.
@@ -297,7 +298,7 @@ obsidian advanced-audio-recorder:markers query=budget kind=chapter
 
 `markers` lists markers and chapters of every recording, or those whose label, recording or note contains `query`, one tab-separated line each (link target, time, kind, label, note): `Recordings/standup.webm#t=75	1:15	chapter	Budget`. `kind=bookmark|chapter`, `limit=<n>` and `format=json` narrow and shape it.
 
-`panel` opens the [recording panel](recording-panel.md) in the right sidebar (`Opened the recording panel in Obsidian.`). `whats-new` prints the release notes, or with `since=<version>` only newer ones.
+`panel` opens the [recording panel](recording-panel.md) in the right sidebar (`Opened the recording panel in Obsidian.`). `base` opens the [recordings base](recordings-base.md) and answers with its path (`Created Recordings/Recordings.base.` the first time, `Opened ...` after that). `whats-new` prints the release notes, or with `since=<version>` only newer ones.
 
 ## Obsidian's own commands alongside
 

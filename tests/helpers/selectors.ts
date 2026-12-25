@@ -180,6 +180,30 @@ export const SETTING = {
 	formatFallbackNote: '.aar-format-fallback-note',
 } as const;
 
+/** The recordings view of Bases. */
+export const RECORDINGS_BASE = {
+	view: '.aar-recordings-view',
+	table: '.aar-recordings-table',
+	/** What the view says in place of rows. */
+	empty: '.pane-empty',
+	columnTitle: 'thead th',
+	/** The heading of a group of rows. */
+	group: '.aar-recordings-group',
+	/** The row of a recording, by its path. */
+	row: (path: string): string => `[data-path="${path}"]`,
+	/** The button that opens a recording. */
+	open: '[data-control="open"]',
+	/** The button that opens the linked note. */
+	note: '[data-control="note"]',
+	/** The first cell of a property picked in Bases. */
+	property: 'td:not([data-column])',
+	/** A cell the plugin adds, by the recording and its column. */
+	cell: (path: string, column: string): string =>
+		`[data-path="${path}"] [data-column="${column}"]`,
+	/** The button that draws the next rows. */
+	more: '.aar-recordings-more',
+} as const;
+
 /** The recording panel, built from the classes of Obsidian's Properties block. */
 export const RECORDING_PANEL = {
 	/** One of the panel's own buttons at the end of its toolbar, by its label. */

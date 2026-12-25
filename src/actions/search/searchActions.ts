@@ -32,6 +32,8 @@ import type {
 	TranscriptionQueuePort,
 } from '../core/actionServices';
 import { isRefusal } from '../../utils/refusal';
+import type { Refusable } from '../../utils/refusal';
+import { showNotice } from '../../utils/notify';
 
 /** What a vault-wide search action needs. */
 export interface SearchServices {
@@ -46,6 +48,12 @@ export interface SearchServices {
 	readonly transcriptionQueue: TranscriptionQueuePort;
 	/** Opens the recording panel in the sidebar, creating it if closed. */
 	readonly openRecordingPanel: () => Promise<void>;
+	/**
+	 * Opens the base that lists every recording, making it when there is
+	 * none.
+	 * @returns What was done, or why it could not be
+	 */
+	readonly openRecordingsBase: () => Promise<Refusable<string>>;
 }
 
 /**
@@ -249,6 +257,28 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 			execute: async (services): Promise<string> => {
 				await services.openRecordingPanel();
 				return 'Opened the recording panel in Obsidian.';
+			},
+		},
+	},
+	{
+		commandId: COMMAND_IDS.openRecordingsBase,
+		title: 'Open the recordings base',
+		icon: 'table',
+		isAvailable: always,
+		run: async (services): Promise<void> => {
+			const opened = await services.openRecordingsBase();
+			// The base that opens says the rest.
+			if (isRefusal(opened)) {
+				showNotice(opened.refusal);
+			}
+		},
+		cli: {
+			name: 'base',
+			description:
+				'Open the base that lists every recording, creating it when there is none.',
+			execute: async (services): Promise<string> => {
+				const opened = await services.openRecordingsBase();
+				return isRefusal(opened) ? opened.refusal : opened.value;
 			},
 		},
 	},

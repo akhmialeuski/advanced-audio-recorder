@@ -14,7 +14,7 @@ import { AUDIO_EXTENSIONS } from 'src/constants';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import * as AudioFileAnalyzer from 'src/utils/AudioFileAnalyzer';
 import { at, defined } from '../helpers/assertions';
-import { noticeMessages } from '../mocks/obsidian';
+import { __setApiVersion, noticeMessages } from '../mocks/obsidian';
 import { tick } from '../helpers/async';
 import {
 	asMockMenu,
@@ -277,9 +277,47 @@ describe('ContextMenu', () => {
 					'file-explorer-context-menu',
 				);
 
-				expect(titlesOf(menu)).toContain('Delete recording');
+				expect(titlesOf(menu)).toContain('Audio file info');
 			},
 		);
+
+		it.each([
+			{ version: '1.14.4', source: 'file-explorer-context-menu' },
+			{ version: '1.14.4', source: 'more-options' },
+			{ version: '1.14.4', source: 'bases-context-menu' },
+			{ version: '1.16.1', source: 'search' },
+			{ version: '1.16.1', source: 'bases-card' },
+			{ version: '1.16.1', source: 'another-plugin' },
+		])(
+			'leaves the delete to Obsidian in the $source menu of $version',
+			({ version, source }) => {
+				__setApiVersion(version);
+				const menu = new Menu();
+
+				fileMenuCallback(menu, makeAudioFile(), source);
+
+				expect(titlesOf(menu)).toContain('Audio file info');
+				expect(titlesOf(menu)).not.toContain('Delete recording');
+			},
+		);
+
+		it('offers the delete on a canvas card, whose own trash item leaves the file', () => {
+			__setApiVersion('1.14.4');
+			const menu = new Menu();
+
+			fileMenuCallback(menu, makeAudioFile(), 'canvas-menu');
+
+			expect(titlesOf(menu)).toContain('Delete recording');
+		});
+
+		it('keeps the link-aware delete in a link menu of 1.16.1', () => {
+			__setApiVersion('1.16.1');
+			const menu = new Menu();
+
+			fileMenuCallback(menu, makeAudioFile(), 'link-context-menu');
+
+			expect(titlesOf(menu)).toContain('Delete recording & link to file');
+		});
 
 		it('removes the links of the note a link was right-clicked in', async () => {
 			const menu = new Menu();
@@ -358,7 +396,6 @@ describe('ContextMenu', () => {
 				'Clean up audio',
 				'Structure transcript with a template',
 				'Export chapters and markers',
-				'Delete recording',
 			]);
 		});
 
@@ -544,7 +581,7 @@ describe('ContextMenu', () => {
 			const menu = new Menu();
 			const file = makeAudioFile();
 
-			fileMenuCallback(menu, file, 'file-explorer-context-menu');
+			fileMenuCallback(menu, file, 'another-plugin');
 			await clickItem(menu, 'Delete recording');
 
 			expect(mockFileManager.trashFile).toHaveBeenCalledWith(file);
@@ -560,11 +597,7 @@ describe('ContextMenu', () => {
 				.spyOn(console, 'error')
 				.mockImplementation(() => {});
 
-			fileMenuCallback(
-				menu,
-				makeAudioFile(),
-				'file-explorer-context-menu',
-			);
+			fileMenuCallback(menu, makeAudioFile(), 'another-plugin');
 			await clickItem(menu, 'Delete recording');
 
 			expect(Notice).toHaveBeenCalledWith(

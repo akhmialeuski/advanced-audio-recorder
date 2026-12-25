@@ -1926,6 +1926,100 @@ button.aar-notice-action:not(.clickable-icon):focus-visible {
     font-size: var(--font-ui-smaller);
 }
 
+/* The recordings view of Bases. A table as wide as its columns, scrolled sideways by the
+   element Bases puts it in, as the app's own table view is on a phone. Its colours, row
+   height and text size are the ones of that view */
+.aar-recordings-view {
+    font-size: var(--bases-table-font-size, var(--font-ui-small));
+}
+
+/* The name of the table is for screen readers. Obsidian shows the label of any element as a
+   tooltip, and this one would stand over every row. The buttons inside keep theirs */
+.aar-recordings-table {
+    --no-tooltip: true;
+    min-width: 100%;
+    border-collapse: collapse;
+}
+
+.aar-recordings-table > * {
+    --no-tooltip: false;
+}
+
+.aar-recordings-table :is(th, td) {
+    max-width: 40ch;
+    height: var(--bases-table-row-height, 30px);
+    padding: 0 var(--size-4-2);
+    border-bottom: var(--border-width) solid var(--table-border-color);
+    overflow: hidden;
+    font-weight: var(--font-normal);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The column titles stay in sight above the rows */
+.aar-recordings-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--background-primary);
+    color: var(--text-muted);
+}
+
+.aar-recordings-table tr[data-path] {
+    cursor: var(--cursor);
+}
+
+.aar-recordings-table tr[data-path]:hover {
+    background-color: var(--background-modifier-hover);
+}
+
+.aar-recordings-table .aar-recordings-group {
+    padding-top: var(--size-4-4);
+    font-weight: var(--font-semibold);
+}
+
+/* The menu button stays in view at the end of the name, however long that is */
+.aar-recordings-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--size-2-1);
+}
+
+/* A file's name as a link: a button without the app's button chrome */
+.aar-recordings-view .aar-recordings-link {
+    display: inline-block;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    overflow: hidden;
+    background: none;
+    box-shadow: none;
+    color: var(--text-normal);
+    font: inherit;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+.aar-recordings-view .aar-recordings-link:hover {
+    text-decoration: underline;
+}
+
+.aar-recordings-view .aar-recordings-link:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.aar-recordings-other-notes {
+    margin-inline-start: var(--size-2-2);
+    color: var(--text-muted);
+}
+
+.aar-recordings-more {
+    margin: var(--size-4-3) var(--size-4-2);
+}
+
 /*
  * With reduced motion asked for, nothing pulses and nothing slides. Every
  * state still reads without the movement: the recording dot and the ribbon

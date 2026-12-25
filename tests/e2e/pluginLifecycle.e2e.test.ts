@@ -191,6 +191,7 @@ describe('the command line', () => {
 				'markers',
 				'queue',
 				'panel',
+				'base',
 				'whats-new',
 			].map((name) => `${MANIFEST.id}:${name}`),
 		]);

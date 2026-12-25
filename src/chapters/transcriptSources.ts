@@ -13,6 +13,7 @@
 
 import { type App, TFile, TFolder } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
+import { notesLinking } from '../obsidian/noteRecordings';
 import {
 	type AudioTimecodeRef,
 	audioTimecodeRefs,
@@ -35,27 +36,6 @@ import { isRecord } from '../utils/objects';
 interface TranscriptSidecar {
 	file: TFile;
 	format: TranscriptFileFormat;
-}
-
-/**
- * Finds the notes that reference a recording (through the metadata cache, so
- * closed notes are covered too).
- * @param app - Obsidian App
- * @param audioPath - Vault path of the audio file
- */
-function findReferencingNotes(app: App, audioPath: string): TFile[] {
-	const notes: TFile[] = [];
-	for (const [notePath, links] of Object.entries(
-		app.metadataCache.resolvedLinks,
-	)) {
-		if (audioPath in links) {
-			const note = app.vault.getFileByPath(notePath);
-			if (note) {
-				notes.push(note);
-			}
-		}
-	}
-	return notes;
 }
 
 /**
@@ -498,6 +478,38 @@ async function loadFromRecordedOutputs(
 }
 
 /**
+ * Reads the longest transcript of a recording among the notes that link to it.
+ * @param app - Obsidian App
+ * @param audioPath - Vault path of the audio file
+ * @returns The transcript, or null when no note holds one
+ */
+async function longestInNotes(
+	app: App,
+	audioPath: string,
+): Promise<TranscriptLinesSource | null> {
+	let best: TranscriptLinesSource | null = null;
+
+	const notes = notesLinking(app, new Set([audioPath]));
+
+	for (const note of notes.get(audioPath) ?? []) {
+		try {
+			const lines = await linesFromNote(app, note, audioPath);
+			if (lines.length > (best?.lines.length ?? 0)) {
+				lines.sort((a, b) => a.time - b.time);
+				best = { lines, origin: note.path };
+			}
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} Failed to read transcript from ${note.path}:`,
+				error,
+			);
+		}
+	}
+
+	return best;
+}
+
+/**
  * Legacy discovery for recordings whose sidecar records no outputs
  * (transcribed before outputs were recorded): transcript files next to the
  * audio by canonical name, then every referencing note.
@@ -527,20 +539,6 @@ async function loadByDiscovery(
 			);
 		}
 	}
-	let best: TranscriptLinesSource | null = null;
-	for (const note of findReferencingNotes(app, audioFile.path)) {
-		try {
-			const lines = await linesFromNote(app, note, audioFile.path);
-			if (lines.length > (best?.lines.length ?? 0)) {
-				lines.sort((a, b) => a.time - b.time);
-				best = { lines, origin: note.path };
-			}
-		} catch (error) {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} Failed to read transcript from ${note.path}:`,
-				error,
-			);
-		}
-	}
-	return best;
+
+	return longestInNotes(app, audioFile.path);
 }

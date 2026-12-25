@@ -19,6 +19,7 @@ import {
 	TFolder,
 	getLinkpath,
 	parseLinktext,
+	requireApiVersion,
 } from 'obsidian';
 import type { WorkspaceLeaf } from 'obsidian';
 import type { Editor, MarkdownFileInfo } from 'obsidian';
@@ -47,6 +48,40 @@ const PLAYER_MENU_SOURCE = 'audio-recorder-player-context-menu';
 
 /** The source Obsidian raises file-menu with for a link right-clicked in a note. */
 const LINK_MENU_SOURCE = 'link-context-menu';
+
+/**
+ * The sources of the file menus Obsidian builds itself that hold its own
+ * Delete. Read from Obsidian 1.14.4 and 1.15.1: every menu it raises file-menu
+ * for has one, except the menu of a link and the menu of a canvas card, whose
+ * trash item takes the card off the canvas and leaves the file.
+ */
+const APP_FILE_MENU_SOURCES: ReadonlySet<string> = new Set([
+	'file-explorer-context-menu',
+	'more-options',
+	'tab-header',
+	'sidebar-context-menu',
+	'graph-context-menu',
+	'bases-context-menu',
+]);
+
+/**
+ * From this version Obsidian also puts Open, Rename, Move and Delete into a
+ * file menu a plugin raises, and raises more of its own.
+ */
+const FILE_ITEMS_IN_EVERY_MENU = '1.16.1';
+
+/**
+ * How a file menu reaches its recording: with Obsidian's own Delete in the
+ * menu, or without. The menu of a link never has it, and does not ask here:
+ * it reaches the recording through the link.
+ * @param source - The source the menu was raised with
+ */
+function fileMenuOrigin(source: string): RecordingOrigin {
+	return APP_FILE_MENU_SOURCES.has(source) ||
+		requireApiVersion(FILE_ITEMS_IN_EVERY_MENU)
+		? RecordingOrigin.besideAppDelete()
+		: RecordingOrigin.direct();
+}
 
 /** A menu's context of a recording, whose origin each handler adds to. */
 type MutableFileContext = {
@@ -457,6 +492,7 @@ export class ContextMenu {
 						if (source === PLAYER_MENU_SOURCE) {
 							return;
 						}
+
 						// A link right-clicked in a note reaches the recording
 						// through it, and through the note of the leaf - or the
 						// active one - when that note links it.
@@ -468,6 +504,7 @@ export class ContextMenu {
 								: this.app.workspace.getActiveViewOfType(
 										MarkdownView,
 									);
+
 						// The link itself, so a link to a moment offers what
 						// the editor menu offers for it whichever of the two
 						// menus Obsidian raises first, or when it raises only
@@ -475,6 +512,7 @@ export class ContextMenu {
 						const clicked = throughLink
 							? this.rightClickedLinkTo(file)
 							: null;
+
 						this.registry.renderInto(
 							menu,
 							this.families.file,
@@ -490,7 +528,7 @@ export class ContextMenu {
 											clicked?.link ?? null,
 											clicked?.atMoment === true,
 										)
-									: RecordingOrigin.direct(),
+									: fileMenuOrigin(source),
 							),
 							this.renderedSetFor(menu),
 						);

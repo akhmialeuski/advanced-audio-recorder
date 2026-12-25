@@ -12,6 +12,7 @@
 
 import { App, type TFile } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
+import { RecordingsBase } from 'src/bases/RecordingsBase';
 import type { ActionServices } from 'src/actions/core/actionServices';
 import { EncodingWorkerClient } from 'src/audio/EncodingWorkerClient';
 import { EnhancedPlayerRegistrar } from 'src/player/EnhancedPlayerRegistrar';
@@ -74,6 +75,7 @@ const RELEASES = [
 	'player',
 	'queue run',
 	'queue write',
+	'recordings base',
 	'dictation',
 	'recorder',
 	'banner',
@@ -107,6 +109,7 @@ function watchReleases(): Release[] {
 	watch(EnhancedPlayerRegistrar.prototype, 'dispose', 'player');
 	watch(QueueCoordinator.prototype, 'stop', 'queue run');
 	watch(TranscriptionQueue.prototype, 'flush', 'queue write');
+	watch(RecordingsBase.prototype, 'release', 'recordings base');
 
 	watch(QuickNoteController.prototype, 'cancel', 'dictation');
 	watch(RecordingManager.prototype, 'cleanup', 'recorder');
@@ -368,7 +371,7 @@ describe('unloading a plugin whose load failed', () => {
 		{
 			name: 'adding the settings tab',
 			fail: failing(AudioRecorderPlugin.prototype, 'addSettingTab'),
-			released: RELEASES.slice(3),
+			released: RELEASES.slice(4),
 		},
 		{
 			name: 'registering the player',

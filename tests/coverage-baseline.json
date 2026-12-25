@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.44,
-			"branches": 97.12,
-			"functions": 99.57,
-			"lines": 99.44
+			"statements": 99.46,
+			"branches": 97.16,
+			"functions": 99.6,
+			"lines": 99.46
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -229,6 +229,24 @@
 				"functions": 100,
 				"lines": 99.03
 			},
+			"src/bases/RecordingsBase.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/bases/RecordingsBasesView.ts": {
+				"statements": 100,
+				"branches": 97.18,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/bases/recordingsRow.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/chapters/AutoChapterService.ts": {
 				"statements": 98.83,
 				"branches": 91.11,
@@ -260,10 +278,10 @@
 				"lines": 100
 			},
 			"src/chapters/transcriptSources.ts": {
-				"statements": 91.44,
-				"branches": 83.47,
-				"functions": 95.65,
-				"lines": 91.8
+				"statements": 92.85,
+				"branches": 84.95,
+				"functions": 100,
+				"lines": 92.69
 			},
 			"src/cleanup/AudioProcessingModal.ts": {
 				"statements": 100,
@@ -343,6 +361,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/obsidian/basesViews.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/obsidian/cliArgs.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -417,7 +441,7 @@
 			},
 			"src/panel/RecordingPanelView.ts": {
 				"statements": 99.62,
-				"branches": 92.72,
+				"branches": 93.26,
 				"functions": 100,
 				"lines": 99.61
 			},
@@ -2227,6 +2251,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/durationCache.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/fileNames.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2338,9 +2368,9 @@
 		}
 	},
 	"suite": {
-		"suites": 441,
-		"tests": 10562,
-		"passed": 10562,
+		"suites": 449,
+		"tests": 10698,
+		"passed": 10698,
 		"failed": 0,
 		"todo": 0
 	}
