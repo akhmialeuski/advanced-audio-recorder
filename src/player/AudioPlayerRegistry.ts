@@ -104,6 +104,14 @@ interface SharedAudio {
 	detachVoiceBoostRouting: () => void;
 }
 
+/** Lets go of a shared audio element: its listeners, then its file. */
+function dropAudio(entry: SharedAudio): void {
+	entry.detachPlaybackEvents();
+	entry.detachVoiceBoostRouting();
+	entry.audio.removeAttribute('src');
+	entry.audio.load();
+}
+
 /**
  * Minimal contract a player exposes to the registry. Kept narrow so the
  * registry stays decoupled from the player's DOM and lifecycle.
@@ -119,6 +127,8 @@ export interface SeekablePlayer {
 	applySettings(settings: ResolvedPlayerSettings): void;
 	/** Shows the plugin-wide voice-boost state on this player's controls. */
 	setVoiceBoost(enabled: boolean): void;
+	/** Saves where playback stands, as the position to come back to. */
+	rememberPosition(): void;
 }
 
 /**
@@ -251,6 +261,7 @@ export class AudioPlayerRegistry {
 		if (!entry) {
 			return;
 		}
+
 		// Clamp at zero so a double release (a defensive caller running its
 		// cleanup twice) cannot push the count negative and make the next
 		// acquire/release pairing skip the actual teardown.
@@ -258,20 +269,20 @@ export class AudioPlayerRegistry {
 		if (entry.refs > 0) {
 			return;
 		}
+
 		entry.resumeOnReacquire = !entry.audio.paused;
 		entry.audio.pause();
+
 		entry.releaseTimer = window.setTimeout(() => {
 			if (this.activePlaybackKey === key) {
 				this.activePlaybackKey = null;
 				this.emitPlaybackState();
 			}
-			entry.detachPlaybackEvents();
-			entry.detachVoiceBoostRouting();
+
 			// Before the source is dropped: a graph holds the element it was
 			// built on, and this is the last moment its nodes can be released.
 			this.voiceBoost.untrack(entry.audio);
-			entry.audio.removeAttribute('src');
-			entry.audio.load();
+			dropAudio(entry);
 			this.audioByKey.delete(key);
 		}, SHARED_AUDIO_GRACE_MS);
 	}
@@ -441,12 +452,9 @@ export class AudioPlayerRegistry {
 	 * @param player - Player to register
 	 */
 	register(path: string, player: SeekablePlayer): void {
-		let players = this.playersByPath.get(path);
-		if (!players) {
-			players = new Set<SeekablePlayer>();
-			this.playersByPath.set(path, players);
-		}
+		const players = this.playersByPath.get(path) ?? new Set();
 		players.add(player);
+		this.playersByPath.set(path, players);
 	}
 
 	/**
@@ -545,15 +553,9 @@ export class AudioPlayerRegistry {
 	 * @param settings - The new render-ready player settings
 	 */
 	applySettings(settings: ResolvedPlayerSettings): void {
-		for (const players of this.playersByPath.values()) {
-			for (const player of [...players]) {
-				if (!player.isConnected()) {
-					players.delete(player);
-					continue;
-				}
-				player.applySettings(settings);
-			}
-		}
+		this.forEachConnected((player) => {
+			player.applySettings(settings);
+		});
 		this.emitPlaybackState();
 	}
 
@@ -566,13 +568,24 @@ export class AudioPlayerRegistry {
 	 * @param enabled - State the chain moved to
 	 */
 	private notifyVoiceBoost(enabled: boolean): void {
+		this.forEachConnected((player) => {
+			player.setVoiceBoost(enabled);
+		});
+	}
+
+	/**
+	 * Runs something on every live player, and drops the ones that have left
+	 * the document in passing.
+	 * @param run - What to do with a player
+	 */
+	private forEachConnected(run: (player: SeekablePlayer) => void): void {
 		for (const players of this.playersByPath.values()) {
 			for (const player of [...players]) {
-				if (!player.isConnected()) {
+				if (player.isConnected()) {
+					run(player);
+				} else {
 					players.delete(player);
-					continue;
 				}
-				player.setVoiceBoost(enabled);
 			}
 		}
 	}
@@ -615,22 +628,29 @@ export class AudioPlayerRegistry {
 	/**
 	 * Drops every registration and tears down all shared audio. Used when the
 	 * feature is torn down.
+	 *
+	 * The players save their positions first. A board unloads its cards only
+	 * after an await, when there is no playback left here to ask about, and
+	 * out of the document is where a card already is by then.
 	 */
 	clear(): void {
-		for (const entry of this.audioByKey.values()) {
-			if (entry.releaseTimer !== 0) {
-				window.clearTimeout(entry.releaseTimer);
+		for (const players of this.playersByPath.values()) {
+			for (const player of players) {
+				player.rememberPosition();
 			}
-			entry.detachPlaybackEvents();
-			entry.detachVoiceBoostRouting();
+		}
+
+		for (const entry of this.audioByKey.values()) {
+			window.clearTimeout(entry.releaseTimer);
 			entry.audio.pause();
-			entry.audio.removeAttribute('src');
-			entry.audio.load();
+			dropAudio(entry);
 		}
 		this.audioByKey.clear();
+
 		// The chain goes with the elements: it holds the audio context, and a
 		// context left open outlives the plugin that opened it.
 		this.voiceBoost.dispose();
+
 		this.playersByPath.clear();
 		this.activePlaybackKey = null;
 		this.emitPlaybackState();

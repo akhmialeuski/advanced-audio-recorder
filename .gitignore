@@ -25,6 +25,10 @@ data.json
 coverage/
 .stryker-tmp/
 
+# The smoke suite: Obsidian is downloaded, never committed
+.obsidian-cache/
+smoke-failures/
+
 # Claude Code local config
 CLAUDE.md
 .claude/scheduled_tasks.lock

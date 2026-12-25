@@ -1047,10 +1047,11 @@ export class AudioPlayer extends MarkdownRenderChild implements SeekablePlayer {
 	 * again, threw away the position an earlier session had left. The registry
 	 * already answers whether the timeline moved, which is the same question.
 	 */
-	private rememberPosition(): void {
+	rememberPosition(): void {
 		if (!this.registry.isAudioEngaged(this.audioKey)) {
 			return;
 		}
+
 		this.positionMemory.remember(
 			this.audio.currentTime,
 			this.knownDuration(),

@@ -1,0 +1,56 @@
+name: Smoke test in Obsidian
+
+on:
+    schedule:
+        # Mondays. A new Obsidian can break the plugin with no change here, and
+        # the run downloads the app, so it is not part of the pull request gate.
+        - cron: "47 5 * * 1"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    smoke:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        strategy:
+            # One version failing says something about that version only
+            fail-fast: false
+            matrix:
+                # The minAppVersion of the manifest, and the newest public one
+                obsidian: [earliest, latest]
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            # The npm the lock file is written with; ci.yml says why.
+            - name: Use the npm the lock file is written with
+              run: npm install -g npm@11.6.4
+
+            - name: Install dependencies
+              run: npm ci
+
+            # Without a display WebdriverIO starts the app in Xvfb.
+            - name: Install Xvfb
+              run: sudo apt-get update && sudo apt-get install -y xvfb
+
+            - name: Run the plugin in Obsidian
+              run: npm run test:smoke
+              env:
+                  OBSIDIAN_VERSION: ${{ matrix.obsidian }}
+
+            - name: Keep the screenshots of what failed
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: smoke-failures-${{ matrix.obsidian }}
+                  path: smoke-failures/
+                  if-no-files-found: ignore
+                  retention-days: 14

@@ -1,0 +1,18 @@
+{
+	// The smoke suite runs in WebdriverIO with Mocha, whose `describe`, `it` and
+	// `expect` are not Jest's, so it is a program of its own and
+	// tsconfig.eslint.json leaves this directory out. `npm run typecheck` runs it.
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "../..",
+		"noEmit": true,
+		"types": [
+			"node",
+			"mocha",
+			"@wdio/globals/types",
+			"wdio-obsidian-service"
+		]
+	},
+	"include": ["./**/*.ts", "../helpers/selectors.ts"],
+	"exclude": []
+}

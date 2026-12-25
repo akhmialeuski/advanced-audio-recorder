@@ -20,9 +20,10 @@
  * that hosts the native embed and upgrades to the enhanced player IN
  * PLACE when the probe confirms audio - the embedding note is never
  * re-rendered, so a large note is not lagged by a short recording
- * (issue #39). Only the master toggle flip re-renders open views
- * (leaf.rebuildView), because it changes what every embed is in both
- * modes at once. When the internal registry API is unavailable, a
+ * (issue #39). Open views, notes and boards, are re-rendered
+ * (leaf.rebuildView) only when what every embed is changes at once: the
+ * master toggle flips, the plugin is enabled in a running app, or it is
+ * unloaded. When the internal registry API is unavailable, a
  * Markdown post-processor takes over embeds (Reading view only). A click
  * handler bound on every window's document (main and pop-out) routes timecode
  * links to a live player. All paths respect the feature toggle.
@@ -85,6 +86,9 @@ import {
 /** Dataset flag marking an embed already taken over by the player. */
 const ENHANCED_FLAG = 'aarEnhanced';
 
+/** The types of the views that build embeds through the embed registry. */
+const EMBEDDING_VIEWS = ['markdown', 'canvas'] as const;
+
 /**
  * Debounce window for re-rendering open views. Coalesces a burst of
  * settings changes (e.g. dragging a slider) into a single re-render.
@@ -126,7 +130,7 @@ export class EnhancedPlayerRegistrar {
 	private lastEnabled = false;
 	/** Last applied resolved layout, so an unchanged save re-applies nothing. */
 	private lastResolved: ResolvedPlayerSettings | null = null;
-	/** Whether every leaf must re-render (master toggle flip). */
+	/** Whether every leaf must re-render (master toggle flip, or enabling). */
 	private pendingRerenderAll = false;
 	/**
 	 * Active timecode playback started when no embedded player was on screen,
@@ -178,17 +182,27 @@ export class EnhancedPlayerRegistrar {
 		// Loading later just means early embeds probe instead of hitting
 		// the persisted cache, so plugin load is never delayed by it
 		void this.mediaKindStore?.load();
+
 		this.lastEnabled = this.getSettings().enhancedPlayerEnabled;
 		this.lastResolved = this.lastEnabled
 			? resolvePlayerSettings(this.getSettings())
 			: null;
+
 		// The live cleanup chain renders the cleanup configuration, so it is
 		// armed with the stages as they stand now, before a player exists to
 		// press its control
 		this.registry.applyVoiceBoostStages(
 			resolveVoiceBoostStages(this.getSettings()),
 		);
+
 		this.setupEmbedRegistry();
+
+		// A plugin enabled in a running app finds notes that already show
+		// Obsidian's own player. At startup there are no notes yet.
+		if (this.lastEnabled && this.app.workspace.layoutReady) {
+			this.requestRerenderAll();
+		}
+
 		// Independent of the master toggle: a timecode link plays a recording
 		// with no embed at all, and that playback is worth announcing too.
 		this.mediaSession = MediaSessionBridge.create(this.registry);
@@ -393,21 +407,34 @@ export class EnhancedPlayerRegistrar {
 		this.embedOverride?.restore();
 		this.embedOverride = null;
 		this.scheduleRerender.cancel();
+
+		// Nor a player in an open view, which nothing would draw or drive any
+		// more. Now rather than debounced, while the stores are still there: the
+		// players of a note write their positions to them on the way out. A
+		// board lets go of its cards later, so the registry saves those.
+		if (this.lastEnabled) {
+			this.rerenderAll();
+		}
+
 		// Stop any timecode playback that has no embed to unload it
 		this.detachedPlayback?.dispose();
 		this.detachedPlayback = null;
+
 		// Before the registry is cleared, so the system controls are taken
 		// down rather than left answering a plugin that has gone
 		this.mediaSession?.dispose();
 		this.mediaSession = null;
+
 		this.registry.clear();
 		this.markerSearch.clear();
 		this.peakCache.clear();
 		this.mediaKindCache.clear();
 		this.probes.clear();
+
 		// Persist any probe results from the final debounce window
 		this.mediaKindStore?.flush();
 		this.markerStore.clearCache();
+
 		void this.decoder.close().catch(() => {
 			// Closing a context that never opened or already failed is
 			// non-fatal during teardown
@@ -663,8 +690,8 @@ export class EnhancedPlayerRegistrar {
 	}
 
 	/**
-	 * Requests a re-render of every open leaf (master toggle flip, which
-	 * changes what every embed should be).
+	 * Requests a re-render of every open leaf, because what every embed should
+	 * be has changed: the master toggle flipped, or the plugin was enabled.
 	 */
 	private requestRerenderAll(): void {
 		this.pendingRerenderAll = true;
@@ -672,24 +699,32 @@ export class EnhancedPlayerRegistrar {
 	}
 
 	/**
-	 * Flushes the coalesced re-render request by rebuilding every open
-	 * markdown leaf. Only the master toggle flip requests this: probe
-	 * upgrades happen inside the embed's own shell and never re-render a
-	 * note, which is what keeps a large note from lagging on the first
-	 * probe of a short recording.
+	 * Flushes the coalesced re-render request. Probe upgrades never make one:
+	 * they happen inside the embed's own shell, which is what keeps a large
+	 * note from lagging on the first probe of a short recording.
 	 */
 	private flushRerender(): void {
 		if (!this.pendingRerenderAll) {
 			return;
 		}
 		this.pendingRerenderAll = false;
-		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-			this.rerenderLeaf(leaf);
+		this.rerenderAll();
+	}
+
+	/**
+	 * Rebuilds every open view that holds embeds. A file card of a board asks
+	 * the same embed registry as a note does, so it shows the same player.
+	 */
+	private rerenderAll(): void {
+		for (const type of EMBEDDING_VIEWS) {
+			for (const leaf of this.app.workspace.getLeavesOfType(type)) {
+				this.rerenderLeaf(leaf);
+			}
 		}
 	}
 
 	/**
-	 * Rebuilds a single markdown leaf. rebuildView fully recreates the view,
+	 * Rebuilds a single leaf. rebuildView fully recreates the view,
 	 * which unloads the old embeds - stopping any media they were playing -
 	 * and recreates them. This is the reliable path for Live Preview, where
 	 * merely re-setting the editor data leaves stale embeds running. Reading
@@ -697,10 +732,12 @@ export class EnhancedPlayerRegistrar {
 	 * @param leaf - Workspace leaf to rebuild
 	 */
 	private rerenderLeaf(leaf: WorkspaceLeaf): void {
-		const view = leaf.view;
-		if (!(view instanceof MarkdownView)) {
+		// A background tab never shown yet has no embed in it.
+		if (leaf.isDeferred) {
 			return;
 		}
+
+		const { view } = leaf;
 		try {
 			const rebuildable = leaf as WorkspaceLeaf & {
 				rebuildView?: () => void;
@@ -709,13 +746,14 @@ export class EnhancedPlayerRegistrar {
 				rebuildable.rebuildView();
 				return;
 			}
-			if (view.getMode() === 'preview') {
+
+			if (view instanceof MarkdownView && view.getMode() === 'preview') {
 				view.previewMode.rerender(true);
 			}
 		} catch (error) {
 			// One view failing to re-render must not stop the rest
 			console.error(
-				`${PLUGIN_LOG_PREFIX} Failed to re-render a markdown view.`,
+				`${PLUGIN_LOG_PREFIX} Failed to re-render an open view.`,
 				error,
 			);
 		}

@@ -271,11 +271,12 @@ export class PcmStreamRecorder {
 			this.sourceNode = this.audioContext.createMediaStreamSource(
 				this.stream,
 			);
+
 			// MediaStreamAudioSourceNode.channelCount is an input-mixing
 			// attribute and stays at its default (commonly 2) even when
-			// the source track is mono. Prefer the negotiated track
-			// setting so the AudioWorklet width and WAV header describe
-			// the samples the source actually delivers.
+			// the source track is mono, so the negotiated track setting
+			// decides the width of the file. The source may still deliver
+			// another width, which the explicit mode below mixes to this one.
 			const trackChannels = this.stream
 				.getAudioTracks()[0]
 				?.getSettings().channelCount;
@@ -283,6 +284,7 @@ export class PcmStreamRecorder {
 				typeof trackChannels === 'number' && trackChannels > 0
 					? trackChannels
 					: this.sourceNode.channelCount;
+
 			this.channelCount = isMonoChannelMode(this.channelMode)
 				? 1
 				: sourceChannels;
@@ -294,6 +296,12 @@ export class PcmStreamRecorder {
 					numberOfInputs: 1,
 					numberOfOutputs: 1,
 					channelCount: sourceChannels,
+					// The default mode, 'max', ignores the count and hands
+					// the worklet what the source delivers. With voice
+					// processing on, Chromium calls the track of a stereo
+					// microphone mono and still delivers two channels, which
+					// made a WAV twice as long as the recording.
+					channelCountMode: 'explicit',
 					processorOptions: {
 						channelMode: this.channelMode,
 						sampleFormat: this.sampleFormat,

@@ -122,7 +122,10 @@ export default tseslint.config(
                 __AUDIO_ENGINE_GLOBAL__: 'readonly',
             },
             parserOptions: {
-                project: './tsconfig.eslint.json',
+                project: [
+                    './tsconfig.eslint.json',
+                    './tests/smoke/tsconfig.json',
+                ],
             },
         },
         rules: {
@@ -281,6 +284,7 @@ export default tseslint.config(
         ignores: [
             'dist/**',
             'coverage/**',
+            '.obsidian-cache/**',
             '.stryker-tmp/**',
             'node_modules/**',
             '**/*.config.mjs',
@@ -376,6 +380,11 @@ export default tseslint.config(
                 },
             ],
         },
+    },
+    {
+        // Mocha runs these, and it has no `it.each`.
+        files: ['tests/smoke/**/*.ts'],
+        rules: { 'jest/prefer-each': 'off' },
     },
     {
         // What only a suite is held to: the helpers and mocks beside them are
