@@ -16,6 +16,15 @@ declare module 'obsidian' {
 					saveSettings(): Promise<void>;
 				}
 			>;
+			manifests: Record<string, PluginManifest>;
+			enablePluginAndSave(id: string): Promise<boolean>;
+			uninstallPlugin(id: string): Promise<void>;
+			/** Writes what an install downloaded, and answers with the folder. */
+			writePluginFiles(
+				id: string,
+				files: { manifest: string; main: string; styles: string },
+			): Promise<string>;
+			loadManifest(folder: string): Promise<void>;
 		};
 		setting: {
 			open(): void;

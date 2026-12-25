@@ -198,14 +198,15 @@ For the full list of cleanup messages, parameter ranges, and quality tips, see [
 
 ### Settings not saving
 
-- If `data.json` is **missing**, the plugin auto-restores your settings from `data.json.bak` (a backup it refreshes on every successful load and save) and shows **"Settings were restored from the backup file."** No action is needed - `data.json` is recreated immediately.
+- If `data.json` is **missing**, the plugin auto-restores your settings from `settings.backup.json` (a backup it refreshes on every successful load and save) and shows **"Settings were restored from the backup file."** No action is needed - `data.json` is recreated immediately.
+- If the plugin asks **"Import the settings found in this vault?"**, there is no `data.json`, but a `data.json.bak`: Obsidian sets settings aside under that name when it installs a plugin over them. Import them if they are yours. If you chose **Cancel** and want them after all, close Obsidian, replace `data.json` with a copy of `data.json.bak`, and reopen.
 - If `data.json` **exists but cannot be read**, the plugin protects the stored file: it keeps the current session running on the backup (or on defaults), **disables saving**, and shows a notice ending with **"Restart Obsidian to recover."** Changes you make now will not persist until you restart.
 - If `data.json` **cannot be written** (a full disk, a read-only folder), a notice says **"the settings could not be saved"** with the reason. It is shown once, not for every change. Your changes apply until Obsidian closes, and the next change that can be written saves them all. If the failed write cut `data.json` off, the file is removed, and the next start restores the settings from the backup.
 
 What to do:
 
 1. **Restart Obsidian.** This is the documented recovery path and resolves a transient read failure.
-2. If the problem persists after a restart, the `data.json` file in `<vault>/.obsidian/plugins/advanced-audio-recorder/` may be corrupt. Because the plugin keeps `data.json.bak` next to it, you can close Obsidian, replace the unreadable `data.json` with the `.bak` copy, and reopen.
+2. If the problem persists after a restart, the `data.json` file in `<vault>/.obsidian/plugins/advanced-audio-recorder/` may be corrupt. Because the plugin keeps `settings.backup.json` next to it, you can close Obsidian, replace the unreadable `data.json` with a copy of it, and reopen.
 3. Avoid editing `data.json` by hand and avoid syncing it to a location that may write a partial file.
 
 See also: [Settings reference](settings-reference.md).

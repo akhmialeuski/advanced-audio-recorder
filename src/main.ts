@@ -25,6 +25,8 @@ import {
 	SAVING_BLOCKED_NOTICE,
 } from './settings/BackgroundSave';
 import { SettingsFile } from './settings/SettingsFile';
+import { setAsideSettingsMessage } from './settings/setAsideSettings';
+import { confirmAction } from './ui/ConfirmModal';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
 import { keychainDeviceId, resolveApiKeys } from './settings/apiKeySecrets';
@@ -551,13 +553,69 @@ export default class AudioRecorderPlugin extends Plugin {
 		// Recovery runs after the workspace is ready so plugin load is
 		// never delayed; a failure here must not break the plugin
 		onLayoutReadyWhileLoaded(this, this.app, () => {
-			// Announced before the recovery check rather than after it: both
-			// can open a dialog, and a recording the app lost is the one the
-			// user has to answer first, so it belongs on top of the stack.
-			this.announceReleaseNotes();
-			void this.checkForInterruptedSessions();
-			void this.placeRecordingPanel();
+			void this.greetUser();
 		});
+	}
+
+	/**
+	 * Says everything the plugin has to say on a start, once the workspace is
+	 * up.
+	 */
+	private async greetUser(): Promise<void> {
+		if (this.settingsFile.setAsideSettings) {
+			// Before anything that saves: a save writes the data.json whose
+			// absence keeps the question open.
+			await this.askAboutSetAsideSettings(
+				this.settingsFile.setAsideSettings,
+			);
+			if (this.unloaded) {
+				return;
+			}
+		}
+
+		// Announced before the recovery check rather than after it: both
+		// can open a dialog, and a recording the app lost is the one the
+		// user has to answer first, so it belongs on top of the stack.
+		this.announceReleaseNotes();
+		void this.checkForInterruptedSessions();
+		void this.placeRecordingPanel();
+	}
+
+	/**
+	 * Asks whether settings found in the folder the plugin was installed into
+	 * are to be used, and acts on the answer. Closing the dialog is a no.
+	 * @param found - The settings found
+	 */
+	private async askAboutSetAsideSettings(
+		found: Partial<AudioRecorderSettings>,
+	): Promise<void> {
+		const wanted = await confirmAction(this.app, {
+			title: 'Import the settings found in this vault?',
+			message: setAsideSettingsMessage(found),
+			confirmText: 'Import settings',
+		});
+		if (this.unloaded) {
+			return;
+		}
+
+		if (!wanted) {
+			await this.settingsFile.declineSetAside();
+			await this.saveSettingsInBackground();
+			return;
+		}
+
+		try {
+			await this.settingsFile.importSetAside();
+			await this.profileNotes.reconcile();
+			this.applySettings();
+			this.redrawSettings();
+		} catch (error) {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Importing the found settings failed:`,
+				error,
+			);
+			new Notice('The found settings could not be imported.');
+		}
 	}
 
 	/**

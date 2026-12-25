@@ -213,7 +213,7 @@ interface SilentChannelHooks {
 // Fixture path: in production the directory comes from manifest.dir
 const PLUGIN_DIR = 'config-dir/plugins/advanced-audio-recorder';
 const DATA_PATH = `${PLUGIN_DIR}/data.json`;
-const BACKUP_PATH = `${PLUGIN_DIR}/data.json.bak`;
+const BACKUP_PATH = `${PLUGIN_DIR}/settings.backup.json`;
 const RETRY_DELAY_MS = 250;
 /** Pause after the typing before the settings tab saves text. */
 const TEXT_SAVE_DELAY_MS = 500;

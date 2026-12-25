@@ -22,7 +22,7 @@ import { keychainDeviceId } from 'src/settings/apiKeySecrets';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import AudioRecorderPlugin from 'src/main';
 
-const BACKUP_PATH = `${MANIFEST.dir ?? ''}/data.json.bak`;
+const BACKUP_PATH = `${MANIFEST.dir ?? ''}/settings.backup.json`;
 const DATA_PATH = `${MANIFEST.dir ?? ''}/data.json`;
 
 /** What a data.json written before the keychain move held. */

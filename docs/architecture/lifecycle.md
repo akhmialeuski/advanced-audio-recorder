@@ -34,7 +34,7 @@ flowchart TD
     QUIT --> Q3[Write the transcription queue]
 ```
 
-- **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `data.json.bak` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
+- **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `settings.backup.json` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
 - **Streaming conversions run in a Web Worker** when the build injected its source, and fall back to the main thread otherwise.
 - **The audio engine ships once and runs on first use.** mediabunny with its FLAC and MP3 encoders is carried in `main.js` as one classic script that is not compiled at load. The first caller of `loadAudioEngine()` (`src/audio/audioEngine.ts`) runs it from a Blob URL through a script element, as Obsidian loads Prism and Mermaid. The encoding worker runs the same script before its own code. The production build fails if engine code leaks into the plugin bundle or the worker, which keeps a second copy out.
 - **Commands come from the action registry**, which resolves each command's context afresh on every palette check and hides a command whose context does not resolve. No default hotkeys are assigned. The command families are listed in [Actions](actions.md#families-and-their-commands).
