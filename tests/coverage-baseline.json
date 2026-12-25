@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.46,
-			"branches": 97.17,
-			"functions": 99.6,
-			"lines": 99.46
+			"statements": 99.5,
+			"branches": 97.3,
+			"functions": 99.64,
+			"lines": 99.5
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -171,7 +171,7 @@
 			},
 			"src/audio/WavEncoder.ts": {
 				"statements": 100,
-				"branches": 97.43,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -237,7 +237,7 @@
 			},
 			"src/bases/RecordingsBasesView.ts": {
 				"statements": 100,
-				"branches": 97.18,
+				"branches": 98.63,
 				"functions": 100,
 				"lines": 100
 			},
@@ -278,10 +278,10 @@
 				"lines": 100
 			},
 			"src/chapters/transcriptSources.ts": {
-				"statements": 92.85,
+				"statements": 92.89,
 				"branches": 84.95,
 				"functions": 100,
-				"lines": 92.69
+				"lines": 92.73
 			},
 			"src/cleanup/AudioProcessingModal.ts": {
 				"statements": 100,
@@ -333,7 +333,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.21,
+				"branches": 99.15,
 				"functions": 100,
 				"lines": 100
 			},
@@ -482,10 +482,10 @@
 				"lines": 99.44
 			},
 			"src/player/AudioPlayerRegistry.ts": {
-				"statements": 99.57,
-				"branches": 96.55,
-				"functions": 98.46,
-				"lines": 99.57
+				"statements": 100,
+				"branches": 97.59,
+				"functions": 98.55,
+				"lines": 100
 			},
 			"src/player/DetachedPlayback.ts": {
 				"statements": 93.5,
@@ -711,7 +711,7 @@
 			},
 			"src/recording/MemoryRecorder.ts": {
 				"statements": 100,
-				"branches": 94.28,
+				"branches": 94.59,
 				"functions": 100,
 				"lines": 100
 			},
@@ -723,15 +723,15 @@
 			},
 			"src/recording/NoteInserter.ts": {
 				"statements": 100,
-				"branches": 98.11,
+				"branches": 98.18,
 				"functions": 100,
 				"lines": 100
 			},
 			"src/recording/PartRotationController.ts": {
-				"statements": 98.56,
-				"branches": 92.15,
-				"functions": 95.45,
-				"lines": 98.56
+				"statements": 100,
+				"branches": 92.72,
+				"functions": 100,
+				"lines": 100
 			},
 			"src/recording/PcmStreamRecorder.ts": {
 				"statements": 97.72,
@@ -746,16 +746,16 @@
 				"lines": 100
 			},
 			"src/recording/RecordingFinalizer.ts": {
-				"statements": 97.98,
-				"branches": 92.59,
+				"statements": 98.46,
+				"branches": 93.82,
 				"functions": 100,
-				"lines": 97.98
+				"lines": 98.45
 			},
 			"src/recording/RecordingManager.ts": {
-				"statements": 99.15,
-				"branches": 94.07,
+				"statements": 99.44,
+				"branches": 94.65,
 				"functions": 100,
-				"lines": 99.15
+				"lines": 99.43
 			},
 			"src/recording/RecordingMarkerCoordinator.ts": {
 				"statements": 100,
@@ -776,10 +776,10 @@
 				"lines": 100
 			},
 			"src/recording/SessionJournal.ts": {
-				"statements": 98.69,
-				"branches": 97.46,
+				"statements": 98.78,
+				"branches": 97.59,
 				"functions": 100,
-				"lines": 98.69
+				"lines": 98.78
 			},
 			"src/recording/SourceReplacer.ts": {
 				"statements": 100,
@@ -794,10 +794,10 @@
 				"lines": 99.44
 			},
 			"src/recording/StreamingMixer.ts": {
-				"statements": 98.83,
-				"branches": 83.56,
+				"statements": 99.39,
+				"branches": 84.5,
 				"functions": 100,
-				"lines": 98.77
+				"lines": 99.36
 			},
 			"src/recording/TrackWriteQueue.ts": {
 				"statements": 100,
@@ -813,7 +813,7 @@
 			},
 			"src/recording/assembledFile.ts": {
 				"statements": 100,
-				"branches": 96.66,
+				"branches": 97.05,
 				"functions": 100,
 				"lines": 100
 			},
@@ -831,7 +831,7 @@
 			},
 			"src/recording/orphanedSegments.ts": {
 				"statements": 100,
-				"branches": 97.95,
+				"branches": 98.11,
 				"functions": 100,
 				"lines": 100
 			},
@@ -891,7 +891,7 @@
 			},
 			"src/settings/ProfileNoteStore.ts": {
 				"statements": 100,
-				"branches": 98.07,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -908,10 +908,10 @@
 				"lines": 100
 			},
 			"src/settings/SettingsTab.ts": {
-				"statements": 98.99,
-				"branches": 97.81,
-				"functions": 98.29,
-				"lines": 98.99
+				"statements": 99.42,
+				"branches": 98.22,
+				"functions": 99.19,
+				"lines": 99.41
 			},
 			"src/settings/TestRecording.ts": {
 				"statements": 100,
@@ -1046,10 +1046,10 @@
 				"lines": 100
 			},
 			"src/settings/sections/enginesSection.ts": {
-				"statements": 98.43,
-				"branches": 94.44,
+				"statements": 98.55,
+				"branches": 94.73,
 				"functions": 100,
-				"lines": 98.43
+				"lines": 98.55
 			},
 			"src/settings/sections/fileStorageSection.ts": {
 				"statements": 100,
@@ -1129,6 +1129,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/setAsideSettings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/settingControls.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1166,10 +1172,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.04,
+				"statements": 99.05,
 				"branches": 97.84,
-				"functions": 98.79,
-				"lines": 99.01
+				"functions": 98.8,
+				"lines": 99.02
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -1473,7 +1479,7 @@
 			},
 			"src/transcription/advanced/advancedBias.ts": {
 				"statements": 97.61,
-				"branches": 92.59,
+				"branches": 93.1,
 				"functions": 100,
 				"lines": 97.61
 			},
@@ -1557,7 +1563,7 @@
 			},
 			"src/transcription/llm/TranscriptTranslator.ts": {
 				"statements": 100,
-				"branches": 95.45,
+				"branches": 96.42,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1725,7 +1731,7 @@
 			},
 			"src/transcription/providers/capabilities.ts": {
 				"statements": 100,
-				"branches": 97.95,
+				"branches": 98.03,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1856,10 +1862,10 @@
 				"lines": 100
 			},
 			"src/transcription/runPasses.ts": {
-				"statements": 98.21,
-				"branches": 92.85,
+				"statements": 100,
+				"branches": 100,
 				"functions": 100,
-				"lines": 98.18
+				"lines": 100
 			},
 			"src/transcription/runPreset.ts": {
 				"statements": 100,
@@ -2368,9 +2374,9 @@
 		}
 	},
 	"suite": {
-		"suites": 449,
-		"tests": 10709,
-		"passed": 10709,
+		"suites": 452,
+		"tests": 10910,
+		"passed": 10910,
 		"failed": 0,
 		"todo": 0
 	}

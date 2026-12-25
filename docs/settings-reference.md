@@ -350,7 +350,9 @@ The snapshot lists the Obsidian, Electron and Chromium versions, platform and OS
 
 ## Settings backup and recovery
 
-- `data.json.bak` next to `data.json` is refreshed on every successful load and save. If `data.json` goes missing, settings are restored from it and a new `data.json` is written at once.
+- `settings.backup.json` next to `data.json`, in `<vault>/.obsidian/plugins/advanced-audio-recorder/`, is refreshed on every successful load and save. If `data.json` goes missing, settings are restored from it and a new `data.json` is written at once.
+- Up to version 2.7.0 the backup was called `data.json.bak`. The first start of a later version renames it.
+- If the plugin is installed into a folder that already holds settings, Obsidian 1.15.1 and later rename them to `data.json.bak`. The plugin does not use them on its own. It asks whether to import them and names every server address in them that is not the provider's own, and the local program they run. **Cancel** starts on the defaults and leaves the found settings in `data.json.bak`.
 - If `data.json` exists but cannot be read at startup (e.g. locked during an update), it is left untouched, the session runs on the backup (or defaults), saving is disabled, and a notice asks you to restart Obsidian.
 - If a change cannot be written, one notice says so and why. The change applies until Obsidian closes and is saved with the next one that can be.
 - Settings that arrive by sync apply at once, also to open players and an open settings tab. Text you are typing is kept and saved over the synced value of that field. The other fields show their new values at once, and a field you are in without unsaved text shows its new value once you leave it.

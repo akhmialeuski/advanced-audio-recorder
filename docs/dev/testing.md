@@ -533,13 +533,14 @@ its tab survives a restart, an embed gets the plugin's player and plays, the
 file menu has the plugin's items, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
 offered for recovery, a recording the system trash refuses stays with its link and
-is reported once, and disabling and enabling the plugin changes the open
+is reported once, an install over settings that were there before asks about them, and disabling and enabling the plugin changes the open
 note and board at once and leaves nothing behind.
 
 The check of a refused trash runs on Linux only, and is skipped in an app before
 1.15.1, `earliest` included, which never refuses. It breaks the trash in
 `.obsidian-cache/data`, the data directory the suite gives Obsidian instead of
-your own.
+your own. The check of an install is skipped in an app before 1.15.1 too, which
+sets no settings aside.
 
 The microphone is Chromium's fake one, which beeps once a second. It is a stereo
 device, and under voice processing its track says it is mono. The length of a

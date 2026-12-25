@@ -6,7 +6,7 @@ For every individual setting and its default, see the [Settings reference](../se
 
 ## Load and backup
 
-Settings persist to `data.json` in the plugin folder, with a `data.json.bak` copy beside it. `SettingsFile` (`settings/SettingsFile`) owns both files: `main.ts` holds the settings and never touches the files itself. How the backup is written and read is `utils/jsonBackup`, shared with the recording journal. Its load tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
+Settings persist to `data.json` in the plugin folder, with a `settings.backup.json` copy beside it. `SettingsFile` (`settings/SettingsFile`) owns both files: `main.ts` holds the settings and never touches the files itself. How the backup is written and read is `utils/jsonBackup`, shared with the recording journal. Its load tells "no settings yet" (first install) from "settings exist but cannot be read" (a transient lock during an update, a truncated file) and protects the stored file in the second case.
 
 ```mermaid
 flowchart TD
@@ -15,8 +15,10 @@ flowchart TD
     OK -->|Yes| MERGE[Merge with defaults<br/>+ write backup]
     OK -->|No| EXISTS{data.json exists<br/>on disk?}
 
-    EXISTS -->|No, no backup| DEFAULTS[New install:<br/>use defaults, saving enabled]
-    EXISTS -->|No, backup present| RESTORE[Restore from backup,<br/>recreate data.json]
+    EXISTS -->|No| ASIDE{data.json.bak<br/>set aside by Obsidian?}
+    ASIDE -->|No, no backup| DEFAULTS[New install:<br/>use defaults, saving enabled]
+    ASIDE -->|Yes| ASK[Run on defaults, write nothing,<br/>ask once the layout is ready]
+    ASIDE -->|No, backup present| RESTORE[Restore from backup,<br/>recreate data.json]
     EXISTS -->|Yes| RETRY[Wait + retry once]
 
     RETRY --> OK2{Read succeeded?}
@@ -24,6 +26,7 @@ flowchart TD
     OK2 -->|No| BLOCK[Use backup or defaults in memory,<br/>BLOCK saving, show notice,<br/>restart to recover]
 
     DEFAULTS --> DONE([Session ready])
+    ASK --> DONE
     RESTORE --> DONE
     MERGE --> DONE
     BLOCK --> DONE
@@ -32,6 +35,8 @@ flowchart TD
 - **A stored file is not a new install.** `mergeSettings` takes `null` for "nothing stored" and an object for anything that was. Only `null` gets the engine `DEFAULT_SETTINGS` names. A stored object without an engine, an empty one included, was written while Whisper API was the default, so it reads as `LEGACY_TRANSCRIPTION_PROVIDER`. The same goes for an engine id no provider claims and for a file that could not be read. A save writes every field, so the engine is explicit from the first save on. Changing the default for new installs is therefore one line in the schema, and the legacy constant never moves.
 - **Missing vs. unreadable is decided by an explicit `exists()`**, not by `loadData()`'s result, because some filesystems report a missing file like a failed read. A failed `exists()` counts as "present", so a possibly intact file is never overwritten.
 - **The backup is refreshed on every successful load and save.** If `data.json` is missing but the backup exists, settings are restored _and a new `data.json` is written at once_, so the backup is never the only copy. If that write fails, the plugin still loads, the backup is left as it is, and the next load tries again.
+- **`data.json.bak` is Obsidian's file.** Since 1.15.1 an install over existing settings renames `data.json` to it and leaves every other file, so without a `data.json` its presence means the whole folder, our backup included, may come from another vault. Such settings carry server addresses and secret IDs, so they are used only after a yes in the dialog `main.ts` opens (`setAsideSettingsMessage` lists the addresses). The backup is offered when there is one, because it is the newer copy. Nothing is written before the answer, so an app closed with the dialog open asks again. A no writes the defaults and keeps the found settings in `data.json.bak`. A `data.json` lost while the plugin runs is restored without a question.
+- **The former backup is moved once.** Up to 2.7.0 the backup was `data.json.bak` too. The name cannot tell the two apart, a `data.json` beside it can: only the plugin left both. With a `data.json` and no `settings.backup.json` the file is renamed; an install Obsidian set settings aside for has its own backup by the time it has a `data.json`.
 - **A write that fails removes what it cut off.** A full disk leaves `data.json` empty, which the next load would take for a locked file and block saving. So every failed write removes a `data.json` whose text can be read and is no JSON, as long as the backup is whole, and the next load restores from it. A locked file stays.
 - **A write is proved by reading `data.json` back.** Obsidian catches a failed write itself and `saveData()` resolves all the same, so its promise says nothing about the disk. The backup is written only after `data.json` was read back whole, and a save that did not reach the disk rejects.
 - **An unreadable `data.json` blocks saving.** The session runs on the backup (or defaults), nothing overwrites the possibly newer stored file, and a notice asks for a restart.
