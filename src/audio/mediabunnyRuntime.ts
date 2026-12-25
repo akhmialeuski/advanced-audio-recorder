@@ -13,6 +13,7 @@ export { registerMp3Encoder } from '@mediabunny/mp3-encoder';
 export {
 	ALL_FORMATS,
 	AdtsOutputFormat,
+	AudioBufferSink,
 	AudioBufferSource,
 	AudioSample,
 	AudioSampleSink,

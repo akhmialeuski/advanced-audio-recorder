@@ -48,6 +48,7 @@ import {
 import { RecoveryModal } from './ui/RecoveryModal';
 import { EncodingWorkerClient } from './audio/EncodingWorkerClient';
 import { encodingWorkerScript } from './audio/audioEngine';
+import { VoiceMemory } from './voices/VoiceMemory';
 import { dictionaryTermsAction } from './ui/DictionaryTermsModal';
 import { ContextMenu, type MenuFamilies } from './actions/ContextMenu';
 import type { ActionServices } from './actions/core/actionServices';
@@ -144,6 +145,8 @@ export default class AudioRecorderPlugin extends Plugin {
 	private recordingsBase!: RecordingsBase;
 	private journal!: SessionJournal;
 	private encodingWorker: EncodingWorkerClient | null = null;
+	/** Recognizes speakers named before by their voices. */
+	voiceMemory!: VoiceMemory;
 	/**
 	 * Session-wide per-engine transcription spending. Lives on the plugin
 	 * (transcription services are per-run) so the running totals survive
@@ -272,6 +275,17 @@ export default class AudioRecorderPlugin extends Plugin {
 			this.unloading.cancel();
 		});
 
+		// Built from file paths alone: nothing is read until a dialog asks.
+		this.voiceMemory = new VoiceMemory(
+			this.app,
+			() => this.settings,
+			typeof __VOICE_WORKER_SOURCE__ === 'string'
+				? __VOICE_WORKER_SOURCE__
+				: null,
+			this.manifest.dir ?? null,
+			this.unloading.token,
+		);
+
 		this.journal = new SessionJournal(
 			this.getPluginFilePath(JOURNAL_FILE_NAME),
 			this.app,
@@ -376,6 +390,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => {
 				this.recordingManager.followRename(oldPath, file.path);
+				this.voiceMemory.followRename(oldPath, file.path);
 			}),
 		);
 
@@ -980,6 +995,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			transcriber: this.recordingTranscriber,
 			transcriptionCosts: this.transcriptionCostTracker,
 			unloadToken: this.unloading.token,
+			voiceMemory: this.voiceMemory,
 		};
 	}
 

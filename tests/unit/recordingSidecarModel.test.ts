@@ -12,6 +12,7 @@ import {
 	isTranscriptSectionEmpty,
 	parseRecordingSidecar,
 	parseTranscriptSection,
+	emptyRecordingSidecar,
 	serializeRecordingSidecar,
 	SIDECAR_HISTORY_LIMIT,
 	withSpeakerName,
@@ -367,6 +368,31 @@ describe('serializeRecordingSidecar', () => {
 	});
 });
 
+describe('failed parts on disk', () => {
+	it('leave out the end of a part that ran to the end of the recording', () => {
+		const failedParts = {
+			recordedAt: '2026-12-25T10:00:00.000Z',
+			parts: [
+				{
+					label: '1',
+					message: 'timeout',
+					startSeconds: 0,
+					endSeconds: 9,
+				},
+				{ label: '2', message: 'timeout', startSeconds: 9 },
+			],
+		};
+
+		const payload = serializeRecordingSidecar({
+			...emptyRecordingSidecar(),
+			failedParts,
+		});
+
+		expect(payload.failedParts).toEqual(failedParts);
+		expect(payload.failedParts).not.toHaveProperty('parts.1.endSeconds');
+	});
+});
+
 describe('speaker first-turn offsets', () => {
 	it('keeps a forward span and drops what cannot locate a speaker', () => {
 		const section = parseTranscriptSection({
@@ -406,6 +432,43 @@ describe('speaker first-turn offsets', () => {
 			// Zero is a real offset, and a zero-length turn is a real span.
 			{ label: 'Speaker 5', firstStart: 0, firstEnd: 0 },
 		]);
+	});
+
+	it('reads the longest turns back, without what is not a span', () => {
+		const section = parseTranscriptSection({
+			speakers: [
+				{
+					label: 'Speaker 1',
+					longestTurns: [
+						{ start: 30, end: 60 },
+						{ start: 10, end: 10 },
+						{ start: '1', end: 2 },
+						{ start: 5 },
+						null,
+					],
+				},
+				{ label: 'Speaker 2', longestTurns: [] },
+				{ label: 'Speaker 3', longestTurns: 'none' },
+			],
+		});
+
+		expect(section.speakers).toEqual([
+			{ label: 'Speaker 1', longestTurns: [{ start: 30, end: 60 }] },
+			{ label: 'Speaker 2' },
+			{ label: 'Speaker 3' },
+		]);
+	});
+
+	it('clones the longest turns independently of the original', () => {
+		const turn = { start: 30, end: 60 };
+		const copy = cloneSpeakerEntry({
+			label: 'Speaker 1',
+			longestTurns: [turn],
+		});
+
+		turn.start = 0;
+
+		expect(copy.longestTurns).toEqual([{ start: 30, end: 60 }]);
 	});
 
 	it('survives a name change without losing the offsets', () => {

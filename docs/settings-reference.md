@@ -241,6 +241,8 @@ Speaker rows (**Include speakers**, **Merge speaker turns**, **Speaker format**)
 | **Speaker format**             | Template with `{speaker}`                                                                                                             | Template with `{speaker}`                                                              | `**{speaker}**`                |
 | **Line format**                | Arrangement of `{timestamp} {speaker} {text}`                                                                                         | Template with `{timestamp} {speaker} {text}`                                           | `{timestamp} {speaker} {text}` |
 | **Rename speakers**            | Adds the [Rename speakers](transcription-speakers.md#naming-speakers) action                                                          | On / Off                                                                               | Off                            |
+| **Remember voices**            | [Recognizes people](transcription-speakers.md#recognizing-voices) named before by voice. With **Rename speakers** on                  | On / Off                                                                               | Off                            |
+| **Manage remembered voices**   | Adds the two files it needs, and forgets voices. With **Remember voices** on                                                          | Opens a dialog                                                                         | -                              |
 
 ### Auto chapters
 

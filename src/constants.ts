@@ -1747,3 +1747,10 @@ export const RECORDINGS_BASES_VIEW_TYPE = 'advanced-audio-recorder-recordings';
  */
 export const RECORDING_PANEL_PLACED_KEY =
 	'advanced-audio-recorder-panel-placed';
+
+/**
+ * Clips speaker memory takes of each speaker, one from each of their longest
+ * turns. More of them did not recognize more voices, and each costs about a
+ * second of computing.
+ */
+export const VOICE_CLIPS_PER_SPEAKER = 3;

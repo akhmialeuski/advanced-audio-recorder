@@ -118,6 +118,7 @@ export default tseslint.config(
                 // Build-time globals injected by esbuild (see
                 // esbuild.config.mjs and src/globals.d.ts)
                 __ENCODING_WORKER_SOURCE__: 'readonly',
+                __VOICE_WORKER_SOURCE__: 'readonly',
                 __AUDIO_ENGINE_SOURCE__: 'readonly',
                 __AUDIO_ENGINE_GLOBAL__: 'readonly',
             },

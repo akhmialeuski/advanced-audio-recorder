@@ -19,6 +19,7 @@ import { LLM_PROVIDER_IDS, TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import {
 	emptyTranscriptSection,
+	type SpeakerEntry,
 	type TranscriptSection,
 } from 'src/sidecar/recordingSidecarModel';
 import { transcribeFile } from 'src/transcription/runTranscription';
@@ -131,6 +132,16 @@ function rosterRun(
 	};
 }
 
+/** How a speaker's only turn is stored in the roster. */
+const storedTurn = (
+	start: number,
+	end: number,
+): Omit<SpeakerEntry, 'label'> => ({
+	firstStart: start,
+	firstEnd: end,
+	longestTurns: [{ start, end }],
+});
+
 describe('TranscriptionService stored speaker names', () => {
 	it('re-applies stored names to every output and refreshes the roster', async () => {
 		const sidecar = makeSidecar({
@@ -163,10 +174,9 @@ describe('TranscriptionService stored speaker names', () => {
 				{
 					label: 'Speaker 1',
 					name: 'Alex',
-					firstStart: 0,
-					firstEnd: 1,
+					...storedTurn(0, 1),
 				},
-				{ label: 'Speaker 2', firstStart: 1, firstEnd: 2 },
+				{ label: 'Speaker 2', ...storedTurn(1, 2) },
 			],
 			{ names: [], profileId: '' },
 		);
@@ -218,10 +228,9 @@ describe('TranscriptionService stored speaker names', () => {
 				{
 					label: 'Speaker 1',
 					name: 'Alex',
-					firstStart: 0,
-					firstEnd: 1,
+					...storedTurn(0, 1),
 				},
-				{ label: 'Speaker 2', name: 'Sam', firstStart: 1, firstEnd: 2 },
+				{ label: 'Speaker 2', name: 'Sam', ...storedTurn(1, 2) },
 			],
 			[
 				{
@@ -288,8 +297,8 @@ describe('TranscriptionService stored speaker names', () => {
 		expect(sidecar.setSpeakers).toHaveBeenCalledWith(
 			'audio/rec.webm',
 			[
-				{ label: 'Speaker 1', firstStart: 0, firstEnd: 1 },
-				{ label: 'Speaker 2', firstStart: 1, firstEnd: 2 },
+				{ label: 'Speaker 1', ...storedTurn(0, 1) },
+				{ label: 'Speaker 2', ...storedTurn(1, 2) },
 			],
 			{ names: [], profileId: '' },
 		);
@@ -336,8 +345,8 @@ describe('TranscriptionService stored speaker names', () => {
 		expect(sidecar.setSpeakers).toHaveBeenCalledWith(
 			'audio/rec.webm',
 			[
-				{ label: 'toString', firstStart: 0, firstEnd: 1 },
-				{ label: 'constructor', firstStart: 1, firstEnd: 2 },
+				{ label: 'toString', ...storedTurn(0, 1) },
+				{ label: 'constructor', ...storedTurn(1, 2) },
 			],
 			{ names: [], profileId: '' },
 		);
@@ -418,8 +427,16 @@ describe('TranscriptionService stored speaker names', () => {
 		expect(sidecar.setSpeakers).toHaveBeenCalledWith(
 			'audio/rec.webm',
 			[
-				{ label: 'Speaker 1', firstStart: 0, firstEnd: 5 },
-				{ label: 'Speaker 2', firstStart: 5, firstEnd: 7 },
+				{
+					label: 'Speaker 1',
+					firstStart: 0,
+					firstEnd: 5,
+					longestTurns: [
+						{ start: 7, end: 40 },
+						{ start: 0, end: 5 },
+					],
+				},
+				{ label: 'Speaker 2', ...storedTurn(5, 7) },
 			],
 			expect.anything(),
 		);

@@ -18,6 +18,11 @@ import {
 	serializeMarkers,
 	type PlayerMarker,
 } from '../markers/markerModel';
+import {
+	offsetSeconds,
+	parseSpeakerTurns,
+	type StoredSpeakerTurns,
+} from './storedSpeakerTurns';
 import { normalizeParticipantNames } from '../speakers/participantRoster';
 import type { PartFailure } from '../transcription/partFailure';
 import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
@@ -34,19 +39,11 @@ export const SIDECAR_HISTORY_LIMIT = 10;
  * on the timeline this speaker first talks - the offsets the rename dialog
  * plays to identify them.
  */
-export interface SpeakerEntry {
+export interface SpeakerEntry extends StoredSpeakerTurns {
 	/** Original engine label, e.g. "Speaker 1". */
 	label: string;
 	/** Display name assigned by the user; absent until renamed. */
 	name?: string;
-	/**
-	 * Start of this speaker's first uninterrupted turn, in seconds. Absent on
-	 * a roster written before offsets were stored, which is why the dialog
-	 * treats its preview as unavailable rather than starting from zero.
-	 */
-	firstStart?: number;
-	/** End of that first turn, in seconds; absent when only the start is known. */
-	firstEnd?: number;
 }
 
 /**
@@ -65,6 +62,13 @@ export function cloneSpeakerEntry(entry: SpeakerEntry): SpeakerEntry {
 			? {}
 			: { firstStart: entry.firstStart }),
 		...(entry.firstEnd === undefined ? {} : { firstEnd: entry.firstEnd }),
+		...(entry.longestTurns === undefined
+			? {}
+			: {
+					longestTurns: entry.longestTurns.map((turn) => ({
+						...turn,
+					})),
+				}),
 	};
 }
 
@@ -319,13 +323,6 @@ function trimmedString(value: unknown): string | null {
 	return trimmed.length > 0 ? trimmed : null;
 }
 
-/** Reads a finite, non-negative number, or null when the value is neither. */
-function offsetSeconds(value: unknown): number | null {
-	return typeof value === 'number' && Number.isFinite(value) && value >= 0
-		? value
-		: null;
-}
-
 /**
  * Parses the recorded failed parts. A part with no usable start locates
  * nothing and is dropped; a section with no parts left, or with no write
@@ -385,9 +382,8 @@ function parsePlaybackState(value: unknown): PlaybackState | null {
 /**
  * Parses the speaker roster: non-object entries and entries without a usable
  * label are dropped, names equal to their label are omitted, a duplicated
- * label keeps its first entry, and the first-turn offsets are kept only when
- * they describe a real forward span (an end without a start, or before it, is
- * dropped while the entry survives).
+ * label keeps its first entry, and an entry whose turns cannot be read
+ * survives without them.
  */
 function parseSpeakers(value: unknown): SpeakerEntry[] {
 	if (!Array.isArray(value)) {
@@ -405,19 +401,10 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 		}
 		seen.add(label);
 		const name = trimmedString(entry.name);
-		const firstStart = offsetSeconds(entry.firstStart);
-		const firstEnd = offsetSeconds(entry.firstEnd);
 		result.push({
 			label,
 			...(name && name !== label ? { name } : {}),
-			...(firstStart === null ? {} : { firstStart }),
-			// An end without a start locates nothing, and one before the start
-			// is not a span; either way the start alone still starts a preview.
-			...(firstStart !== null &&
-			firstEnd !== null &&
-			firstEnd >= firstStart
-				? { firstEnd }
-				: {}),
+			...parseSpeakerTurns(entry),
 		});
 	}
 	return result;

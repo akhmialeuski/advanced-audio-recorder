@@ -164,6 +164,8 @@ describe('settings definitions', () => {
 		};
 	});
 
+	const openVoiceMemory = jest.fn();
+
 	const createContext = (): SettingsDefinitionContext => ({
 		settings,
 		sampleRates: [44100, 48000],
@@ -182,6 +184,7 @@ describe('settings definitions', () => {
 			channelSelectable: (deviceId: string): boolean =>
 				deviceId === 'iface-1',
 		},
+		openVoiceMemory,
 		diagnostics: diagnostics,
 		profiles: [
 			catalogue('advanced', 'Dictionary profiles', 'Terms'),
@@ -2672,6 +2675,35 @@ describe('settings definitions', () => {
 				);
 			},
 		);
+
+		it.each([
+			['Remember voices', false, true, false],
+			['Remember voices', true, false, true],
+			['Manage remembered voices', true, false, false],
+			['Manage remembered voices', false, true, false],
+			['Manage remembered voices', true, true, true],
+		])(
+			'offers %s with renaming %s and voices %s: %s',
+			(rowName, rename, voices, offered) => {
+				settings.transcriptionSpeakerRenameEnabled = rename;
+				settings.speakerVoiceMemoryEnabled = voices;
+
+				const { visible } = rowOf(build(), OUTPUT, rowName);
+
+				expect(typeof visible === 'function' && visible()).toBe(
+					offered,
+				);
+			},
+		);
+
+		it('opens the remembered voices from their row', () => {
+			rowOf(build(), OUTPUT, 'Manage remembered voices').action?.(
+				createDiv(),
+				1,
+			);
+
+			expect(openVoiceMemory).toHaveBeenCalledTimes(1);
+		});
 
 		it('refuses an empty output template', () => {
 			// An empty template would render every line as nothing at all.

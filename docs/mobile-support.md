@@ -26,6 +26,7 @@ Most of the plugin works the same on a phone or tablet as on the desktop:
 - **Crash recovery.** A session the operating system interrupted is offered back on the next launch, with the part files it already wrote. See [Crash recovery on mobile](#crash-recovery-on-mobile).
 - **On-demand audio cleanup.** Run the high-pass filter, noise gate, and loudness leveling on an existing file, with tighter size and length limits than the desktop so the app stays within its memory budget. See [Audio cleanup](audio-cleanup.md).
 - **Cloud transcription.** Transcribe recordings with the Whisper API, Deepgram, Google Gemini, Mistral Voxtral, or AssemblyAI, with optional LLM post-processing. See [Transcription on mobile](#transcription-on-mobile) below.
+- **Recognizing voices.** The same as on the desktop, with the two files added on the phone as well. Not yet tried on a real phone. See [Recognizing voices](transcription-speakers.md#recognizing-voices).
 - **File actions.** Audio file info, delete, and delete-and-link all work from the context menu. See [File operations](file-operations.md).
 
 ## Platform-specific limitations
