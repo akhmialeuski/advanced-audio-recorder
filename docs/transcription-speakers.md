@@ -4,6 +4,7 @@ How speaker labels get into a transcript, how to turn `Speaker 1` into real name
 
 - [Speakers and diarization](#speakers-and-diarization)
 - [Naming speakers](#naming-speakers)
+- [Recognizing voices](#recognizing-voices)
 - [Splitting a line between speakers](#splitting-a-line-between-speakers)
 - [Merging lines into one](#merging-lines-into-one)
 
@@ -23,7 +24,7 @@ Turn on **Speaker diarization** and the engine detects the number of speakers an
 
 ### What is remembered
 
-Every transcription records in the recording's sidecar (`<recording>.markers.json`, shared with [player markers](audio-player.md#markers-and-chapters)) the outputs it wrote: paths, the templates and heading in effect, detected language, engine model and time. A diarized run also records the speaker roster: each label, its assigned name, where that speaker first talks, and the run's participant names. This makes renaming durable:
+Every transcription records in the recording's sidecar (`<recording>.markers.json`, shared with [player markers](audio-player.md#markers-and-chapters)) the outputs it wrote: paths, the templates and heading in effect, detected language, engine model and time. A diarized run also records the speaker roster: each label, its assigned name, where that speaker first talks and talks longest, and the run's participant names. This makes renaming durable:
 
 - **Re-transcribing re-applies your names.** Names are matched by engine label. Engines number speakers per run, so when the detected set changes a notice asks you to check the names. New labels appear unnamed.
 - A stored name equal to another speaker's label in the new run is not applied (the two could not be told apart), and the dialog refuses such a name.
@@ -51,6 +52,23 @@ The **Participant profile** picker defaults to **This recording**, whose names l
 - **Nothing is removed**, so a recording accumulates everyone named in it. You can create a profile and add names right in the dialog.
 
 ![The Participant profile row of the Rename speakers dialog, naming the text last read from a roster note that could not be read](images/dialog-rename-speakers-roster.png)
+
+## Recognizing voices
+
+Name a person once, and **Rename speakers** fills in the name the next time it hears the voice. Turn on **Remember voices** below the **Rename speakers** toggle. It is off by default.
+
+**Set it up once per device.** Open **Manage remembered voices**, download the two files it links in your browser and pick them with **Choose files**: the ONNX Runtime (14 MB) and a voice model (25 MB). A file is accepted only when it is exactly the one this version of the plugin was tested with, whatever it is called.
+
+**Then name speakers as before.**
+
+1. **Rename speakers** listens to up to three stretches of six seconds per speaker, about a second of computing each, and says how far it is. You can type meanwhile.
+2. A speaker it recognizes gets the name filled in, with the similarity (1.00 is the same sound). A name already stored or typed is never replaced.
+3. Check the names and press **Apply**. The voices of all named speakers are remembered, and a notice names them. This works on recordings transcribed long ago too: open the dialog and press **Apply** with the names they have.
+
+- **What to expect.** In nine real meetings it recognized 21 of 25 returning voices and never took one person for another. The threshold was chosen on the same meetings, so expect somewhat less on yours. A voice it is unsure of stays empty. Very short remarks, a poor line and two people under one label are the usual reasons.
+- **Correcting.** Apply other names to the same recording and what it taught is replaced. **Undo last rename** forgets the voices learned from it. **Manage remembered voices** forgets one person or everyone. Up to ten samples are kept per person.
+- **Privacy.** Listening and comparing happen on your device. No sound is stored, only a list of numbers per voice, in `speaker-voices.json` in the plugin folder. Obsidian Sync does not carry that file, but other ways of copying the whole vault do. The numbers identify a person, which makes them biometric data in many countries: ask the people you record.
+- **What it is built on.** [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and the ResNet34 speaker model of [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).
 
 ## Splitting a line between speakers
 

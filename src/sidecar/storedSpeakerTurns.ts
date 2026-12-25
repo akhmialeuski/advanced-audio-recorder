@@ -1,0 +1,68 @@
+/**
+ * Where a speaker talks, as the sidecar's roster stores it: the first turn,
+ * which the rename dialog plays, and the longest ones, which speaker memory
+ * listens to.
+ * @module sidecar/storedSpeakerTurns
+ */
+
+import type { SpeakerTurn } from '../transcription/transcriptModel';
+import { isRecord } from '../utils/objects';
+
+/** The turns of one roster entry. */
+export interface StoredSpeakerTurns {
+	/**
+	 * Start of this speaker's first uninterrupted turn, in seconds. Absent on
+	 * a roster written before offsets were stored, which is why the dialog
+	 * treats its preview as unavailable rather than starting from zero.
+	 */
+	firstStart?: number;
+	/** End of that first turn, in seconds; absent when only the start is known. */
+	firstEnd?: number;
+	/**
+	 * This speaker's longest turns, longest first: where speaker memory
+	 * listens to the voice. Absent on a roster written before it was stored,
+	 * whose first turn is listened to instead.
+	 */
+	longestTurns?: SpeakerTurn[];
+}
+
+/** Reads a finite, non-negative number, or null when the value is neither. */
+export function offsetSeconds(value: unknown): number | null {
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0
+		? value
+		: null;
+}
+
+/** Reads the stored turns of a speaker, leaving out what is not a span. */
+function parseTurns(value: unknown): SpeakerTurn[] {
+	return (Array.isArray(value) ? value : []).flatMap((turn: unknown) => {
+		const start = isRecord(turn) ? offsetSeconds(turn.start) : null;
+		const end = isRecord(turn) ? offsetSeconds(turn.end) : null;
+		return start !== null && end !== null && end > start
+			? [{ start, end }]
+			: [];
+	});
+}
+
+/**
+ * Reads where a speaker talks. The first-turn offsets are kept only when they
+ * describe a real forward span: an end without a start locates nothing, and
+ * one before the start is not a span, while the start alone still starts a
+ * preview.
+ * @param entry - The stored roster entry
+ */
+export function parseSpeakerTurns(
+	entry: Record<string, unknown>,
+): StoredSpeakerTurns {
+	const firstStart = offsetSeconds(entry.firstStart);
+	const firstEnd = offsetSeconds(entry.firstEnd);
+	const longestTurns = parseTurns(entry.longestTurns);
+
+	return {
+		...(firstStart === null ? {} : { firstStart }),
+		...(firstStart !== null && firstEnd !== null && firstEnd >= firstStart
+			? { firstEnd }
+			: {}),
+		...(longestTurns.length > 0 ? { longestTurns } : {}),
+	};
+}

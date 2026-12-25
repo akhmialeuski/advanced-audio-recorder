@@ -11,6 +11,7 @@ import type { App, TFolder } from 'obsidian';
 import type { AudioRecorderSettings } from '../../settings/settingsSchema';
 import type { TranscriptionModalOptions } from '../../ui/TranscriptionModal';
 import type { EncodingWorkerClient } from '../../audio/EncodingWorkerClient';
+import type { VoiceMemory } from '../../voices/VoiceMemory';
 import type { AutoChapterService } from '../../chapters/AutoChapterService';
 import type { RecordingSidecarStore } from '../../sidecar/RecordingSidecarStore';
 import type { LlmCostSink } from '../../transcription/llm/llmStep';
@@ -84,6 +85,8 @@ export interface ActionServices {
 	 * without the transcriber, which has nothing on screen to cancel it from.
 	 */
 	readonly unloadToken?: CancellationToken | undefined;
+	/** Recognizes speakers by voice; absent where nothing can. */
+	readonly voiceMemory?: VoiceMemory | undefined;
 }
 
 /** One recording in the transcription queue, as the queue reports it. */

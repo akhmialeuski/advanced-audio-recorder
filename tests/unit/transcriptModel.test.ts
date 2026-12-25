@@ -5,11 +5,13 @@
 import {
 	buildTranscript,
 	collectFirstTurns,
+	collectLongestTurns,
 	collectSpeakers,
 	dominantSegmentLanguage,
 	normalizeSegments,
 	offsetSegment,
 	plainText,
+	renameSpeakers,
 	segmentLanguages,
 	stitchChunks,
 	stripSpeakers,
@@ -44,6 +46,51 @@ describe('collectSpeakers', () => {
 			seg(2, 3, 'c', 'B'),
 		];
 		expect(collectSpeakers(segments)).toEqual(['B', 'A']);
+	});
+});
+
+describe('collectLongestTurns', () => {
+	it('keeps the longest turns of each speaker, longest first', () => {
+		const turns = collectLongestTurns(
+			[
+				seg(0, 2, 'a', 'A'),
+				seg(2, 3, 'b', 'B'),
+				seg(3, 6, 'c', 'A'),
+				seg(6, 9, 'd', 'A'),
+				seg(9, 10, 'music'),
+				seg(10, 14, 'e', 'A'),
+			],
+			2,
+		);
+
+		expect(turns).toEqual(
+			new Map([
+				[
+					'A',
+					[
+						{ start: 3, end: 9 },
+						{ start: 10, end: 14 },
+					],
+				],
+				['B', [{ start: 2, end: 3 }]],
+			]),
+		);
+	});
+});
+
+describe('renameSpeakers', () => {
+	it('leaves a segment nobody is attributed with as it is', () => {
+		const transcript = buildTranscript([
+			seg(0, 1, 'a', 'A'),
+			seg(1, 2, 'music'),
+		]);
+
+		const renamed = renameSpeakers(transcript, { A: 'Alex' });
+
+		expect(renamed.segments).toEqual([
+			seg(0, 1, 'a', 'Alex'),
+			seg(1, 2, 'music'),
+		]);
 	});
 });
 

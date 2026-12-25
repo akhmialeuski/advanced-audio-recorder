@@ -24,6 +24,12 @@ declare const __AUDIO_ENGINE_SOURCE__: string | undefined;
 declare const __AUDIO_ENGINE_GLOBAL__: string;
 
 /**
+ * Bundled source of the voice worker, injected via an esbuild define.
+ * Undefined in environments that bypass the bundler (tests).
+ */
+declare const __VOICE_WORKER_SOURCE__: string | undefined;
+
+/**
  * Prefixed AudioContext constructor still shipped by older WebKit;
  * probed as a fallback where a context is created from window.
  */

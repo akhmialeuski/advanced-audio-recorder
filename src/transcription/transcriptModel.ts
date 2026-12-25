@@ -41,6 +41,42 @@ export interface SpeakerTurn {
 	end: number;
 }
 
+/** One turn, and whose it is. */
+interface SpeakerRun {
+	readonly speaker: string;
+	readonly turn: SpeakerTurn;
+}
+
+/**
+ * Splits a transcript into turns: each runs from the first segment of a
+ * speaker through the last consecutive one still theirs. A segment without a
+ * speaker ends the turn in progress, so two turns of one speaker never merge
+ * across a gap.
+ * @param segments - Transcript segments, in timeline order
+ * @returns The turns, in timeline order
+ */
+function speakerRuns(segments: readonly TranscriptSegment[]): SpeakerRun[] {
+	const runs: SpeakerRun[] = [];
+	let open: SpeakerRun | undefined;
+	for (const segment of segments) {
+		const { speaker } = segment;
+		if (!speaker) {
+			open = undefined;
+			continue;
+		}
+
+		const start = Math.max(0, segment.start);
+		const end = Math.max(start, segment.end);
+		if (open?.speaker === speaker) {
+			open.turn.end = Math.max(open.turn.end, end);
+			continue;
+		}
+		open = { speaker, turn: { start, end } };
+		runs.push(open);
+	}
+	return runs;
+}
+
 /**
  * Returns, per speaker, the span of their first uninterrupted turn: from the
  * first segment they are attributed with through the last consecutive segment
@@ -59,37 +95,36 @@ export function collectFirstTurns(
 	segments: readonly TranscriptSegment[],
 ): Map<string, SpeakerTurn> {
 	const turns = new Map<string, SpeakerTurn>();
-	/** Speaker of the run in progress, or null between runs. */
-	let runSpeaker: string | null = null;
-	/**
-	 * The recorded turn the run in progress extends, or null when this run is
-	 * a later one by a speaker whose first turn is already recorded.
-	 */
-	let openTurn: SpeakerTurn | null = null;
-	for (const segment of segments) {
-		const speaker = segment.speaker;
-		if (!speaker) {
-			runSpeaker = null;
-			openTurn = null;
-			continue;
+	for (const { speaker, turn } of speakerRuns(segments)) {
+		// Later runs are left alone, so the recorded span stays the opening one
+		if (!turns.has(speaker)) {
+			turns.set(speaker, turn);
 		}
-		const start = Math.max(0, segment.start);
-		const end = Math.max(start, segment.end);
-		if (speaker === runSpeaker) {
-			// Same run continuing: extend it in place (the object is the one
-			// stored in the map, so the recorded turn grows with it).
-			if (openTurn) {
-				openTurn.end = Math.max(openTurn.end, end);
-			}
-			continue;
-		}
-		runSpeaker = speaker;
-		// A speaker's first turn is the only one worth recording; later runs
-		// open no turn, so the recorded span stays the opening one.
-		openTurn = turns.get(speaker) ? null : { start, end };
-		if (openTurn) {
-			turns.set(speaker, openTurn);
-		}
+	}
+	return turns;
+}
+
+/**
+ * Returns, per speaker, their longest uninterrupted turns, longest first:
+ * where a voice is best heard, which is what recognizing it later needs.
+ * @param segments - Transcript segments, in timeline order
+ * @param count - Turns to keep per speaker
+ * @returns Each speaker's longest turns, keyed by label
+ */
+export function collectLongestTurns(
+	segments: readonly TranscriptSegment[],
+	count: number,
+): Map<string, SpeakerTurn[]> {
+	const turns = new Map<string, SpeakerTurn[]>();
+	for (const { speaker, turn } of speakerRuns(segments)) {
+		turns.set(speaker, [...(turns.get(speaker) ?? []), turn]);
+	}
+
+	for (const [speaker, all] of turns) {
+		const longest = all
+			.sort((a, b) => b.end - b.start - (a.end - a.start))
+			.slice(0, count);
+		turns.set(speaker, longest);
 	}
 	return turns;
 }

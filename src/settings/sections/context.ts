@@ -288,6 +288,8 @@ export interface SettingsDefinitionContext {
 	readonly outputFormat: OutputFormatRows;
 	/** Draws the documentation callout that opens the tab. */
 	renderDocumentationLink(host: HTMLElement): void;
+	/** Opens the speaker memory dialog. */
+	readonly openVoiceMemory: () => void;
 	/** Handlers for the diagnostics rows. */
 	readonly diagnostics: DiagnosticsActions;
 	/** The transcription blocks that are not definitions yet. */

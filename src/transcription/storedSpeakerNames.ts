@@ -6,14 +6,18 @@
  */
 
 import { Notice } from 'obsidian';
-import { PLUGIN_LOG_PREFIX } from '../constants';
+import { PLUGIN_LOG_PREFIX, VOICE_CLIPS_PER_SPEAKER } from '../constants';
 import { emptyNameMap } from '../sidecar/recordingSidecarModel';
 import type {
 	ParticipantUpdate,
 	SpeakerEntry,
 	TranscriptSection,
 } from '../sidecar/recordingSidecarModel';
-import { collectFirstTurns, renameSpeakers } from './transcriptModel';
+import {
+	collectFirstTurns,
+	collectLongestTurns,
+	renameSpeakers,
+} from './transcriptModel';
 import type { Transcript } from './TranscriptTypes';
 
 /**
@@ -104,13 +108,24 @@ function refreshedRoster(
 	names: NameMap,
 ): SpeakerEntry[] {
 	const firstTurns = collectFirstTurns(transcript.segments);
+	const longestTurns = collectLongestTurns(
+		transcript.segments,
+		VOICE_CLIPS_PER_SPEAKER,
+	);
 	return transcript.speakers.map((label) => {
 		const name = names[label];
 		const turn = firstTurns.get(label);
+		const longest = longestTurns.get(label);
 		return {
 			label,
 			...(name ? { name } : {}),
-			...(turn ? { firstStart: turn.start, firstEnd: turn.end } : {}),
+			...(turn && longest
+				? {
+						firstStart: turn.start,
+						firstEnd: turn.end,
+						longestTurns: longest,
+					}
+				: {}),
 		};
 	});
 }
