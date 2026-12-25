@@ -171,14 +171,12 @@ describe('the generation controls of a chat request', () => {
 });
 
 describe('a control the endpoint refuses', () => {
-	it('drops a refused temperature and does not send it again', async () => {
-		const sent = queueResponses([
-			{
-				status: 400,
-				text: "Unsupported parameter: 'temperature' is not supported with this model.",
-			},
-			OK,
-		]);
+	// OpenAI words it in both ways, for the field and for its value
+	it.each([
+		"Unsupported parameter: 'temperature' is not supported with this model.",
+		"Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.",
+	])('drops a temperature refused as "%s" for good', async (text) => {
+		const sent = queueResponses([{ status: 400, text }, OK]);
 		const client = clientFor('my-reasoning-model');
 
 		const first = await client.complete(PROMPT, 4096, AGENT);

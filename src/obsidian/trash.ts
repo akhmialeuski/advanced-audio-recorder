@@ -11,7 +11,10 @@
 
 import type { App, TFile } from 'obsidian';
 
-/** A file the app was asked to trash is still in the vault. */
+/**
+ * The app answered that a file it was asked to trash is still in the vault.
+ * It has told the user so itself, in a notice, by the time this is thrown.
+ */
 export class FileNotTrashedError extends Error {
 	/** @param path - Vault path of the file that stayed */
 	constructor(public readonly path: string) {

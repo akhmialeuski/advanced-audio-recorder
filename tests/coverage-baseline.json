@@ -1166,10 +1166,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.05,
-				"branches": 97.81,
-				"functions": 98.8,
-				"lines": 99.02
+				"statements": 99.04,
+				"branches": 97.84,
+				"functions": 98.79,
+				"lines": 99.01
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -2369,8 +2369,8 @@
 	},
 	"suite": {
 		"suites": 449,
-		"tests": 10707,
-		"passed": 10707,
+		"tests": 10709,
+		"passed": 10709,
 		"failed": 0,
 		"todo": 0
 	}

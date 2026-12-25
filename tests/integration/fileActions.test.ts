@@ -19,6 +19,7 @@ import {
 import { describeRetryOutcome } from 'src/actions/file/recordingEdits';
 import type { RetryOutcome } from 'src/transcription/retryFailedParts';
 import type { ActionServices } from 'src/actions/core/actionServices';
+import { FileNotTrashedError } from 'src/obsidian/trash';
 import {
 	COMMAND_IDS,
 	LLM_PROVIDER_IDS,
@@ -586,17 +587,29 @@ describe('the delete action', () => {
 		);
 	});
 
-	it('never says a recording the trash refused was deleted', async () => {
-		silenceConsole('error');
-		const { services } = createServices();
-		refuseTrash(services.app);
+	// Obsidian says it itself, see tests/smoke/trash.smoke.ts
+	it.each([
+		{ id: COMMAND_IDS.deleteRecording, from: origin },
+		{
+			id: COMMAND_IDS.deleteRecordingAndLink,
+			from: RecordingOrigin.inNote(createFile('Meetings/standup.md')),
+		},
+	])(
+		'leaves the notice of a refused trash to Obsidian: $id',
+		async ({ id, from }) => {
+			const error = silenceConsole('error');
+			const { services } = createServices();
+			refuseTrash(services.app);
 
-		await runDelete(services);
+			await action(id).run({ file, services, origin: from });
 
-		expect(noticeMessages()).toEqual([
-			`Failed to delete recording: ${file.path} could not be moved to the trash and is still in the vault.`,
-		]);
-	});
+			expect(noticeMessages()).toEqual([]);
+			expect(error).toHaveBeenCalledWith(
+				`[AudioRecorder] Failed to delete ${file.path}:`,
+				expect.any(FileNotTrashedError),
+			);
+		},
+	);
 
 	it('fails the command line delete of a recording the trash refused', async () => {
 		const { services } = createServices();

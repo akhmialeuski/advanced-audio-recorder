@@ -189,12 +189,15 @@ function isElectronNoise(entry: { message: string; source: string }): boolean {
 	);
 }
 
-/** Shows the note the recordings go to, in the tab that is open. */
-export async function openNote(): Promise<void> {
-	await browser.executeObsidian(async ({ app }, path) => {
+/**
+ * Shows a file in the tab that is open.
+ * @param path - Vault path, the note the recordings go to unless another is named
+ */
+export async function openFile(path = NOTE): Promise<void> {
+	await browser.executeObsidian(async ({ app }, vaultPath) => {
 		const leaf = app.workspace.getLeaf(false);
-		await leaf.openFile(app.vault.getFileByPath(path)!);
-	}, NOTE);
+		await leaf.openFile(app.vault.getFileByPath(vaultPath)!);
+	}, path);
 }
 
 /**
