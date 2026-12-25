@@ -173,6 +173,10 @@ const MISTRAL_RATES: readonly [string, LlmRate][] = [
 	['mistral-small', { input: 0.15, output: 0.6 }],
 	['mistral-large', { input: 0.7, output: 2.1 }],
 	['mistral-large-2512', { input: 0.5, output: 1.5 }],
+	['mistral-5-flash', { input: 0.21, output: 0.6 }],
+	['mistral-5-0-flash', { input: 0.21, output: 0.6 }],
+	['mistral-5-nano', { input: 0.105, output: 0.3 }],
+	['mistral-5-0-nano', { input: 0.105, output: 0.3 }],
 ];
 
 /**

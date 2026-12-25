@@ -275,7 +275,7 @@ export const VOXTRAL_CAPABILITIES: ProviderCapabilities = {
 };
 
 /**
- * Mistral Voxtral Transcribe 3, which takes an hour of audio in one request.
+ * Mistral Voxtral Transcribe 3 and 3.1, sent an hour of audio in one request.
  *
  * A request past its context window fails the whole run, so here the length is
  * proven before anything is sent, by the size of the file or by the length its
