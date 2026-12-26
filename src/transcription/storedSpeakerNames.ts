@@ -112,10 +112,12 @@ function refreshedRoster(
 		transcript.segments,
 		VOICE_CLIPS_PER_SPEAKER,
 	);
+
 	return transcript.speakers.map((label) => {
 		const name = names[label];
 		const turn = firstTurns.get(label);
 		const longest = longestTurns.get(label);
+
 		return {
 			label,
 			...(name ? { name } : {}),

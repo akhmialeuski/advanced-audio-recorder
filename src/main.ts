@@ -282,7 +282,7 @@ export default class AudioRecorderPlugin extends Plugin {
 			typeof __VOICE_WORKER_SOURCE__ === 'string'
 				? __VOICE_WORKER_SOURCE__
 				: null,
-			this.manifest.dir ?? null,
+			(fileName) => this.getPluginFilePath(fileName),
 			this.unloading.token,
 		);
 

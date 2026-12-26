@@ -9,6 +9,7 @@ import type { AudioBufferSink } from 'mediabunny';
 import { VOICE_CLIPS_PER_SPEAKER } from '../constants';
 import { loadAudioEngine } from '../audio/audioEngine';
 import { resourceSource, withMediaInput } from '../audio/mediaInput';
+import { renderMono16k } from '../audio/mono16k';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
 import type { SpeakerTurn } from '../transcription/transcriptModel';
 import { VOICE_SAMPLE_RATE } from './voiceFeatures';
@@ -20,6 +21,12 @@ const CLIP_MAX_SECONDS = 6;
 const CLIP_MIN_SECONDS = 1.5;
 
 /**
+ * Samples of that clip. A recording that ends or falls silent early gives
+ * fewer, and what they hold is no voice.
+ */
+export const VOICE_CLIP_MIN_SAMPLES = CLIP_MIN_SECONDS * VOICE_SAMPLE_RATE;
+
+/**
  * Seconds left out at each end of a turn, where engines place the border and
  * the other speaker is often still heard. A short turn gives up a tenth.
  */
@@ -28,17 +35,20 @@ const TURN_EDGE_SECONDS = 0.5;
 /** Cuts a turn into clips, first to last. */
 function clipsOfTurn({ start, end }: SpeakerTurn): SpeakerTurn[] {
 	const edge = Math.min(TURN_EDGE_SECONDS, (end - start) / 10);
+	const last = end - edge;
 	const clips: SpeakerTurn[] = [];
+
 	for (
 		let from = start + edge;
-		end - edge - from >= CLIP_MIN_SECONDS;
+		last - from >= CLIP_MIN_SECONDS;
 		from += CLIP_MAX_SECONDS
 	) {
 		clips.push({
 			start: from,
-			end: Math.min(end - edge, from + CLIP_MAX_SECONDS),
+			end: Math.min(last, from + CLIP_MAX_SECONDS),
 		});
 	}
+
 	return clips;
 }
 
@@ -64,6 +74,15 @@ export function planVoiceClips(entry: SpeakerEntry): SpeakerTurn[] {
 	return picked.slice(0, VOICE_CLIPS_PER_SPEAKER);
 }
 
+/**
+ * Whether this device reads a stretch out of a compressed recording. Without
+ * the web view's own decoder only WAV is read, which needs none: that is an
+ * iPhone or iPad before iOS 26.
+ */
+export function readsCompressedClips(): boolean {
+	return 'AudioDecoder' in window;
+}
+
 /** Joins decoded pieces into one buffer. */
 function joinBuffers(pieces: readonly AudioBuffer[]): AudioBuffer | null {
 	const [first] = pieces;
@@ -76,6 +95,7 @@ function joinBuffers(pieces: readonly AudioBuffer[]): AudioBuffer | null {
 		length: pieces.reduce((sum, piece) => sum + piece.length, 0),
 		sampleRate: first.sampleRate,
 	});
+
 	let offset = 0;
 	for (const piece of pieces) {
 		for (let channel = 0; channel < first.numberOfChannels; channel++) {
@@ -87,6 +107,7 @@ function joinBuffers(pieces: readonly AudioBuffer[]): AudioBuffer | null {
 		}
 		offset += piece.length;
 	}
+
 	return joined;
 }
 
@@ -106,20 +127,7 @@ async function readClip(
 	}
 
 	const joined = joinBuffers(pieces);
-	if (!joined) {
-		return new Float32Array(0);
-	}
-
-	const offline = new OfflineAudioContext(
-		1,
-		Math.ceil(joined.duration * VOICE_SAMPLE_RATE),
-		VOICE_SAMPLE_RATE,
-	);
-	const source = offline.createBufferSource();
-	source.buffer = joined;
-	source.connect(offline.destination);
-	source.start();
-	return (await offline.startRendering()).getChannelData(0);
+	return joined ? renderMono16k(joined) : new Float32Array(0);
 }
 
 /** Reads one clip of the opened recording. */

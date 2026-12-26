@@ -48,16 +48,29 @@ interface SpeakerRun {
 }
 
 /**
+ * Longest pause inside a turn a voice is taken from, in seconds. A longer one
+ * fills a clip with silence, and a shorter limit leaves turns too short to
+ * hold a voice: on nine real meetings 2 recognized one person more than 1.
+ */
+const VOICE_PAUSE_MAX_SECONDS = 2;
+
+/**
  * Splits a transcript into turns: each runs from the first segment of a
  * speaker through the last consecutive one still theirs. A segment without a
  * speaker ends the turn in progress, so two turns of one speaker never merge
  * across a gap.
  * @param segments - Transcript segments, in timeline order
+ * @param maxPause - Longest silence between two segments of one turn, in
+ * seconds; any, unless given
  * @returns The turns, in timeline order
  */
-function speakerRuns(segments: readonly TranscriptSegment[]): SpeakerRun[] {
+function speakerRuns(
+	segments: readonly TranscriptSegment[],
+	maxPause = Number.POSITIVE_INFINITY,
+): SpeakerRun[] {
 	const runs: SpeakerRun[] = [];
 	let open: SpeakerRun | undefined;
+
 	for (const segment of segments) {
 		const { speaker } = segment;
 		if (!speaker) {
@@ -67,10 +80,11 @@ function speakerRuns(segments: readonly TranscriptSegment[]): SpeakerRun[] {
 
 		const start = Math.max(0, segment.start);
 		const end = Math.max(start, segment.end);
-		if (open?.speaker === speaker) {
+		if (open?.speaker === speaker && start - open.turn.end <= maxPause) {
 			open.turn.end = Math.max(open.turn.end, end);
 			continue;
 		}
+
 		open = { speaker, turn: { start, end } };
 		runs.push(open);
 	}
@@ -106,7 +120,8 @@ export function collectFirstTurns(
 
 /**
  * Returns, per speaker, their longest uninterrupted turns, longest first:
- * where a voice is best heard, which is what recognizing it later needs.
+ * where a voice is best heard, which is what recognizing it later needs. A
+ * long pause ends such a turn, so that its length is the length of speech.
  * @param segments - Transcript segments, in timeline order
  * @param count - Turns to keep per speaker
  * @returns Each speaker's longest turns, keyed by label
@@ -116,7 +131,10 @@ export function collectLongestTurns(
 	count: number,
 ): Map<string, SpeakerTurn[]> {
 	const turns = new Map<string, SpeakerTurn[]>();
-	for (const { speaker, turn } of speakerRuns(segments)) {
+	for (const { speaker, turn } of speakerRuns(
+		segments,
+		VOICE_PAUSE_MAX_SECONDS,
+	)) {
 		turns.set(speaker, [...(turns.get(speaker) ?? []), turn]);
 	}
 

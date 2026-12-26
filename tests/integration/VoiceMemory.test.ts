@@ -4,16 +4,18 @@
  * @module tests/integration/VoiceMemory.test
  */
 
+import type { TFile } from 'obsidian';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { CancellationSource } from 'src/utils/cancellation';
-import { VoiceMemory } from 'src/voices/VoiceMemory';
+import { VoiceMemory, type HeardVoices } from 'src/voices/VoiceMemory';
 import { VOICE_STORE_FILE } from 'src/voices/VoiceStore';
-import { waitFor } from '../helpers/async';
+import { deferred, waitFor } from '../helpers/async';
 import { createFile } from '../helpers/createApp';
 import { silenceConsole } from '../helpers/doubles';
 import {
 	appWithFiles,
 	VOICE_FOLDER,
+	voiceFilePath,
 	voiceMemoryOver,
 } from '../helpers/voiceDoubles';
 
@@ -55,6 +57,78 @@ describe('VoiceMemory', () => {
 		expect(await memory.store.people()).toEqual([]);
 	});
 
+	it.each([
+		[
+			'everyone was forgotten',
+			(memory: VoiceMemory) => memory.forgetEveryone(),
+			[],
+		],
+		[
+			'one of them was forgotten',
+			(memory: VoiceMemory) => memory.forgetPerson('Alex'),
+			['Maria'],
+		],
+		[
+			'the recording was named again',
+			(memory: VoiceMemory, file: TFile) =>
+				memory.learnWhenHeard(
+					file,
+					Promise.resolve(new Map([['Speaker 1', [1, 0]]])),
+					new Map([['Speaker 1', 'Priya']]),
+				),
+			['Priya'],
+		],
+	])(
+		'does not learn what it promised once %s',
+		async (_what, meanwhile, left) => {
+			const { memory } = voiceMemoryOver();
+			const file = createFile('a.wav');
+			const heard = deferred<HeardVoices>();
+			const learned = memory.learnWhenHeard(
+				file,
+				heard.promise,
+				new Map([
+					['Speaker 1', 'Alex'],
+					['Speaker 2', 'Maria'],
+				]),
+			);
+
+			await meanwhile(memory, file);
+			heard.resolve(
+				new Map([
+					['Speaker 1', [1, 0]],
+					['Speaker 2', [0, 1]],
+				]),
+			);
+			await learned;
+
+			expect(
+				(await memory.store.people()).map(({ name }) => name),
+			).toEqual(left);
+		},
+	);
+
+	it('changes nothing on disk once the plugin is gone', async () => {
+		const { memory, unload } = voiceMemoryOver();
+		const file = createFile('a.wav');
+		const heard = new Map([['Speaker 1', [1, 0]]]);
+		await memory.learn(file, heard, new Map([['Speaker 1', 'Alex']]));
+		const before = await memory.store.people();
+
+		unload.cancel();
+		const names = await memory.learn(
+			file,
+			heard,
+			new Map([['Speaker 1', 'Maria']]),
+		);
+		await memory.forget(file);
+		await memory.forgetPerson('Alex');
+		await memory.forgetEveryone();
+
+		expect(names).toEqual([]);
+		expect(await memory.store.people()).toEqual(before);
+	});
+
 	it('logs a rename the remembered voices could not follow', async () => {
 		const warned = silenceConsole('warn');
 		const { memory } = voiceMemoryOver(
@@ -76,7 +150,7 @@ describe('VoiceMemory', () => {
 			appWithFiles().app,
 			() => mergeSettings({}),
 			null,
-			VOICE_FOLDER,
+			voiceFilePath,
 			token,
 		);
 

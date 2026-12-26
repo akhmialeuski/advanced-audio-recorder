@@ -18,7 +18,7 @@ import type { VoiceMemory } from 'src/voices/VoiceMemory';
 import { VOICE_STORE_FILE } from 'src/voices/VoiceStore';
 import { noticeMessages } from '../mocks/obsidian';
 import { at } from '../helpers/assertions';
-import { deferred, waitFor } from '../helpers/async';
+import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { createFile } from '../helpers/createApp';
 import { silenceConsole } from '../helpers/doubles';
 import {
@@ -37,15 +37,29 @@ import {
 	type VoiceWorkerDouble,
 } from '../helpers/voiceDoubles';
 
-jest.mock('src/voices/voiceClips', () => ({
-	...jest.requireActual<object>('src/voices/voiceClips'),
-	withVoiceClips: (
-		_app: unknown,
-		_file: unknown,
-		use: (read: (clip: { start: number }) => unknown) => unknown,
-	): unknown =>
-		use((clip) => Promise.resolve(Float32Array.of(Math.floor(clip.start)))),
-}));
+jest.mock('src/voices/voiceClips', () => {
+	const actual = jest.requireActual<typeof import('src/voices/voiceClips')>(
+		'src/voices/voiceClips',
+	);
+	return {
+		...actual,
+		withVoiceClips: (
+			_app: unknown,
+			_file: unknown,
+			use: (read: (clip: { start: number }) => unknown) => unknown,
+		): unknown =>
+			use(({ start }) =>
+				Promise.resolve(
+					// The recording ends at a minute: nothing is read past it
+					start < 60
+						? new Float32Array(actual.VOICE_CLIP_MIN_SAMPLES).fill(
+								Math.floor(start),
+							)
+						: new Float32Array(0),
+				),
+			),
+	};
+});
 
 const STATUS = 'Remembered voices';
 
@@ -64,20 +78,29 @@ const speaker = (
 /** Two people heard in every recording: one at 10 s, the other at 20 s. */
 const speakers = [speaker('Speaker 1', 10), speaker('Speaker 2', 20)];
 
-/** Puts a worker in place that gives each second a voice of its own. */
+/**
+ * Puts a worker in place that gives each second a voice of its own, and
+ * refuses a clip without sound as the real one does.
+ */
 const hearVoices = (): VoiceWorkerDouble[] =>
-	installVoiceWorker((request) =>
-		request.kind === 'open'
-			? { id: request.id, kind: 'opened' }
-			: {
-					id: request.id,
-					kind: 'vector',
-					vector:
-						request.samples[0] === 10
-							? Float32Array.of(1, 0)
-							: Float32Array.of(0, 1),
-				},
-	);
+	installVoiceWorker((request) => {
+		const { id } = request;
+		if (request.kind === 'open') {
+			return { id, kind: 'opened' };
+		}
+		if (request.samples.length === 0) {
+			return { id, kind: 'error', message: 'The clip is too short' };
+		}
+
+		return {
+			id,
+			kind: 'vector',
+			vector:
+				request.samples[0] === 10
+					? Float32Array.of(1, 0)
+					: Float32Array.of(0, 1),
+		};
+	});
 
 /** Opens Rename speakers over a recording. */
 function openDialog(
@@ -99,6 +122,7 @@ function openDialog(
 		} as never),
 		voiceMemory: memory,
 	});
+
 	modal.open();
 	return modal.contentEl;
 }
@@ -118,6 +142,26 @@ function nameBoth(dialog: HTMLElement): void {
 	rowInput(settingRow(dialog, 'Speaker 1')).value = 'Alex';
 	rowInput(settingRow(dialog, 'Speaker 2')).value = 'Maria';
 	rowButton(dialog, 'Apply').click();
+}
+
+/** A recording whose last rename can be undone. */
+const renamedOnce = [{ appliedAt: '2026-12-25T10:00:00.000Z', names: {} }];
+
+/**
+ * Holds the listening back until it is released.
+ * @returns Lets it go on
+ */
+function holdListening(memory: VoiceMemory): () => void {
+	const release = deferred<void>();
+	const read = memory.files.read.bind(memory.files);
+
+	jest.spyOn(memory.files, 'read').mockImplementation(async () => {
+		await release.promise;
+		return read();
+	});
+	return () => {
+		release.resolve();
+	};
 }
 
 /** Waits for a notice. */
@@ -153,23 +197,60 @@ describe('speaker memory in Rename speakers', () => {
 	});
 
 	it('remembers the names when they are applied before it has listened', async () => {
-		const release = deferred<void>();
 		const plugin = voiceMemoryOver();
 		hearVoices();
-		const read = plugin.memory.files.read.bind(plugin.memory.files);
-		jest.spyOn(plugin.memory.files, 'read').mockImplementation(async () => {
-			await release.promise;
-			return read();
-		});
+		const release = holdListening(plugin.memory);
 		const dialog = openDialog(plugin);
 		await until(dialog, 'Listening');
 
 		nameBoth(dialog);
 		await waitFor(() => noticeMessages().length > 0);
-		release.resolve();
+		release();
 		await noticed('Voices remembered');
 
 		expect(await plugin.memory.store.people()).toHaveLength(2);
+	});
+
+	it('keeps the names undone while it was still listening for them', async () => {
+		const plugin = voiceMemoryOver();
+		const workers = hearVoices();
+		const release = holdListening(plugin.memory);
+		const file = createFile('talk.wav');
+		const dialog = openDialog(plugin, speakers, file);
+		await until(dialog, 'Listening');
+
+		nameBoth(dialog);
+		const again = openDialog(plugin, speakers, file, renamedOnce);
+		await until(again, 'Listening');
+		rowButton(again, 'Undo last rename').click();
+		await waitFor(() => noticeMessages().length === 2);
+
+		release();
+		await waitFor(
+			() =>
+				workers.length === 2 &&
+				workers.every(({ terminate }) => terminate.mock.calls.length),
+		);
+
+		expect(await plugin.memory.store.people()).toEqual([]);
+		expect(noticeMessages()).toHaveLength(2);
+	});
+
+	it('recognizes the others when one speaker has no sound', async () => {
+		hearVoices();
+		const plugin = voiceMemoryOver();
+		await plugin.memory.store.learn('earlier.wav', [
+			{ name: 'Alex', vector: [1, 0] },
+		]);
+
+		const dialog = openDialog(plugin, [
+			speaker('Speaker 1', 10),
+			speaker('Speaker 2', 70),
+		]);
+		await until(dialog, 'Recognized by voice: 1 of 2');
+
+		expect(rowInput(settingRow(dialog, 'Speaker 1')).value).toBe('Alex');
+		expect(rowInput(settingRow(dialog, 'Speaker 2')).value).toBe('');
 	});
 
 	it('stops listening when the dialog is cancelled', async () => {
@@ -187,19 +268,32 @@ describe('speaker memory in Rename speakers', () => {
 		expect(warned).not.toHaveBeenCalled();
 	});
 
-	it('stops listening when the plugin unloads', async () => {
-		silenceConsole('warn');
+	it('ends with the plugin, saying and writing nothing after it', async () => {
+		const warned = silenceConsole('warn');
 		const workers = installVoiceWorker(({ id, kind }) =>
 			kind === 'open' ? { id, kind: 'opened' } : null,
 		);
 		const plugin = voiceMemoryOver();
+		await plugin.memory.store.learn('talk.wav', [
+			{ name: 'Alex', vector: [1, 0] },
+		]);
+
 		const dialog = openDialog(plugin);
 		await waitFor(() => workers[0]?.requests.length === 2);
 
-		plugin.unload.cancel();
+		nameBoth(dialog);
+		await waitFor(() => noticeMessages().length === 1);
+		await waitFor(
+			async () => (await plugin.memory.store.people()).length === 0,
+		);
 
-		await until(dialog, 'could not be listened to');
-		expect(at(workers, 0).terminate).toHaveBeenCalledWith();
+		plugin.unload.cancel();
+		await waitFor(() => at(workers, 0).terminate.mock.calls.length > 1);
+		await drainPromises();
+
+		expect(noticeMessages()).toHaveLength(1);
+		expect(warned).not.toHaveBeenCalled();
+		expect(await plugin.memory.store.people()).toEqual([]);
 	});
 
 	it('names the missing files and still renames', async () => {
@@ -238,9 +332,12 @@ describe('speaker memory in Rename speakers', () => {
 		await plugin.memory.store.learn('talk.wav', [
 			{ name: 'Alex', vector: [1, 0] },
 		]);
-		const dialog = openDialog(plugin, speakers, createFile('talk.wav'), [
-			{ appliedAt: '2026-12-25T10:00:00.000Z', names: {} },
-		]);
+		const dialog = openDialog(
+			plugin,
+			speakers,
+			createFile('talk.wav'),
+			renamedOnce,
+		);
 		await until(dialog, 'Recognized');
 
 		rowButton(dialog, 'Undo last rename').click();
@@ -261,7 +358,7 @@ describe('speaker memory in Rename speakers', () => {
 			voiceMemoryOver(files),
 			speakers,
 			createFile('talk.wav'),
-			[{ appliedAt: '2026-12-25T10:00:00.000Z', names: {} }],
+			renamedOnce,
 		);
 		await until(dialog, 'could not be listened to');
 
@@ -270,6 +367,34 @@ describe('speaker memory in Rename speakers', () => {
 		await noticed('The voices were not forgotten');
 		expect(noticeMessages()).toHaveLength(2);
 	});
+
+	it.each([
+		['undone', 'Undo last rename'],
+		['corrected', 'Apply'],
+	])(
+		'forgets the voices of names %s while it is off',
+		async (_what, button) => {
+			const plugin = voiceMemoryOver(modelFilesInPlace(), false);
+			await plugin.memory.store.learn('talk.wav', [
+				{ name: 'Alex', vector: [1, 0] },
+			]);
+			const dialog = openDialog(
+				plugin,
+				[speaker('Speaker 1', 10, 'Alex')],
+				createFile('talk.wav'),
+				renamedOnce,
+			);
+			await waitFor(() => settingNames(dialog).includes('Speaker 1'));
+
+			rowInput(settingRow(dialog, 'Speaker 1')).value = 'Maria';
+			rowButton(dialog, button).click();
+			await waitFor(
+				async () => (await plugin.memory.store.people()).length === 0,
+			);
+
+			expect(await plugin.memory.store.people()).toEqual([]);
+		},
+	);
 
 	it('leaves the dialog as it was while it is off', async () => {
 		const workers = hearVoices();

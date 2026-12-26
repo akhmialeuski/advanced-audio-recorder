@@ -31,6 +31,7 @@ export function transcriptOutputGroup(
 	openVoiceMemory: () => void,
 ): SettingDefinitionItem {
 	const diarizes = (): boolean => labelsSpeakers(settings);
+
 	const template = (
 		key: string,
 		name: string,
@@ -47,6 +48,7 @@ export function transcriptOutputGroup(
 			...(speakerOnly ? { disabled: (): boolean => !diarizes() } : {}),
 		},
 	});
+
 	return {
 		type: 'group',
 		cls: SETTINGS_SECTION_CLASS,
@@ -147,10 +149,9 @@ export function transcriptOutputGroup(
 			{
 				name: 'Manage remembered voices',
 				aliases: ['speaker memory', 'voice model', 'forget voices'],
-				desc: 'Add the two files it needs, see whose voices are remembered, and forget them.',
+				desc: 'Add the two files recognition needs, see whose voices are remembered, and forget them.',
 				visible: (): boolean =>
-					settings.transcriptionSpeakerRenameEnabled &&
-					settings.speakerVoiceMemoryEnabled,
+					settings.transcriptionSpeakerRenameEnabled,
 				action: openVoiceMemory,
 			},
 		],

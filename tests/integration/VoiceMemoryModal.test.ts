@@ -79,6 +79,22 @@ describe('VoiceMemoryModal', () => {
 		);
 	});
 
+	it.each([
+		['warns where only WAV can be listened to', false],
+		['says nothing of formats where every one can', true],
+	])('%s', async (_what, decodes) => {
+		if (decodes) {
+			Object.assign(window, { AudioDecoder: class {} });
+		}
+
+		const { dialog } = await openDialog(new Map());
+		Reflect.deleteProperty(window, 'AudioDecoder');
+
+		expect(
+			hasSettingRow(dialog, 'Only WAV recordings on this device'),
+		).toBe(!decodes);
+	});
+
 	it('opens the file picker', async () => {
 		const { dialog } = await openDialog(new Map());
 		const clicked = jest.fn();

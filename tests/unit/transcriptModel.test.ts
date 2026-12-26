@@ -76,6 +76,27 @@ describe('collectLongestTurns', () => {
 			]),
 		);
 	});
+
+	it('ends a turn at a long pause, so that silence does not make it long', () => {
+		const turns = collectLongestTurns(
+			[
+				seg(0, 19, 'a', 'A'),
+				seg(20, 21, 'after a breath', 'A'),
+				seg(30, 31.5, 'b', 'A'),
+				seg(92, 94, 'c', 'A'),
+				seg(99, 115, 'd', 'A'),
+				seg(120, 121, 'e', 'A'),
+				seg(160, 161, 'f', 'A'),
+			],
+			3,
+		);
+
+		expect(turns.get('A')).toEqual([
+			{ start: 0, end: 21 },
+			{ start: 99, end: 115 },
+			{ start: 92, end: 94 },
+		]);
+	});
 });
 
 describe('renameSpeakers', () => {

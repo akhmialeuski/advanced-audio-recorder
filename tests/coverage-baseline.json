@@ -2,9 +2,9 @@
 	"coverage": {
 		"total": {
 			"statements": 99.51,
-			"branches": 97.27,
+			"branches": 97.32,
 			"functions": 99.63,
-			"lines": 99.5
+			"lines": 99.51
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -211,6 +211,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/audio/mono16k.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/audio/pcm.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -333,7 +339,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.24,
+				"branches": 98.21,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1166,10 +1172,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.05,
-				"branches": 97.84,
-				"functions": 98.8,
-				"lines": 99.02
+				"statements": 99.07,
+				"branches": 97.9,
+				"functions": 98.85,
+				"lines": 99.05
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -1190,6 +1196,12 @@
 				"lines": 93.97
 			},
 			"src/speakers/applyTranscriptEdit.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/speakers/editedTurns.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -2090,10 +2102,10 @@
 				"lines": 100
 			},
 			"src/ui/SpeakerRenameModal.ts": {
-				"statements": 99.46,
-				"branches": 94.44,
-				"functions": 97.5,
-				"lines": 99.46
+				"statements": 99.47,
+				"branches": 94.64,
+				"functions": 97.56,
+				"lines": 99.47
 			},
 			"src/ui/SplitModal.ts": {
 				"statements": 100,
@@ -2163,7 +2175,7 @@
 			},
 			"src/ui/VoiceMemoryModal.ts": {
 				"statements": 100,
-				"branches": 94.44,
+				"branches": 95,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2199,7 +2211,7 @@
 			},
 			"src/ui/speakerVoices.ts": {
 				"statements": 100,
-				"branches": 91.66,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2391,7 +2403,7 @@
 			},
 			"src/voices/VoiceMemory.ts": {
 				"statements": 100,
-				"branches": 90,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2421,7 +2433,7 @@
 			},
 			"src/voices/voiceModelFiles.ts": {
 				"statements": 100,
-				"branches": 87.5,
+				"branches": 100,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2434,9 +2446,9 @@
 		}
 	},
 	"suite": {
-		"suites": 461,
-		"tests": 10977,
-		"passed": 10977,
+		"suites": 464,
+		"tests": 11001,
+		"passed": 11001,
 		"failed": 0,
 		"todo": 0
 	}

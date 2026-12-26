@@ -15,6 +15,35 @@ import { CancellationSource } from '../utils/cancellation';
 import type { HeardVoices, VoiceMemory } from '../voices/VoiceMemory';
 import type { VoiceMatch } from '../voices/voiceMatch';
 
+/** Logs a failure with the recording it concerns. */
+function warn(what: string, file: TFile, error: unknown): void {
+	console.warn(`${PLUGIN_LOG_PREFIX} ${what} (${file.path}):`, error);
+}
+
+/** Logs a failure and tells it. */
+function report(what: string, file: TFile, error: unknown): void {
+	warn(what, file, error);
+	new Notice(`${what}: ${errorMessage(error)}`);
+}
+
+/**
+ * Forgets what a recording taught under names that are no longer its own. It
+ * needs neither the model nor the setting on: the voices may have been
+ * remembered before that was switched off.
+ * @param memory - The speaker memory, absent where there is none
+ * @param file - The recording
+ */
+export async function forgetVoices(
+	memory: VoiceMemory | undefined,
+	file: TFile,
+): Promise<void> {
+	try {
+		await memory?.forget(file);
+	} catch (error) {
+		report('The voices were not forgotten', file, error);
+	}
+}
+
 /** Listens to the speakers of one recording for one open dialog. */
 export class SpeakerVoices {
 	private readonly listening = new CancellationSource();
@@ -74,8 +103,11 @@ export class SpeakerVoices {
 					: `Recognized by voice: ${String(matches.size)} of ${String(speakers.length)}. Check the names before you apply them.`,
 			);
 		} catch (error) {
-			if (!this.listening.token.isCancelled()) {
-				this.warn('The speakers could not be listened to', error);
+			if (
+				!this.listening.token.isCancelled() &&
+				!this.memory.isUnloaded()
+			) {
+				warn('The speakers could not be listened to', this.file, error);
 				this.status.setDesc(
 					`The speakers could not be listened to: ${errorMessage(error)}`,
 				);
@@ -95,29 +127,16 @@ export class SpeakerVoices {
 
 		this.remembering = true;
 		try {
-			const names = await this.memory.learn(
+			const names = await this.memory.learnWhenHeard(
 				this.file,
-				await this.heard,
+				this.heard,
 				new Map(entries.map(({ label, name }) => [label, name])),
 			);
-			if (names.length > 0) {
+			if (names.length > 0 && !this.memory.isUnloaded()) {
 				new Notice(`Voices remembered: ${names.join(', ')}.`);
 			}
 		} catch (error) {
-			this.warn('The voices were not remembered', error);
-			new Notice(
-				`The voices were not remembered: ${errorMessage(error)}`,
-			);
-		}
-	}
-
-	/** Forgets what was learned from this recording, its names being undone. */
-	async forget(): Promise<void> {
-		try {
-			await this.memory.store.learn(this.file.path, []);
-		} catch (error) {
-			this.warn('The voices were not forgotten', error);
-			new Notice(`The voices were not forgotten: ${errorMessage(error)}`);
+			report('The voices were not remembered', this.file, error);
 		}
 	}
 
@@ -126,13 +145,5 @@ export class SpeakerVoices {
 		if (!this.remembering) {
 			this.listening.cancel();
 		}
-	}
-
-	/** Logs a failure with the recording it concerns. */
-	private warn(what: string, error: unknown): void {
-		console.warn(
-			`${PLUGIN_LOG_PREFIX} ${what} (${this.file.path}):`,
-			error,
-		);
 	}
 }

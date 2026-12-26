@@ -389,17 +389,21 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 	if (!Array.isArray(value)) {
 		return [];
 	}
+
 	const seen = new Set<string>();
 	const result: SpeakerEntry[] = [];
+
 	for (const entry of value) {
 		if (!isRecord(entry)) {
 			continue;
 		}
+
 		const label = trimmedString(entry.label);
 		if (!label || seen.has(label)) {
 			continue;
 		}
 		seen.add(label);
+
 		const name = trimmedString(entry.name);
 		result.push({
 			label,
@@ -407,6 +411,7 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 			...parseSpeakerTurns(entry),
 		});
 	}
+
 	return result;
 }
 

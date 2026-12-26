@@ -51,6 +51,7 @@ import {
 	type TranscriptProvenance,
 	type TranscriptSection,
 } from './recordingSidecarModel';
+import type { SpeakerTurn } from '../transcription/transcriptModel';
 
 /** Suffix appended to a recording's path to form its sidecar path. */
 export const SIDECAR_SUFFIX = '.markers.json';
@@ -360,6 +361,33 @@ export class RecordingSidecarStore {
 				...sidecar.transcript.speakers,
 				...added.map(cloneSpeakerEntry),
 			];
+			return true;
+		});
+	}
+
+	/**
+	 * Replaces where speaker memory listens to the speakers, inside one
+	 * mutation, leaving the rest of the roster as it is.
+	 * @param path - Vault-relative recording path
+	 * @param turnsOf - Works the longest turns out from the roster as it is
+	 *   stored now, by label; a speaker it leaves out keeps theirs
+	 */
+	async updateLongestTurns(
+		path: string,
+		turnsOf: (
+			speakers: readonly SpeakerEntry[],
+		) => ReadonlyMap<string, SpeakerTurn[]>,
+	): Promise<void> {
+		return this.mutate(path, (sidecar) => {
+			const { transcript } = sidecar;
+			const turns = turnsOf(transcript.speakers);
+			if (turns.size === 0) {
+				return false;
+			}
+			transcript.speakers = transcript.speakers.map((entry) => {
+				const longestTurns = turns.get(entry.label);
+				return longestTurns ? { ...entry, longestTurns } : entry;
+			});
 			return true;
 		});
 	}

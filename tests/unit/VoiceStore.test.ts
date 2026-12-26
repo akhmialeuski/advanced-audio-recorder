@@ -11,9 +11,11 @@ import {
 	VOICE_STORE_FILE,
 	VoiceStore,
 } from 'src/voices/VoiceStore';
-import { appWithFiles, VOICE_FOLDER } from '../helpers/voiceDoubles';
+import { BACKUP_SUFFIX } from 'src/utils/jsonBackup';
+import { appWithFiles, voiceFilePath } from '../helpers/voiceDoubles';
 
-const PATH = `${VOICE_FOLDER}/${VOICE_STORE_FILE}`;
+const PATH = `.obsidian/plugins/aar/${VOICE_STORE_FILE}`;
+const COPY = `${PATH}${BACKUP_SUFFIX}`;
 
 /** A store over a plugin folder in memory. */
 function createSut(stored?: string): {
@@ -23,18 +25,18 @@ function createSut(stored?: string): {
 	const { app, files } = appWithFiles(
 		new Map(stored === undefined ? [] : [[PATH, stored]]),
 	);
-	return { sut: new VoiceStore(app, VOICE_FOLDER), files };
+	return { sut: new VoiceStore(app, voiceFilePath), files };
 }
 
 describe('VoiceStore', () => {
 	it('remembers a voice for the next session', async () => {
 		const { app } = appWithFiles();
-		await new VoiceStore(app, VOICE_FOLDER).learn('a.wav', [
+		await new VoiceStore(app, voiceFilePath).learn('a.wav', [
 			{ name: 'Maria', vector: [0.123456, 1] },
 			{ name: 'Alex', vector: [1, 0] },
 		]);
 
-		const people = await new VoiceStore(app, VOICE_FOLDER).people();
+		const people = await new VoiceStore(app, voiceFilePath).people();
 
 		expect(people).toEqual([
 			{ name: 'Alex', vectors: [[1, 0]] },
@@ -124,6 +126,37 @@ describe('VoiceStore', () => {
 		expect(files.get(PATH)).toBe(stored);
 	});
 
+	it.each([
+		['is cut short', '{"model":'],
+		['holds something else', '{"samples": 1}'],
+	])('reads the copy when the file %s', async (_what, damaged) => {
+		const { sut, files } = createSut();
+		await sut.learn('a.wav', [{ name: 'Alex', vector: [1] }]);
+		files.set(PATH, damaged);
+
+		const people = await sut.people();
+		await sut.learn('b.wav', [{ name: 'Maria', vector: [2] }]);
+
+		expect(people).toEqual([{ name: 'Alex', vectors: [[1]] }]);
+		expect(await sut.people()).toHaveLength(2);
+		expect(files.get(PATH)).toBe(files.get(COPY));
+	});
+
+	it('leaves no copy of those it forgets', async () => {
+		const { sut, files } = createSut();
+		await sut.learn('a.wav', [
+			{ name: 'Alex', vector: [1] },
+			{ name: 'Maria', vector: [2] },
+		]);
+
+		await sut.forget('Alex');
+		const copy = files.get(COPY);
+		await sut.clear();
+
+		expect(copy).not.toContain('Alex');
+		expect([...files.keys()]).toEqual([]);
+	});
+
 	it('forgets everyone, even from a file it cannot read', async () => {
 		const { sut, files } = createSut('{');
 
@@ -135,7 +168,7 @@ describe('VoiceStore', () => {
 
 	it('goes on after a change that could not be written', async () => {
 		const { app, files } = appWithFiles();
-		const sut = new VoiceStore(app, VOICE_FOLDER);
+		const sut = new VoiceStore(app, voiceFilePath);
 		const write = jest
 			.spyOn(app.vault.adapter, 'write')
 			.mockRejectedValueOnce(new Error('disk full'));
@@ -147,7 +180,8 @@ describe('VoiceStore', () => {
 		await sut.learn('b.wav', [{ name: 'Maria', vector: [2] }]);
 
 		expect(after).toEqual([]);
-		expect(write).toHaveBeenCalledTimes(2);
+		// The one refused, then the file and its copy
+		expect(write).toHaveBeenCalledTimes(3);
 		expect(files.has(PATH)).toBe(true);
 	});
 
@@ -180,7 +214,7 @@ describe('VoiceStore', () => {
 
 	it('remembers nobody where the plugin folder is unknown', async () => {
 		const { app, files } = appWithFiles();
-		const sut = new VoiceStore(app, null);
+		const sut = new VoiceStore(app, () => null);
 
 		await sut.learn('a.wav', [{ name: 'Alex', vector: [1] }]);
 		await sut.clear();

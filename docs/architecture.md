@@ -67,6 +67,12 @@ flowchart TB
         QNC[QuickNoteController]
     end
 
+    subgraph Voi["Speaker memory"]
+        VM[VoiceMemory]
+        VW[Voice worker:<br/>ONNX Runtime + model]
+        VS[speaker-voices.json]
+    end
+
     subgraph Clean["Cleanup subsystem"]
         CSVC[AudioProcessingService]
     end
@@ -83,6 +89,7 @@ flowchart TB
         BAN[Recording banner]
         CTX[Context menu]
         MOD[Modals]
+        RSM[Rename speakers dialog]
     end
 
     CMD --> ACT
@@ -117,6 +124,13 @@ flowchart TB
     TS --> LLM
     TS --> VAULT
 
+    PLUGIN --> VM
+    ACT --> RSM
+    RSM --> VM
+    RSM --> MRK
+    VM --> VW
+    VM --> VS
+
     ST --> DATA
 ```
 
@@ -124,5 +138,6 @@ What to notice:
 
 - **The plugin object is a thin coordinator.** `main.ts` builds the managers, wires their callbacks and forwards UI events. The work lives in the subsystem classes.
 - **One `RecordingSidecarStore` is shared** by recording (markers captured live), the player (reads and edits them), auto chapters and transcription (speaker roster, participant names, written outputs), so they share one cache and one serialized write chain. The marker model is its own domain (`src/markers/`). Persistence is in `src/sidecar/`. See [Recording sidecar](architecture/sidecar.md).
+- **Speaker memory runs third-party code the plugin does not ship.** The voice worker executes the ONNX Runtime from a file the user adds to the plugin folder, accepted only by its SHA-256. What it learns goes to `speaker-voices.json`, not to `data.json`. See [Plugin lifecycle](architecture/lifecycle.md) and [Recognizing voices](transcription-speakers.md#recognizing-voices).
 - **Every action is defined once**, in a family under `src/actions/`, and reaches every surface from there. See [Actions](architecture/actions.md).
 - **Settings persist to `data.json`** with an automatic `data.json.bak`. See [Settings](architecture/settings.md).

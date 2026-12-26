@@ -108,15 +108,18 @@ function transform(re: Float64Array, im: Float64Array): void {
 	for (let length = 2; length <= size; length <<= 1) {
 		const angle = (-2 * Math.PI) / length;
 		const half = length >> 1;
+
 		for (let offset = 0; offset < half; offset++) {
 			const cos = Math.cos(angle * offset);
 			const sin = Math.sin(angle * offset);
+
 			for (let a = offset; a < size; a += length) {
 				const b = a + half;
 				const bRe = re[b] as number;
 				const bIm = im[b] as number;
 				const tRe = bRe * cos - bIm * sin;
 				const tIm = bRe * sin + bIm * cos;
+
 				re[b] = (re[a] as number) - tRe;
 				im[b] = (im[a] as number) - tIm;
 				re[a] = (re[a] as number) + tRe;

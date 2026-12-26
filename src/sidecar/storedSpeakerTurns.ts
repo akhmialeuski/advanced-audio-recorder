@@ -21,7 +21,8 @@ export interface StoredSpeakerTurns {
 	/**
 	 * This speaker's longest turns, longest first: where speaker memory
 	 * listens to the voice. Absent on a roster written before it was stored,
-	 * whose first turn is listened to instead.
+	 * whose first turn is listened to instead. Empty once an edit gave all of
+	 * them to somebody else, so that nothing is listened to.
 	 */
 	longestTurns?: SpeakerTurn[];
 }
@@ -33,15 +34,23 @@ export function offsetSeconds(value: unknown): number | null {
 		: null;
 }
 
-/** Reads the stored turns of a speaker, leaving out what is not a span. */
-function parseTurns(value: unknown): SpeakerTurn[] {
-	return (Array.isArray(value) ? value : []).flatMap((turn: unknown) => {
+/**
+ * Reads the stored turns of a speaker, leaving out what is not a span.
+ * @param value - The stored list
+ * @returns The turns, or null for a list that holds none of what it should
+ */
+function parseTurns(value: unknown): SpeakerTurn[] | null {
+	if (!Array.isArray(value)) {
+		return null;
+	}
+	const turns = value.flatMap((turn: unknown) => {
 		const start = isRecord(turn) ? offsetSeconds(turn.start) : null;
 		const end = isRecord(turn) ? offsetSeconds(turn.end) : null;
 		return start !== null && end !== null && end > start
 			? [{ start, end }]
 			: [];
 	});
+	return turns.length > 0 || value.length === 0 ? turns : null;
 }
 
 /**
@@ -63,6 +72,6 @@ export function parseSpeakerTurns(
 		...(firstStart !== null && firstEnd !== null && firstEnd >= firstStart
 			? { firstEnd }
 			: {}),
-		...(longestTurns.length > 0 ? { longestTurns } : {}),
+		...(longestTurns ? { longestTurns } : {}),
 	};
 }

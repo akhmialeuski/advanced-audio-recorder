@@ -165,6 +165,7 @@ describe('TranscriptionService stored speaker names', () => {
 		]);
 		expect(markdown).toContain('**Alex**');
 		expect(markdown).not.toContain('Speaker 1');
+
 		// Roster refreshed with the run's labels; the matched name survives,
 		// the new label joins unnamed, and each entry carries the span of its
 		// first turn so the rename dialog can play a sample of the speaker.
@@ -342,6 +343,7 @@ describe('TranscriptionService stored speaker names', () => {
 			'toString',
 			'constructor',
 		]);
+
 		expect(sidecar.setSpeakers).toHaveBeenCalledWith(
 			'audio/rec.webm',
 			[

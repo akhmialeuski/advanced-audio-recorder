@@ -10,7 +10,7 @@
  * @module voices/voiceModelFiles
  */
 
-import { normalizePath, type App } from 'obsidian';
+import type { App } from 'obsidian';
 
 /** One file to download. */
 export interface VoiceModelFile {
@@ -59,6 +59,12 @@ export interface VoiceModelContents {
 	readonly model: ArrayBuffer;
 }
 
+/**
+ * Finds a file of the plugin folder: its vault path, or null when the folder
+ * is unknown.
+ */
+export type PluginFilePath = (fileName: string) => string | null;
+
 /** SHA-256 of some bytes, in lowercase hexadecimal. */
 async function sha256(data: ArrayBuffer): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', data);
@@ -71,27 +77,23 @@ async function sha256(data: ArrayBuffer): Promise<string> {
 export class VoiceModelFiles {
 	/**
 	 * @param app - Obsidian App
-	 * @param folder - Vault path of the plugin folder, null when unknown
+	 * @param resolvePath - Finds a file of the plugin folder
 	 */
 	constructor(
 		private readonly app: App,
-		private readonly folder: string | null,
+		private readonly resolvePath: PluginFilePath,
 	) {}
-
-	/** Vault path of one of the files. */
-	private path(file: VoiceModelFile): string {
-		return normalizePath(`${this.folder ?? ''}/${file.fileName}`);
-	}
 
 	/**
 	 * Whether one of the files is in place, whole.
 	 * @param file - The file asked about
 	 */
 	async has(file: VoiceModelFile): Promise<boolean> {
-		if (this.folder === null) {
+		const path = this.resolvePath(file.fileName);
+		if (path === null) {
 			return false;
 		}
-		const stat = await this.app.vault.adapter.stat(this.path(file));
+		const stat = await this.app.vault.adapter.stat(path);
 		return stat?.size === file.bytes;
 	}
 
@@ -111,20 +113,29 @@ export class VoiceModelFiles {
 	async add(data: ArrayBuffer): Promise<VoiceModelFile | null> {
 		const hash = await sha256(data);
 		const file = VOICE_MODEL_FILES.find((known) => known.sha256 === hash);
-		if (!file || this.folder === null) {
+		const path = file ? this.resolvePath(file.fileName) : null;
+		if (!file || path === null) {
 			return null;
 		}
-		await this.app.vault.adapter.writeBinary(this.path(file), data);
+		await this.app.vault.adapter.writeBinary(path, data);
 		return file;
 	}
 
 	/** Reads both files. */
 	async read(): Promise<VoiceModelContents> {
-		const { adapter } = this.app.vault;
 		const [runtime, model] = await Promise.all([
-			adapter.readBinary(this.path(VOICE_RUNTIME_FILE)),
-			adapter.readBinary(this.path(VOICE_MODEL_FILE)),
+			this.readOne(VOICE_RUNTIME_FILE),
+			this.readOne(VOICE_MODEL_FILE),
 		]);
 		return { runtime, model };
+	}
+
+	/** Reads one of the files. */
+	private async readOne(file: VoiceModelFile): Promise<ArrayBuffer> {
+		const path = this.resolvePath(file.fileName);
+		if (path === null) {
+			throw new Error('The plugin folder is unknown');
+		}
+		return this.app.vault.adapter.readBinary(path);
 	}
 }

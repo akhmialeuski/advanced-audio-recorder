@@ -8,6 +8,7 @@ import { Notice, Setting, type App } from 'obsidian';
 import { errorMessage } from '../errors';
 import { formatByteSize } from '../utils/formatBytes';
 import type { VoiceMemory } from '../voices/VoiceMemory';
+import { readsCompressedClips } from '../voices/voiceClips';
 import type { KnownVoice } from '../voices/voiceMatch';
 import {
 	VOICE_MODEL_FILES,
@@ -62,6 +63,7 @@ export class VoiceMemoryModal extends PluginModal {
 	 */
 	private renderFiles(present: readonly boolean[]): void {
 		const complete = present.every(Boolean);
+
 		new Setting(this.contentEl)
 			.setName('Recognition files')
 			.setDesc(
@@ -73,13 +75,27 @@ export class VoiceMemoryModal extends PluginModal {
 			)
 			.setHeading();
 
+		if (!readsCompressedClips()) {
+			new Setting(this.contentEl)
+				.setName('Only WAV recordings on this device')
+				.setDesc(
+					'It has no decoder that reads a part of a compressed ' +
+						'recording, so voices in M4A, MP3 or WebM are not ' +
+						'recognized here. iPhone and iPad have one since iOS 26.',
+				);
+		}
+
 		VOICE_MODEL_FILES.forEach((file, index) => {
 			this.renderFile(file, present[index] === true);
 		});
 
-		if (complete) {
-			return;
+		if (!complete) {
+			this.renderPicker();
 		}
+	}
+
+	/** Draws the button that takes the downloaded files in. */
+	private renderPicker(): void {
 		const input = this.contentEl.createEl('input', {
 			type: 'file',
 			attr: { multiple: 'true', 'aria-label': 'Downloaded files' },
@@ -88,6 +104,7 @@ export class VoiceMemoryModal extends PluginModal {
 		input.addEventListener('change', () => {
 			void this.addFiles(Array.from(input.files ?? []));
 		});
+
 		new Setting(this.contentEl)
 			.setName('Add the downloaded files')
 			.addButton((button) =>
@@ -187,7 +204,7 @@ export class VoiceMemoryModal extends PluginModal {
 					.setIcon('trash-2')
 					.setTooltip(`Forget the voice of ${name}`)
 					.onClick(() => {
-						void this.change(() => this.memory.store.forget(name));
+						void this.change(() => this.memory.forgetPerson(name));
 					}),
 			);
 	}
@@ -202,7 +219,7 @@ export class VoiceMemoryModal extends PluginModal {
 			confirmText: 'Forget everyone',
 		});
 		if (confirmed) {
-			await this.change(() => this.memory.store.clear());
+			await this.change(() => this.memory.forgetEveryone());
 		}
 	}
 

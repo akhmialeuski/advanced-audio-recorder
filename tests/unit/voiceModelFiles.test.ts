@@ -12,7 +12,11 @@ import {
 	VOICE_RUNTIME_FILE,
 	VoiceModelFiles,
 } from 'src/voices/voiceModelFiles';
-import { appWithFiles, VOICE_FOLDER } from '../helpers/voiceDoubles';
+import {
+	appWithFiles,
+	VOICE_FOLDER,
+	voiceFilePath,
+} from '../helpers/voiceDoubles';
 
 /** The runtime package the worker is bundled from. */
 const PACKAGE = path.join(process.cwd(), 'node_modules/onnxruntime-web');
@@ -58,7 +62,7 @@ describe('the runtime named for download', () => {
 describe('VoiceModelFiles', () => {
 	it('takes a file in by its contents, under its own name', async () => {
 		const { app, files } = appWithFiles();
-		const sut = new VoiceModelFiles(app, VOICE_FOLDER);
+		const sut = new VoiceModelFiles(app, voiceFilePath);
 
 		const added = await sut.add(runtimeFile());
 
@@ -69,7 +73,7 @@ describe('VoiceModelFiles', () => {
 
 	it('refuses any other file', async () => {
 		const { app, files } = appWithFiles();
-		const sut = new VoiceModelFiles(app, VOICE_FOLDER);
+		const sut = new VoiceModelFiles(app, voiceFilePath);
 
 		const added = await sut.add(new ArrayBuffer(8));
 
@@ -79,7 +83,7 @@ describe('VoiceModelFiles', () => {
 
 	it('is complete once both files are there, whole', async () => {
 		const { app, files } = appWithFiles();
-		const sut = new VoiceModelFiles(app, VOICE_FOLDER);
+		const sut = new VoiceModelFiles(app, voiceFilePath);
 		files.set(RUNTIME_PATH, new ArrayBuffer(VOICE_RUNTIME_FILE.bytes));
 		files.set(MODEL_PATH, new ArrayBuffer(VOICE_MODEL_FILE.bytes - 1));
 
@@ -100,16 +104,17 @@ describe('VoiceModelFiles', () => {
 			]),
 		);
 
-		const contents = await new VoiceModelFiles(app, VOICE_FOLDER).read();
+		const contents = await new VoiceModelFiles(app, voiceFilePath).read();
 
 		expect(contents.runtime).toBe(runtime);
 		expect(contents.model).toBe(model);
 	});
 
 	it('has nothing where the plugin folder is unknown', async () => {
-		const sut = new VoiceModelFiles(appWithFiles().app, null);
+		const sut = new VoiceModelFiles(appWithFiles().app, () => null);
 
 		expect(await sut.complete()).toBe(false);
 		expect(await sut.add(runtimeFile())).toBeNull();
+		await expect(sut.read()).rejects.toThrow('folder is unknown');
 	});
 });

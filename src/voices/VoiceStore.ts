@@ -6,12 +6,16 @@
  * device and its server, and does not carry this one. No sound is stored,
  * only the vectors, and each names the recording it came from, so correcting
  * a name in that recording corrects what was learned from it.
+ *
+ * A copy is kept beside the file, because months of recordings taught what it
+ * holds and a write cut short would lose all of it.
  * @module voices/VoiceStore
  */
 
-import { normalizePath, type App } from 'obsidian';
-import { VOICE_MODEL_FILE } from './voiceModelFiles';
+import type { App } from 'obsidian';
+import { VOICE_MODEL_FILE, type PluginFilePath } from './voiceModelFiles';
 import type { KnownVoice, VoiceVector } from './voiceMatch';
+import { BACKUP_SUFFIX, JsonBackup } from '../utils/jsonBackup';
 import { isRecord } from '../utils/objects';
 
 /** The store's file name inside the plugin folder. */
@@ -29,6 +33,18 @@ export interface VoiceSample {
 	/** Vault path of the recording. */
 	readonly recording: string;
 	readonly vector: VoiceVector;
+}
+
+/** What the file holds. */
+interface StoredVoices {
+	/** SHA-256 of the model the vectors come from. */
+	readonly model?: unknown;
+	readonly samples: readonly unknown[];
+}
+
+/** Whether a value read from disk is the store's content. */
+function isStoredVoices(value: unknown): value is StoredVoices {
+	return isRecord(value) && Array.isArray(value.samples);
 }
 
 /** Whether a value read from disk is a sample. */
@@ -62,24 +78,26 @@ export class VoiceStore {
 
 	/** Vault path of the file, null when the plugin folder is unknown. */
 	private readonly path: string | null;
+	/** The copy, read when the file is damaged. */
+	private readonly backup: JsonBackup;
 
 	/**
 	 * @param app - Obsidian App
-	 * @param folder - Vault path of the plugin folder, null when unknown
+	 * @param resolvePath - Finds a file of the plugin folder
 	 */
 	constructor(
 		private readonly app: App,
-		folder: string | null,
+		resolvePath: PluginFilePath,
 	) {
-		this.path =
-			folder === null
-				? null
-				: normalizePath(`${folder}/${VOICE_STORE_FILE}`);
+		this.path = resolvePath(VOICE_STORE_FILE);
+		this.backup = new JsonBackup(app, 'remembered voices', () =>
+			resolvePath(`${VOICE_STORE_FILE}${BACKUP_SUFFIX}`),
+		);
 	}
 
 	/**
 	 * Everyone remembered, by name.
-	 * @throws Error when the file is there and cannot be read
+	 * @throws Error when the file is there and neither it nor its copy reads
 	 */
 	async people(): Promise<KnownVoice[]> {
 		await this.lastChange.catch(() => undefined);
@@ -133,10 +151,11 @@ export class VoiceStore {
 		);
 	}
 
-	/** Forgets everyone, by removing the file, whether it reads or not. */
+	/** Forgets everyone, by removing the copy and the file, readable or not. */
 	async clear(): Promise<void> {
 		await this.queue(async () => {
 			const { path } = this;
+			await this.backup.remove();
 			if (path !== null && (await this.app.vault.adapter.exists(path))) {
 				await this.app.vault.adapter.remove(path);
 			}
@@ -173,33 +192,47 @@ export class VoiceStore {
 			return [];
 		}
 
-		const stored: unknown = JSON.parse(
-			await this.app.vault.adapter.read(path),
-		);
-		if (!isRecord(stored) || !Array.isArray(stored.samples)) {
-			throw new Error(`${path} does not hold remembered voices`);
-		}
+		const stored = await this.readStored(path);
 		return stored.model === VOICE_MODEL_FILE.sha256
 			? stored.samples.filter(isSample)
 			: [];
 	}
 
-	/** Writes the samples. */
+	/** Reads the file, or its copy when the file is damaged. */
+	private async readStored(path: string): Promise<StoredVoices> {
+		try {
+			const stored: unknown = JSON.parse(
+				await this.app.vault.adapter.read(path),
+			);
+			if (!isStoredVoices(stored)) {
+				throw new Error(`${path} does not hold remembered voices`);
+			}
+			return stored;
+		} catch (error) {
+			const copy = await this.backup.read();
+			if (!isStoredVoices(copy)) {
+				throw error;
+			}
+			return copy;
+		}
+	}
+
+	/** Writes the samples, then their copy. */
 	private async write(samples: readonly VoiceSample[]): Promise<void> {
 		if (this.path === null) {
 			return;
 		}
-		await this.app.vault.adapter.write(
-			this.path,
-			JSON.stringify({
-				model: VOICE_MODEL_FILE.sha256,
-				samples: samples.map((sample) => ({
-					...sample,
-					vector: sample.vector.map((value) =>
-						Number(value.toFixed(VECTOR_DECIMALS)),
-					),
-				})),
-			}),
-		);
+
+		const content: StoredVoices = {
+			model: VOICE_MODEL_FILE.sha256,
+			samples: samples.map((sample) => ({
+				...sample,
+				vector: sample.vector.map((value) =>
+					Number(value.toFixed(VECTOR_DECIMALS)),
+				),
+			})),
+		};
+		await this.app.vault.adapter.write(this.path, JSON.stringify(content));
+		await this.backup.write(content);
 	}
 }

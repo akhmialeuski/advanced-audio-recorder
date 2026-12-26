@@ -164,6 +164,8 @@ export type SpeakerRenameOutcome =
 	| {
 			/** The rename was applied. */
 			readonly kind: 'applied';
+			/** Whether a name changed, not only outputs that lagged behind. */
+			readonly renamed: boolean;
 			readonly message: string;
 			/** Every count, for the debug log. */
 			readonly counts: string;
@@ -264,6 +266,7 @@ export async function applySpeakerNames(
 	}
 	return {
 		kind: 'applied',
+		renamed: plan.changed,
 		message: describeRenameOutcome(applied, {
 			broadOptInHint: request.broadOptInHint,
 			ambiguous: plan.ambiguous,

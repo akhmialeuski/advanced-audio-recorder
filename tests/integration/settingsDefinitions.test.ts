@@ -2679,7 +2679,7 @@ describe('settings definitions', () => {
 		it.each([
 			['Remember voices', false, true, false],
 			['Remember voices', true, false, true],
-			['Manage remembered voices', true, false, false],
+			['Manage remembered voices', true, false, true],
 			['Manage remembered voices', false, true, false],
 			['Manage remembered voices', true, true, true],
 		])(

@@ -449,13 +449,16 @@ describe('speaker first-turn offsets', () => {
 				},
 				{ label: 'Speaker 2', longestTurns: [] },
 				{ label: 'Speaker 3', longestTurns: 'none' },
+				{ label: 'Speaker 4', longestTurns: [null] },
 			],
 		});
 
 		expect(section.speakers).toEqual([
 			{ label: 'Speaker 1', longestTurns: [{ start: 30, end: 60 }] },
-			{ label: 'Speaker 2' },
+			// Nothing left to listen to, which is not the same as unknown
+			{ label: 'Speaker 2', longestTurns: [] },
 			{ label: 'Speaker 3' },
+			{ label: 'Speaker 4' },
 		]);
 	});
 

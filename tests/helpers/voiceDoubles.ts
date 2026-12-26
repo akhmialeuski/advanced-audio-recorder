@@ -8,7 +8,10 @@ import type { App } from 'obsidian';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { CancellationSource } from 'src/utils/cancellation';
 import { VoiceMemory } from 'src/voices/VoiceMemory';
-import { VOICE_MODEL_FILES } from 'src/voices/voiceModelFiles';
+import {
+	VOICE_MODEL_FILES,
+	type PluginFilePath,
+} from 'src/voices/voiceModelFiles';
 import type {
 	VoiceWorkerRequest,
 	VoiceWorkerResponse,
@@ -18,6 +21,10 @@ import { globals } from './doubles';
 
 /** The plugin folder every suite uses. */
 export const VOICE_FOLDER = '.obsidian/plugins/aar';
+
+/** Finds a file in it, as the plugin does. */
+export const voiceFilePath: PluginFilePath = (fileName) =>
+	`${VOICE_FOLDER}/${fileName}`;
 
 /**
  * An app whose adapter keeps files in memory.
@@ -37,6 +44,7 @@ export function appWithFiles(files = new Map<string, string | ArrayBuffer>()): {
 		files.set(path, data);
 		return Promise.resolve();
 	};
+
 	const { app } = createMockApp({
 		vault: {
 			adapter: {
@@ -60,6 +68,7 @@ export function appWithFiles(files = new Map<string, string | ArrayBuffer>()): {
 			},
 		},
 	});
+
 	return { app, files };
 }
 
@@ -105,6 +114,7 @@ export function installVoiceWorker(
 			this.onerror?.(new ErrorEvent('error', { message }));
 		}
 	};
+
 	URL.createObjectURL = jest.fn().mockReturnValue('blob:voice');
 	URL.revokeObjectURL = jest.fn();
 
@@ -139,7 +149,7 @@ export function voiceMemoryOver(
 		app,
 		() => mergeSettings({ speakerVoiceMemoryEnabled: enabled }),
 		'script',
-		VOICE_FOLDER,
+		voiceFilePath,
 		unload.token,
 	);
 	return { app, memory, unload };

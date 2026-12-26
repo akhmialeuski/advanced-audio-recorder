@@ -62,13 +62,14 @@ import {
 	readSpeakerSection,
 	undoSpeakerRename,
 	type SpeakerRenameDeps,
+	type SpeakerRenameOutcome,
 	type SpeakerRenameSidecarAccess,
 } from '../speakers/speakerRenameFlow';
 import { showNotice } from '../utils/notify';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { VoiceMemory } from '../voices/VoiceMemory';
 import type { VoiceMatch } from '../voices/voiceMatch';
-import { SpeakerVoices } from './speakerVoices';
+import { forgetVoices, SpeakerVoices } from './speakerVoices';
 import { TextInputSuggest } from './TextInputSuggest';
 import { errorMessage } from '../errors';
 
@@ -167,6 +168,7 @@ export class SpeakerRenameModal extends PluginModal {
 			this.file.path,
 		);
 		this.section = typeof read === 'string' ? null : read;
+
 		this.rosterNotes = await readProfileNotes(
 			this.app,
 			settings,
@@ -174,13 +176,16 @@ export class SpeakerRenameModal extends PluginModal {
 				(profile) => profile.id,
 			),
 		);
+
 		const section = this.section;
 		const { contentEl } = this;
+
 		contentEl.empty();
 		this.stopPreview();
 		this.inputs.clear();
 		this.previewButtons.clear();
 		this.rows.clear();
+
 		this.renderSource(this.file);
 
 		// An unreadable sidecar is not an empty one: the stored names may be
@@ -298,6 +303,7 @@ export class SpeakerRenameModal extends PluginModal {
 	private renderSpeakerRow(entry: SpeakerEntry): void {
 		const { label, name } = entry;
 		const range = speakerPreviewRange(entry);
+
 		const row = new Setting(this.contentEl)
 			.setName(label)
 			.setDesc(this.rowDescription(entry))
@@ -306,6 +312,7 @@ export class SpeakerRenameModal extends PluginModal {
 				if (name) {
 					text.setValue(name);
 				}
+
 				this.inputs.set(label, text.inputEl);
 				new TextInputSuggest(this.app, text.inputEl, () =>
 					this.suggestionPool(),
@@ -321,15 +328,18 @@ export class SpeakerRenameModal extends PluginModal {
 								'recording again with diarization to enable the preview.',
 				);
 				button.buttonEl.addClass('aar-speaker-preview');
+
 				if (!range) {
 					button.setDisabled(true);
 					return;
 				}
+
 				this.previewButtons.set(label, button);
 				button.onClick(() => {
 					this.previewPlayer().toggle(label, range);
 				});
 			});
+
 		this.rows.set(label, row);
 	}
 
@@ -534,12 +544,14 @@ export class SpeakerRenameModal extends PluginModal {
 		if (!section) {
 			return;
 		}
+
 		await this.runExclusive(async () => {
 			try {
 				const entries: SpeakerNameEntry[] = [];
 				for (const [label, input] of this.inputs) {
 					entries.push({ label, name: input.value });
 				}
+
 				const outcome = await applySpeakerNames(
 					this.renameDeps(),
 					section,
@@ -556,16 +568,13 @@ export class SpeakerRenameModal extends PluginModal {
 				if (outcome.kind === 'declined') {
 					return;
 				}
+
 				new Notice(outcome.message);
 				if (outcome.kind === 'refused') {
 					return;
 				}
-				if (outcome.kind === 'applied') {
-					console.debug(
-						`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
-					);
-				}
-				void this.voices?.remember(entries);
+
+				this.updateVoices(outcome, entries);
 				this.close();
 			} catch (error) {
 				const message = errorMessage(error);
@@ -574,12 +583,36 @@ export class SpeakerRenameModal extends PluginModal {
 		});
 	}
 
+	/**
+	 * Brings what speaker memory holds of this recording in line with the
+	 * names applied. Voices under names since changed are forgotten whether or
+	 * not it listens now, then those it heard are learned under the new ones.
+	 * @param outcome - What the apply did
+	 * @param entries - The names applied, by speaker label
+	 */
+	private updateVoices(
+		outcome: SpeakerRenameOutcome,
+		entries: readonly SpeakerNameEntry[],
+	): void {
+		if (outcome.kind === 'applied') {
+			console.debug(
+				`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
+			);
+			if (outcome.renamed) {
+				void forgetVoices(this.options.voiceMemory, this.file);
+			}
+		}
+
+		void this.voices?.remember(entries);
+	}
+
 	/** Reverts the last applied rename and closes. */
 	private async undo(): Promise<void> {
 		const section = this.section;
 		if (!section) {
 			return;
 		}
+
 		await this.runExclusive(async () => {
 			try {
 				new Notice(
@@ -589,7 +622,7 @@ export class SpeakerRenameModal extends PluginModal {
 						this.allowBroad,
 					),
 				);
-				await this.voices?.forget();
+				await forgetVoices(this.options.voiceMemory, this.file);
 				this.close();
 			} catch (error) {
 				const message = errorMessage(error);
@@ -625,10 +658,12 @@ export class SpeakerRenameModal extends PluginModal {
 	override onClose(): void {
 		super.onClose();
 		this.voices?.dialogClosed();
+
 		// Released before the maps are dropped, so no excerpt can outlive the
 		// dialog that started it.
 		this.preview?.dispose();
 		this.preview = null;
+
 		this.inputs.clear();
 		this.previewButtons.clear();
 		this.rows.clear();

@@ -57,7 +57,7 @@ The **Participant profile** picker defaults to **This recording**, whose names l
 
 Name a person once, and **Rename speakers** fills in the name the next time it hears the voice. Turn on **Remember voices** below the **Rename speakers** toggle. It is off by default.
 
-**Set it up once per device.** Open **Manage remembered voices**, download the two files it links in your browser and pick them with **Choose files**: the ONNX Runtime (14 MB) and a voice model (25 MB). A file is accepted only when it is exactly the one this version of the plugin was tested with, whatever it is called.
+**Set it up once per device.** Open **Manage remembered voices**, download the two files it links in your browser and pick them with **Choose files**: the ONNX Runtime (14 MB) and a voice model (25 MB). A file is accepted only when it is exactly the one this version of the plugin was tested with, whatever it is called. An iPhone or iPad needs iOS 26 or later: earlier versions have no audio decoder that reads a part of a recording, so only WAV recordings can be listened to there, and the dialog says so before you download anything.
 
 **Then name speakers as before.**
 
@@ -65,9 +65,9 @@ Name a person once, and **Rename speakers** fills in the name the next time it h
 2. A speaker it recognizes gets the name filled in, with the similarity (1.00 is the same sound). A name already stored or typed is never replaced.
 3. Check the names and press **Apply**. The voices of all named speakers are remembered, and a notice names them. This works on recordings transcribed long ago too: open the dialog and press **Apply** with the names they have.
 
-- **What to expect.** In nine real meetings it recognized 21 of 25 returning voices and never took one person for another. The threshold was chosen on the same meetings, so expect somewhat less on yours. A voice it is unsure of stays empty. Very short remarks, a poor line and two people under one label are the usual reasons.
-- **Correcting.** Apply other names to the same recording and what it taught is replaced. **Undo last rename** forgets the voices learned from it. **Manage remembered voices** forgets one person or everyone. Up to ten samples are kept per person.
-- **Privacy.** Listening and comparing happen on your device. No sound is stored, only a list of numbers per voice, in `speaker-voices.json` in the plugin folder. Obsidian Sync does not carry that file, but other ways of copying the whole vault do. The numbers identify a person, which makes them biometric data in many countries: ask the people you record.
+- **What to expect.** In nine real meetings, listened to in the stretches the plugin picks, it recognized 21 of 25 returning voices, took nobody for another and left all 30 voices without a name when their own person was not remembered. The similarity it asks for (0.60) was chosen on the same meetings, so expect somewhat less on yours. A voice it is unsure of stays empty. Very short remarks, a poor line and two people under one label are the usual reasons.
+- **Correcting.** Apply other names to the same recording and what it taught is replaced. **Undo last rename** forgets the voices learned from it. Both work with **Remember voices** off as well. **Manage remembered voices** forgets one person or everyone, and stays available when the feature is off. Splitting or merging lines moves the stretches it listens to, so press **Apply** again after such a repair. Up to ten samples are kept per person.
+- **Privacy.** Listening and comparing happen on your device. No sound is stored, only a list of numbers per voice, in `speaker-voices.json` in the plugin folder, with a copy in `speaker-voices.json.bak` for a write that was cut short. **Forget everyone** deletes both. Obsidian Sync does not carry them, but other ways of copying the whole vault do. The numbers identify a person, which makes them biometric data in many countries: ask the people you record.
 - **What it is built on.** [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and the ResNet34 speaker model of [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).
 
 ## Splitting a line between speakers
@@ -88,7 +88,7 @@ What changes:
 
 - **The note**: one line per part, in the transcript's own templates, each with a timecode link. **Ctrl/Cmd+Z** undoes it.
 - **Transcript files**: with a JSON transcript, its segments are split at the entered times (keeping word timings) and every file the run wrote (JSON, SRT, VTT, TXT) is rewritten. Without JSON, or when no segment matches the line (hand edits, duplicate lines), only the note changes. The dialog warns first. Translations are never touched. File writes are not undone by the editor.
-- **The roster**: a new speaker or unnamed participant gets the next free `Speaker N` label with this selection as first turn, so **Rename speakers** can play and rename it.
+- **The roster**: a new speaker or unnamed participant gets the next free `Speaker N` label with this selection as first turn, so **Rename speakers** can play and rename it. [Voice recognition](#recognizing-voices) no longer listens to the original speaker there.
 
 The dialog refuses times that leave no time before or after the selection, a line that changed while it was open, and an unreadable sidecar.
 
@@ -105,4 +105,4 @@ When diarization cuts one person's turn into several lines, **Merge selected lin
 
 ![The Merge 3 lines confirmation, saying that the three transcript lines become one line spoken by Tom at the first line's time, that the other lines' speakers and times are dropped, and that only the note can be undone with the editor, above its Merge and Cancel buttons](images/dialog-merge-transcript-lines-confirm.png)
 
-Changes mirror the split: one note line at the first line's time (undoable), the JSON segments joined into one keeping all word timings and the transcript files rewritten (only when the JSON holds every line's segments without a gap, otherwise the note alone, announced first), and a new speaker added to the roster when picked. It refuses lines that changed while open and an unreadable sidecar.
+Changes mirror the split: one note line at the first line's time (undoable), the JSON segments joined into one keeping all word timings and the transcript files rewritten (only when the JSON holds every line's segments without a gap, otherwise the note alone, announced first), and a new speaker added to the roster when picked. Voice recognition listens to the speakers where the edited lines say they talk. It refuses lines that changed while open and an unreadable sidecar.

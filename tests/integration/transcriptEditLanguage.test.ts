@@ -95,7 +95,7 @@ async function editAndReadBack(
 	const { span, pieces } = edit(recorded);
 	await applyTranscriptEdit(
 		app,
-		{ addSpeakers: jest.fn() },
+		{ addSpeakers: jest.fn(), updateLongestTurns: jest.fn() },
 		{
 			audioPath: 'lesson.m4a',
 			section: partial<TranscriptSection>({ fileOutputs: OUTPUTS }),
