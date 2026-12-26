@@ -23,7 +23,7 @@ import {
 	type PresetField,
 	type PresetFieldGroup,
 } from '../presetForm';
-import { listClass, nameFilter } from './rowHelpers';
+import { listShape, nameFilter } from './rowHelpers';
 import type {
 	Setting,
 	SettingControl,
@@ -140,8 +140,8 @@ function formGroups(
  * profile whose page it is on rather than to "whichever one is selected".
  *
  * The name is edited through a dialog rather than a field on the page, because
- * the framework addresses an open page by its name: renaming under itself
- * leaves the page unresolvable, so a rename applies and returns to the list.
+ * the framework writes an open page's title once, as the page opens: a rename
+ * would leave the old name above it, so it applies and returns to the list.
  * @param catalogue - The profile kind being declared
  * @param entry - The profile this page belongs to
  */
@@ -155,6 +155,10 @@ function profilePage(
 		: NOTE_ROWS.note;
 	return {
 		type: 'page',
+		// The page's identity. By default it is the name, and a profile renamed
+		// on another device would then empty its open page, while of two
+		// profiles with one name only the first could be opened.
+		id: entry.id,
 		name: entry.name,
 		displayValue: entry.summary,
 		items: [
@@ -393,7 +397,7 @@ function profileGroups(
 			items: [
 				{
 					type: 'list',
-					cls: listClass(entries.length),
+					...listShape(entries.length),
 					emptyState: 'No profiles yet. Add one to start.',
 					search: nameFilter('Filter profiles'),
 					addItem: { name: 'Add profile', action: add },

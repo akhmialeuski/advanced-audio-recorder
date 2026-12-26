@@ -1676,6 +1676,35 @@ describe('settings definitions', () => {
 			expect(classes()).toEqual([SETTINGS_SECTION_CLASS]);
 		});
 
+		it('is another list to Obsidian once it has its first entry, so the filter is built', () => {
+			const identity = (): string | undefined =>
+				listIn(pageOf(build(), 'Dictionary profiles')).id;
+			const filled = identity();
+
+			profileEntries = profileEntries.slice(0, 1);
+
+			expect(identity()).toBe(filled);
+
+			profileEntries = [];
+
+			expect(identity()).not.toBe(filled);
+		});
+
+		it('identifies each page by its profile, whatever the profile is called', () => {
+			profileEntries = profileEntries.map((entry) => ({
+				...entry,
+				name: 'Standup',
+			}));
+
+			const pages = listIn(pageOf(build(), 'Dictionary profiles'))
+				.items as GroupDefinition[];
+
+			expect(pages.map(({ id, name }) => [id, name])).toEqual([
+				['a', 'Standup'],
+				['b', 'Standup'],
+			]);
+		});
+
 		it('leaves the list without a per-row delete affordance', () => {
 			// Deleting belongs on the profile's own page: a cross on every row
 			// turns a list of names into a list of buttons.

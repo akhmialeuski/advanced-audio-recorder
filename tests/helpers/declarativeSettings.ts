@@ -53,6 +53,8 @@ export interface RowDefinition {
 /** A group, list, or page definition, in the shape a test reads it. */
 export interface GroupDefinition {
 	type: string;
+	/** What Obsidian tells the entry from its siblings by, name or heading aside. */
+	id?: string;
 	heading?: string;
 	name?: string;
 	/** A page's own description, which is a fragment when it carries a link. */
