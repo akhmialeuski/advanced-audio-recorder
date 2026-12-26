@@ -423,9 +423,9 @@ export class SpeakerRenameModal extends PluginModal {
 		const name = this.newProfileInput?.value.trim() ?? '';
 		const settings = this.options.getSettings();
 
-		// The same rule the settings catalogue applies: a profile is a page
-		// addressed by its name, so a roster created here may no more repeat a
-		// name than one created there.
+		// The same rule the settings catalogue applies: the pickers tell
+		// profiles apart by name, so a roster created here may no more repeat
+		// a name than one created there.
 		const rejection = profileNameRejection(
 			settings.profiles,
 			ProfileKindId.Participants,

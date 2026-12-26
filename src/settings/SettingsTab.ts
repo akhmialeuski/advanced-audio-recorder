@@ -1482,8 +1482,8 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 						renamed.name = name;
 
 						void this.commit().then(() => {
-							// The page is addressed by the name it just lost,
-							// so it cannot stay open on it.
+							// The title above the page is written once, as
+							// the page opens, so it still has the old name.
 							closeSettingsPage(this.app);
 						});
 					},
@@ -1523,7 +1523,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				);
 				void this.commit().then(() => {
 					// Deleted from its own page, which the framework addresses
-					// by a name that resolves to nothing now.
+					// by an id that resolves to nothing now.
 					closeSettingsPage(this.app);
 				});
 			},

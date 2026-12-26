@@ -21,6 +21,7 @@ declare module 'obsidian' {
 			open(): void;
 			close(): void;
 			openTabById(id: string): void;
+			activeTab?: SettingTab;
 		};
 		viewRegistry: { viewByType: Record<string, unknown> };
 	}

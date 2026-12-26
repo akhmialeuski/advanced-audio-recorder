@@ -122,16 +122,24 @@ export function deviceRowDesc(
 }
 
 /**
- * The classes of a list of named entries declared without a heading: the
- * block every group carries, and the one that puts the add button on the
- * filter's line while the list has entries to filter.
+ * The identity and the classes of a list of named entries declared without a
+ * heading: the block every group carries, and the class that puts the add
+ * button on the filter's line while the list has entries to filter.
+ *
+ * Obsidian builds a list's filter and applies its classes once, when the list
+ * is first drawn, and a redraw keeps the list it finds under the same id. The
+ * id therefore changes when the first entry comes or the last one goes, so the
+ * list is drawn anew with what it needs then.
  * @param count - How many entries the list holds
- * @returns The list's class string
+ * @returns The list's `id` and `cls`
  */
-export function listClass(count: number): string {
+export function listShape(count: number): { id: string; cls: string } {
 	return count > 0
-		? `${SETTINGS_SECTION_CLASS} ${FILTER_LINE_LIST_CLASS}`
-		: SETTINGS_SECTION_CLASS;
+		? {
+				id: 'entries',
+				cls: `${SETTINGS_SECTION_CLASS} ${FILTER_LINE_LIST_CLASS}`,
+			}
+		: { id: 'no-entries', cls: SETTINGS_SECTION_CLASS };
 }
 
 /**

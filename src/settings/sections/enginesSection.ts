@@ -37,7 +37,7 @@ import {
 import type { AudioRecorderSettings } from '../settingsSchema';
 import type { SettingsDefinitionContext, TranscriptionBlocks } from './context';
 import {
-	listClass,
+	listShape,
 	nameFilter,
 	sectionItems,
 	transcriptionPageActive,
@@ -254,7 +254,7 @@ function modelCataloguePage(
 		items: [
 			{
 				type: 'list',
-				cls: listClass(saved.length),
+				...listShape(saved.length),
 				emptyState:
 					'No models saved yet. Add the model id your endpoint serves.',
 				search: nameFilter('Filter models'),
