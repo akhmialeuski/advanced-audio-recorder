@@ -69,6 +69,12 @@ describe('VoiceMemory', () => {
 			['Maria'],
 		],
 		[
+			'one of its names was changed',
+			(memory: VoiceMemory, file: TFile) =>
+				memory.forgetNames(file, new Set(['Alex'])),
+			['Maria'],
+		],
+		[
 			'the recording was named again',
 			(memory: VoiceMemory, file: TFile) =>
 				memory.learnWhenHeard(
@@ -122,6 +128,7 @@ describe('VoiceMemory', () => {
 			new Map([['Speaker 1', 'Maria']]),
 		);
 		await memory.forget(file);
+		await memory.forgetNames(file, new Set(['Alex']));
 		await memory.forgetPerson('Alex');
 		await memory.forgetEveryone();
 

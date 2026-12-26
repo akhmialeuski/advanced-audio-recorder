@@ -137,6 +137,23 @@ export class VoiceStore {
 	}
 
 	/**
+	 * Forgets people as they were heard in one recording.
+	 * @param recording - Vault path of the recording
+	 * @param names - Their names
+	 */
+	async forgetNames(
+		recording: string,
+		names: ReadonlySet<string>,
+	): Promise<void> {
+		await this.change((samples) =>
+			samples.filter(
+				(sample) =>
+					sample.recording !== recording || !names.has(sample.name),
+			),
+		);
+	}
+
+	/**
 	 * Follows a recording to its new path.
 	 * @param oldPath - Path it had
 	 * @param newPath - Path it has

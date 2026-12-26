@@ -598,8 +598,12 @@ export class SpeakerRenameModal extends PluginModal {
 			console.debug(
 				`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
 			);
-			if (outcome.renamed) {
-				void forgetVoices(this.options.voiceMemory, this.file);
+			if (outcome.formerNames.size > 0) {
+				void forgetVoices(
+					this.options.voiceMemory,
+					this.file,
+					outcome.formerNames,
+				);
 			}
 		}
 

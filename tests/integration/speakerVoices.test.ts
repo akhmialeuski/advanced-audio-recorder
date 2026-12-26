@@ -275,10 +275,13 @@ describe('speaker memory in Rename speakers', () => {
 		);
 		const plugin = voiceMemoryOver();
 		await plugin.memory.store.learn('talk.wav', [
-			{ name: 'Alex', vector: [1, 0] },
+			{ name: 'Priya', vector: [1, 0] },
 		]);
 
-		const dialog = openDialog(plugin);
+		const dialog = openDialog(plugin, [
+			speaker('Speaker 1', 10, 'Priya'),
+			speaker('Speaker 2', 20),
+		]);
 		await waitFor(() => workers[0]?.requests.length === 2);
 
 		nameBoth(dialog);
@@ -393,6 +396,33 @@ describe('speaker memory in Rename speakers', () => {
 			);
 
 			expect(await plugin.memory.store.people()).toEqual([]);
+		},
+	);
+
+	it.each([
+		['named', undefined],
+		['renamed', 'Maria'],
+	])(
+		'keeps the voice of a speaker whose name stays when another is %s while it is off',
+		async (_what, before) => {
+			const plugin = voiceMemoryOver(modelFilesInPlace(), false);
+			await plugin.memory.store.learn('talk.wav', [
+				{ name: 'Alex', vector: [1, 0] },
+				...(before ? [{ name: before, vector: [0, 1] }] : []),
+			]);
+			const dialog = openDialog(plugin, [
+				speaker('Speaker 1', 10, 'Alex'),
+				speaker('Speaker 2', 20, before),
+			]);
+			await waitFor(() => settingNames(dialog).includes('Speaker 2'));
+
+			rowInput(settingRow(dialog, 'Speaker 2')).value = 'Priya';
+			rowButton(dialog, 'Apply').click();
+			await waitFor(() => noticeMessages().length > 0);
+
+			expect(await plugin.memory.store.people()).toEqual([
+				{ name: 'Alex', vectors: [[1, 0]] },
+			]);
 		},
 	);
 

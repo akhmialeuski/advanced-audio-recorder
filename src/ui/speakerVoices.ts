@@ -27,18 +27,20 @@ function report(what: string, file: TFile, error: unknown): void {
 }
 
 /**
- * Forgets what a recording taught under names that are no longer its own. It
- * needs neither the model nor the setting on: the voices may have been
- * remembered before that was switched off.
+ * Forgets what a recording taught. It needs neither the model nor the setting
+ * on: the voices may have been remembered before that was switched off.
  * @param memory - The speaker memory, absent where there is none
  * @param file - The recording
+ * @param names - The names its speakers no longer have, to forget only those;
+ * everything it taught, unless given
  */
 export async function forgetVoices(
 	memory: VoiceMemory | undefined,
 	file: TFile,
+	names?: ReadonlySet<string>,
 ): Promise<void> {
 	try {
-		await memory?.forget(file);
+		await (names ? memory?.forgetNames(file, names) : memory?.forget(file));
 	} catch (error) {
 		report('The voices were not forgotten', file, error);
 	}

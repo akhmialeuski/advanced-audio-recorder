@@ -87,6 +87,22 @@ describe('VoiceStore', () => {
 		expect(await sut.people()).toEqual([{ name: 'Maria', vectors: [[2]] }]);
 	});
 
+	it('forgets the names given up in one recording and nothing else', async () => {
+		const { sut } = createSut();
+		await sut.learn('a.wav', [
+			{ name: 'Alex', vector: [1] },
+			{ name: 'Maria', vector: [2] },
+		]);
+		await sut.learn('b.wav', [{ name: 'Alex', vector: [3] }]);
+
+		await sut.forgetNames('a.wav', new Set(['Alex']));
+
+		expect(await sut.people()).toEqual([
+			{ name: 'Alex', vectors: [[3]] },
+			{ name: 'Maria', vectors: [[2]] },
+		]);
+	});
+
 	it('keeps changes made at the same time', async () => {
 		const { sut } = createSut();
 

@@ -38,10 +38,22 @@ export type ListenProgress = (done: number, total: number) => void;
 
 /** Voices to be learned once the listening that hears them is over. */
 interface PromisedLearning {
-	/** Cancelled when the recording or everyone is forgotten meanwhile. */
+	/** Cancelled when all of the recording or everyone is forgotten. */
 	readonly source: CancellationSource;
 	/** The name of each speaker, without the people forgotten meanwhile. */
 	readonly names: Map<string, string>;
+}
+
+/** Takes people out of what is still to be learned. */
+function dropNames(
+	{ names }: PromisedLearning,
+	dropped: ReadonlySet<string>,
+): void {
+	names.forEach((given, label) => {
+		if (dropped.has(given.trim())) {
+			names.delete(label);
+		}
+	});
 }
 
 /** Recognizes and learns the voices of recordings. */
@@ -247,7 +259,23 @@ export class VoiceMemory {
 	}
 
 	/**
-	 * Forgets what was learned from a recording, and what is still to be.
+	 * Forgets what was learned from a recording under names its speakers no
+	 * longer have, and what is still to be. The other speakers' voices stay.
+	 * @param file - The recording
+	 * @param names - The names given up
+	 */
+	async forgetNames(file: TFile, names: ReadonlySet<string>): Promise<void> {
+		const promise = this.promised.get(file);
+		if (promise) {
+			dropNames(promise, names);
+		}
+		if (!this.isUnloaded()) {
+			await this.store.forgetNames(file.path, names);
+		}
+	}
+
+	/**
+	 * Forgets everything learned from a recording, and what is still to be.
 	 * @param file - The recording
 	 */
 	async forget(file: TFile): Promise<void> {
@@ -262,12 +290,8 @@ export class VoiceMemory {
 	 * @param name - Their name
 	 */
 	async forgetPerson(name: string): Promise<void> {
-		for (const { names } of this.promised.values()) {
-			names.forEach((given, label) => {
-				if (given.trim() === name) {
-					names.delete(label);
-				}
-			});
+		for (const promise of this.promised.values()) {
+			dropNames(promise, new Set([name]));
 		}
 		if (!this.isUnloaded()) {
 			await this.store.forget(name);

@@ -164,8 +164,8 @@ export type SpeakerRenameOutcome =
 	| {
 			/** The rename was applied. */
 			readonly kind: 'applied';
-			/** Whether a name changed, not only outputs that lagged behind. */
-			readonly renamed: boolean;
+			/** The names speakers had and no longer have, each once. */
+			readonly formerNames: ReadonlySet<string>;
 			readonly message: string;
 			/** Every count, for the debug log. */
 			readonly counts: string;
@@ -212,6 +212,7 @@ export async function applySpeakerNames(
 				'speaker, give both rows the same real name instead.',
 		};
 	}
+
 	const merges = addedMerges(
 		speakerMerges(
 			section.speakers.map((entry) => ({
@@ -224,11 +225,13 @@ export async function applySpeakerNames(
 	if (merges.length > 0 && !(await request.confirmMerges(merges))) {
 		return { kind: 'declined' };
 	}
+
 	const typed = new Map(entries.map((entry) => [entry.label, entry.name]));
 	const plan = planSpeakerRename(
 		section.speakers,
 		(label) => typed.get(label) ?? '',
 	);
+
 	// The roster and the outputs are two different questions. A roster that
 	// already holds these names still leaves healing rules for an output that
 	// shows an engine label (a write that failed, a note the broad opt-in had
@@ -237,6 +240,7 @@ export async function applySpeakerNames(
 	if (!planHasWork(plan)) {
 		return { kind: 'unchanged', message: 'No speaker names to change.' };
 	}
+
 	await rememberNames(deps, request.profileId, entries);
 	const applied = await applySpeakerRenamesWithSidecar(
 		deps.app,
@@ -245,6 +249,7 @@ export async function applySpeakerNames(
 		plan.renames,
 		{ allowBroad: request.allowBroad },
 	);
+
 	// One atomic commit: the roster, its history entry, and the names this
 	// apply introduced can never be persisted without each other, so the undo
 	// baseline always matches what was actually applied. A name that was in
@@ -264,15 +269,32 @@ export async function applySpeakerNames(
 			},
 		);
 	}
+
 	return {
 		kind: 'applied',
-		renamed: plan.changed,
+		formerNames: formerNames(section.speakers, plan.nextEntries),
 		message: describeRenameOutcome(applied, {
 			broadOptInHint: request.broadOptInHint,
 			ambiguous: plan.ambiguous,
 		}),
 		counts: describeRenameCounts(applied),
 	};
+}
+
+/**
+ * Finds the names a rename took from the speakers who had them.
+ * @param before - The roster before it
+ * @param after - The same speakers after it, in the same order
+ */
+function formerNames(
+	before: readonly SpeakerEntry[],
+	after: readonly SpeakerEntry[],
+): Set<string> {
+	return new Set(
+		before.flatMap(({ name }, index) =>
+			name && name !== after[index]?.name ? [name] : [],
+		),
+	);
 }
 
 /**
