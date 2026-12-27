@@ -319,6 +319,7 @@ describe('loading while data.json cannot be used', () => {
 			BACKUP_PATH,
 			JSON.stringify(PLAIN_TEXT_KEYS),
 		);
+		app.saveLocalStorage('advanced-audio-recorder-settings-known', true);
 
 		const { saveData } = await loadPlugin(null, app);
 

@@ -117,6 +117,7 @@ describe('an install over settings that were there before', () => {
 			live: 'found',
 			data: 'found',
 			backup: 'found',
+			setAside: null,
 		});
 	});
 });

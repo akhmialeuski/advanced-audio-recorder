@@ -17,6 +17,7 @@ const DATA_PATH = 'plugin/data.json';
 const BACKUP_PATH = 'plugin/settings.backup.json';
 /** Where Obsidian sets settings aside, and earlier versions kept the backup. */
 const FORMER_BACKUP_PATH = 'plugin/data.json.bak';
+const BACKUP_KNOWN_KEY = 'advanced-audio-recorder-settings-known';
 const RETRY_DELAY_MS = 250;
 
 interface Sut {
@@ -48,6 +49,8 @@ function createSut(options: {
 	backup?: string;
 }): Sut {
 	const app = new App();
+	// This vault has saved its settings on this device before.
+	app.saveLocalStorage(BACKUP_KNOWN_KEY, true);
 	const reads = [...options.reads];
 	const { loadData, saveData } = createDataFile(reads.pop());
 	for (const answer of reads) {

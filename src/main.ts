@@ -220,6 +220,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		isUnloaded: () => this.unloaded,
 	});
 
+	/** Settles once the user answered about found settings, if asked. */
+	private setAsideAnswered: Promise<void> = Promise.resolve();
+
 	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
 	private readonly unloading = new CancellationSource();
 
@@ -578,11 +581,12 @@ export default class AudioRecorderPlugin extends Plugin {
 	 */
 	private async greetUser(): Promise<void> {
 		if (this.settingsFile.setAsideSettings) {
-			// Before anything that saves: a save writes the data.json whose
-			// absence keeps the question open.
-			await this.askAboutSetAsideSettings(
+			// Before anything else: what follows opens dialogs of its own, and
+			// saves, which wait for the answer.
+			this.setAsideAnswered = this.askAboutSetAsideSettings(
 				this.settingsFile.setAsideSettings,
 			);
+			await this.setAsideAnswered;
 			if (this.unloaded) {
 				return;
 			}
@@ -644,7 +648,13 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * front of them, instead of leaving a freshly enabled recorder to be found.
 	 */
 	override onUserEnable(): void {
-		openPluginSettings(this.app, this.manifest.id);
+		// The settings would come up in front of a question about found ones,
+		// and show the defaults it may be about to replace.
+		void this.setAsideAnswered.then(() => {
+			if (!this.unloaded) {
+				openPluginSettings(this.app, this.manifest.id);
+			}
+		});
 	}
 
 	/**

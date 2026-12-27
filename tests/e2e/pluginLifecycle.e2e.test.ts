@@ -22,6 +22,7 @@ import { App } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { validateSettings } from 'src/settings/settingsValidation';
+import { drainPromises } from '../helpers/async';
 import { loadPlugin, MANIFEST } from '../helpers/pluginHarness';
 import { RecordingStatus } from 'src/types';
 import type { PlaybackControlsState } from 'src/player/playbackControls';
@@ -335,8 +336,22 @@ describe('enabling the plugin deliberately', () => {
 		const { plugin } = await loadPlugin(null, app);
 
 		plugin.onUserEnable();
+		await drainPromises();
 
 		expect(openTabById).toHaveBeenCalledWith(MANIFEST.id);
+	});
+
+	it('leaves the settings closed when it was unloaded meanwhile', async () => {
+		const app = new App();
+		const openTabById = jest.fn();
+		app.setting = { open: jest.fn(), openTabById };
+		const { plugin } = await loadPlugin(null, app);
+
+		plugin.onUserEnable();
+		asMockPlugin(plugin).unload();
+		await drainPromises();
+
+		expect(openTabById).not.toHaveBeenCalled();
 	});
 
 	it('survives a build whose settings dialog it cannot reach', async () => {
@@ -344,9 +359,11 @@ describe('enabling the plugin deliberately', () => {
 		// failure if it is gone.
 		const { plugin } = await loadPlugin();
 
+		// A rejection nobody handles would fail the run.
 		expect(() => {
 			plugin.onUserEnable();
 		}).not.toThrow();
+		await drainPromises();
 	});
 });
 

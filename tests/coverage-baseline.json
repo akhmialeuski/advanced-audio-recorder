@@ -339,7 +339,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.33,
+				"branches": 98.36,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2453,8 +2453,8 @@
 	},
 	"suite": {
 		"suites": 465,
-		"tests": 11035,
-		"passed": 11035,
+		"tests": 11046,
+		"passed": 11046,
 		"failed": 0,
 		"todo": 0
 	}

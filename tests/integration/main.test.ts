@@ -249,6 +249,8 @@ function createPlugin(
 	version: string = MANIFEST.version,
 ): PluginHarness {
 	const app = new App();
+	// This vault has saved its settings on this device before.
+	app.saveLocalStorage('advanced-audio-recorder-settings-known', true);
 	const plugin = new AudioRecorderPlugin(
 		app,
 		partial<PluginManifest>({ ...MANIFEST, version }),

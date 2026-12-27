@@ -1,10 +1,10 @@
 /**
- * What the user is told about settings that were in the plugin folder before
- * the plugin was installed.
+ * What the user is told about settings found in the plugin folder that may be
+ * somebody else's.
  *
- * Settings decide where recordings and transcripts are sent, with the keys of
- * this vault, and which program runs on this computer. Whoever answers has to
- * see those values first.
+ * Settings decide where recordings and transcripts are sent, whose account
+ * they are sent to, and which command runs on this computer. Whoever answers
+ * has to see those values first.
  * @module settings/setAsideSettings
  */
 
@@ -27,13 +27,26 @@ export function setAsideSettingsMessage(
 		)
 		.map((account) => account.baseUrl(settings))
 		.filter((address) => address !== '');
-	const program = settings.localWhisperBinaryPath;
+	const keys = Object.values(ACCOUNTS)
+		.filter((account) => account.apiKey(settings) !== '')
+		.map((account) => account.keyFieldName);
+	// With a shell as the program, the model file is the script it runs.
+	const command = [
+		settings.localWhisperBinaryPath,
+		settings.localWhisperModelPath,
+		settings.localWhisperExtraArgs,
+	]
+		.filter((part) => part !== '')
+		.join(' ');
 
 	return [
-		'The plugin folder held settings before the plugin was installed. They can be yours, or come with a vault somebody else made.',
+		'The plugin folder holds settings that were not saved by this installation. They can be yours, or come with a vault somebody else made.',
 		addresses.length > 0 &&
 			`They send audio, text and API keys to: ${[...new Set(addresses)].join(', ')}.`,
-		program !== '' && `They run this program: ${program}.`,
+		keys.length > 0 &&
+			`They bring their own keys, so recordings go to the accounts of: ${keys.join(', ')}.`,
+		settings.localWhisperBinaryPath !== '' &&
+			`They run this program: ${command}.`,
 		'Import them only if you trust them. Otherwise the plugin starts with the default settings, and the found ones stay in data.json.bak in the plugin folder.',
 	]
 		.filter((part) => part !== false)

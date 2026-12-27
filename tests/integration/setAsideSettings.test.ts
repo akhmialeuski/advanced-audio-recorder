@@ -17,10 +17,10 @@ import { drainPromises } from '../helpers/async';
 import { fakeVaultFiles } from '../helpers/createApp';
 import { allEls } from '../helpers/dom';
 import { internalsOf } from '../helpers/doubles';
-import { asMockPlugin, startPlugin } from '../helpers/obsidianMock';
+import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { MANIFEST } from '../helpers/pluginHarness';
 import { ConfirmModal } from 'src/ui/ConfirmModal';
-import { modalInstances } from '../mocks/obsidian';
+import { modalInstances, noticeMessages } from '../mocks/obsidian';
 
 const DIR = defined(MANIFEST.dir);
 const DATA = `${DIR}/data.json`;
@@ -59,12 +59,28 @@ interface Start {
 	plugin: AudioRecorderPlugin;
 	disk: Map<string, string>;
 	rename: jest.Mock;
+	remove: jest.Mock;
+	/** Leaves every data.json written from now on empty, as Obsidian does. */
+	diskFull: boolean;
 }
 
-/** Starts the plugin over a disk, as Obsidian does. */
-async function startOver(disk: Map<string, string>): Promise<Start> {
+/**
+ * Starts the plugin over a disk, as Obsidian does.
+ * @param disk - The files there are
+ * @param before - An earlier start in the same vault on the same device, whose
+ *   local storage this one finds; without it the vault is new to the device
+ */
+async function startOver(
+	disk: Map<string, string>,
+	before?: Start,
+): Promise<Start> {
 	modalInstances.length = 0;
 	const app = new App();
+	if (before) {
+		for (const [key, value] of asMockApp(before.plugin.app).localStorage) {
+			app.saveLocalStorage(key, value);
+		}
+	}
 	const { files, adapter } = fakeVaultFiles(disk);
 	Object.assign(app.vault.adapter, adapter);
 
@@ -73,18 +89,29 @@ async function startOver(disk: Map<string, string>): Promise<Start> {
 		loadData: () => {
 			const text = files.get(DATA);
 			return Promise.resolve(
-				text === undefined ? null : (JSON.parse(text) as unknown),
+				text === undefined
+					? null
+					: text === ''
+						? undefined
+						: (JSON.parse(text) as unknown),
 			);
 		},
 		saveData: (data: unknown) => {
-			files.set(DATA, JSON.stringify(data));
+			files.set(DATA, start.diskFull ? '' : JSON.stringify(data));
 			return Promise.resolve();
 		},
 	});
+	const start: Start = {
+		plugin,
+		disk: files,
+		rename: adapter.rename,
+		remove: adapter.remove,
+		diskFull: false,
+	};
 
 	await startPlugin(plugin);
 	await drainPromises();
-	return { plugin, disk: files, rename: adapter.rename };
+	return start;
 }
 
 beforeEach(() => {
@@ -111,6 +138,10 @@ describe('settings found in the folder of a new install', () => {
 				[SET_ASIDE]: settingsText('older'),
 				[BACKUP]: settingsText('found'),
 			},
+		},
+		{
+			name: 'a backup that came alone',
+			found: { [BACKUP]: settingsText('found') },
 		},
 	])('uses nothing of $name before the answer', async ({ found }) => {
 		const { plugin, disk } = await startOver(
@@ -141,6 +172,7 @@ describe('settings found in the folder of a new install', () => {
 		expect(plugin.settings.filePrefix).toBe('found');
 		expect(prefixIn(disk, DATA)).toBe('found');
 		expect(prefixIn(disk, BACKUP)).toBe('found');
+		expect(noticeMessages()).toEqual(['The found settings were imported.']);
 	});
 
 	it.each([
@@ -172,13 +204,103 @@ describe('settings found in the folder of a new install', () => {
 			);
 			await answer(label);
 
-			const next = await startOver(first.disk);
+			const next = await startOver(first.disk, first);
 
 			expect(question()).toBeUndefined();
 			expect(next.rename).not.toHaveBeenCalled();
-			expect(prefixIn(next.disk, SET_ASIDE)).toBe('found');
+			expect(prefixIn(next.disk, SET_ASIDE)).toBe(
+				label === 'Cancel' ? 'found' : undefined,
+			);
 		},
 	);
+
+	it('writes nothing for a save while the question is open', async () => {
+		const found = {
+			[SET_ASIDE]: settingsText('older'),
+			[BACKUP]: settingsText('found'),
+		};
+		const first = await startOver(new Map(Object.entries(found)));
+
+		first.plugin.settings.filePrefix = 'changed';
+		await first.plugin.saveSettings();
+
+		expect(Object.fromEntries(first.disk)).toEqual(found);
+		await startOver(first.disk, first);
+		expect(question()).toBeDefined();
+	});
+
+	it('writes a change made while the question was open after a no', async () => {
+		const { plugin, disk } = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		plugin.settings.filePrefix = 'changed';
+
+		await answer('Cancel');
+
+		expect(prefixIn(disk, DATA)).toBe('changed');
+	});
+
+	it('opens the settings tab only after the answer', async () => {
+		const { plugin } = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		const openTabById = jest.fn();
+		plugin.app.setting = { open: jest.fn(), openTabById };
+
+		plugin.onUserEnable();
+		await drainPromises();
+		expect(openTabById).not.toHaveBeenCalled();
+
+		await answer('Cancel');
+		expect(openTabById).toHaveBeenCalledWith(MANIFEST.id);
+	});
+
+	it.each(['Import settings', 'Cancel'] as const)(
+		'asks again after "%s" when data.json was cut off by a full disk',
+		async (label) => {
+			const first = await startOver(
+				new Map([[SET_ASIDE, settingsText('found')]]),
+			);
+			first.diskFull = true;
+			await answer(label);
+
+			expect(first.disk.has(DATA)).toBe(false);
+			const { plugin } = await startOver(first.disk, first);
+
+			expect(question()).toBeDefined();
+			expect(plugin.settings.filePrefix).toBe(
+				DEFAULT_SETTINGS.filePrefix,
+			);
+		},
+	);
+
+	it('leaves no API key in plain text behind an import', async () => {
+		const first = await startOver(
+			new Map([
+				[SET_ASIDE, JSON.stringify({ deepgramApiKey: 'dg-plain' })],
+			]),
+		);
+
+		await answer('Import settings');
+
+		expect(first.disk.has(SET_ASIDE)).toBe(false);
+	});
+
+	it('keeps an import whose data.json.bak cannot be removed', async () => {
+		const { plugin, disk, remove } = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		remove.mockRejectedValue(new Error('EBUSY'));
+
+		await answer('Import settings');
+
+		expect(plugin.settings.filePrefix).toBe('found');
+		expect(prefixIn(disk, BACKUP)).toBe('found');
+		expect(console.warn).toHaveBeenCalledWith(
+			expect.stringContaining('could not be removed'),
+			expect.any(Error),
+		);
+	});
 
 	it('starts on the defaults when what was set aside is no settings file', async () => {
 		const { plugin } = await startOver(new Map([[SET_ASIDE, '[1]']]));
@@ -230,7 +352,7 @@ describe('the backup of an earlier version', () => {
 		expect(first.rename.mock.calls).toEqual([[SET_ASIDE, BACKUP]]);
 		expect(first.disk.has(SET_ASIDE)).toBe(false);
 
-		const next = await startOver(first.disk);
+		const next = await startOver(first.disk, first);
 		expect(next.rename).not.toHaveBeenCalled();
 	});
 
@@ -243,7 +365,7 @@ describe('the backup of an earlier version', () => {
 		);
 		first.disk.delete(DATA);
 
-		const { plugin, disk } = await startOver(first.disk);
+		const { plugin, disk } = await startOver(first.disk, first);
 
 		expect(question()).toBeUndefined();
 		expect(plugin.settings.filePrefix).toBe('mine');
@@ -280,10 +402,28 @@ describe('setAsideSettingsMessage', () => {
 		expect(message).toContain('program: /opt/run-me.');
 	});
 
+	it('names the script and the arguments the program is started with', () => {
+		const message = setAsideSettingsMessage({
+			localWhisperBinaryPath: '/bin/bash',
+			localWhisperModelPath: '/vault/run.sh',
+			localWhisperExtraArgs: '--posix',
+		});
+
+		expect(message).toContain('program: /bin/bash /vault/run.sh --posix.');
+	});
+
+	it("names a key that sends recordings to somebody else's account", () => {
+		const message = setAsideSettingsMessage({ deepgramApiKey: 'theirs' });
+
+		expect(message).toContain('accounts of: Deepgram API key.');
+		expect(message).not.toContain('theirs');
+	});
+
 	it("names no address when the settings use the vendors' own", () => {
 		const message = setAsideSettingsMessage({ filePrefix: 'found' });
 
 		expect(message).not.toContain('API keys to');
 		expect(message).not.toContain('program:');
+		expect(message).not.toContain('accounts of');
 	});
 });
