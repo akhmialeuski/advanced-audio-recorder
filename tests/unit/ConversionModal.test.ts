@@ -17,6 +17,7 @@ import {
 } from '../helpers/captureSettings';
 import { noticeInstances, noticeText } from '../mocks/obsidian';
 import { el } from '../helpers/dom';
+import { pressNotice } from '../helpers/notices';
 import { MODAL } from '../helpers/selectors';
 import { createMockApp } from '../helpers/createApp';
 import { updateLinksInVault } from 'src/utils/LinkUpdater';
@@ -711,16 +712,19 @@ describe('ConversionModal', () => {
 
 			modal.onClose();
 			const background = defined(noticeInstances[0]);
-			const message = background.initialMessage as DocumentFragment;
-			el(message, MODAL.noticeAction).click();
-			expect(noticeText(background)).toBe(
-				'Converting "recording.wav": cancelling... Cancel',
+			pressNotice(background, 'Cancel');
+			// The press takes the notice down, so another one says that the
+			// job is still winding up.
+			const cancelling = defined(noticeInstances[1]);
+			expect(noticeText(cancelling)).toBe(
+				'Converting "recording.wav": cancelling...',
 			);
 			await tick();
 
 			expect(mockApp.vault.createBinary).not.toHaveBeenCalled();
 			expect(background.hide).toHaveBeenCalled();
-			expect(noticeInstances.slice(1).map(noticeText)).toEqual([
+			expect(cancelling.hide).toHaveBeenCalledTimes(1);
+			expect(noticeInstances.slice(2).map(noticeText)).toEqual([
 				'Cancelled converting "recording.wav".',
 			]);
 		});

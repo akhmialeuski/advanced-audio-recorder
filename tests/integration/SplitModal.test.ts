@@ -72,6 +72,7 @@ import {
 } from '../helpers/captureSettings';
 import { noticeInitialText, noticeInstances } from '../mocks/obsidian';
 import { el } from '../helpers/dom';
+import { noticeButtons, pressNotice } from '../helpers/notices';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
 import { createFile, createMockApp } from '../helpers/createApp';
@@ -320,11 +321,8 @@ describe('SplitModal', () => {
 		await split;
 
 		// The one notice that carries the split's Cancel
-		const background = noticeInstances.filter(
-			(notice) =>
-				notice.initialMessage instanceof DocumentFragment &&
-				notice.initialMessage.querySelector(MODAL.noticeAction) !==
-					null,
+		const background = noticeInstances.filter((notice) =>
+			noticeButtons(notice).includes('Cancel'),
 		);
 		expect(background).toHaveLength(1);
 		// The notice mirrors pipeline progress and is hidden at the end
@@ -346,10 +344,7 @@ describe('SplitModal', () => {
 		jest.mocked(mockApp.vault.createBinary).mockImplementation(
 			(path: string) => {
 				const notice = at(noticeInstances, 0);
-				el(
-					notice.initialMessage as DocumentFragment,
-					MODAL.noticeAction,
-				).click();
+				pressNotice(notice, 'Cancel');
 				return Promise.resolve(makePartFile(path));
 			},
 		);
@@ -366,6 +361,7 @@ describe('SplitModal', () => {
 		expect(mockApp.fileManager.trashFile).toHaveBeenCalledTimes(1);
 		expect(updateLinksInVault).not.toHaveBeenCalled();
 		expect(noticeInstances.slice(1).map(noticeInitialText)).toEqual([
+			'Splitting "recording.wav": cancelling...',
 			'Cancelled splitting "recording.wav".',
 		]);
 	});

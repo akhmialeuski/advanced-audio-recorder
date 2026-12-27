@@ -8,9 +8,8 @@ import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { termsOfferOf } from 'src/transcription/termsOffer';
 import { notifyTranscriptWritten } from 'src/transcription/transcriptOutput';
-import { el } from '../helpers/dom';
+import { pressNotice } from '../helpers/notices';
 import { at } from '../helpers/assertions';
-import { MODAL } from '../helpers/selectors';
 import { noticeInstances, noticeMessages } from '../mocks/obsidian';
 
 /**
@@ -83,16 +82,23 @@ describe('the notice of a written transcript', () => {
 
 		notifyTranscriptWritten(written, { label: 'Add terms', run });
 		const notice = at(noticeInstances, 0);
-		el(
-			notice.initialMessage as DocumentFragment,
-			MODAL.noticeAction,
-		).click();
+		pressNotice(notice, 'Add terms');
 
 		expect(noticeMessages()).toEqual([
 			'Transcript inserted into the note. Add terms',
 		]);
 		expect(run).toHaveBeenCalledTimes(1);
 		expect(notice.hide).toHaveBeenCalledTimes(1);
+	});
+
+	it('claims nothing when the run was asked to write nowhere', () => {
+		notifyTranscriptWritten({
+			...written,
+			inserted: false,
+			noteRequested: false,
+		});
+
+		expect(noticeMessages()).toEqual(['Transcript ready.']);
 	});
 
 	it('is plain text without an action', () => {

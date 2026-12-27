@@ -74,7 +74,7 @@ Left/right exist for interfaces with two mono inputs exposed as one stereo devic
 
 ### Automatic silent-channel prompt
 
-With **Detect silent channel after recording** on (**Audio processing & feedback**, default on), one file per track (the first part, for split sessions) is checked for stereo with one silent channel. If found, a notice offers **Convert to mono**, opening the [conversion dialog](file-operations.md#convert-audio-format) preset to keep the live channel. Sessions over 20 minutes are skipped without decoding. Shorter ones are probed first, and the check uses short RMS windows so a brief real sound is not averaged away.
+With **Detect silent channel after recording** on (**Audio processing & feedback**, default on), one file per track (the first part, for split sessions) is checked for stereo with one silent channel. If found, a notice names the recording and offers **Convert to mono**, opening the [conversion dialog](file-operations.md#convert-audio-format) preset to keep the live channel. With several such recordings it has a button for each, and stays for the rest after you press one. Sessions over 20 minutes are skipped without decoding. Shorter ones are probed first, and the check uses short RMS windows so a brief real sound is not averaged away.
 
 ## The status bar while recording
 

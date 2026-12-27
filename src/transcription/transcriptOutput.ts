@@ -4,8 +4,8 @@
  * @module transcription/transcriptOutput
  */
 
-import { ButtonComponent, Notice } from 'obsidian';
-import type { NoticeAction } from './termsOffer';
+import { Notice } from 'obsidian';
+import { showActionNotice, type NoticeAction } from '../obsidian/actionNotice';
 import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { resolveUniquePathInDirectory } from '../audio/RecordingFileManager';
@@ -323,16 +323,5 @@ export function notifyTranscriptWritten(
 		new Notice(text);
 		return;
 	}
-	let notice: Notice | undefined;
-	const actionEl = createSpan();
-	new ButtonComponent(actionEl)
-		.setButtonText(action.label)
-		.setClass('aar-notice-action')
-		.onClick(() => {
-			notice?.hide();
-			action.run();
-		});
-	const fragment = createFragment();
-	fragment.append(createSpan({ text }), ' ', actionEl);
-	notice = new Notice(fragment, ACTION_NOTICE_MS);
+	showActionNotice(text, [action], ACTION_NOTICE_MS);
 }

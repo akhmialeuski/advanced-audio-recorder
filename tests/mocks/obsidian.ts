@@ -1389,6 +1389,18 @@ function raiseNotice(
 		return this;
 	});
 	this.hide = jest.fn();
+	// As in the app, whose buttons take the notice down before they answer.
+	this.buttons = [];
+	this.addButton = jest.fn((label: string, callback: () => void) => {
+		this.buttons.push({
+			label,
+			press: () => {
+				this.hide();
+				callback();
+			},
+		});
+		return this;
+	});
 	noticeInstances.push(this);
 }
 
@@ -1401,6 +1413,10 @@ export interface NoticeInstance {
 	timeout: number | undefined;
 	setMessage: jest.Mock<NoticeInstance, [string | DocumentFragment]>;
 	hide: jest.Mock<void, []>;
+	/** Not in the published typings: the app's own button in a notice. */
+	addButton: jest.Mock<NoticeInstance, [string, () => void]>;
+	/** The buttons added with addButton, in order. */
+	buttons: { label: string; press: () => void }[];
 }
 
 /**
