@@ -231,6 +231,7 @@ export interface Sut {
 		getTranscript: jest.Mock;
 		isSidecarCorrupt: jest.Mock;
 		addSpeakers: jest.Mock;
+		updateLongestTurns: jest.Mock;
 	};
 	services: ActionServices;
 	probeDuration: jest.Mock;
@@ -299,6 +300,7 @@ export function createSut(options: SutOptions = {}): Sut {
 			.mockResolvedValue(options.section ?? recordedSection()),
 		isSidecarCorrupt: jest.fn().mockReturnValue(options.corrupt ?? false),
 		addSpeakers: jest.fn().mockResolvedValue(undefined),
+		updateLongestTurns: jest.fn().mockResolvedValue(undefined),
 	};
 
 	const settings = mergeSettings({

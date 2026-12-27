@@ -249,6 +249,40 @@ describe('RecordingSidecarStore', () => {
 		});
 	});
 
+	describe('updateLongestTurns', () => {
+		it('replaces the turns of the speakers named and keeps the rest', async () => {
+			const { app } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			const kept = [{ start: 50, end: 60 }];
+			await store.setSpeakers('rec.wav', [
+				{ label: 'Speaker 1', longestTurns: [{ start: 0, end: 9 }] },
+				{ label: 'Speaker 2', longestTurns: kept },
+			]);
+
+			await store.updateLongestTurns(
+				'rec.wav',
+				() => new Map([['Speaker 1', [{ start: 4, end: 9 }]]]),
+			);
+
+			expect((await store.getTranscript('rec.wav')).speakers).toEqual([
+				{ label: 'Speaker 1', longestTurns: [{ start: 4, end: 9 }] },
+				{ label: 'Speaker 2', longestTurns: kept },
+			]);
+		});
+
+		it('writes nothing when nobody is listened to elsewhere', async () => {
+			const { app } = makeApp();
+			const write = jest.spyOn(app.vault.adapter, 'write');
+
+			await new RecordingSidecarStore(app).updateLongestTurns(
+				'rec.wav',
+				() => new Map(),
+			);
+
+			expect(write).not.toHaveBeenCalled();
+		});
+	});
+
 	describe('participant roster', () => {
 		it('merges names into the recording and records their profile', async () => {
 			const { app } = makeApp();

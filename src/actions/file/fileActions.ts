@@ -242,6 +242,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 				saveSettingsInBackground: services.saveSettingsInBackground,
 				redrawSettings: services.redrawSettings,
 				sidecar: services.recordingSidecar,
+				voiceMemory: services.voiceMemory,
 			}).open();
 		},
 		cli: {

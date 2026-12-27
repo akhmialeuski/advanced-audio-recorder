@@ -3,8 +3,8 @@
  * split between speakers, or consecutive lines merged into one - beyond the
  * note lines the dialog rewrites in the editor: the transcript files the
  * recording's sidecar recorded are rewritten from the edited JSON transcript,
- * and the speakers the edit created join the sidecar roster so the rename
- * dialog lists them.
+ * the speakers the edit created join the sidecar roster so the rename dialog
+ * lists them, and the roster learns where each speaker is heard now.
  *
  * Only the JSON output keeps what such an edit needs - segment ends, speakers
  * and word timings - so the files are rewritten only when it was recorded and
@@ -25,13 +25,25 @@ import {
 	rewriteRecordedTranscriptFiles,
 	type RecordedTranscript,
 } from '../transcription/recordedTranscript';
-import type { TranscriptSegment } from '../transcription/TranscriptTypes';
+import type { SpeakerTurn } from '../transcription/transcriptModel';
+import type {
+	Transcript,
+	TranscriptSegment,
+} from '../transcription/TranscriptTypes';
+import { longestTurnsAfterEdit } from './editedTurns';
 import { replaceTranscriptRow, type RowSpan } from './transcriptRows';
 
 /** The slice of the recording sidecar store an edit writes. */
 export interface TranscriptEditSidecar {
 	/** Appends speakers to a recording's roster, leaving stored ones as they are. */
 	addSpeakers(path: string, entries: readonly SpeakerEntry[]): Promise<void>;
+	/** Replaces where the speakers are listened to, by label. */
+	updateLongestTurns(
+		path: string,
+		turnsOf: (
+			speakers: readonly SpeakerEntry[],
+		) => ReadonlyMap<string, SpeakerTurn[]>,
+	): Promise<void>;
 }
 
 /** Everything an edit writes besides the note lines. */
@@ -77,14 +89,17 @@ export async function applyTranscriptEdit(
 ): Promise<TranscriptEditOutcome> {
 	let rewrittenFiles = 0;
 	let keptFiles = 0;
+	let edited: Transcript | null = null;
+
 	if (write.recorded && write.span) {
+		edited = replaceTranscriptRow(
+			write.recorded.transcript,
+			write.span,
+			write.pieces,
+		);
 		rewrittenFiles = await rewriteRecordedTranscriptFiles(
 			app,
-			replaceTranscriptRow(
-				write.recorded.transcript,
-				write.span,
-				write.pieces,
-			),
+			edited,
 			write.recorded.outputs,
 		);
 	} else {
@@ -92,9 +107,13 @@ export async function applyTranscriptEdit(
 			(output) => app.vault.getFileByPath(output.path),
 		).length;
 	}
+
 	if (write.added.length > 0) {
 		await sidecar.addSpeakers(write.audioPath, write.added);
 	}
+	await sidecar.updateLongestTurns(write.audioPath, (speakers) =>
+		longestTurnsAfterEdit(speakers, write.pieces, edited),
+	);
 	return { rewrittenFiles, keptFiles, addedSpeakers: write.added.length };
 }
 

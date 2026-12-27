@@ -21,12 +21,15 @@ import {
 } from 'src/sidecar/recordingSidecarModel';
 import { applySpeakerRenamesWithSidecar } from 'src/speakers/applySpeakerRenames';
 import { ProfileKindId, type Profile } from 'src/settings/profiles';
+import type { VoiceMemory } from 'src/voices/VoiceMemory';
+import { VOICE_STORE_FILE } from 'src/voices/VoiceStore';
 import { recordingVault } from '../helpers/recordingVault';
 import { partial, silenceConsole } from '../helpers/doubles';
 import {
 	speakerSidecar,
 	type SpeakerSidecarDouble,
 } from '../helpers/speakerSidecar';
+import { VOICE_FOLDER, voiceMemoryOver } from '../helpers/voiceDoubles';
 
 jest.mock('src/speakers/applySpeakerRenames', () => ({
 	applySpeakerRenamesWithSidecar: jest.fn(),
@@ -70,10 +73,12 @@ function roster(overrides: Partial<TranscriptSection> = {}): TranscriptSection {
  * The recording, its sidecar holding the roster, and the command run on it.
  * @param section - The stored roster
  * @param corrupt - Whether the sidecar could not be read
+ * @param voiceMemory - Speaker memory, for a suite about it
  */
 function createSut(
 	section: TranscriptSection = roster(),
 	corrupt = false,
+	voiceMemory?: VoiceMemory,
 ): {
 	sidecar: SpeakerSidecarDouble;
 	saveSettings: jest.SpyInstance;
@@ -84,19 +89,23 @@ function createSut(
 	const vault = recordingVault({ recordings: [TAKE] });
 	vault.settings.profiles = [...vault.settings.profiles, TEAM];
 	const sidecar = speakerSidecar(section, corrupt);
+
 	// Spied before the services are copied into the context, so the copy
 	// holds the spies.
 	const saveSettings = jest.spyOn(vault.services, 'saveSettings');
 	const redrawSettings = jest.spyOn(vault.services, 'redrawSettings');
+
 	const context: FileContext = {
 		file: vault.file(TAKE),
 		services: {
 			...vault.services,
 			recordingSidecar:
 				partial<ActionServices['recordingSidecar']>(sidecar),
+			voiceMemory,
 		},
 		origin: RecordingOrigin.direct(),
 	};
+
 	return {
 		sidecar,
 		saveSettings,
@@ -296,6 +305,48 @@ describe('giving two speakers one name', () => {
 	});
 });
 
+describe('the voices remembered from the recording', () => {
+	/** A recording that taught two voices, its names given by a rename. */
+	const named = roster({
+		speakers: [
+			{ label: 'Speaker 1', name: 'Alex' },
+			{ label: 'Speaker 2', name: 'Maria' },
+		],
+		history: [{ at: '2026-12-25T10:00:00.000Z', names: {} }],
+	});
+
+	it.each<[string, CliData, string[]]>([
+		['a corrected name', { map: 'Speaker 2=Anna' }, ['Alex']],
+		['an undone rename', { undo: 'true' }, []],
+	])('forgets %s', async (_what, args, left) => {
+		const { memory } = voiceMemoryOver();
+		await memory.store.learn(TAKE, [
+			{ name: 'Alex', vector: [1, 0] },
+			{ name: 'Maria', vector: [0, 1] },
+		]);
+
+		await createSut(named, false, memory).run(args);
+
+		expect((await memory.store.people()).map(({ name }) => name)).toEqual(
+			left,
+		);
+	});
+
+	it('answers that they could not be forgotten, after renaming', async () => {
+		silenceConsole('warn');
+		const { memory } = voiceMemoryOver(
+			new Map([[`${VOICE_FOLDER}/${VOICE_STORE_FILE}`, '{']]),
+		);
+		const sut = createSut(named, false, memory);
+
+		const answer = await sut.run({ map: 'Speaker 2=Anna' });
+
+		expect(answer).toContain('Renamed speakers in');
+		expect(answer).toContain('The voices were not forgotten: ');
+		expect(sut.sidecar.commitRename).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('the participant profile the names grow', () => {
 	/**
 	 * The participant profile the rename committed its names to.
@@ -332,10 +383,13 @@ describe('the participant profile the names grow', () => {
 		expect(profileNamesWentTo(sut)).toBe('');
 	});
 
-	it('grows by nothing when every name is cleared', async () => {
+	it.each([
+		['cleared', 'Speaker 1='],
+		['replaced by its label', 'Speaker 1=Speaker 1'],
+	])('grows by nothing when every name is %s', async (_what, clearing) => {
 		const sut = createSut();
 
-		await sut.run({ map: 'Speaker 1=', profile: 'Team' });
+		await sut.run({ map: clearing, profile: 'Team' });
 
 		expect(sut.sidecar.commitRename).toHaveBeenCalledTimes(1);
 		expect(sut.saveSettings).not.toHaveBeenCalled();

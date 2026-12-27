@@ -24,11 +24,14 @@ import { optionLabel } from '../../transcription/runOptionTables';
  * rows are disabled without diarization in effect: they exist, the current
  * engine and settings just produce no speaker labels for them to format.
  * @param settings - Live settings, read by the predicates
+ * @param openVoiceMemory - Opens the speaker memory dialog
  */
 export function transcriptOutputGroup(
 	settings: AudioRecorderSettings,
+	openVoiceMemory: () => void,
 ): SettingDefinitionItem {
 	const diarizes = (): boolean => labelsSpeakers(settings);
+
 	const template = (
 		key: string,
 		name: string,
@@ -45,6 +48,7 @@ export function transcriptOutputGroup(
 			...(speakerOnly ? { disabled: (): boolean => !diarizes() } : {}),
 		},
 	});
+
 	return {
 		type: 'group',
 		cls: SETTINGS_SECTION_CLASS,
@@ -133,6 +137,22 @@ export function transcriptOutputGroup(
 					type: 'toggle',
 					key: 'transcriptionSpeakerRenameEnabled',
 				},
+			},
+			{
+				name: 'Remember voices',
+				aliases: ['speaker memory', 'voiceprint', 'recognize speakers'],
+				desc: 'Recognize people you have named before and fill in their names in "Rename speakers". Voices are compared on this device and kept in the plugin folder. A voice is biometric data, so ask the people you record.',
+				visible: (): boolean =>
+					settings.transcriptionSpeakerRenameEnabled,
+				control: { type: 'toggle', key: 'speakerVoiceMemoryEnabled' },
+			},
+			{
+				name: 'Manage remembered voices',
+				aliases: ['speaker memory', 'voice model', 'forget voices'],
+				desc: 'Add the two files recognition needs, see whose voices are remembered, and forget them.',
+				visible: (): boolean =>
+					settings.transcriptionSpeakerRenameEnabled,
+				action: openVoiceMemory,
 			},
 		],
 	};

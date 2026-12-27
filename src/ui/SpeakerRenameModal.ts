@@ -19,6 +19,10 @@
  * into two labels) behind one confirmation, since already-written text cannot
  * be split again afterwards, and a note without timecode links is only touched
  * after the user opts in.
+ *
+ * With speaker memory on, the dialog listens to the speakers while it is open,
+ * fills in the names of the people it recognizes, and remembers the voices
+ * under the names that are applied.
  * @module ui/SpeakerRenameModal
  */
 
@@ -62,6 +66,9 @@ import {
 } from '../speakers/speakerRenameFlow';
 import { showNotice } from '../utils/notify';
 import { formatTimecode } from '../utils/TimeUtils';
+import type { VoiceMemory } from '../voices/VoiceMemory';
+import type { VoiceMatch } from '../voices/voiceMatch';
+import { SpeakerVoices } from './speakerVoices';
 import { TextInputSuggest } from './TextInputSuggest';
 import { errorMessage } from '../errors';
 
@@ -82,6 +89,8 @@ export interface SpeakerRenameModalOptions {
 	redrawSettings: () => void;
 	/** Recording sidecar access: the roster and outputs to rename. */
 	sidecar: SpeakerRenameSidecarAccess;
+	/** Recognizes the speakers by voice; absent where nothing can. */
+	voiceMemory?: VoiceMemory | undefined;
 }
 
 /**
@@ -122,6 +131,12 @@ export class SpeakerRenameModal extends PluginModal {
 	private newProfileInput: HTMLInputElement | null = null;
 	/** Plays a speaker's first turn; created lazily on the first preview. */
 	private preview: SpeakerPreviewPlayer | null = null;
+	/** Row per detected speaker, so a recognized voice can be told in it. */
+	private readonly rows = new Map<string, Setting>();
+	/** Speaker memory at work on this recording; null when it is off. */
+	private voices: SpeakerVoices | null = null;
+	/** Set on close: a draw still waiting for its data must not go on. */
+	private closed = false;
 
 	constructor(
 		app: App,
@@ -141,11 +156,8 @@ export class SpeakerRenameModal extends PluginModal {
 	}
 
 	/**
-	 * Loads the stored roster and builds the dialog: a profile picker plus one
-	 * row per speaker (its label, the name field prefilled with the stored
-	 * name, and the preview button), or an explanation when no roster is stored
-	 * - the recording has to be transcribed with diarization first (recordings
-	 * transcribed before the roster existed need one new transcription).
+	 * Loads what the dialog shows, and draws it unless it was closed meanwhile:
+	 * drawing starts the listening, which then nobody would stop.
 	 */
 	private async render(): Promise<void> {
 		const settings = this.options.getSettings();
@@ -154,6 +166,7 @@ export class SpeakerRenameModal extends PluginModal {
 			this.file.path,
 		);
 		this.section = typeof read === 'string' ? null : read;
+
 		this.rosterNotes = await readProfileNotes(
 			this.app,
 			settings,
@@ -161,17 +174,35 @@ export class SpeakerRenameModal extends PluginModal {
 				(profile) => profile.id,
 			),
 		);
+		if (!this.closed) {
+			this.draw(settings, read === 'unreadable');
+		}
+	}
+
+	/**
+	 * Builds the dialog over the roster loaded: a profile picker plus one
+	 * row per speaker (its label, the name field prefilled with the stored
+	 * name, and the preview button), or an explanation when no roster is stored
+	 * - the recording has to be transcribed with diarization first (recordings
+	 * transcribed before the roster existed need one new transcription).
+	 * @param settings - The settings as they were when the loading began
+	 * @param unreadable - Whether the sidecar could not be read
+	 */
+	private draw(settings: AudioRecorderSettings, unreadable: boolean): void {
 		const section = this.section;
 		const { contentEl } = this;
+
 		contentEl.empty();
 		this.stopPreview();
 		this.inputs.clear();
 		this.previewButtons.clear();
+		this.rows.clear();
+
 		this.renderSource(this.file);
 
 		// An unreadable sidecar is not an empty one: the stored names may be
 		// intact on disk, so do not tell the user to re-transcribe.
-		if (read === 'unreadable') {
+		if (unreadable) {
 			this.renderEmptyState(
 				'The sidecar file of this recording could not be read, ' +
 					'so its stored speaker data is unreachable. Restore or ' +
@@ -201,6 +232,7 @@ export class SpeakerRenameModal extends PluginModal {
 		);
 		this.renderProfilePicker(settings, section);
 
+		this.startVoices(section.speakers);
 		for (const entry of section.speakers) {
 			this.renderSpeakerRow(entry);
 		}
@@ -235,6 +267,46 @@ export class SpeakerRenameModal extends PluginModal {
 	}
 
 	/**
+	 * With speaker memory on, draws the row that tells how it is going and
+	 * starts listening. Whoever it recognizes reaches the rows once they are
+	 * drawn: the listening never answers in the same turn.
+	 * @param speakers - The recording's roster
+	 */
+	private startVoices(speakers: readonly SpeakerEntry[]): void {
+		const { voiceMemory } = this.options;
+		this.voices = voiceMemory?.isEnabled()
+			? new SpeakerVoices(
+					voiceMemory,
+					this.file,
+					new Setting(this.contentEl).setName('Remembered voices'),
+				)
+			: null;
+		void this.voices?.recognize(speakers, (label, match) => {
+			this.suggestRecognized(label, match);
+		});
+	}
+
+	/**
+	 * Puts a recognized name into a speaker's row, unless it holds one.
+	 * @param label - The speaker
+	 * @param match - Who the voice belongs to
+	 */
+	private suggestRecognized(
+		label: string,
+		{ name, similarity }: VoiceMatch,
+	): void {
+		const input = this.inputs.get(label);
+		if (input?.value === '') {
+			input.value = name;
+		}
+		this.rows
+			.get(label)
+			?.setDesc(
+				`Sounds like ${name} (similarity ${similarity.toFixed(2)}).`,
+			);
+	}
+
+	/**
 	 * Renders one speaker's row: the engine label, the name field with its
 	 * suggestions, and the preview button. The three sit in one setting row, so
 	 * the labels, the fields, and the buttons line up as three columns.
@@ -243,7 +315,8 @@ export class SpeakerRenameModal extends PluginModal {
 	private renderSpeakerRow(entry: SpeakerEntry): void {
 		const { label, name } = entry;
 		const range = speakerPreviewRange(entry);
-		new Setting(this.contentEl)
+
+		const row = new Setting(this.contentEl)
 			.setName(label)
 			.setDesc(this.rowDescription(entry))
 			.addText((text) => {
@@ -251,6 +324,7 @@ export class SpeakerRenameModal extends PluginModal {
 				if (name) {
 					text.setValue(name);
 				}
+
 				this.inputs.set(label, text.inputEl);
 				new TextInputSuggest(this.app, text.inputEl, () =>
 					this.suggestionPool(),
@@ -266,15 +340,19 @@ export class SpeakerRenameModal extends PluginModal {
 								'recording again with diarization to enable the preview.',
 				);
 				button.buttonEl.addClass('aar-speaker-preview');
+
 				if (!range) {
 					button.setDisabled(true);
 					return;
 				}
+
 				this.previewButtons.set(label, button);
 				button.onClick(() => {
 					this.previewPlayer().toggle(label, range);
 				});
 			});
+
+		this.rows.set(label, row);
 	}
 
 	/**
@@ -462,6 +540,7 @@ export class SpeakerRenameModal extends PluginModal {
 			app: this.app,
 			file: this.file,
 			sidecar: this.options.sidecar,
+			voices: this.options.voiceMemory,
 			getSettings: this.options.getSettings,
 			saveSettings: this.options.saveSettings,
 			redrawSettings: this.options.redrawSettings,
@@ -478,12 +557,14 @@ export class SpeakerRenameModal extends PluginModal {
 		if (!section) {
 			return;
 		}
+
 		await this.runExclusive(async () => {
 			try {
 				const entries: SpeakerNameEntry[] = [];
 				for (const [label, input] of this.inputs) {
 					entries.push({ label, name: input.value });
 				}
+
 				const outcome = await applySpeakerNames(
 					this.renameDeps(),
 					section,
@@ -500,15 +581,19 @@ export class SpeakerRenameModal extends PluginModal {
 				if (outcome.kind === 'declined') {
 					return;
 				}
+
 				new Notice(outcome.message);
 				if (outcome.kind === 'refused') {
 					return;
 				}
+
 				if (outcome.kind === 'applied') {
 					console.debug(
 						`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
 					);
 				}
+
+				void this.voices?.remember(outcome.names);
 				this.close();
 			} catch (error) {
 				const message = errorMessage(error);
@@ -523,6 +608,7 @@ export class SpeakerRenameModal extends PluginModal {
 		if (!section) {
 			return;
 		}
+
 		await this.runExclusive(async () => {
 			try {
 				new Notice(
@@ -566,11 +652,16 @@ export class SpeakerRenameModal extends PluginModal {
 
 	override onClose(): void {
 		super.onClose();
+		this.closed = true;
+		this.voices?.dialogClosed();
+
 		// Released before the maps are dropped, so no excerpt can outlive the
 		// dialog that started it.
 		this.preview?.dispose();
 		this.preview = null;
+
 		this.inputs.clear();
 		this.previewButtons.clear();
+		this.rows.clear();
 	}
 }

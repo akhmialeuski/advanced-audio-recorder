@@ -545,6 +545,11 @@ export interface AudioRecorderSettings {
 	/** Whether the "Rename speakers" action and command are offered. */
 	transcriptionSpeakerRenameEnabled: boolean;
 	/**
+	 * Whether speakers named once are recognized by voice in later
+	 * recordings. Off by default: a voice vector is biometric data.
+	 */
+	speakerVoiceMemoryEnabled: boolean;
+	/**
 	 * Whether the "Generate chapters from transcript" action and command
 	 * are offered (LLM-derived chapters written to the player's markers).
 	 */
@@ -1085,6 +1090,7 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	transcriptionAdvancedEnabled: false,
 	advancedSecondPassMinRatio: DEFAULT_ADVANCED_SECOND_PASS_MIN_RATIO,
 	transcriptionSpeakerRenameEnabled: false,
+	speakerVoiceMemoryEnabled: false,
 	transcriptionAutoChaptersEnabled: false,
 	transcriptionAutoChaptersOnTranscribe: false,
 	quickNotesEnabled: false,

@@ -49,6 +49,7 @@ const result = await build(
 			__AUDIO_ENGINE_SOURCE__: JSON.stringify(''),
 			__AUDIO_ENGINE_GLOBAL__: JSON.stringify('__aarAudioEngine'),
 			__ENCODING_WORKER_SOURCE__: 'undefined',
+			__VOICE_WORKER_SOURCE__: 'undefined',
 		},
 		write: false,
 		logLevel: 'silent',

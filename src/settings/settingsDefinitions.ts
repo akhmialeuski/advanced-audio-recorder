@@ -150,7 +150,7 @@ export function buildSettingsDefinitions(
 					// nothing floats on the page beside the section it configures.
 					transcriptionGroup(ctx, enginesPage(ctx)),
 					presetsGroup(ctx),
-					transcriptOutputGroup(ctx.settings),
+					transcriptOutputGroup(ctx.settings, ctx.openVoiceMemory),
 					autoChaptersGroup(ctx, ProfileSection.Chapters),
 					...llmGroup(ctx),
 					transcriptionAdvancedGroup(ctx, ProfileSection.Advanced),

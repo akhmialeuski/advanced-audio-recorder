@@ -49,7 +49,7 @@ Every action below is in the context menu of an audio file, its embed and its pl
 ## Transcription and LLM
 
 - **Transcription** with six engines: Whisper API (OpenAI-compatible), Deepgram, Google Gemini, Mistral Voxtral, AssemblyAI and local whisper.cpp. Output goes into the note, a JSON/SRT/VTT/TXT file, or both, and can start by itself after recording. [Transcription](transcription.md)
-- **Speakers.** Diarization on four engines, **Rename speakers** with a sample of each voice, participant profiles, and fixing a line given to the wrong speaker or cut into several. [Speakers](transcription-speakers.md)
+- **Speakers.** Diarization on four engines, **Rename speakers** with a sample of each voice, people recognized by voice on your device, participant profiles, and fixing a line given to the wrong speaker or cut into several. [Speakers](transcription-speakers.md)
 - **Dictionary** of names and terms that biases recognition. [Dictionary](transcription-dictionary.md)
 - **Presets** keep every run setting for a kind of recording, as a profile or a template file. [Presets](transcription-presets.md)
 - **Transcription queue** for a whole folder, with a cost preview. It survives a restart. **Transcribe the parts that failed** re-sends only the missing parts. [Transcription](transcription.md)
