@@ -2,7 +2,7 @@
  * Isolated adapter for the page stack of Obsidian's settings modal.
  *
  * From 1.13 a settings tab can declare sub-pages, and the framework resolves an
- * open page by its name path on every re-render. A page that edits one entry of
+ * open page by its path of ids on every re-render. A page that edits one entry of
  * a collection therefore outlives the entry it edits: delete the entry from
  * inside its own page and the path stops resolving, so the framework keeps the
  * titlebar and renders nothing under it until the user presses back. Popping the

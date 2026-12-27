@@ -668,7 +668,7 @@ function migrateLegacyProfileLists(
  * a config has been given is read from the stored config itself rather than
  * from the merged one, whose default already names them all. A profile whose id
  * is already there is left alone, and a name the user already took gets a
- * numbered variant, because the settings tree addresses a page by its name.
+ * numbered variant, because the pickers tell profiles apart by name.
  * @param merged - The merged settings to migrate in place
  * @param raw - The raw user settings as loaded from disk
  */

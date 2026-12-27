@@ -214,9 +214,9 @@ export function profileIdNamed(
 
 /**
  * A name no profile in the list holds yet: the base name, or the first
- * numbered variant of it that is free. The settings tree gives every profile a
- * page of its own and the framework addresses a page by its name, so a
- * duplicate would be a page Obsidian cannot tell from another.
+ * numbered variant of it that is free. The pickers, the presets and the
+ * command line tell profiles apart by name, so a duplicate would be one the
+ * user cannot tell from another.
  * @param profiles - Profiles the name must be free among
  * @param base - Name to start from
  * @returns A name free within this list
@@ -437,9 +437,9 @@ export function removeAndReselectProfile(
 /**
  * Why a profile of this kind cannot be called this, or undefined when it can.
  *
- * A profile is a page of the settings tree and the framework addresses a page
- * by its name, so two profiles of one kind sharing a name are two pages
- * Obsidian cannot tell apart. The rule lives here rather than in the editor
+ * The pickers show a profile by its name, and a preset or the command line picks
+ * one by it, so two profiles of one kind sharing a name cannot be told apart
+ * there. The rule lives here rather than in the editor
  * that happens to ask, because a profile can be created from the settings
  * catalogue and from the speaker rename dialog alike, and a name one of them
  * refuses cannot be a name the other accepts.

@@ -529,7 +529,8 @@ without a display it needs `xvfb`, and behind a proxy Node 22 needs
 Both directories are ignored by git: **never commit Obsidian's files.**
 
 What it checks: the load leaves no error in the console, a setting changed in
-its tab survives a restart, an embed gets the plugin's player and plays, the
+its tab survives a restart, a profile's page opens and stays open by the
+profile's id, a list has its filter exactly while it has entries, an embed gets the plugin's player and plays, the
 file menu has the plugin's items, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
 offered for recovery, a recording the system trash refuses stays with its link and

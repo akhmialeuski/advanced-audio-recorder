@@ -3077,8 +3077,8 @@ describe('AudioRecorderSettingTab profile catalogues', () => {
 	});
 
 	it('stores the new name and leaves the page it just renamed', async () => {
-		// The page is addressed by the name it no longer has, so staying on
-		// it would show an empty page.
+		// The title above the page is written as it opens, so staying on it
+		// would show the old name.
 		profileAction('Legal', 'Rename profile')();
 
 		lastPrompt().onSubmit('Contracts');

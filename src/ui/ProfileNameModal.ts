@@ -1,18 +1,18 @@
 /**
  * Asks for the name of a profile, which is what renaming one opens.
  *
- * A profile is edited on a page of its own, and from Obsidian 1.13 the settings
- * framework addresses an open page by its name: a name field on that page would
- * rename the page under itself and leave it unresolvable. The name is therefore
- * taken here, while the user is on that page, and the caller applies it and
- * returns to the list where the new name is shown. Creating goes the other way
+ * A profile is edited on a page of its own, and the settings framework writes the
+ * title of a page once, as it opens: a name field on that page would leave the
+ * old name above it. The name is therefore taken here, while the user is on that
+ * page, and the caller applies it and returns to the list where the new name is
+ * shown. Creating goes the other way
  * round - a list's add affordance creates the entry and the page it opens is
  * where it is then named - so a new profile starts under a free name from
  * {@link module:settings/profiles} rather than through this dialog.
  *
- * Names have to be unique within their catalogue for the same reason, so the
- * dialog rejects a taken name (and a blank one) instead of letting the tab
- * declare two pages Obsidian cannot tell apart.
+ * Names have to be unique within their catalogue, because the pickers, the
+ * presets and the command line all tell profiles apart by name, so the dialog
+ * rejects a taken name (and a blank one).
  * @module ui/ProfileNameModal
  */
 
