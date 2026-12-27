@@ -3,6 +3,7 @@
  * that are required by bundled dependencies (e.g., mediabunny).
  */
 
+import { createHash } from 'crypto';
 import { TextDecoder, TextEncoder } from 'util';
 
 // Jest's realm lacks Symbol.dispose and Symbol.asyncDispose, as the oldest
@@ -19,6 +20,22 @@ if (typeof globalThis.TextDecoder === 'undefined') {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis type augmentation requires any
 	(globalThis as any).TextDecoder = TextDecoder;
 }
+
+// jsdom has no SubtleCrypto. The hash is ready at once, so that a test under
+// fake timers does not wait for one computed on another thread.
+Object.defineProperty(globalThis.crypto, 'subtle', {
+	configurable: true,
+	value: {
+		digest: (_name: string, data: BufferSource): Promise<ArrayBuffer> => {
+			const bytes = ArrayBuffer.isView(data)
+				? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+				: Buffer.from(data);
+			const hash = createHash('sha256').update(bytes).digest();
+			return Promise.resolve(Uint8Array.from(hash).buffer);
+		},
+	},
+});
+
 if (typeof globalThis.TextEncoder === 'undefined') {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis type augmentation requires any
 	(globalThis as any).TextEncoder = TextEncoder;

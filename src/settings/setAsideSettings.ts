@@ -10,7 +10,7 @@
  */
 
 import { ACCOUNTS } from '../providers/providers';
-import type { AudioRecorderSettings } from './settingsSchema';
+import { DEFAULT_SETTINGS, type AudioRecorderSettings } from './settingsSchema';
 import { mergeSettings } from './settingsSerialization';
 
 const INTRODUCTION =
@@ -29,6 +29,7 @@ export function setAsideSettingsMessage(
 	found: Partial<AudioRecorderSettings>,
 ): DocumentFragment {
 	const settings = mergeSettings(found);
+	refuseDamagedFields(settings);
 
 	return createFragment((fragment) => {
 		fragment.createEl('p', { text: INTRODUCTION });
@@ -38,13 +39,43 @@ export function setAsideSettingsMessage(
 			if (values.length > 0) {
 				const item = list.createEl('li', { text });
 				for (const value of values) {
-					item.append(' ', createEl('code', { text: value }));
+					item.append(
+						' ',
+						createEl('code', {
+							cls: 'aar-found-setting',
+							text: value,
+						}),
+					);
 				}
 			}
 		}
 
 		fragment.createEl('p', { text: ADVICE });
 	});
+}
+
+/**
+ * Refuses settings with a field whose type is not the one its default has.
+ * Completing settings copies most fields as they are, and whatever reads such a
+ * field fails later, when the settings are already in use.
+ * @param settings - The found settings, completed
+ * @throws When there is such a field
+ */
+function refuseDamagedFields(settings: AudioRecorderSettings): void {
+	for (const [name, standard] of Object.entries(DEFAULT_SETTINGS)) {
+		const value: unknown = settings[name as keyof AudioRecorderSettings];
+		if (kindOf(value) !== kindOf(standard)) {
+			throw new TypeError(`${name} is ${kindOf(value)}`);
+		}
+	}
+}
+
+/** The type of a value, with null and arrays told from other objects. */
+function kindOf(value: unknown): string {
+	if (value === null) {
+		return 'null';
+	}
+	return Array.isArray(value) ? 'array' : typeof value;
 }
 
 /**

@@ -4,7 +4,7 @@
 			"statements": 99.52,
 			"branches": 97.35,
 			"functions": 99.63,
-			"lines": 99.51
+			"lines": 99.52
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -1154,6 +1154,12 @@
 				"lines": 100
 			},
 			"src/settings/settingsDefinitions.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/settings/settingsMarks.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -2383,6 +2389,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/sha256.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/similarity.ts": {
 				"statements": 100,
 				"branches": 66.66,
@@ -2453,8 +2465,8 @@
 	},
 	"suite": {
 		"suites": 465,
-		"tests": 11066,
-		"passed": 11066,
+		"tests": 11079,
+		"passed": 11079,
 		"failed": 0,
 		"todo": 0
 	}

@@ -653,23 +653,39 @@ export default class AudioRecorderPlugin extends Plugin {
 
 	/** Runs the session on the found settings, or says why it does not. */
 	private async importSetAsideSettings(): Promise<void> {
+		let imported: boolean;
 		try {
-			if (!(await this.settingsFile.importSetAside())) {
-				new Notice(
-					'Other settings arrived meanwhile and are used. The found ones were not imported.',
-				);
-				return;
-			}
-
-			await this.profileNotes.reconcile();
-			this.applySettings();
-			this.redrawSettings();
+			imported = await this.settingsFile.importSetAside();
 		} catch (error) {
 			console.error(
 				`${PLUGIN_LOG_PREFIX} Importing the found settings failed:`,
 				error,
 			);
 			new Notice('The found settings could not be imported.');
+			return;
+		}
+
+		if (!imported) {
+			new Notice(
+				'The settings on disk changed meanwhile. The found ones were not imported.',
+			);
+			return;
+		}
+
+		// The session runs on the found settings from here on, so a failure
+		// below must not read as if they had been turned down.
+		try {
+			await this.profileNotes.reconcile();
+			this.applySettings();
+			this.redrawSettings();
+		} catch (error) {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Applying the imported settings failed:`,
+				error,
+			);
+			new Notice(
+				'The found settings are imported, but not all of them could be applied. Restart Obsidian.',
+			);
 		}
 	}
 

@@ -37,13 +37,29 @@ export class JsonBackup {
 	 * unreadable
 	 */
 	async read(): Promise<unknown> {
-		const path = this.resolvePath();
-		if (!path) {
+		try {
+			return await this.readUnlessLocked();
+		} catch {
 			return undefined;
 		}
+	}
+
+	/**
+	 * Reads and parses the copy, for a caller that must not take a file it
+	 * cannot get at for one that is missing or damaged.
+	 * @returns The parsed content, or undefined when there is no file or its
+	 *   text is no JSON
+	 * @throws When the file is there and cannot be read
+	 */
+	async readUnlessLocked(): Promise<unknown> {
+		const path = this.resolvePath();
+		if (!path || !(await this.app.vault.adapter.exists(path))) {
+			return undefined;
+		}
+
+		const text = await this.app.vault.adapter.read(path);
 		try {
-			const raw = await this.app.vault.adapter.read(path);
-			return JSON.parse(raw) as unknown;
+			return JSON.parse(text) as unknown;
 		} catch {
 			return undefined;
 		}

@@ -41,6 +41,15 @@ function prefixIn(disk: Map<string, string>, path: string): unknown {
 		: (JSON.parse(text) as { filePrefix: unknown }).filePrefix;
 }
 
+/** What Obsidian's loadData() makes of a text: undefined when it is no JSON. */
+function parsedOrUndefined(text: string): unknown {
+	try {
+		return JSON.parse(text) as unknown;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The question on screen, or undefined when nothing was asked. */
 function question(): ConfirmModal | undefined {
 	return modalInstances.find(
@@ -75,12 +84,17 @@ interface Start {
  * @param disk - The files there are
  * @param before - An earlier start in the same vault on the same device, whose
  *   local storage this one finds; without it the vault is new to the device
- * @param options - Whether files can be removed
+ * @param options - Whether files can be removed; a file that is locked, and
+ *   for how many reads
  */
 async function startOver(
 	disk: Map<string, string>,
 	before?: Start,
-	{ removable = true } = {},
+	{
+		removable = true,
+		locked,
+		lockedReads = Infinity,
+	}: { removable?: boolean; locked?: string; lockedReads?: number } = {},
 ): Promise<Start> {
 	modalInstances.length = 0;
 	const app = new App();
@@ -95,16 +109,20 @@ async function startOver(
 		adapter.remove.mockRejectedValue(new Error('EBUSY'));
 	}
 
+	const readText = defined(adapter.read.getMockImplementation());
+	let refusals = lockedReads;
+	adapter.read.mockImplementation((path: string) =>
+		path === locked && refusals-- > 0
+			? Promise.reject(new Error('EBUSY'))
+			: (readText(path) as Promise<string>),
+	);
+
 	const plugin = new AudioRecorderPlugin(app, MANIFEST);
 	Object.assign(internalsOf<Record<string, unknown>>(plugin), {
 		loadData: () => {
 			const text = files.get(DATA);
 			return Promise.resolve(
-				text === undefined
-					? null
-					: text === ''
-						? undefined
-						: (JSON.parse(text) as unknown),
+				text === undefined ? null : parsedOrUndefined(text),
 			);
 		},
 		saveData: (data: unknown) => {
@@ -229,7 +247,7 @@ describe('settings found in the folder of a new install', () => {
 		);
 	});
 
-	it('offers its own backup before a data.json.bak an earlier no left', async () => {
+	it('restores its own backup beside a data.json.bak an earlier no left', async () => {
 		const first = await startOver(
 			new Map([[SET_ASIDE, settingsText('turned down')]]),
 		);
@@ -238,10 +256,153 @@ describe('settings found in the folder of a new install', () => {
 		await first.plugin.saveSettings();
 		first.disk.delete(DATA);
 
-		const { plugin } = await startOver(first.disk, first);
-		await answer('Import settings');
+		const { plugin, disk } = await startOver(first.disk, first);
+
+		expect(question()).toBeUndefined();
+		expect(plugin.settings.filePrefix).toBe('mine');
+		expect(prefixIn(disk, DATA)).toBe('mine');
+		expect(prefixIn(disk, SET_ASIDE)).toBe('turned down');
+	});
+
+	it('asks about a backup that came after this vault had one of its own', async () => {
+		const first = await startOver(new Map());
+
+		const { plugin } = await startOver(
+			new Map([[BACKUP, settingsText('found')]]),
+			first,
+		);
+
+		expect(question()).toBeDefined();
+		expect(plugin.settings.filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
+	});
+
+	it('leaves alone a backup that another device wrote during the session', async () => {
+		const { plugin, disk } = await startOver(new Map());
+		disk.delete(DATA);
+		disk.set(BACKUP, settingsText('newer'));
+		plugin.settings.filePrefix = 'mine';
+
+		await plugin.onExternalSettingsChange();
+		await plugin.saveSettings();
 
 		expect(plugin.settings.filePrefix).toBe('mine');
+		expect(disk.has(DATA)).toBe(false);
+		expect(prefixIn(disk, BACKUP)).toBe('newer');
+
+		disk.set(DATA, settingsText('newer'));
+		await plugin.onExternalSettingsChange();
+
+		expect(plugin.settings.filePrefix).toBe('newer');
+	});
+
+	it.each([
+		{ name: 'alone', beside: {} },
+		{
+			name: 'beside a backup that is behind',
+			beside: { [BACKUP]: settingsText('copy') },
+		},
+	])(
+		'keeps a data.json.bak that is locked, $name, for the next start',
+		async ({ beside }) => {
+			const found = { [SET_ASIDE]: settingsText('found'), ...beside };
+			const first = await startOver(
+				new Map(Object.entries(found)),
+				undefined,
+				{ locked: SET_ASIDE },
+			);
+			await first.plugin.saveSettings();
+
+			expect(question()).toBeUndefined();
+			expect(Object.fromEntries(first.disk)).toEqual(found);
+
+			const { plugin } = await startOver(first.disk, first);
+			await answer('Import settings');
+
+			expect(plugin.settings.filePrefix).toBe('found');
+		},
+	);
+
+	it('asks about a data.json.bak that was locked for a moment', async () => {
+		await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+			undefined,
+			{ locked: SET_ASIDE, lockedReads: 1 },
+		);
+
+		expect(question()).toBeDefined();
+	});
+
+	it('asks about a data.json.bak beside a backup that is empty', async () => {
+		const { plugin, disk } = await startOver(
+			new Map([
+				[SET_ASIDE, settingsText('found')],
+				[BACKUP, ''],
+			]),
+		);
+
+		await answer('Import settings');
+
+		expect(plugin.settings.filePrefix).toBe('found');
+		expect(prefixIn(disk, BACKUP)).toBe('found');
+	});
+
+	it('leaves a damaged data.json.bak in place when the backup is imported', async () => {
+		const { plugin, disk } = await startOver(
+			new Map([
+				[SET_ASIDE, '{"filePrefix":"by hand",}'],
+				[BACKUP, settingsText('found')],
+			]),
+		);
+
+		await answer('Import settings');
+
+		expect(plugin.settings.filePrefix).toBe('found');
+		expect(disk.get(SET_ASIDE)).toBe('{"filePrefix":"by hand",}');
+	});
+
+	it('leaves a broken data.json alone that arrived before an answer', async () => {
+		const arrived = '{"filePrefix":"synced",';
+		const first = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		first.disk.set(DATA, arrived);
+
+		const next = await startOver(first.disk, first);
+		await next.plugin.saveSettings();
+
+		expect(question()).toBeUndefined();
+		expect(next.disk.get(DATA)).toBe(arrived);
+		expect(prefixIn(next.disk, SET_ASIDE)).toBe('found');
+
+		next.disk.set(DATA, settingsText('synced'));
+		const { plugin } = await startOver(next.disk, next);
+		expect(plugin.settings.filePrefix).toBe('synced');
+	});
+
+	it('leaves a broken data.json alone that arrived after an answer was refused by the disk', async () => {
+		const first = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		first.dataWrites = 'diskFull';
+		await answer('Cancel');
+		first.disk.set(DATA, '{"filePrefix":');
+
+		const { disk } = await startOver(first.disk, first);
+
+		expect(disk.get(DATA)).toBe('{"filePrefix":');
+	});
+
+	it('keeps the found settings when the data.json that arrives is broken at first', async () => {
+		const { plugin, disk } = await startOver(
+			new Map([[BACKUP, settingsText('found')]]),
+		);
+		disk.set(DATA, '');
+		await plugin.onExternalSettingsChange();
+		disk.set(DATA, settingsText('synced'));
+		await plugin.onExternalSettingsChange();
+
+		expect(plugin.settings.filePrefix).toBe('synced');
+		expect(prefixIn(disk, SET_ASIDE)).toBe('found');
 	});
 
 	it('blocks saving while a locked data.json leaves the question open', async () => {
@@ -264,6 +425,9 @@ describe('settings found in the folder of a new install', () => {
 		{ deepgramModels: null },
 		{ deepgramModel: null },
 		{ whisperApiModel: 5 },
+		{ whisperApiBaseUrl: null },
+		{ geminiBaseUrl: null },
+		{ filePrefix: null },
 	])(
 		'turns down found settings with a damaged field: %j',
 		async (damaged) => {
@@ -384,6 +548,9 @@ describe('settings found in the folder of a new install', () => {
 
 		expect(prefixIn(disk, SET_ASIDE)).toBe('found');
 		expect(prefixIn(disk, DATA)).toBe(DEFAULT_SETTINGS.filePrefix);
+		expect(noticeMessages()).toEqual([
+			'The found settings could not be imported.',
+		]);
 	});
 
 	it.each(['Import settings', 'Cancel'] as const)(
@@ -511,9 +678,9 @@ describe('settings found in the folder of a new install', () => {
 		expect(disk.has(BACKUP)).toBe(false);
 	});
 
-	it('says so when the import fails', async () => {
+	it('does not deny an import when a step after it fails', async () => {
 		jest.spyOn(console, 'error').mockImplementation();
-		const { plugin } = await startOver(
+		const { plugin, disk } = await startOver(
 			new Map([[SET_ASIDE, settingsText('found')]]),
 		);
 		jest.spyOn(plugin, 'redrawSettings').mockImplementation(() => {
@@ -523,9 +690,14 @@ describe('settings found in the folder of a new install', () => {
 		await answer('Import settings');
 
 		expect(console.error).toHaveBeenCalledWith(
-			expect.stringContaining('Importing the found settings failed'),
+			expect.stringContaining('Applying the imported settings failed'),
 			expect.any(Error),
 		);
+		expect(noticeMessages()).toEqual([
+			'The found settings were imported.',
+			expect.stringContaining('not all of them could be applied'),
+		]);
+		expect(prefixIn(disk, DATA)).toBe('found');
 	});
 });
 

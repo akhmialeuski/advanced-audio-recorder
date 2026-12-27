@@ -2042,6 +2042,12 @@ button.aar-notice-action:not(.clickable-icon):focus-visible {
     }
 }
 
+/* A value of found settings. Whoever made the file chose its length, and an
+   address cut off at the edge would hide its host. */
+.aar-found-setting {
+    overflow-wrap: anywhere;
+}
+
 /* Template variables modal */
 .aar-template-variables {
     width: 100%;

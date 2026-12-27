@@ -4,6 +4,7 @@
  */
 
 import { App, Notice } from 'obsidian';
+import { markOwnBackup } from '../helpers/ownBackup';
 import { deferred, drainPromises } from '../helpers/async';
 import { at, defined } from '../helpers/assertions';
 import AudioRecorderPlugin from 'src/main';
@@ -225,6 +226,9 @@ const MANIFEST = {
 	dir: PLUGIN_DIR,
 };
 
+/** What the backup holds, where a test has one: this vault wrote it. */
+const BACKUP_TEXT = JSON.stringify({ filePrefix: 'from-backup' });
+
 type LoadDataResult = Record<string, unknown> | null | undefined;
 
 interface PluginHarness {
@@ -249,8 +253,7 @@ function createPlugin(
 	version: string = MANIFEST.version,
 ): PluginHarness {
 	const app = new App();
-	// This vault has saved its settings on this device before.
-	app.saveLocalStorage('advanced-audio-recorder-settings-known', true);
+	markOwnBackup(app, BACKUP_TEXT);
 	const plugin = new AudioRecorderPlugin(
 		app,
 		partial<PluginManifest>({ ...MANIFEST, version }),
@@ -461,9 +464,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		adapterExists.mockImplementation(
 			async (path: string) => path === BACKUP_PATH,
 		);
-		adapterRead.mockResolvedValue(
-			JSON.stringify({ filePrefix: 'from-backup' }),
-		);
+		adapterRead.mockResolvedValue(BACKUP_TEXT);
 
 		await onloadWithTimers(plugin);
 
@@ -508,9 +509,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		adapterExists.mockImplementation((path: string) =>
 			Promise.resolve(path === BACKUP_PATH),
 		);
-		adapterRead.mockResolvedValue(
-			JSON.stringify({ filePrefix: 'from-backup' }),
-		);
+		adapterRead.mockResolvedValue(BACKUP_TEXT);
 
 		await onloadWithTimers(plugin);
 
@@ -531,9 +530,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		adapterExists.mockImplementation((path: string) =>
 			Promise.resolve(path === BACKUP_PATH),
 		);
-		adapterRead.mockResolvedValue(
-			JSON.stringify({ filePrefix: 'from-backup' }),
-		);
+		adapterRead.mockResolvedValue(BACKUP_TEXT);
 		const refused = new Error('ENOSPC');
 		saveData.mockRejectedValue(refused);
 		const warn = jest.spyOn(console, 'warn').mockImplementation();
@@ -557,9 +554,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		/** A plugin whose data.json is missing while the backup is whole. */
 		function createRestoring(): PluginHarness {
 			const harness = createPlugin([null]);
-			harness.adapterRead.mockResolvedValue(
-				JSON.stringify({ filePrefix: 'from-backup' }),
-			);
+			harness.adapterRead.mockResolvedValue(BACKUP_TEXT);
 
 			harness.adapterExists.mockImplementation((path: string) =>
 				Promise.resolve(
@@ -637,7 +632,10 @@ describe('AudioRecorderPlugin settings persistence', () => {
 			/** One start of the plugin over the same disk. */
 			const start = async (): Promise<PluginHarness> => {
 				const harness = createPlugin([]);
-				Object.assign(harness.plugin.app.vault.adapter, adapter);
+				const { app } = harness.plugin;
+				Object.assign(app.vault.adapter, adapter);
+				// The mark of the start before, which wrote this backup
+				markOwnBackup(app, disk.get(BACKUP_PATH) ?? '');
 
 				harness.loadData.mockImplementation(() => {
 					const text = disk.get(DATA_PATH);
@@ -785,9 +783,7 @@ describe('AudioRecorderPlugin settings persistence', () => {
 		const { plugin, adapterRead, adapterWrite, saveData, adapterExists } =
 			createPlugin([undefined, undefined]);
 		adapterExists.mockResolvedValue(true);
-		adapterRead.mockResolvedValue(
-			JSON.stringify({ filePrefix: 'from-backup' }),
-		);
+		adapterRead.mockResolvedValue(BACKUP_TEXT);
 
 		await onloadWithTimers(plugin);
 

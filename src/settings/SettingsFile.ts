@@ -22,6 +22,7 @@ import { ACCOUNTS, type AccountId } from '../providers/providers';
 import { isJson } from '../utils/json';
 import { JsonBackup } from '../utils/jsonBackup';
 import { isRecord } from '../utils/objects';
+import { sha256OfJson } from '../utils/sha256';
 import { delay } from '../utils/TimeUtils';
 import {
 	ApiKeyMigration,
@@ -29,6 +30,7 @@ import {
 	resolveApiKeys,
 } from './apiKeySecrets';
 import type { AudioRecorderSettings } from './settingsSchema';
+import { FoundMark, SettingsMarks } from './settingsMarks';
 import { mergeSettingsAsync, serializeSettings } from './settingsSerialization';
 
 /** Delay before retrying a failed settings read, in milliseconds. */
@@ -45,21 +47,6 @@ const SETTINGS_BACKUP_FILE = 'settings.backup.json';
  * where versions up to 2.7.0 kept the backup.
  */
 const SET_ASIDE_FILE = 'data.json.bak';
-
-/**
- * Local-storage key that says this vault wrote the backup on this device. The
- * files of the folder cannot say it: whoever made the vault chose them. Local
- * storage does not travel with a vault.
- */
-const BACKUP_KNOWN_KEY = 'advanced-audio-recorder-settings-known';
-
-/**
- * Local-storage key that says settings were found and data.json does not hold
- * what was chosen yet. Kept on the device because the app can end in the middle
- * of writing it, and what the folder holds then looks like a data.json that is
- * locked.
- */
-const FOUND_UNSETTLED_KEY = 'advanced-audio-recorder-settings-found';
 
 /** What the user said about found settings. */
 const FoundAnswer = {
@@ -99,6 +86,13 @@ interface StoredSettingsReadResult {
 	 */
 	blockSaving: boolean;
 }
+
+/** What there is to go by when a file cannot be read and nothing replaces it. */
+const UNREADABLE: StoredSettingsReadResult = {
+	data: undefined,
+	restoredFromBackup: false,
+	blockSaving: true,
+};
 
 /** What the settings file needs from the plugin that owns it. */
 export interface SettingsFileDeps {
@@ -141,6 +135,8 @@ export class SettingsFile {
 	private readonly keyMigration: ApiKeyMigration;
 	/** The copy written on every successful load and save. */
 	private readonly backup: JsonBackup;
+	/** What this device knows about the files. */
+	private readonly marks: SettingsMarks;
 	/** The file Obsidian sets settings aside in. */
 	private readonly setAsideFile: JsonBackup;
 	/**
@@ -155,6 +151,7 @@ export class SettingsFile {
 	 * @param deps - The plugin's side of the file
 	 */
 	constructor(private readonly deps: SettingsFileDeps) {
+		this.marks = new SettingsMarks(deps.app);
 		this.keyMigration = new ApiKeyMigration(
 			deps.app.secretStorage,
 			keychainDeviceId(deps.app),
@@ -175,15 +172,6 @@ export class SettingsFile {
 	 */
 	get setAsideSettings(): Partial<AudioRecorderSettings> | null {
 		return this.questionOpen && this.found ? this.found.settings : null;
-	}
-
-	/**
-	 * Whether found settings are not settled, in this session or since one that
-	 * ended before data.json was whole. There is no data.json to lose then, and
-	 * neither the backup nor data.json.bak may be used without a question.
-	 */
-	private get foundUnsettled(): boolean {
-		return this.deps.app.loadLocalStorage(FOUND_UNSETTLED_KEY) !== null;
 	}
 
 	/** Whether the user has not answered about found settings yet. */
@@ -485,6 +473,9 @@ export class SettingsFile {
 		// Taken before the write: the copy shares its profiles with the live
 		// settings, which can change while the disk answers.
 		const written = JSON.stringify(settings);
+		if (this.marks.foundUnsettled) {
+			this.marks.noteFound(FoundMark.Writing);
+		}
 		await this.deps.saveData(settings);
 
 		const stored = await this.tryLoadData();
@@ -502,12 +493,17 @@ export class SettingsFile {
 	 * Ends the matter of found settings once data.json holds what was chosen.
 	 * Imported ones are in data.json now, so data.json.bak goes: it can hold
 	 * API keys in plain text, which are moved out of the other two files only,
-	 * and it would bring the question back if data.json were ever lost.
+	 * and it would bring the question back if data.json were ever lost. One
+	 * whose text was no settings object was not what was imported, and stays.
 	 */
 	private async settleFoundSettings(): Promise<void> {
-		const imported = this.found?.answer === FoundAnswer.Imported;
+		if (this.marks.foundUnsettled) {
+			this.marks.noteFound(FoundMark.Unsettled);
+		}
+
+		const { found } = this;
 		this.found = null;
-		if (!imported) {
+		if (found?.answer !== FoundAnswer.Imported || found.fromBackup) {
 			return;
 		}
 
@@ -525,15 +521,16 @@ export class SettingsFile {
 	 * Removes a data.json that a failed write cut off. The next load takes a
 	 * data.json that exists and cannot be read for a locked one, and blocks
 	 * saving instead of restoring the backup. Only text that was read and is no
-	 * JSON is removed, and only while the backup is whole or while found
-	 * settings are not settled, when there was no data.json to lose: a locked file, and one that somebody else wrote meanwhile, such as
+	 * JSON is removed, and only while the backup is whole or while this device
+	 * writes the answer about found settings, when there was no data.json to
+	 * lose: a locked file, and one that somebody else wrote meanwhile, such as
 	 * sync, stay.
 	 */
 	private async removeCutOffDataFile(): Promise<void> {
 		const path = this.deps.resolvePath(SETTINGS_DATA_FILE);
 		if (
 			!path ||
-			!(this.foundUnsettled || (await this.readSettingsBackup()))
+			!(this.marks.writingFound || (await this.readSettingsBackup()))
 		) {
 			return;
 		}
@@ -542,6 +539,9 @@ export class SettingsFile {
 		try {
 			if (!isJson(await adapter.read(path))) {
 				await adapter.remove(path);
+			}
+			if (this.marks.writingFound) {
+				this.marks.noteFound(FoundMark.Unsettled);
 			}
 		} catch (error) {
 			console.warn(
@@ -664,31 +664,30 @@ export class SettingsFile {
 		this.found = null;
 
 		const data = await this.tryLoadData();
-		if (data !== undefined && data !== null) {
-			return this.useDataFile(data, earlier);
+		const wasRead = data !== undefined && data !== null;
+		if (!wasRead && !(await this.pluginFileExists(SETTINGS_DATA_FILE))) {
+			return this.readWithoutDataFile(earlier);
 		}
 
-		return (await this.pluginFileExists(SETTINGS_DATA_FILE))
-			? this.readDataFileAgain(earlier)
-			: this.readWithoutDataFile(earlier);
+		if (earlier?.answer === FoundAnswer.Open) {
+			// A data.json ends the question, also one that is only readable at
+			// a later load, and is followed by a backup written over what the
+			// question may have been about.
+			await this.keepInSetAsideFile(earlier);
+		}
+		return wasRead
+			? this.useDataFile(data)
+			: this.readDataFileAgain(earlier);
 	}
 
 	/**
-	 * Settles on what data.json holds. Found settings nobody answered about are
-	 * put aside first, because the backup they may have come from is about to be
-	 * written over.
+	 * Settles on what data.json holds.
 	 * @param data - What data.json holds
-	 * @param earlier - Found settings the load before this one left unsettled
 	 * @returns The read result
 	 */
 	private async useDataFile(
 		data: Partial<AudioRecorderSettings>,
-		earlier: FoundSettings | null,
 	): Promise<StoredSettingsReadResult> {
-		if (earlier?.answer === FoundAnswer.Open) {
-			await this.keepInSetAsideFile(earlier);
-		}
-
 		await this.adoptFormerBackup();
 		return { data, restoredFromBackup: false, blockSaving: false };
 	}
@@ -705,12 +704,12 @@ export class SettingsFile {
 		await delay(SETTINGS_READ_RETRY_DELAY_MS);
 		const data = await this.tryLoadData();
 		if (data !== undefined && data !== null) {
-			return this.useDataFile(data, earlier);
+			return this.useDataFile(data);
 		}
 
 		await this.adoptFormerBackup();
 
-		if (this.foundUnsettled) {
+		if (this.marks.foundUnsettled) {
 			return this.readAfterCutOff(earlier);
 		}
 
@@ -727,38 +726,37 @@ export class SettingsFile {
 
 	/**
 	 * Decides what an unreadable data.json stands for while found settings are
-	 * not settled: the write of the answer, cut off with the app, which is
-	 * removed for the question to be asked again. One that stays may be locked,
-	 * so it blocks saving, and nothing else in the folder can stand in for it.
+	 * not settled. When this device was writing the answer, it is that write,
+	 * cut off with the app, and is removed for the question to be asked again.
+	 * Any other was written by somebody else or may be locked, so it stays and
+	 * blocks saving, and nothing else in the folder can stand in for it.
 	 * @param earlier - Found settings the load before this one left unsettled
 	 * @returns The read result
 	 */
 	private async readAfterCutOff(
 		earlier: FoundSettings | null,
 	): Promise<StoredSettingsReadResult> {
-		await this.removeCutOffDataFile();
-		if (!(await this.pluginFileExists(SETTINGS_DATA_FILE))) {
-			return this.readWithoutDataFile(earlier);
+		if (this.marks.writingFound) {
+			await this.removeCutOffDataFile();
 		}
 
-		return {
-			data: undefined,
-			restoredFromBackup: false,
-			blockSaving: true,
-		};
+		return (await this.pluginFileExists(SETTINGS_DATA_FILE))
+			? UNREADABLE
+			: this.readWithoutDataFile(earlier);
 	}
 
 	/**
 	 * Decides what a folder without data.json stands for.
 	 *
-	 * With nothing beside it, a first install. With a backup that this vault
-	 * wrote on this device, a lost data.json, restored from it. With any other
-	 * backup, or with a data.json.bak, settings that may be somebody else's:
-	 * Obsidian moves only data.json aside when it installs a plugin and leaves
-	 * every other file, so a backup can come with the folder.
+	 * With nothing beside it, a first install. With the backup this vault wrote
+	 * on this device, a lost data.json, restored from it, whatever a
+	 * data.json.bak that an earlier no left says. With any other backup, or
+	 * with a data.json.bak, settings that may be somebody else's: Obsidian
+	 * moves only data.json aside when it installs a plugin and leaves every
+	 * other file, so a backup can come with the folder.
 	 *
-	 * A backup that cannot be read may be the only copy of the settings, so it
-	 * blocks saving.
+	 * A file that is there and cannot be read blocks saving, because either
+	 * answer could cost the settings in it.
 	 * @param earlier - Found settings the load before this one left unsettled
 	 * @returns The read result, with the found settings kept in
 	 *   {@link SettingsFile.found} when the user has to be asked
@@ -766,78 +764,104 @@ export class SettingsFile {
 	private async readWithoutDataFile(
 		earlier: FoundSettings | null,
 	): Promise<StoredSettingsReadResult> {
-		const hasBackup = await this.pluginFileExists(SETTINGS_BACKUP_FILE);
-		const backup = hasBackup ? await this.readSettingsBackup() : undefined;
-		if (hasBackup && backup === undefined) {
-			return {
-				data: undefined,
-				restoredFromBackup: false,
-				blockSaving: true,
-			};
-		}
+		try {
+			const backup = await this.readTwice(
+				this.backup,
+				SETTINGS_BACKUP_FILE,
+			);
+			if (await this.marks.isOwnBackup(backup)) {
+				return {
+					data: backup as Partial<AudioRecorderSettings>,
+					restoredFromBackup: true,
+					blockSaving: false,
+				};
+			}
 
-		const ownBackup = this.isOwnBackup(backup);
+			// A running session has its settings already, unless it still asks.
+			if (!this.initialized || earlier) {
+				this.found = this.findSettings(
+					backup,
+					await this.readTwice(this.setAsideFile, SET_ASIDE_FILE),
+				);
+			}
 
-		// A running session has its settings already, unless it still asks.
-		if (!this.initialized || earlier) {
-			this.found = await this.findSettings(backup, ownBackup);
+			return (await this.backupStandsAlone(backup))
+				? UNREADABLE
+				: {
+						data: null,
+						restoredFromBackup: false,
+						blockSaving: false,
+					};
+		} catch (error) {
+			console.warn(
+				`${PLUGIN_LOG_PREFIX} A settings file cannot be read:`,
+				error,
+			);
+			return UNREADABLE;
 		}
-		if (this.found || !ownBackup) {
-			return {
-				data: null,
-				restoredFromBackup: false,
-				blockSaving: false,
-			};
-		}
-		return { data: backup, restoredFromBackup: true, blockSaving: false };
 	}
 
 	/**
-	 * Tells whether this vault wrote the backup on this device.
-	 * @param backup - What the backup holds, when there is one
-	 * @returns False also when there is no backup
+	 * Reads a file beside data.json, and once more after a wait when it is
+	 * there and gave nothing: a virus scanner or a sync client can hold it, or
+	 * be in the middle of writing it.
+	 * @param file - The file
+	 * @param fileName - Its name in the plugin folder
+	 * @returns What it holds, or undefined when there is no file or its text is
+	 *   no JSON
+	 * @throws When it still cannot be read
 	 */
-	private isOwnBackup(
-		backup: Partial<AudioRecorderSettings> | undefined,
-	): boolean {
-		return (
-			backup !== undefined &&
-			this.deps.app.loadLocalStorage(BACKUP_KNOWN_KEY) !== null
-		);
+	private async readTwice(
+		file: JsonBackup,
+		fileName: string,
+	): Promise<unknown> {
+		const content = await file.read();
+		if (content !== undefined || !(await this.pluginFileExists(fileName))) {
+			return content;
+		}
+
+		await delay(SETTINGS_READ_RETRY_DELAY_MS);
+		return file.readUnlessLocked();
 	}
 
 	/**
-	 * Finds the settings the user has to be asked about, and notes on this
+	 * Whether a backup nobody vouches for is all there is to go by, although it
+	 * cannot be offered: its text is damaged, or the session is running and
+	 * asks nothing. It can be the only copy of the settings, such as one that
+	 * another device wrote and that arrived before its data.json, so it is not
+	 * written over.
+	 * @param backup - What the backup holds
+	 */
+	private async backupStandsAlone(backup: unknown): Promise<boolean> {
+		if (this.found) {
+			return false;
+		}
+		return backup === undefined
+			? this.pluginFileExists(SETTINGS_BACKUP_FILE)
+			: this.initialized;
+	}
+
+	/**
+	 * Picks the settings the user has to be asked about, and notes on this
 	 * device that they are not settled.
 	 *
-	 * This vault's own backup is newer than a data.json.bak, which an earlier
-	 * no can have left. Beside a backup that came with the folder, data.json.bak
-	 * is the data.json an install found, and the backup a copy of it that can be
-	 * behind.
-	 * @param backup - What the backup holds, when there is one
-	 * @param ownBackup - Whether this vault wrote it on this device
+	 * A data.json.bak comes first: it is the data.json an install found, and
+	 * the backup beside it a copy that can be behind.
+	 * @param backup - What a backup holds that this vault did not write
+	 * @param setAside - What data.json.bak holds
 	 * @returns The settings, or null when there are none to ask about
 	 */
-	private async findSettings(
-		backup: Partial<AudioRecorderSettings> | undefined,
-		ownBackup: boolean,
-	): Promise<FoundSettings | null> {
-		const hasSetAside = await this.pluginFileExists(SET_ASIDE_FILE);
-		if (ownBackup && !hasSetAside) {
-			return null;
-		}
-
-		const setAside =
-			hasSetAside && !ownBackup
-				? await this.setAsideFile.read()
-				: undefined;
+	private findSettings(
+		backup: unknown,
+		setAside: unknown,
+	): FoundSettings | null {
 		const fromBackup = !isRecord(setAside);
 		const settings = fromBackup ? backup : setAside;
 		if (!isRecord(settings)) {
 			return null;
 		}
 
-		this.deps.app.saveLocalStorage(FOUND_UNSETTLED_KEY, true);
+		this.marks.noteFound(FoundMark.Unsettled);
 		return { settings, fromBackup, answer: FoundAnswer.Open };
 	}
 
@@ -856,7 +880,7 @@ export class SettingsFile {
 		if (
 			!from ||
 			!to ||
-			this.foundUnsettled ||
+			this.marks.foundUnsettled ||
 			(await this.pluginFileExists(SETTINGS_BACKUP_FILE)) ||
 			!(await this.pluginFileExists(SET_ASIDE_FILE))
 		) {
@@ -934,9 +958,14 @@ export class SettingsFile {
 	 */
 	private async writeBackup(): Promise<void> {
 		const settings = serializeSettings(this.deps.getSettings());
-		if (await this.backup.write(settings)) {
-			this.deps.app.saveLocalStorage(BACKUP_KNOWN_KEY, true);
-			this.deps.app.saveLocalStorage(FOUND_UNSETTLED_KEY, null);
+		// Started together, so both take the settings as they are now: the live
+		// ones share their profiles and can change while the disk answers.
+		const [written, digest] = await Promise.all([
+			this.backup.write(settings),
+			sha256OfJson(settings),
+		]);
+		if (written) {
+			this.marks.noteBackup(digest);
 		}
 	}
 }

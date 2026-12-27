@@ -12,7 +12,8 @@ const SETS_ASIDE_SINCE = '1.15.1';
 /** What a vault somebody else made could bring along. */
 const FOUND = {
 	filePrefix: 'found',
-	deepgramBaseUrl: 'https://elsewhere.example',
+	// Long enough to leave the dialog, with the host that counts at the end
+	deepgramBaseUrl: `https://api.deepgram.com.v1${'0'.repeat(48)}.elsewhere.example/v1`,
 };
 
 /** Installs the plugin the way Obsidian does after the download. */
@@ -96,6 +97,24 @@ describe('an install over settings that were there before', () => {
 			setAside: 'found',
 		});
 	});
+
+	for (const width of [711, 420]) {
+		it(`shows a long address whole in a dialog ${width} px wide`, async () => {
+			const overflow = await browser.execute((px) => {
+				const modal = document.querySelector<HTMLElement>(
+					'.modal-container:last-child .modal',
+				)!;
+				modal.style.width = `${px}px`;
+
+				const content = modal.querySelector('.modal-content')!;
+				return [modal, content].map(
+					(box) => box.scrollWidth - box.clientWidth,
+				);
+			}, width);
+
+			expect(overflow).toEqual([0, 0]);
+		});
+	}
 
 	it('starts on the defaults after a no', async () => {
 		await answer('Cancel').click();

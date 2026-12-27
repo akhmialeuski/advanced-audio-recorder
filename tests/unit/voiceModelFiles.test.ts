@@ -4,7 +4,7 @@
  * @module tests/unit/voiceModelFiles.test
  */
 
-import { createHash, webcrypto } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -31,17 +31,6 @@ function runtimeFile(): ArrayBuffer {
 
 const RUNTIME_PATH = `${VOICE_FOLDER}/${VOICE_RUNTIME_FILE.fileName}`;
 const MODEL_PATH = `${VOICE_FOLDER}/${VOICE_MODEL_FILE.fileName}`;
-
-beforeAll(() => {
-	// jsdom has no SubtleCrypto; node's takes only buffers of its own realm
-	Object.defineProperty(globalThis.crypto, 'subtle', {
-		configurable: true,
-		value: {
-			digest: (name: string, data: ArrayBuffer) =>
-				webcrypto.subtle.digest(name, Buffer.from(data)),
-		},
-	});
-});
 
 describe('the runtime named for download', () => {
 	it('is the one of the installed package', () => {

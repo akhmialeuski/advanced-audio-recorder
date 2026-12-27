@@ -9,6 +9,7 @@
 
 import { App } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
+import { markOwnBackup } from '../helpers/ownBackup';
 import { createDataFile, loadPlugin, MANIFEST } from '../helpers/pluginHarness';
 import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { pageOf } from '../helpers/declarativeSettings';
@@ -315,11 +316,9 @@ describe('loading while data.json cannot be used', () => {
 
 	it('moves the keys of a backup an earlier version wrote when data.json is missing', async () => {
 		const app = new App();
-		await app.vault.adapter.write(
-			BACKUP_PATH,
-			JSON.stringify(PLAIN_TEXT_KEYS),
-		);
-		app.saveLocalStorage('advanced-audio-recorder-settings-known', true);
+		const backup = JSON.stringify(PLAIN_TEXT_KEYS);
+		await app.vault.adapter.write(BACKUP_PATH, backup);
+		markOwnBackup(app, backup);
 
 		const { saveData } = await loadPlugin(null, app);
 
