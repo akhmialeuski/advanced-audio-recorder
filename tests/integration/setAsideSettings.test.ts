@@ -11,11 +11,12 @@
 import { App } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { setAsideSettingsMessage } from 'src/settings/setAsideSettings';
+import * as settingsSerialization from 'src/settings/settingsSerialization';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { defined } from '../helpers/assertions';
 import { drainPromises } from '../helpers/async';
 import { fakeVaultFiles } from '../helpers/createApp';
-import { allEls } from '../helpers/dom';
+import { allEls, textsOf } from '../helpers/dom';
 import { internalsOf } from '../helpers/doubles';
 import { asMockApp, asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { MANIFEST } from '../helpers/pluginHarness';
@@ -60,8 +61,13 @@ interface Start {
 	disk: Map<string, string>;
 	rename: jest.Mock;
 	remove: jest.Mock;
-	/** Leaves every data.json written from now on empty, as Obsidian does. */
-	diskFull: boolean;
+	write: jest.Mock;
+	/**
+	 * What becomes of a data.json written from now on. A full disk leaves it
+	 * empty, as Obsidian does, and so does the end of the app, after which the
+	 * write never returns.
+	 */
+	dataWrites: 'whole' | 'diskFull' | 'killed';
 }
 
 /**
@@ -69,10 +75,12 @@ interface Start {
  * @param disk - The files there are
  * @param before - An earlier start in the same vault on the same device, whose
  *   local storage this one finds; without it the vault is new to the device
+ * @param options - Whether files can be removed
  */
 async function startOver(
 	disk: Map<string, string>,
 	before?: Start,
+	{ removable = true } = {},
 ): Promise<Start> {
 	modalInstances.length = 0;
 	const app = new App();
@@ -83,6 +91,9 @@ async function startOver(
 	}
 	const { files, adapter } = fakeVaultFiles(disk);
 	Object.assign(app.vault.adapter, adapter);
+	if (!removable) {
+		adapter.remove.mockRejectedValue(new Error('EBUSY'));
+	}
 
 	const plugin = new AudioRecorderPlugin(app, MANIFEST);
 	Object.assign(internalsOf<Record<string, unknown>>(plugin), {
@@ -97,16 +108,21 @@ async function startOver(
 			);
 		},
 		saveData: (data: unknown) => {
-			files.set(DATA, start.diskFull ? '' : JSON.stringify(data));
-			return Promise.resolve();
+			const whole = start.dataWrites === 'whole';
+			files.set(DATA, whole ? JSON.stringify(data) : '');
+			return start.dataWrites === 'killed'
+				? new Promise(() => undefined)
+				: Promise.resolve();
 		},
 	});
+
 	const start: Start = {
 		plugin,
 		disk: files,
 		rename: adapter.rename,
 		remove: adapter.remove,
-		diskFull: false,
+		write: adapter.write,
+		dataWrites: 'whole',
 	};
 
 	await startPlugin(plugin);
@@ -119,6 +135,25 @@ beforeEach(() => {
 	jest.spyOn(console, 'warn').mockImplementation();
 });
 
+/** Folders without a data.json whose settings nobody vouched for. */
+const FOLDERS = [
+	{
+		name: 'a data.json.bak',
+		found: { [SET_ASIDE]: settingsText('found') },
+	},
+	{
+		name: 'a data.json.bak beside a backup that is behind',
+		found: {
+			[SET_ASIDE]: settingsText('found'),
+			[BACKUP]: settingsText('copy'),
+		},
+	},
+	{
+		name: 'a lone backup',
+		found: { [BACKUP]: settingsText('found') },
+	},
+];
+
 describe('settings found in the folder of a new install', () => {
 	it('asks nothing on a first install into an empty folder', async () => {
 		const { disk } = await startOver(new Map());
@@ -127,73 +162,228 @@ describe('settings found in the folder of a new install', () => {
 		expect(prefixIn(disk, DATA)).toBe(DEFAULT_SETTINGS.filePrefix);
 	});
 
-	it.each([
-		{
-			name: 'what Obsidian set aside',
-			found: { [SET_ASIDE]: settingsText('found') },
-		},
-		{
-			name: 'a backup that came with it',
-			found: {
-				[SET_ASIDE]: settingsText('older'),
-				[BACKUP]: settingsText('found'),
-			},
-		},
-		{
-			name: 'a backup that came alone',
-			found: { [BACKUP]: settingsText('found') },
-		},
-	])('uses nothing of $name before the answer', async ({ found }) => {
-		const { plugin, disk } = await startOver(
-			new Map(Object.entries(found)),
-		);
+	it.each(FOLDERS)(
+		'uses nothing of $name before the answer',
+		async ({ found }) => {
+			const { plugin, disk } = await startOver(
+				new Map(Object.entries(found)),
+			);
 
-		expect(question()).toBeDefined();
-		expect(plugin.settings.filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
-		// The question comes again on a start that follows no answer.
-		expect(Object.fromEntries(disk)).toEqual(found);
+			expect(question()).toBeDefined();
+			expect(plugin.settings.filePrefix).toBe(
+				DEFAULT_SETTINGS.filePrefix,
+			);
+			// The question comes again on a start that follows no answer.
+			expect(Object.fromEntries(disk)).toEqual(found);
+		},
+	);
+
+	describe.each(FOLDERS)('with $name', ({ found }) => {
+		it('imports what was found after a yes', async () => {
+			const { plugin, disk } = await startOver(
+				new Map(Object.entries(found)),
+			);
+
+			await answer('Import settings');
+
+			expect(plugin.settings.filePrefix).toBe('found');
+			expect(prefixIn(disk, DATA)).toBe('found');
+			expect(prefixIn(disk, BACKUP)).toBe('found');
+			expect(disk.has(SET_ASIDE)).toBe(false);
+			expect(noticeMessages()).toEqual([
+				'The found settings were imported.',
+			]);
+		});
+
+		it('keeps the defaults, and what was found aside, after a no', async () => {
+			const { plugin, disk } = await startOver(
+				new Map(Object.entries(found)),
+			);
+
+			await answer('Cancel');
+
+			const { filePrefix } = DEFAULT_SETTINGS;
+			expect(plugin.settings.filePrefix).toBe(filePrefix);
+			expect(prefixIn(disk, DATA)).toBe(filePrefix);
+			expect(prefixIn(disk, BACKUP)).toBe(filePrefix);
+			expect(prefixIn(disk, SET_ASIDE)).toBe('found');
+		});
+
+		it.each(['Import settings', 'Cancel'] as const)(
+			'asks again when the app ended during the write of "%s"',
+			async (label) => {
+				const first = await startOver(new Map(Object.entries(found)));
+				first.dataWrites = 'killed';
+				await answer(label);
+				expect(first.disk.get(DATA)).toBe('');
+
+				const { plugin } = await startOver(first.disk, first);
+
+				expect(question()).toBeDefined();
+				expect(plugin.settings.filePrefix).toBe(
+					DEFAULT_SETTINGS.filePrefix,
+				);
+				await answer('Import settings');
+				expect(plugin.settings.filePrefix).toBe('found');
+			},
+		);
 	});
 
-	it.each([
-		{ name: 'data.json.bak', beside: {} },
-		{ name: 'the backup', beside: { [BACKUP]: settingsText('found') } },
-	])('imports the settings of $name after a yes', async ({ beside }) => {
-		const { plugin, disk } = await startOver(
-			new Map(
-				Object.entries({
-					[SET_ASIDE]: settingsText('found'),
-					...beside,
-				}),
-			),
+	it('offers its own backup before a data.json.bak an earlier no left', async () => {
+		const first = await startOver(
+			new Map([[SET_ASIDE, settingsText('turned down')]]),
 		);
+		await answer('Cancel');
+		first.plugin.settings.filePrefix = 'mine';
+		await first.plugin.saveSettings();
+		first.disk.delete(DATA);
 
+		const { plugin } = await startOver(first.disk, first);
 		await answer('Import settings');
 
-		expect(plugin.settings.filePrefix).toBe('found');
-		expect(prefixIn(disk, DATA)).toBe('found');
-		expect(prefixIn(disk, BACKUP)).toBe('found');
-		expect(noticeMessages()).toEqual(['The found settings were imported.']);
+		expect(plugin.settings.filePrefix).toBe('mine');
+	});
+
+	it('blocks saving while a locked data.json leaves the question open', async () => {
+		const first = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		first.disk.set(DATA, '');
+
+		const { plugin, disk } = await startOver(first.disk, first, {
+			removable: false,
+		});
+		await plugin.saveSettings();
+
+		expect(plugin.settings.filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
+		expect(disk.get(DATA)).toBe('');
+		expect(prefixIn(disk, SET_ASIDE)).toBe('found');
 	});
 
 	it.each([
-		{ name: 'data.json.bak', beside: {} },
-		{ name: 'the backup', beside: { [BACKUP]: settingsText('found') } },
-	])('keeps the defaults after a no to $name', async ({ beside }) => {
+		{ deepgramModels: null },
+		{ deepgramModel: null },
+		{ whisperApiModel: 5 },
+	])(
+		'turns down found settings with a damaged field: %j',
+		async (damaged) => {
+			jest.spyOn(console, 'error').mockImplementation();
+			const recovery = jest.spyOn(
+				AudioRecorderPlugin.prototype,
+				'checkForInterruptedSessions' as never,
+			);
+			const text = JSON.stringify(damaged);
+
+			const { disk } = await startOver(new Map([[SET_ASIDE, text]]));
+
+			expect(question()).toBeUndefined();
+			expect(noticeMessages()).toEqual([
+				expect.stringContaining('damaged'),
+			]);
+			expect(prefixIn(disk, DATA)).toBe(DEFAULT_SETTINGS.filePrefix);
+			expect(disk.get(SET_ASIDE)).toBe(text);
+			expect(recovery).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each([
+		{
+			label: 'Import settings',
+			notices: [expect.stringContaining('were not imported')],
+		},
+		{ label: 'Cancel', notices: [] },
+	] as const)(
+		'leaves "$label" without effect once a data.json arrived',
+		async ({ label, notices }) => {
+			const { plugin, disk } = await startOver(
+				new Map([[BACKUP, settingsText('found')]]),
+			);
+			disk.set(DATA, settingsText('synced'));
+			await plugin.onExternalSettingsChange();
+
+			await answer(label);
+
+			expect(plugin.settings.filePrefix).toBe('synced');
+			expect(prefixIn(disk, DATA)).toBe('synced');
+			expect(prefixIn(disk, SET_ASIDE)).toBe('found');
+			expect(noticeMessages()).toEqual(notices);
+		},
+	);
+
+	it('keeps the found settings when the arrived data.json is read at the second try', async () => {
 		const { plugin, disk } = await startOver(
-			new Map(
-				Object.entries({
-					[SET_ASIDE]: settingsText('found'),
-					...beside,
-				}),
-			),
+			new Map([[BACKUP, settingsText('found')]]),
 		);
+		disk.set(DATA, settingsText('synced'));
+		jest.spyOn(plugin, 'loadData').mockResolvedValueOnce(undefined);
+
+		await plugin.onExternalSettingsChange();
+
+		expect(plugin.settings.filePrefix).toBe('synced');
+		expect(prefixIn(disk, SET_ASIDE)).toBe('found');
+	});
+
+	it('saves nothing after a no when the found settings cannot be kept', async () => {
+		const found = { [BACKUP]: settingsText('found') };
+		const { plugin, disk, write } = await startOver(
+			new Map(Object.entries(found)),
+		);
+		write.mockRejectedValue(new Error('EBUSY'));
 
 		await answer('Cancel');
+		await plugin.saveSettings();
 
+		expect(prefixIn(disk, BACKUP)).toBe('found');
+		expect(disk.has(DATA)).toBe(false);
+		expect(noticeMessages()).toEqual([
+			expect.stringContaining('could not be copied to data.json.bak'),
+		]);
+	});
+
+	it('does not take a foreign backup it failed to write over for its own', async () => {
+		const first = await startOver(
+			new Map([
+				[SET_ASIDE, settingsText('found')],
+				[BACKUP, settingsText('copy')],
+			]),
+		);
+		first.write.mockRejectedValue(new Error('EBUSY'));
+		await answer('Cancel');
+		expect(prefixIn(first.disk, BACKUP)).toBe('copy');
+		first.disk.delete(DATA);
+
+		await startOver(first.disk, first);
+
+		expect(question()).toBeDefined();
+	});
+
+	it('uses no foreign backup when neither file holds settings', async () => {
+		const { plugin } = await startOver(
+			new Map([
+				[SET_ASIDE, '[1]'],
+				[BACKUP, '[2]'],
+			]),
+		);
+
+		expect(question()).toBeUndefined();
 		expect(plugin.settings.filePrefix).toBe(DEFAULT_SETTINGS.filePrefix);
-		expect(prefixIn(disk, DATA)).toBe(DEFAULT_SETTINGS.filePrefix);
-		expect(prefixIn(disk, BACKUP)).toBe(DEFAULT_SETTINGS.filePrefix);
+	});
+
+	it('keeps the found settings aside when an import fails halfway', async () => {
+		jest.spyOn(console, 'error').mockImplementation();
+		const { plugin, disk } = await startOver(
+			new Map([[SET_ASIDE, settingsText('found')]]),
+		);
+		jest.spyOn(
+			settingsSerialization,
+			'mergeSettingsAsync',
+		).mockRejectedValueOnce(new Error('damaged'));
+
+		await answer('Import settings');
+		await plugin.saveSettings();
+
 		expect(prefixIn(disk, SET_ASIDE)).toBe('found');
+		expect(prefixIn(disk, DATA)).toBe(DEFAULT_SETTINGS.filePrefix);
 	});
 
 	it.each(['Import settings', 'Cancel'] as const)(
@@ -261,7 +451,7 @@ describe('settings found in the folder of a new install', () => {
 			const first = await startOver(
 				new Map([[SET_ASIDE, settingsText('found')]]),
 			);
-			first.diskFull = true;
+			first.dataWrites = 'diskFull';
 			await answer(label);
 
 			expect(first.disk.has(DATA)).toBe(false);
@@ -390,6 +580,11 @@ it('restores a data.json lost while the plugin runs from its own backup', async 
 });
 
 describe('setAsideSettingsMessage', () => {
+	/** The facts the message lists, each with its values apart. */
+	function factsIn(message: DocumentFragment): string[][] {
+		return allEls(message, 'li').map((item) => textsOf(item, 'code'));
+	}
+
 	it("names every address and program that is not the plugin's own", () => {
 		const message = setAsideSettingsMessage({
 			deepgramBaseUrl: 'https://elsewhere.example',
@@ -398,32 +593,39 @@ describe('setAsideSettingsMessage', () => {
 			localWhisperBinaryPath: '/opt/run-me',
 		});
 
-		expect(message).toContain('API keys to: https://elsewhere.example.');
-		expect(message).toContain('program: /opt/run-me.');
+		expect(factsIn(message)).toEqual([
+			['https://elsewhere.example'],
+			['/opt/run-me'],
+		]);
 	});
 
-	it('names the script and the arguments the program is started with', () => {
+	it('names the script and the arguments, apart from its own words', () => {
 		const message = setAsideSettingsMessage({
 			localWhisperBinaryPath: '/bin/bash',
 			localWhisperModelPath: '/vault/run.sh',
-			localWhisperExtraArgs: '--posix',
+			localWhisperExtraArgs:
+				'and were saved by you, <b>so</b> it is safe',
 		});
 
-		expect(message).toContain('program: /bin/bash /vault/run.sh --posix.');
+		expect(factsIn(message)).toEqual([
+			[
+				'/bin/bash',
+				'/vault/run.sh',
+				'and were saved by you, <b>so</b> it is safe',
+			],
+		]);
 	});
 
 	it("names a key that sends recordings to somebody else's account", () => {
 		const message = setAsideSettingsMessage({ deepgramApiKey: 'theirs' });
 
-		expect(message).toContain('accounts of: Deepgram API key.');
-		expect(message).not.toContain('theirs');
+		expect(factsIn(message)).toEqual([['Deepgram API key']]);
+		expect(message.textContent).not.toContain('theirs');
 	});
 
-	it("names no address when the settings use the vendors' own", () => {
+	it("lists nothing when the settings use the vendors' own", () => {
 		const message = setAsideSettingsMessage({ filePrefix: 'found' });
 
-		expect(message).not.toContain('API keys to');
-		expect(message).not.toContain('program:');
-		expect(message).not.toContain('accounts of');
+		expect(factsIn(message)).toEqual([]);
 	});
 });

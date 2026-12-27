@@ -1,8 +1,8 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.51,
-			"branches": 97.33,
+			"statements": 99.52,
+			"branches": 97.35,
 			"functions": 99.63,
 			"lines": 99.51
 		},
@@ -339,7 +339,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.36,
+				"branches": 98.41,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1166,10 +1166,10 @@
 				"lines": 100
 			},
 			"src/settings/settingsSerialization.ts": {
-				"statements": 99.14,
-				"branches": 96.47,
+				"statements": 99.57,
+				"branches": 97.05,
 				"functions": 100,
-				"lines": 99.13
+				"lines": 99.56
 			},
 			"src/settings/settingsValidation.ts": {
 				"statements": 100,
@@ -2453,8 +2453,8 @@
 	},
 	"suite": {
 		"suites": 465,
-		"tests": 11046,
-		"passed": 11046,
+		"tests": 11066,
+		"passed": 11066,
 		"failed": 0,
 		"todo": 0
 	}

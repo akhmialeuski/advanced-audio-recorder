@@ -608,23 +608,59 @@ export default class AudioRecorderPlugin extends Plugin {
 	private async askAboutSetAsideSettings(
 		found: Partial<AudioRecorderSettings>,
 	): Promise<void> {
+		let message: DocumentFragment;
+		try {
+			message = setAsideSettingsMessage(found);
+		} catch (error) {
+			// They cannot be completed, so they cannot be imported either
+			console.error(
+				`${PLUGIN_LOG_PREFIX} The found settings cannot be read:`,
+				error,
+			);
+			new Notice(
+				'The settings found in the plugin folder are damaged and are not used.',
+			);
+			await this.declineSetAsideSettings();
+			return;
+		}
+
 		const wanted = await confirmAction(this.app, {
 			title: 'Import the settings found in this vault?',
-			message: setAsideSettingsMessage(found),
+			message,
 			confirmText: 'Import settings',
 		});
 		if (this.unloaded) {
 			return;
 		}
 
-		if (!wanted) {
-			await this.settingsFile.declineSetAside();
+		await (wanted
+			? this.importSetAsideSettings()
+			: this.declineSetAsideSettings());
+	}
+
+	/** Runs the session on the defaults and keeps the found settings aside. */
+	private async declineSetAsideSettings(): Promise<void> {
+		if (await this.settingsFile.declineSetAside()) {
 			await this.saveSettingsInBackground();
 			return;
 		}
 
+		new Notice(
+			'The found settings could not be copied to data.json.bak. To keep them, nothing is saved until Obsidian is restarted, and the question is asked again then.',
+			0,
+		);
+	}
+
+	/** Runs the session on the found settings, or says why it does not. */
+	private async importSetAsideSettings(): Promise<void> {
 		try {
-			await this.settingsFile.importSetAside();
+			if (!(await this.settingsFile.importSetAside())) {
+				new Notice(
+					'Other settings arrived meanwhile and are used. The found ones were not imported.',
+				);
+				return;
+			}
+
 			await this.profileNotes.reconcile();
 			this.applySettings();
 			this.redrawSettings();

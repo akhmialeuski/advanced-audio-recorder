@@ -15,7 +15,7 @@ export interface ConfirmModalOptions {
 	/** Dialog title. */
 	title: string;
 	/** Explanatory message shown above the buttons. */
-	message: string;
+	message: string | DocumentFragment;
 	/** Label of the confirm button (e.g. "Continue"). */
 	confirmText: string;
 	/** Called once when the user confirms. */
