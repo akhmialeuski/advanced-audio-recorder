@@ -2,7 +2,7 @@
 	"coverage": {
 		"total": {
 			"statements": 99.52,
-			"branches": 97.35,
+			"branches": 97.36,
 			"functions": 99.63,
 			"lines": 99.52
 		},
@@ -1819,6 +1819,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/recognizedSpeakers.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/recordedTranscript.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1917,7 +1923,7 @@
 			},
 			"src/transcription/storedSpeakerNames.ts": {
 				"statements": 100,
-				"branches": 96.15,
+				"branches": 97.22,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2464,9 +2470,9 @@
 		}
 	},
 	"suite": {
-		"suites": 465,
-		"tests": 11079,
-		"passed": 11079,
+		"suites": 466,
+		"tests": 11108,
+		"passed": 11108,
 		"failed": 0,
 		"todo": 0
 	}

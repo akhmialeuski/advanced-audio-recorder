@@ -14,6 +14,7 @@ import {
 	type SpeakerEntry,
 } from 'src/sidecar/recordingSidecarModel';
 import { SpeakerRenameModal } from 'src/ui/SpeakerRenameModal';
+import { NEVER_CANCELLED } from 'src/utils/cancellation';
 import type { VoiceMemory } from 'src/voices/VoiceMemory';
 import { VOICE_STORE_FILE } from 'src/voices/VoiceStore';
 import { noticeMessages } from '../mocks/obsidian';
@@ -486,6 +487,52 @@ describe('speaker memory in Rename speakers', () => {
 		await waitFor(() => settingNames(dialog).includes('Speaker 1'));
 
 		expect(settingNames(dialog)).not.toContain(STATUS);
+		expect(workers).toHaveLength(0);
+	});
+});
+
+describe('speaker memory after a transcription', () => {
+	/** Asks who the two speakers of a new recording are. */
+	const ask = (memory: VoiceMemory): Promise<ReadonlyMap<string, string>> =>
+		memory.recognizeSpeakers(
+			createFile('new.wav'),
+			speakers,
+			jest.fn(),
+			NEVER_CANCELLED,
+		);
+
+	it('names the people it knows, the surest first', async () => {
+		hearVoices();
+		const { memory } = voiceMemoryOver();
+		await memory.store.learn('old.wav', [
+			{ name: 'Alex', vector: [0.8, 0.6] },
+			{ name: 'Maria', vector: [0, 1] },
+		]);
+		const before = await memory.store.people();
+
+		const names = await ask(memory);
+
+		expect([...names]).toEqual([
+			['Speaker 2', 'Maria'],
+			['Speaker 1', 'Alex'],
+		]);
+		// Only names the user applied teach a voice
+		expect(await memory.store.people()).toEqual(before);
+	});
+
+	it.each([
+		['its files are missing', new Map(), 'two files are missing'],
+		[
+			'nobody is remembered',
+			modelFilesInPlace(),
+			'nobody is remembered yet',
+		],
+	])('says so without listening when %s', async (_what, files, reason) => {
+		const workers = hearVoices();
+
+		await expect(ask(voiceMemoryOver(files).memory)).rejects.toThrow(
+			reason,
+		);
 		expect(workers).toHaveLength(0);
 	});
 });

@@ -61,11 +61,20 @@ Name a person once, and **Rename speakers** fills in the name the next time it h
 
 **Then name speakers as before.**
 
-1. **Rename speakers** listens to up to three stretches of six seconds per speaker, about a second of computing each, and says how far it is. You can type meanwhile.
+1. **Rename speakers** listens to up to three stretches of six seconds per speaker, from the middle of their longest turns, about a second of computing each, and says how far it is. You can type meanwhile.
 2. A speaker it recognizes gets the name filled in, with the similarity (1.00 is the same sound). A name already stored or typed is never replaced.
 3. Check the names and press **Apply**. The voices of all named speakers are remembered, and a notice names them. This works on recordings transcribed long ago too: open the dialog and press **Apply** with the names they have.
 
-- **What to expect.** In nine real meetings, listened to in the stretches the plugin picks, it recognized 21 of 25 returning voices, took nobody for another and left all 30 voices without a name when their own person was not remembered. The similarity it asks for (0.60) was chosen on the same meetings, so expect somewhat less on yours. A voice it is unsure of stays empty. Very short remarks, a poor line and two people under one label are the usual reasons.
+**Or let the transcription do it.** Turn on **Recognize speakers after transcription**, below **Remember voices** and off by default. Every new transcript then has its speakers listened to before it is written, so the names are in the note, the transcript file and the LLM's input from the start, and a notice lists them.
+
+- It needs speaker labels from the engine (**Speaker diarization**), the two files, and at least one remembered person. When something is missing or the listening fails, the notice says so and the transcript is written with the usual labels.
+- A name you gave to a speaker of the recording always stays. When two speakers sound like one person, only the closer one gets the name, because two speakers under one name cannot be told apart again. If the engine split one person in two, merge them in **Rename speakers**.
+- It teaches nothing by itself. Open **Rename speakers** and press **Apply** to remember the voices of the recording, or to correct a wrong name.
+- Transcribing only the missing parts of a recording does not listen again.
+
+In both cases:
+
+- **What to expect.** In twelve real meetings, listened to in the stretches the plugin picks, it recognized 27 of 31 returning voices, took nobody for another and left all 35 voices without a name when their own person was not remembered. The similarity it asks for (0.63) was chosen on the same meetings, so expect somewhat less on yours. A voice it is unsure of stays empty. Very short remarks, a poor line and two people under one label are the usual reasons.
 - **Correcting.** Apply other names to the same recording and what it taught is replaced. **Undo last rename** forgets the voices learned from it. Both work with **Remember voices** off as well. **Manage remembered voices** forgets one person or everyone, and stays available when the feature is off. Splitting or merging lines moves the stretches it listens to, so press **Apply** again after such a repair. Up to ten samples are kept per person.
 - **Privacy.** Listening and comparing happen on your device. No sound is stored, only a list of numbers per voice, in `speaker-voices.json` in the plugin folder, with a copy in `speaker-voices.json.bak` for a write that was cut short. **Forget everyone** deletes both. Obsidian Sync does not carry them, but other ways of copying the whole vault do. The numbers identify a person, which makes them biometric data in many countries: ask the people you record.
 - **What it is built on.** [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and the ResNet34 speaker model of [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).

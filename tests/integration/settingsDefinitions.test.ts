@@ -2708,6 +2708,9 @@ describe('settings definitions', () => {
 		it.each([
 			['Remember voices', false, true, false],
 			['Remember voices', true, false, true],
+			['Recognize speakers after transcription', true, false, false],
+			['Recognize speakers after transcription', false, true, false],
+			['Recognize speakers after transcription', true, true, true],
 			['Manage remembered voices', true, false, true],
 			['Manage remembered voices', false, true, false],
 			['Manage remembered voices', true, true, true],

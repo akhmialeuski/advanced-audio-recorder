@@ -1,0 +1,307 @@
+/**
+ * Tests for a transcription that names the speakers it recognizes by voice:
+ * a real run through the service over a stored roster, with only the engine
+ * and the listening replaced.
+ * @module tests/integration/recognizedSpeakers.test
+ */
+
+import type { App } from 'obsidian';
+import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
+import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
+import { mergeSettings } from 'src/settings/settingsSerialization';
+import {
+	emptyTranscriptSection,
+	type SpeakerEntry,
+} from 'src/sidecar/recordingSidecarModel';
+import type { SpeakerRecognizer } from 'src/transcription/recognizedSpeakers';
+import {
+	TranscriptionCancelledError,
+	TranscriptionService,
+	type TranscribeRunOptions,
+	type TranscribeRunResult,
+} from 'src/transcription/TranscriptionService';
+import { CancellationSource } from 'src/utils/cancellation';
+import { noticeMessages } from '../mocks/obsidian';
+import { createFile, createMockApp } from '../helpers/createApp';
+import { silenceConsole } from '../helpers/doubles';
+import { fakeProvider } from '../helpers/providerFixtures';
+import {
+	speakerSidecar,
+	type SpeakerSidecarDouble,
+} from '../helpers/speakerSidecar';
+
+const file = createFile('audio/standup.webm');
+
+/** Three speakers, each with one turn. */
+const segments = [
+	{ start: 0, end: 5, text: 'morning all', speaker: 'Speaker 1' },
+	{ start: 5, end: 12, text: 'api is done', speaker: 'Speaker 2' },
+	{ start: 12, end: 20, text: 'thanks', speaker: 'Speaker 3' },
+];
+
+/** The settings under which a run listens to its speakers. */
+const LISTENING: Partial<AudioRecorderSettings> = {
+	transcriptionProvider: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+	transcriptionDiarize: true,
+	transcriptionSpeakerRenameEnabled: true,
+	speakerVoiceMemoryEnabled: true,
+	speakerVoicesOnTranscribe: true,
+};
+
+/** A listening that recognizes the speakers given. */
+const recognizing = (
+	names: Record<string, string>,
+): jest.MockedFunction<SpeakerRecognizer> =>
+	jest
+		.fn<ReturnType<SpeakerRecognizer>, Parameters<SpeakerRecognizer>>()
+		.mockResolvedValue(new Map(Object.entries(names)));
+
+/** What a case changes about the run. */
+interface RunCase {
+	readonly recognize: SpeakerRecognizer;
+	readonly stored?: SpeakerEntry[];
+	readonly settings?: Partial<AudioRecorderSettings>;
+	readonly run?: Partial<TranscribeRunOptions>;
+}
+
+/** Transcribes the recording once. */
+function transcribe({ recognize, stored = [], settings, run }: RunCase): {
+	result: Promise<TranscribeRunResult>;
+	sidecar: SpeakerSidecarDouble;
+} {
+	const { app }: { app: App } = createMockApp({
+		vault: { readBinary: () => Promise.resolve(new ArrayBuffer(4)) },
+	});
+	const sidecar = speakerSidecar({
+		...emptyTranscriptSection(),
+		speakers: stored,
+	});
+
+	const merged = mergeSettings({ ...LISTENING, ...settings });
+	const service = new TranscriptionService(app, () => merged, {
+		createProvider: () =>
+			fakeProvider({
+				id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
+				transcribe: { segments },
+			}),
+	});
+
+	return {
+		result: service.run(file, {
+			notePathForLinks: 'note.md',
+			sidecar,
+			recognizeSpeakers: recognize,
+			...run,
+		}),
+		sidecar,
+	};
+}
+
+/** The names a finished run stored, by label. */
+const storedNames = ({
+	setSpeakers,
+}: SpeakerSidecarDouble): Record<string, string | undefined> => {
+	const [, roster] = setSpeakers.mock.lastCall as [string, SpeakerEntry[]];
+	return Object.fromEntries(roster.map(({ label, name }) => [label, name]));
+};
+
+describe('a transcription that recognizes its speakers by voice', () => {
+	it('writes the names into the transcript and stores them', async () => {
+		const { result, sidecar } = transcribe({
+			recognize: recognizing({
+				'Speaker 2': 'Alex',
+				'Speaker 1': 'Maria',
+			}),
+		});
+
+		const { transcript, markdown } = await result;
+
+		expect(transcript.speakers).toEqual(['Maria', 'Alex', 'Speaker 3']);
+		expect(markdown).toContain('**Alex**');
+		expect(storedNames(sidecar)).toEqual({
+			'Speaker 1': 'Maria',
+			'Speaker 2': 'Alex',
+			'Speaker 3': undefined,
+		});
+		expect(noticeMessages()).toContain(
+			'Recognized by voice in standup.webm: Alex, Maria. ' +
+				'Correct a wrong name with "Rename speakers".',
+		);
+	});
+
+	it('asks only about speakers without a stored name, with where they talk', async () => {
+		const recognize = recognizing({});
+
+		await transcribe({
+			recognize,
+			stored: [
+				{ label: 'Speaker 1', name: 'Priya' },
+				{ label: 'Speaker 2' },
+			],
+		}).result;
+
+		expect(recognize.mock.lastCall?.[1]).toEqual([
+			{
+				label: 'Speaker 2',
+				firstStart: 5,
+				firstEnd: 12,
+				longestTurns: [{ start: 5, end: 12 }],
+			},
+			{
+				label: 'Speaker 3',
+				firstStart: 12,
+				firstEnd: 20,
+				longestTurns: [{ start: 12, end: 20 }],
+			},
+		]);
+		expect(noticeMessages()).toContain(
+			'No speaker of standup.webm was recognized by voice.',
+		);
+	});
+
+	it('does not listen when every speaker has a stored name', async () => {
+		const recognize = recognizing({});
+
+		await transcribe({
+			recognize,
+			stored: segments.map(({ speaker }, index) => ({
+				label: speaker,
+				name: `Person ${String(index)}`,
+			})),
+		}).result;
+
+		expect(recognize).not.toHaveBeenCalled();
+		expect(noticeMessages()).toEqual([]);
+	});
+
+	it.each([
+		[
+			'two speakers sound like one person',
+			{ 'Speaker 3': 'Alex', 'Speaker 1': 'Alex' },
+			[],
+			['Speaker 1', 'Speaker 2', 'Alex'],
+		],
+		[
+			'the user gave the name to another speaker',
+			{ 'Speaker 3': 'Alex' },
+			[{ label: 'Speaker 2', name: 'Alex' }],
+			['Speaker 1', 'Alex', 'Speaker 3'],
+		],
+		[
+			'the name is the label of another speaker',
+			{ 'Speaker 3': 'Speaker 1' },
+			[],
+			['Speaker 1', 'Speaker 2', 'Speaker 3'],
+		],
+		[
+			'the speaker was named while the run listened',
+			{ 'Speaker 2': 'Maria' },
+			[{ label: 'Speaker 2', name: 'Alex' }],
+			['Speaker 1', 'Alex', 'Speaker 3'],
+		],
+	])(
+		'never merges speakers or replaces a name when %s',
+		async (_what, recognized, stored, speakers) => {
+			const { result } = transcribe({
+				recognize: recognizing(recognized),
+				stored,
+			});
+
+			expect((await result).transcript.speakers).toEqual(speakers);
+		},
+	);
+
+	it('keeps the paid transcript when the listening fails', async () => {
+		const warned = silenceConsole('warn');
+		const { result, sidecar } = transcribe({
+			recognize: () =>
+				Promise.reject(new Error('two files are missing.')),
+			stored: [{ label: 'Speaker 1', name: 'Priya' }],
+		});
+
+		const { transcript } = await result;
+
+		expect(transcript.speakers).toEqual([
+			'Priya',
+			'Speaker 2',
+			'Speaker 3',
+		]);
+		expect(storedNames(sidecar)['Speaker 1']).toBe('Priya');
+		expect(noticeMessages()).toContain(
+			'The speakers were not recognized by voice: two files are missing.',
+		);
+		expect(warned).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		[
+			'stops at once',
+			(): Promise<never> => Promise.reject(new Error('closed')),
+		],
+		[
+			'still answers',
+			(): Promise<Map<string, string>> => Promise.resolve(new Map()),
+		],
+	])(
+		'ends as cancelled when it was cancelled and the listening %s',
+		async (_what, answer) => {
+			const source = new CancellationSource();
+			const { result, sidecar } = transcribe({
+				recognize: () => {
+					source.cancel();
+					return answer();
+				},
+				run: { token: source.token },
+			});
+
+			await expect(result).rejects.toThrow(TranscriptionCancelledError);
+			expect(sidecar.setSpeakers).not.toHaveBeenCalled();
+			expect(noticeMessages()).toEqual([]);
+		},
+	);
+
+	it('says how far the listening is', async () => {
+		const onProgress = jest.fn();
+
+		await transcribe({
+			recognize: (_file, speakers, tell) => {
+				tell(1, speakers.length);
+				return Promise.resolve(new Map());
+			},
+			run: { onProgress },
+		}).result;
+
+		const labels = onProgress.mock.calls.map(
+			([, label]) => label as string,
+		);
+		expect(labels).toContain('Listening to the speakers: 0 of 3');
+		expect(labels).toContain('Listening to the speakers: 1 of 3');
+	});
+
+	it.each<[string, Partial<RunCase>]>([
+		[
+			'its toggle is off',
+			{ settings: { speakerVoicesOnTranscribe: false } },
+		],
+		['voices are off', { settings: { speakerVoiceMemoryEnabled: false } }],
+		[
+			'renaming is off',
+			{ settings: { transcriptionSpeakerRenameEnabled: false } },
+		],
+		[
+			'speakers are not told apart',
+			{ settings: { transcriptionDiarize: false } },
+		],
+		[
+			'only a stretch is transcribed',
+			{ run: { onlyRanges: [{ startSeconds: 0, endSeconds: 5 }] } },
+		],
+		['the run stores nothing', { run: { sidecar: undefined } }],
+	])('does not listen when %s', async (_what, changes) => {
+		const recognize = recognizing({ 'Speaker 1': 'Alex' });
+
+		await transcribe({ recognize, ...changes }).result;
+
+		expect(recognize).not.toHaveBeenCalled();
+	});
+});

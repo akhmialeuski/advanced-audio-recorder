@@ -123,6 +123,7 @@ flowchart TB
     TS --> PROV
     TS --> LLM
     TS --> VAULT
+    TS --> VM
 
     PLUGIN --> VM
     ACT --> RSM

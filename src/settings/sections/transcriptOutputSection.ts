@@ -147,6 +147,15 @@ export function transcriptOutputGroup(
 				control: { type: 'toggle', key: 'speakerVoiceMemoryEnabled' },
 			},
 			{
+				name: 'Recognize speakers after transcription',
+				aliases: ['automatic speaker names', 'speaker memory'],
+				desc: 'Listen to the speakers of every new transcript and write the names of the people recognized right away, without opening "Rename speakers". Needs speaker labels from the engine and the two files below.',
+				visible: (): boolean =>
+					settings.transcriptionSpeakerRenameEnabled &&
+					settings.speakerVoiceMemoryEnabled,
+				control: { type: 'toggle', key: 'speakerVoicesOnTranscribe' },
+			},
+			{
 				name: 'Manage remembered voices',
 				aliases: ['speaker memory', 'voice model', 'forget voices'],
 				desc: 'Add the two files recognition needs, see whose voices are remembered, and forget them.',

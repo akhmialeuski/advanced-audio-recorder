@@ -181,6 +181,46 @@ export class VoiceMemory {
 	}
 
 	/**
+	 * Recognizes speakers of a recording that was just transcribed. Nothing is
+	 * learned from it: only names the user applied teach a voice.
+	 * @param file - The recording
+	 * @param speakers - The speakers asked about
+	 * @param onProgress - Told after every speaker
+	 * @param token - Stops the listening at once
+	 * @returns The name of each speaker recognized, the surest first
+	 * @throws Error, in words for the user, when nobody can be recognized
+	 */
+	async recognizeSpeakers(
+		file: TFile,
+		speakers: readonly SpeakerEntry[],
+		onProgress: ListenProgress,
+		token: CancellationToken,
+	): Promise<ReadonlyMap<string, string>> {
+		if (!(await this.files.complete())) {
+			throw new Error(
+				'two files are missing. Add them in the plugin settings, ' +
+					'under "Manage remembered voices".',
+			);
+		}
+		if ((await this.store.people()).length === 0) {
+			throw new Error(
+				'nobody is remembered yet. Name the speakers of a recording ' +
+					'with "Rename speakers" first.',
+			);
+		}
+
+		const heard = await this.listen(file, speakers, onProgress, token);
+		const matches = [...(await this.recognize(heard))];
+		return new Map(
+			matches
+				.sort(
+					([, left], [, right]) => right.similarity - left.similarity,
+				)
+				.map(([label, { name }]) => [label, name]),
+		);
+	}
+
+	/**
 	 * Follows a recording that was renamed or moved. It is told of everything
 	 * renamed in the vault, and reads the voices for a recording alone.
 	 * @param file - What was renamed, under its new path
