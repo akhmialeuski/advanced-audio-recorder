@@ -38,6 +38,12 @@ import type { TranscriptSelectionContext } from './transcript/transcriptContext'
 import type { ActionRegistry, RegisteredFamily } from './core/ActionRegistry';
 import { transcriptSelectionIn } from './transcript/transcriptActions';
 import { recordingsInNote } from '../obsidian/noteRecordings';
+import {
+	appRaisesLinkMenu,
+	EDITOR_LINK_SOURCE,
+	LINK_MENU_SOURCE,
+	onLinkMenu,
+} from '../obsidian/linkMenu';
 import { recordingLinkAt, type RecordingLink } from './file/recordingTargets';
 
 /** The element Obsidian draws a note transcluded into another one in. */
@@ -45,9 +51,6 @@ const TRANSCLUSION = '.internal-embed.markdown-embed[src]';
 
 /** The source the player menu re-triggers file-menu with. */
 const PLAYER_MENU_SOURCE = 'audio-recorder-player-context-menu';
-
-/** The source Obsidian raises file-menu with for a link right-clicked in a note. */
-const LINK_MENU_SOURCE = 'link-context-menu';
 
 /**
  * The sources of the file menus Obsidian builds itself that hold its own
@@ -128,10 +131,11 @@ export class ContextMenu {
 	private readonly app: App;
 
 	/**
-	 * The element the last right-click landed on, in any window. Obsidian
-	 * raises the file-menu of a link while that click is dispatched and hands
-	 * the handler only the file, so this is where the handler learns which
-	 * link it was, and whether that link points at a moment.
+	 * The element the last right-click landed on, in any window. No menu says
+	 * where in the note's text a link is, so this is where the delete that
+	 * removes it learns the place. Before `link-menu` the file-menu of a link
+	 * said nothing but the file, and whether the link points at a moment is
+	 * read from this element too.
 	 */
 	private rightClicked: HTMLElement | null = null;
 
@@ -244,6 +248,7 @@ export class ContextMenu {
 	 */
 	register(): void {
 		this.registerFileMenu();
+		this.registerLinkMenu();
 		this.registerEditorMenu();
 		this.registerPlayerMenu();
 	}
@@ -493,45 +498,19 @@ export class ContextMenu {
 							return;
 						}
 
-						// A link right-clicked in a note reaches the recording
-						// through it, and through the note of the leaf - or the
-						// active one - when that note links it.
-						const throughLink = source === LINK_MENU_SOURCE;
-						const view = !throughLink
-							? null
-							: leaf?.view instanceof MarkdownView
-								? leaf.view
-								: this.app.workspace.getActiveViewOfType(
-										MarkdownView,
-									);
-
-						// The link itself, so a link to a moment offers what
-						// the editor menu offers for it whichever of the two
-						// menus Obsidian raises first, or when it raises only
-						// this one, as Reading view does.
-						const clicked = throughLink
-							? this.rightClickedLinkTo(file)
-							: null;
-
-						this.registry.renderInto(
-							menu,
-							this.families.file,
-							this.fileContextFor(
+						if (source !== LINK_MENU_SOURCE) {
+							this.addFileItems(
 								menu,
 								file,
-								throughLink
-									? RecordingOrigin.throughLink(
-											this.noteLinking(
-												view?.file ?? null,
-												file,
-											),
-											clicked?.link ?? null,
-											clicked?.atMoment === true,
-										)
-									: fileMenuOrigin(source),
-							),
-							this.renderedSetFor(menu),
-						);
+								fileMenuOrigin(source),
+							);
+						} else if (!appRaisesLinkMenu()) {
+							this.addFileItems(
+								menu,
+								file,
+								this.originOfClickedLink(file, leaf),
+							);
+						}
 						return;
 					}
 					// A folder is not a file action: it targets no recording
@@ -546,6 +525,92 @@ export class ContextMenu {
 					}
 				},
 			),
+		);
+	}
+
+	/**
+	 * Registers the link menu event: the file actions for a link to a
+	 * recording, wherever Obsidian shows one. The event names the link and its
+	 * note, so a link in the properties, in Outgoing links or in the quick
+	 * switcher is told from a link to the whole recording as well as one in
+	 * the text.
+	 */
+	private registerLinkMenu(): void {
+		this.plugin.registerEvent(
+			onLinkMenu(
+				this.app.workspace,
+				(menu, linktext, sourcePath, file, source) => {
+					if (!file || !isAudioFile(file)) {
+						return;
+					}
+
+					// Only an editor has a place in the text to map the click
+					// to. Anywhere else the last right-click may be an older
+					// one, on another link to the same recording.
+					const clicked =
+						source === EDITOR_LINK_SOURCE
+							? this.rightClickedLinkTo(file)
+							: null;
+
+					this.addFileItems(
+						menu,
+						file,
+						RecordingOrigin.throughLink(
+							this.noteLinking(
+								this.app.vault.getFileByPath(sourcePath),
+								file,
+							),
+							clicked?.link ?? null,
+							hasTimecodeSubpath(parseLinktext(linktext).subpath),
+						),
+					);
+				},
+			),
+		);
+	}
+
+	/**
+	 * Lists the file actions of a recording in a menu.
+	 * @param menu - The menu
+	 * @param file - The recording
+	 * @param origin - How the menu reached it
+	 */
+	private addFileItems(
+		menu: Menu,
+		file: TFile,
+		origin: RecordingOrigin,
+	): void {
+		this.registry.renderInto(
+			menu,
+			this.families.file,
+			this.fileContextFor(menu, file, origin),
+			this.renderedSetFor(menu),
+		);
+	}
+
+	/**
+	 * How the file-menu of a link reached its recording, in an app without
+	 * `link-menu`: through the note of the leaf, or the active one, when that
+	 * note links it, and through the link the right-click landed on. So a link
+	 * to a moment offers what the editor menu offers for it whichever of the
+	 * two Obsidian raises first, or when it raises only this one, as Reading
+	 * view does.
+	 * @param file - The recording
+	 * @param leaf - The leaf Obsidian names, if any
+	 */
+	private originOfClickedLink(
+		file: TFile,
+		leaf: WorkspaceLeaf | undefined,
+	): RecordingOrigin {
+		const view =
+			leaf?.view instanceof MarkdownView
+				? leaf.view
+				: this.app.workspace.getActiveViewOfType(MarkdownView);
+		const clicked = this.rightClickedLinkTo(file);
+		return RecordingOrigin.throughLink(
+			this.noteLinking(view?.file ?? null, file),
+			clicked?.link ?? null,
+			clicked?.atMoment === true,
 		);
 	}
 
@@ -595,19 +660,14 @@ export class ContextMenu {
 		// The link the cursor is on is what makes the link-aware delete the
 		// one offered here, in place of the plain one; what of it the delete
 		// removes is the delete's to decide.
-		this.registry.renderInto(
+		this.addFileItems(
 			menu,
-			this.families.file,
-			this.fileContextFor(
-				menu,
-				found.file,
-				RecordingOrigin.atLink(
-					view.file,
-					found.link,
-					found.atMoment === true,
-				),
+			found.file,
+			RecordingOrigin.atLink(
+				view.file,
+				found.link,
+				found.atMoment === true,
 			),
-			this.renderedSetFor(menu),
 		);
 	}
 

@@ -11,6 +11,7 @@
  * @module tests/helpers/obsidianMock
  */
 
+import type { LinkMenuHandler } from 'src/obsidian/linkMenu';
 import { TFile, WorkspaceLeaf } from 'obsidian';
 import type {
 	App,
@@ -75,6 +76,7 @@ interface MenuEventHandlers {
 		source: string,
 		leaf?: WorkspaceLeaf,
 	) => void;
+	'link-menu': LinkMenuHandler;
 	'editor-menu': (
 		menu: Menu,
 		editor: Editor,

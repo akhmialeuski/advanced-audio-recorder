@@ -403,6 +403,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/obsidian/linkMenu.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/obsidian/noteRecordings.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2465,8 +2471,8 @@
 	},
 	"suite": {
 		"suites": 465,
-		"tests": 11079,
-		"passed": 11079,
+		"tests": 11091,
+		"passed": 11091,
 		"failed": 0,
 		"todo": 0
 	}

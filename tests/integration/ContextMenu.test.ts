@@ -159,6 +159,7 @@ describe('ContextMenu', () => {
 
 		mockVault = partial<Vault>({
 			delete: jest.fn(),
+			getFileByPath: jest.fn().mockReturnValue(null),
 		});
 
 		mockFileManager = {
@@ -308,15 +309,6 @@ describe('ContextMenu', () => {
 			fileMenuCallback(menu, makeAudioFile(), 'canvas-menu');
 
 			expect(titlesOf(menu)).toContain('Delete recording');
-		});
-
-		it('keeps the link-aware delete in a link menu of 1.16.1', () => {
-			__setApiVersion('1.16.1');
-			const menu = new Menu();
-
-			fileMenuCallback(menu, makeAudioFile(), 'link-context-menu');
-
-			expect(titlesOf(menu)).toContain('Delete recording & link to file');
 		});
 
 		it('removes the links of the note a link was right-clicked in', async () => {
@@ -1382,6 +1374,112 @@ describe('ContextMenu', () => {
 
 			return { menu, live };
 		}
+
+		describe('in an app that names the link', () => {
+			const WITH_LINK = 'Delete recording & link to file';
+			const LINK = '[[audio.mp3]]';
+
+			beforeEach(() => {
+				__setApiVersion('1.16.1');
+				jest.mocked(mockVault.getFileByPath).mockReturnValue(note);
+			});
+
+			/**
+			 * The two events Obsidian raises for a link, in its order.
+			 * @param linktext - The link's text
+			 * @param source - Where the link is shown
+			 * @param file - What it resolves to
+			 */
+			function raise(
+				linktext: string,
+				source: string,
+				file: TFile | null = recording,
+			): Menu {
+				const menu = new Menu();
+				if (file) {
+					linkMenu(menu, file, 'link-context-menu');
+				}
+				menuHandler(mockWorkspace, 'link-menu')(
+					menu,
+					linktext,
+					note.path,
+					file,
+					source,
+				);
+				return menu;
+			}
+
+			/** Right-clicks a link to the recording in an editor. */
+			function clickLinkInEditor(): LiveEditor {
+				const live = mountLiveEditor({
+					doc: LINK,
+					file: note,
+					linkTokens: [rangeOf(LINK, LINK)],
+				});
+				rightClick(
+					partial<MouseEvent>({ target: at(live.linkTokens(), 0) }),
+				);
+				return live;
+			}
+
+			it.each(['preview', 'properties', 'outgoing-links', 'editor'])(
+				'offers no delete on a timestamp in %s',
+				(source) => {
+					const titles = titlesOf(raise('audio.mp3#t=30', source));
+
+					expect(titles).toContain('Audio file info');
+					expect(titles).not.toContain(WITH_LINK);
+					expect(titles).not.toContain('Delete recording');
+				},
+			);
+
+			it('lists each action once on a link to the whole recording', () => {
+				const titles = titlesOf(raise('audio.mp3', 'properties'));
+
+				expect(titles).toContain(WITH_LINK);
+				expect(new Set(titles).size).toBe(titles.length);
+			});
+
+			it('names the note the link is written in, not the active one', async () => {
+				showActiveNote('Active.md');
+				jest.mocked(mockMetadataCache.getFileCache).mockReturnValue(
+					noteReferences('![[audio.mp3]]'),
+				);
+
+				await clickItem(
+					raise('audio.mp3', 'outgoing-links'),
+					WITH_LINK,
+				);
+
+				expect(noticeMessages().join(' ')).toContain('from note.md');
+			});
+
+			it.each([
+				{ name: 'a note', file: note },
+				{ name: 'nothing', file: null },
+			])('adds nothing to a link to $name', ({ file }) => {
+				expect(titlesOf(raise('Other', 'preview', file))).toEqual([]);
+			});
+
+			it('removes the link clicked in an editor', async () => {
+				const live = clickLinkInEditor();
+
+				await clickItem(raise('audio.mp3', 'editor'), WITH_LINK);
+
+				expect(live.editor.getValue()).toBe('');
+			});
+
+			it('does not take an older click in an editor for a link shown elsewhere', async () => {
+				const live = clickLinkInEditor();
+
+				await clickItem(
+					raise('audio.mp3', 'quick-switcher'),
+					WITH_LINK,
+				);
+
+				expect(live.editor.getValue()).toBe(LINK);
+			});
+		});
 
 		it('offers no delete on a timestamp in Reading view', () => {
 			// A transcript links its recording at dozens of moments; this menu
