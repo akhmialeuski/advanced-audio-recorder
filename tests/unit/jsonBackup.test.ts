@@ -14,7 +14,7 @@ describe('the copy of a file without a known place', () => {
 		);
 		const backup = new JsonBackup(app, 'settings', () => null);
 
-		await backup.write({ kept: true });
+		expect(await backup.write({ kept: true })).toBe(false);
 		await backup.remove();
 
 		expect(await backup.read()).toBeUndefined();

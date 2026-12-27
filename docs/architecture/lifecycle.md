@@ -17,7 +17,10 @@ flowchart TD
     SBAR --> CTX[Register context menu]
     CTX --> PLR[Build + register EnhancedPlayerRegistrar]
     PLR --> READY[workspace.onLayoutReady]
-    READY --> NOTES[announceReleaseNotes:<br/>release notes dialog after an update]
+    READY --> ASIDE{Found settings<br/>to ask about?}
+    ASIDE -->|Yes| ASK[askAboutSetAsideSettings:<br/>wait for the answer]
+    ASK --> NOTES
+    ASIDE -->|No| NOTES[announceReleaseNotes:<br/>release notes dialog after an update]
     NOTES --> RECCHK[checkForInterruptedSessions:<br/>recovery modal if any]
 
     UNLOAD([unload]) --> C1[EnhancedPlayerRegistrar.dispose:<br/>restore native embeds]
@@ -34,12 +37,13 @@ flowchart TD
     QUIT --> Q3[Write the transcription queue]
 ```
 
-- **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `data.json.bak` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
+- **Settings load first**, because every manager gets a live `settings` reference. The load can restore from `settings.backup.json` and even block saving when the stored file is unreadable (see [Settings](settings.md#load-and-backup)).
 - **Streaming conversions run in a Web Worker** when the build injected its source, and fall back to the main thread otherwise.
 - **Voices are listened to in a second Web Worker**, which exists only while a listening runs. **Rename speakers** starts it when it opens with **Remember voices** on and both files in place: `VoiceMemory` reads the ONNX Runtime WebAssembly and the voice model from the plugin folder and hands them to the worker (`src/voices/voiceWorker.ts`, whose source the build carries in `main.js`). Both files are third-party, added by the user, and accepted by their SHA-256 alone. The worker is terminated when the listening ends, when the dialog closes without names applied, and by the unload token.
 - **The audio engine ships once and runs on first use.** mediabunny with its FLAC and MP3 encoders is carried in `main.js` as one classic script that is not compiled at load. The first caller of `loadAudioEngine()` (`src/audio/audioEngine.ts`) runs it from a Blob URL through a script element, as Obsidian loads Prism and Mermaid. The encoding worker runs the same script before its own code. The production build fails if engine code leaks into the plugin bundle or the worker, which keeps a second copy out.
 - **Commands come from the action registry**, which resolves each command's context afresh on every palette check and hides a command whose context does not resolve. No default hotkeys are assigned. The command families are listed in [Actions](actions.md#families-and-their-commands).
 - **What an update changed is announced once**, from the layout-ready callback and before the recovery check, because both can open a dialog and a lost recording must be answered first. The version is recorded whether or not the dialog opens. A config that has announced nothing yet records the running version silently, so neither a first install nor the upgrade into the first build with this dialog shows the whole history. See [After an update](../getting-started.md#after-an-update).
+- **The question about found settings comes before all of it.** The release notes, the recovery of interrupted recordings and the placing of the recording panel wait for the answer, and so does the settings tab that `onUserEnable()` opens, which would come up in front of the dialog. See [Settings](settings.md#load-and-backup).
 - **Recovery runs after layout is ready**, never during load, and its failures are caught and logged.
 - **The unload order is the load order reversed.** Obsidian unloads the child components, runs everything registered on the plugin from the last registration to the first, and calls `onunload()` after that. So the encoding worker, built first, is terminated last. A save still converting at that moment loses its request and converts again on the main thread. The queue is stopped before it is written, and a queue that was never read from the disk is not written at all. A load that threw releases exactly what it had built. A release that throws is logged and the rest still run.
 - **Closing Obsidian is not an unload.** Obsidian only sends `quit`, with a list of tasks it waits for. `finishBeforeQuit` (`src/obsidian/quitTasks.ts`) asks every source with possibly unwritten state and adds a task only when something is pending, because Obsidian tells the user that a plugin holds it up. A task that fails is logged, and one that takes longer than `QUIT_TASK_TIMEOUT_MS` is given up. A recording in progress is written to its segments and stays in the journal, not saved, because mixing and encoding can take minutes. The event is best effort and mobile systems do not send it when they close the app, so nothing relies on it alone.

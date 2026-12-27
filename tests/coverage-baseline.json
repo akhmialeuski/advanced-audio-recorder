@@ -1,10 +1,10 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.51,
-			"branches": 97.32,
+			"statements": 99.52,
+			"branches": 97.35,
 			"functions": 99.63,
-			"lines": 99.51
+			"lines": 99.52
 		},
 		"files": {
 			"src/actions/ContextMenu.ts": {
@@ -339,7 +339,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.21,
+				"branches": 98.41,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1135,6 +1135,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/setAsideSettings.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/settingControls.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1153,6 +1159,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/settings/settingsMarks.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/settings/settingsSchema.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1160,10 +1172,10 @@
 				"lines": 100
 			},
 			"src/settings/settingsSerialization.ts": {
-				"statements": 99.14,
-				"branches": 96.47,
+				"statements": 99.57,
+				"branches": 97.05,
 				"functions": 100,
-				"lines": 99.13
+				"lines": 99.56
 			},
 			"src/settings/settingsValidation.ts": {
 				"statements": 100,
@@ -1227,7 +1239,7 @@
 			},
 			"src/speakers/speakerRenameFlow.ts": {
 				"statements": 100,
-				"branches": 93.93,
+				"branches": 94.59,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2377,6 +2389,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/utils/sha256.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/utils/similarity.ts": {
 				"statements": 100,
 				"branches": 66.66,
@@ -2409,7 +2427,7 @@
 			},
 			"src/voices/VoiceStore.ts": {
 				"statements": 100,
-				"branches": 96.77,
+				"branches": 96.96,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2446,9 +2464,9 @@
 		}
 	},
 	"suite": {
-		"suites": 464,
-		"tests": 11001,
-		"passed": 11001,
+		"suites": 465,
+		"tests": 11079,
+		"passed": 11079,
 		"failed": 0,
 		"todo": 0
 	}

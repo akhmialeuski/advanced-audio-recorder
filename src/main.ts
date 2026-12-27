@@ -25,6 +25,8 @@ import {
 	SAVING_BLOCKED_NOTICE,
 } from './settings/BackgroundSave';
 import { SettingsFile } from './settings/SettingsFile';
+import { setAsideSettingsMessage } from './settings/setAsideSettings';
+import { confirmAction } from './ui/ConfirmModal';
 import { AudioRecorderSettingTab } from './settings/SettingsTab';
 import { isPresetTemplateId } from './settings/presetFile';
 import { keychainDeviceId, resolveApiKeys } from './settings/apiKeySecrets';
@@ -217,6 +219,9 @@ export default class AudioRecorderPlugin extends Plugin {
 		},
 		isUnloaded: () => this.unloaded,
 	});
+
+	/** Settles once the user answered about found settings, if asked. */
+	private setAsideAnswered: Promise<void> = Promise.resolve();
 
 	/** Cancelled when the plugin unloads, to end the runs that outlive it. */
 	private readonly unloading = new CancellationSource();
@@ -566,13 +571,122 @@ export default class AudioRecorderPlugin extends Plugin {
 		// Recovery runs after the workspace is ready so plugin load is
 		// never delayed; a failure here must not break the plugin
 		onLayoutReadyWhileLoaded(this, this.app, () => {
-			// Announced before the recovery check rather than after it: both
-			// can open a dialog, and a recording the app lost is the one the
-			// user has to answer first, so it belongs on top of the stack.
-			this.announceReleaseNotes();
-			void this.checkForInterruptedSessions();
-			void this.placeRecordingPanel();
+			void this.greetUser();
 		});
+	}
+
+	/**
+	 * Says everything the plugin has to say on a start, once the workspace is
+	 * up.
+	 */
+	private async greetUser(): Promise<void> {
+		if (this.settingsFile.setAsideSettings) {
+			// Before anything else: what follows opens dialogs of its own, and
+			// saves, which wait for the answer.
+			this.setAsideAnswered = this.askAboutSetAsideSettings(
+				this.settingsFile.setAsideSettings,
+			);
+			await this.setAsideAnswered;
+			if (this.unloaded) {
+				return;
+			}
+		}
+
+		// Announced before the recovery check rather than after it: both
+		// can open a dialog, and a recording the app lost is the one the
+		// user has to answer first, so it belongs on top of the stack.
+		this.announceReleaseNotes();
+		void this.checkForInterruptedSessions();
+		void this.placeRecordingPanel();
+	}
+
+	/**
+	 * Asks whether settings found in the folder the plugin was installed into
+	 * are to be used, and acts on the answer. Closing the dialog is a no.
+	 * @param found - The settings found
+	 */
+	private async askAboutSetAsideSettings(
+		found: Partial<AudioRecorderSettings>,
+	): Promise<void> {
+		let message: DocumentFragment;
+		try {
+			message = setAsideSettingsMessage(found);
+		} catch (error) {
+			// They cannot be completed, so they cannot be imported either
+			console.error(
+				`${PLUGIN_LOG_PREFIX} The found settings cannot be read:`,
+				error,
+			);
+			new Notice(
+				'The settings found in the plugin folder are damaged and are not used.',
+			);
+			await this.declineSetAsideSettings();
+			return;
+		}
+
+		const wanted = await confirmAction(this.app, {
+			title: 'Import the settings found in this vault?',
+			message,
+			confirmText: 'Import settings',
+		});
+		if (this.unloaded) {
+			return;
+		}
+
+		await (wanted
+			? this.importSetAsideSettings()
+			: this.declineSetAsideSettings());
+	}
+
+	/** Runs the session on the defaults and keeps the found settings aside. */
+	private async declineSetAsideSettings(): Promise<void> {
+		if (await this.settingsFile.declineSetAside()) {
+			await this.saveSettingsInBackground();
+			return;
+		}
+
+		new Notice(
+			'The found settings could not be copied to data.json.bak. To keep them, nothing is saved until Obsidian is restarted, and the question is asked again then.',
+			0,
+		);
+	}
+
+	/** Runs the session on the found settings, or says why it does not. */
+	private async importSetAsideSettings(): Promise<void> {
+		let imported: boolean;
+		try {
+			imported = await this.settingsFile.importSetAside();
+		} catch (error) {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Importing the found settings failed:`,
+				error,
+			);
+			new Notice('The found settings could not be imported.');
+			return;
+		}
+
+		if (!imported) {
+			new Notice(
+				'The settings on disk changed meanwhile. The found ones were not imported.',
+			);
+			return;
+		}
+
+		// The session runs on the found settings from here on, so a failure
+		// below must not read as if they had been turned down.
+		try {
+			await this.profileNotes.reconcile();
+			this.applySettings();
+			this.redrawSettings();
+		} catch (error) {
+			console.error(
+				`${PLUGIN_LOG_PREFIX} Applying the imported settings failed:`,
+				error,
+			);
+			new Notice(
+				'The found settings are imported, but not all of them could be applied. Restart Obsidian.',
+			);
+		}
 	}
 
 	/**
@@ -586,7 +700,13 @@ export default class AudioRecorderPlugin extends Plugin {
 	 * front of them, instead of leaving a freshly enabled recorder to be found.
 	 */
 	override onUserEnable(): void {
-		openPluginSettings(this.app, this.manifest.id);
+		// The settings would come up in front of a question about found ones,
+		// and show the defaults it may be about to replace.
+		void this.setAsideAnswered.then(() => {
+			if (!this.unloaded) {
+				openPluginSettings(this.app, this.manifest.id);
+			}
+		});
 	}
 
 	/**

@@ -3,6 +3,7 @@
  * that are required by bundled dependencies (e.g., mediabunny).
  */
 
+import { createHash } from 'crypto';
 import { TextDecoder, TextEncoder } from 'util';
 
 // Jest's realm lacks Symbol.dispose and Symbol.asyncDispose, as the oldest
@@ -19,6 +20,22 @@ if (typeof globalThis.TextDecoder === 'undefined') {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis type augmentation requires any
 	(globalThis as any).TextDecoder = TextDecoder;
 }
+
+// jsdom has no SubtleCrypto. The hash is ready at once, so that a test under
+// fake timers does not wait for one computed on another thread.
+Object.defineProperty(globalThis.crypto, 'subtle', {
+	configurable: true,
+	value: {
+		digest: (_name: string, data: BufferSource): Promise<ArrayBuffer> => {
+			const bytes = ArrayBuffer.isView(data)
+				? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+				: Buffer.from(data);
+			const hash = createHash('sha256').update(bytes).digest();
+			return Promise.resolve(Uint8Array.from(hash).buffer);
+		},
+	},
+});
+
 if (typeof globalThis.TextEncoder === 'undefined') {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis type augmentation requires any
 	(globalThis as any).TextEncoder = TextEncoder;
@@ -139,23 +156,39 @@ if (typeof (globalThis as { createEl?: unknown }).createEl === 'undefined') {
 		callback?.(el);
 		return el;
 	};
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis augmentation requires any
 	(globalThis as any).createEl = createElGlobal;
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis augmentation requires any
 	(globalThis as any).createDiv = (
 		info?: DomElementInfoLike,
 		callback?: (el: HTMLElement) => void,
 	): HTMLElement => createElGlobal('div', info, callback);
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis augmentation requires any
 	(globalThis as any).createSpan = (
 		info?: DomElementInfoLike,
 		callback?: (el: HTMLElement) => void,
 	): HTMLElement => createElGlobal('span', info, callback);
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- globalThis augmentation requires any
 	(globalThis as any).createFragment = (
 		callback?: (el: DocumentFragment) => void,
 	): DocumentFragment => {
 		const fragment = document.createDocumentFragment();
+		// Obsidian adds createEl to every node, so a fragment has it too.
+		const createEl = (
+			tag: string,
+			info?: DomElementInfoLike,
+			onCreated?: (el: HTMLElement) => void,
+		): HTMLElement => {
+			const el = createElGlobal(tag, info, onCreated);
+			fragment.append(el);
+			return el;
+		};
+		Object.assign(fragment, { createEl });
+
 		callback?.(fragment);
 		return fragment;
 	};

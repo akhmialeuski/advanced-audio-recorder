@@ -37,13 +37,29 @@ export class JsonBackup {
 	 * unreadable
 	 */
 	async read(): Promise<unknown> {
-		const path = this.resolvePath();
-		if (!path) {
+		try {
+			return await this.readUnlessLocked();
+		} catch {
 			return undefined;
 		}
+	}
+
+	/**
+	 * Reads and parses the copy, for a caller that must not take a file it
+	 * cannot get at for one that is missing or damaged.
+	 * @returns The parsed content, or undefined when there is no file or its
+	 *   text is no JSON
+	 * @throws When the file is there and cannot be read
+	 */
+	async readUnlessLocked(): Promise<unknown> {
+		const path = this.resolvePath();
+		if (!path || !(await this.app.vault.adapter.exists(path))) {
+			return undefined;
+		}
+
+		const text = await this.app.vault.adapter.read(path);
 		try {
-			const raw = await this.app.vault.adapter.read(path);
-			return JSON.parse(raw) as unknown;
+			return JSON.parse(text) as unknown;
 		} catch {
 			return undefined;
 		}
@@ -53,20 +69,23 @@ export class JsonBackup {
 	 * Writes the copy, once its file is written. A failure is only logged: the
 	 * file itself is on disk, and the copy must not fail the save it follows.
 	 * @param content - What the file was just written with
+	 * @returns Whether the copy was written, for a caller that goes by it
 	 */
-	async write(content: unknown): Promise<void> {
+	async write(content: unknown): Promise<boolean> {
 		const path = this.resolvePath();
 		if (!path) {
-			return;
+			return false;
 		}
 
 		try {
 			await this.app.vault.adapter.write(path, JSON.stringify(content));
+			return true;
 		} catch (error) {
 			console.warn(
 				`${PLUGIN_LOG_PREFIX} Failed to write ${this.subject} backup:`,
 				error,
 			);
+			return false;
 		}
 	}
 

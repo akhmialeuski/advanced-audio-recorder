@@ -10,11 +10,14 @@ import {
 	DEFAULT_SETTINGS,
 	type AudioRecorderSettings,
 } from 'src/settings/settingsSchema';
+import { markOwnBackup } from '../helpers/ownBackup';
 import { createDataFile } from '../helpers/pluginHarness';
 import { noticeMessages } from '../mocks/obsidian';
 
 const DATA_PATH = 'plugin/data.json';
-const BACKUP_PATH = 'plugin/data.json.bak';
+const BACKUP_PATH = 'plugin/settings.backup.json';
+/** Where Obsidian sets settings aside, and earlier versions kept the backup. */
+const FORMER_BACKUP_PATH = 'plugin/data.json.bak';
 const RETRY_DELAY_MS = 250;
 
 interface Sut {
@@ -28,6 +31,7 @@ interface Sut {
 	writeBackup: jest.Mock;
 	/** Files removed from the plugin folder. */
 	remove: jest.Mock;
+	rename: jest.Mock;
 	/** Loads, stepping over the wait before a second read. */
 	load: () => Promise<void>;
 	unload: () => void;
@@ -45,6 +49,10 @@ function createSut(options: {
 	backup?: string;
 }): Sut {
 	const app = new App();
+	if (options.backup !== undefined) {
+		markOwnBackup(app, options.backup);
+	}
+
 	const reads = [...options.reads];
 	const { loadData, saveData } = createDataFile(reads.pop());
 	for (const answer of reads) {
@@ -58,12 +66,14 @@ function createSut(options: {
 	);
 	const writeBackup = jest.fn().mockResolvedValue(undefined);
 	const remove = jest.fn().mockResolvedValue(undefined);
+	const rename = jest.fn().mockResolvedValue(undefined);
 
 	app.vault.adapter.exists = (path: string): Promise<boolean> =>
 		Promise.resolve((options.existing ?? []).includes(path));
 	app.vault.adapter.read = readText;
 	app.vault.adapter.write = writeBackup;
 	app.vault.adapter.remove = remove;
+	app.vault.adapter.rename = rename;
 
 	let settings: AudioRecorderSettings | undefined;
 	let unloaded = false;
@@ -88,6 +98,7 @@ function createSut(options: {
 		readText,
 		writeBackup,
 		remove,
+		rename,
 		load: async (): Promise<void> => {
 			const loading = file.load();
 			await jest.advanceTimersByTimeAsync(RETRY_DELAY_MS);
@@ -204,6 +215,61 @@ describe('SettingsFile', () => {
 
 			expect(sut.live().filePrefix).toBe('late');
 			expect(sut.file.savingBlocked).toBe(false);
+		});
+
+		it('reads the backup of an earlier version under its new name', async () => {
+			const existing = [DATA_PATH, FORMER_BACKUP_PATH];
+			const sut = createSut({
+				reads: [undefined],
+				existing,
+				backup: '{"filePrefix":"kept"}',
+			});
+			sut.rename.mockImplementation((_from: string, to: string) => {
+				existing.push(to);
+				return Promise.resolve();
+			});
+
+			await sut.load();
+
+			expect(sut.rename.mock.calls).toEqual([
+				[FORMER_BACKUP_PATH, BACKUP_PATH],
+			]);
+			expect(sut.readText).toHaveBeenCalledWith(BACKUP_PATH);
+			expect(sut.live().filePrefix).toBe('kept');
+		});
+
+		it('still loads when the backup of an earlier version cannot be moved', async () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation();
+			const sut = createSut({
+				reads: [{ filePrefix: 'meeting' }],
+				existing: [DATA_PATH, FORMER_BACKUP_PATH],
+			});
+			const refused = new Error('EROFS');
+			sut.rename.mockRejectedValue(refused);
+
+			await sut.load();
+
+			expect(sut.live().filePrefix).toBe('meeting');
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('could not be renamed'),
+				refused,
+			);
+		});
+
+		it('drops the question once a load finds a data.json', async () => {
+			const sut = createSut({
+				reads: [null, { filePrefix: 'synced' }],
+				existing: [FORMER_BACKUP_PATH],
+				backup: '{"filePrefix":"found"}',
+			});
+			await sut.load();
+			await sut.load();
+
+			await sut.file.importSetAside();
+			await sut.file.declineSetAside();
+
+			expect(sut.file.setAsideSettings).toBeNull();
+			expect(sut.live().filePrefix).toBe('synced');
 		});
 
 		it('sets nothing for a plugin unloaded during the read', async () => {
