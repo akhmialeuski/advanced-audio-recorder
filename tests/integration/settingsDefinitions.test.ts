@@ -68,6 +68,7 @@ import {
 	type ProfileCatalogue,
 	type SettingsDefinitionContext,
 } from 'src/settings/settingsDefinitions';
+import { __setApiVersion } from '../mocks/obsidian';
 import { numberControlRejection } from '../mocks/settingsFramework';
 import {
 	setPlatform,
@@ -1135,6 +1136,21 @@ describe('settings definitions', () => {
 			settings.maxTracks = 3;
 
 			expect(isVisible('Track 3 input')).toBe(true);
+		});
+
+		it.each([
+			['1.16.1', 'number'],
+			['1.16.2', 'stepper'],
+		])('counts the tracks in Obsidian %s with a %s', (app, type) => {
+			__setApiVersion(app);
+
+			expect(rowOf(build(), MULTI, 'Maximum tracks').control).toEqual({
+				type,
+				key: 'maxTracks',
+				min: 1,
+				max: MAX_TRACK_COUNT,
+				step: 1,
+			});
 		});
 
 		it('hides every track row while multi-track is off', () => {

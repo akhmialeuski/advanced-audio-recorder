@@ -530,7 +530,7 @@ Both directories are ignored by git: **never commit Obsidian's files.**
 
 What it checks: the load leaves no error in the console, a setting changed in
 its tab survives a restart, a profile's page opens and stays open by the
-profile's id, the palette finds a command by its alias, a list has its filter exactly while it has entries, an embed gets the plugin's player and plays, the
+profile's id, the palette finds a command by its alias, the number of tracks is stepped, a list has its filter exactly while it has entries, an embed gets the plugin's player and plays, the
 file menu has the plugin's items, the menu of a link tells a moment from the whole recording, a notice with a button holds nothing a phone could not show natively and is pressed from the keyboard, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
 offered for recovery, a recording the system trash refuses stays with its link and

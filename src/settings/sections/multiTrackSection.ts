@@ -14,6 +14,7 @@ import {
 	TRACK_PROCESSING_LABELS,
 	TRACK_SOURCE_KIND_LABELS,
 } from '../labels';
+import { stepperControl } from '../../obsidian/stepperControl';
 import { multiTrackStatus, type PageStatus } from '../settingsAttention';
 import type { AudioRecorderSettings } from '../settingsSchema';
 import { TrackSourceKind } from '../settingsSchema';
@@ -221,13 +222,12 @@ export function multiTrackPage(
 					name: 'Maximum tracks',
 					desc: 'Number of simultaneous tracks to configure. Use only what you need.',
 					visible: active,
-					control: {
-						type: 'number',
+					control: stepperControl({
 						key: 'maxTracks',
 						min: 1,
 						max: MAX_TRACK_COUNT,
 						step: 1,
-					},
+					}),
 				},
 				{
 					name: 'Output mode',
