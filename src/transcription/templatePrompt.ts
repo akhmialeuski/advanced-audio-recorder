@@ -14,6 +14,7 @@
 import type { LlmPrompt } from './llmPostProcess';
 import type { PartSpec } from '../templates/noteTemplate';
 import { formatOf } from '../templates/partFormats';
+import { propertyRequest } from '../templates/propertyValues';
 import type { RunFacts } from '../templates/runVariables';
 import { formatDate, formatDuration } from '../templates/templateHelpers';
 import type { Transcript } from './TranscriptTypes';
@@ -103,6 +104,7 @@ function partClause(part: PromptPart): string {
 		...(spec.language === undefined
 			? []
 			: [`Write it in ${spec.language}.`]),
+		propertyRequest(spec.propertyKind),
 		part.instruction,
 	];
 	return lines.filter((line) => line !== '').join('\n');

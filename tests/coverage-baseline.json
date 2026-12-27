@@ -1,9 +1,9 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.52,
-			"branches": 97.36,
-			"functions": 99.63,
+			"statements": 99.53,
+			"branches": 97.37,
+			"functions": 99.64,
 			"lines": 99.52
 		},
 		"files": {
@@ -1363,6 +1363,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/templates/propertyValues.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/templates/runVariables.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2482,9 +2488,9 @@
 		}
 	},
 	"suite": {
-		"suites": 466,
-		"tests": 11101,
-		"passed": 11101,
+		"suites": 467,
+		"tests": 11139,
+		"passed": 11139,
 		"failed": 0,
 		"todo": 0
 	}

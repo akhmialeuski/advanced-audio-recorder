@@ -54,6 +54,24 @@ const transcript = {
 };
 
 describe('buildTemplatePrompt', () => {
+	it('asks for a property in the form its type is read from', () => {
+		const { system } = buildTemplatePrompt({
+			parts: [
+				{
+					spec: spec({ property: 'due', propertyKind: 'date' }),
+					instruction: 'The deadline.',
+				},
+			],
+			facts,
+			glossary: [],
+			transcript,
+		});
+
+		expect(system).toContain(
+			'Answer with the date alone, as YYYY-MM-DD.\nThe deadline.',
+		);
+	});
+
 	it('describes every part with its contract, limit, language and instruction', () => {
 		const prompt = buildTemplatePrompt({
 			parts: [

@@ -341,7 +341,7 @@ describe('checking where a part writes and who fills it', () => {
 			check(
 				[
 					'{{#part "summary" property="summary"}}The points.{{/part}}',
-					'{{#part "people" property="participants" model=false}}{{join participants ", "}}{{/part}}',
+					'{{#part "people" property="participants" as="list" model=false}}{{join participants ", "}}{{/part}}',
 				].join('\n'),
 			),
 		).toEqual([]);
@@ -351,6 +351,14 @@ describe('checking where a part writes and who fills it', () => {
 		[
 			'{{#part "a" property=3}}A{{/part}}',
 			'Part "a" needs property to be text in quotes, e.g. property="...".',
+		],
+		[
+			'{{#part "a" property="x" as="tags"}}A{{/part}}',
+			'Part "a" needs as to be text, number, checkbox, list, date or datetime.',
+		],
+		[
+			'{{#part "a" as="list"}}A{{/part}}',
+			'Part "a" writes no property, so it has no type to set with as.',
 		],
 		[
 			'{{#part "a" model="no"}}A{{/part}}',
