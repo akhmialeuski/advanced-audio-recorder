@@ -4,12 +4,12 @@
  * @module tests/integration/VoiceMemory.test
  */
 
-import type { TFile } from 'obsidian';
+import { TFolder, type TFile } from 'obsidian';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import { CancellationSource } from 'src/utils/cancellation';
 import { VoiceMemory, type HeardVoices } from 'src/voices/VoiceMemory';
 import { VOICE_STORE_FILE } from 'src/voices/VoiceStore';
-import { deferred, waitFor } from '../helpers/async';
+import { deferred, drainPromises, waitFor } from '../helpers/async';
 import { createFile } from '../helpers/createApp';
 import { silenceConsole } from '../helpers/doubles';
 import {
@@ -29,7 +29,7 @@ describe('VoiceMemory', () => {
 			new Map([['Speaker 1', 'Alex']]),
 		);
 
-		memory.followRename('a.wav', 'b.wav');
+		memory.followRename(createFile('b.wav'), 'a.wav');
 		await memory.learn(
 			createFile('b.wav'),
 			heard,
@@ -142,13 +142,28 @@ describe('VoiceMemory', () => {
 			new Map([[`${VOICE_FOLDER}/${VOICE_STORE_FILE}`, '{']]),
 		);
 
-		memory.followRename('a.wav', 'b.wav');
+		memory.followRename(createFile('b.wav'), 'a.wav');
 
 		await waitFor(() => warned.mock.calls.length === 1);
 		expect(warned).toHaveBeenCalledWith(
 			expect.stringContaining('did not follow a.wav'),
 			expect.any(Error),
 		);
+	});
+
+	it.each([
+		['a note', createFile('b.md')],
+		['a folder', new TFolder()],
+	])('reads no voices when %s is renamed', async (_what, renamed) => {
+		const { app, memory } = voiceMemoryOver();
+		const exists = jest.spyOn(app.vault.adapter, 'exists');
+		const read = jest.spyOn(app.vault.adapter, 'read');
+
+		memory.followRename(renamed, 'a');
+		await drainPromises();
+
+		expect(exists).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
 	});
 
 	it('says so when the build carries no worker', async () => {

@@ -18,7 +18,7 @@ export interface VoiceModelFile {
 	readonly title: string;
 	/** Its name in the plugin folder, unique to its version. */
 	readonly fileName: string;
-	/** Where to download it. */
+	/** Where to download it: a version that cannot change under the hash. */
 	readonly url: string;
 	/** Its SHA-256, in lowercase hexadecimal. */
 	readonly sha256: string;
@@ -42,7 +42,7 @@ export const VOICE_RUNTIME_FILE: VoiceModelFile = {
 export const VOICE_MODEL_FILE: VoiceModelFile = {
 	title: 'Voice model (WeSpeaker ResNet34)',
 	fileName: 'wespeaker-voxceleb-resnet34-lm.onnx',
-	url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/wespeaker_en_voxceleb_resnet34_LM.onnx?download=true',
+	url: 'https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/wespeaker_en_voxceleb_resnet34_LM.onnx?download=true',
 	sha256: 'ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b',
 	bytes: 26530589,
 };

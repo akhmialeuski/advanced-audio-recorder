@@ -390,7 +390,7 @@ export default class AudioRecorderPlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => {
 				this.recordingManager.followRename(oldPath, file.path);
-				this.voiceMemory.followRename(oldPath, file.path);
+				this.voiceMemory.followRename(file, oldPath);
 			}),
 		);
 

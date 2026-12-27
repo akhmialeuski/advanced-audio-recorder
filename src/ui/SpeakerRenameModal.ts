@@ -62,14 +62,13 @@ import {
 	readSpeakerSection,
 	undoSpeakerRename,
 	type SpeakerRenameDeps,
-	type SpeakerRenameOutcome,
 	type SpeakerRenameSidecarAccess,
 } from '../speakers/speakerRenameFlow';
 import { showNotice } from '../utils/notify';
 import { formatTimecode } from '../utils/TimeUtils';
 import type { VoiceMemory } from '../voices/VoiceMemory';
 import type { VoiceMatch } from '../voices/voiceMatch';
-import { forgetVoices, SpeakerVoices } from './speakerVoices';
+import { SpeakerVoices } from './speakerVoices';
 import { TextInputSuggest } from './TextInputSuggest';
 import { errorMessage } from '../errors';
 
@@ -136,6 +135,8 @@ export class SpeakerRenameModal extends PluginModal {
 	private readonly rows = new Map<string, Setting>();
 	/** Speaker memory at work on this recording; null when it is off. */
 	private voices: SpeakerVoices | null = null;
+	/** Set on close: a draw still waiting for its data must not go on. */
+	private closed = false;
 
 	constructor(
 		app: App,
@@ -155,11 +156,8 @@ export class SpeakerRenameModal extends PluginModal {
 	}
 
 	/**
-	 * Loads the stored roster and builds the dialog: a profile picker plus one
-	 * row per speaker (its label, the name field prefilled with the stored
-	 * name, and the preview button), or an explanation when no roster is stored
-	 * - the recording has to be transcribed with diarization first (recordings
-	 * transcribed before the roster existed need one new transcription).
+	 * Loads what the dialog shows, and draws it unless it was closed meanwhile:
+	 * drawing starts the listening, which then nobody would stop.
 	 */
 	private async render(): Promise<void> {
 		const settings = this.options.getSettings();
@@ -176,7 +174,21 @@ export class SpeakerRenameModal extends PluginModal {
 				(profile) => profile.id,
 			),
 		);
+		if (!this.closed) {
+			this.draw(settings, read === 'unreadable');
+		}
+	}
 
+	/**
+	 * Builds the dialog over the roster loaded: a profile picker plus one
+	 * row per speaker (its label, the name field prefilled with the stored
+	 * name, and the preview button), or an explanation when no roster is stored
+	 * - the recording has to be transcribed with diarization first (recordings
+	 * transcribed before the roster existed need one new transcription).
+	 * @param settings - The settings as they were when the loading began
+	 * @param unreadable - Whether the sidecar could not be read
+	 */
+	private draw(settings: AudioRecorderSettings, unreadable: boolean): void {
 		const section = this.section;
 		const { contentEl } = this;
 
@@ -190,7 +202,7 @@ export class SpeakerRenameModal extends PluginModal {
 
 		// An unreadable sidecar is not an empty one: the stored names may be
 		// intact on disk, so do not tell the user to re-transcribe.
-		if (read === 'unreadable') {
+		if (unreadable) {
 			this.renderEmptyState(
 				'The sidecar file of this recording could not be read, ' +
 					'so its stored speaker data is unreachable. Restore or ' +
@@ -528,6 +540,7 @@ export class SpeakerRenameModal extends PluginModal {
 			app: this.app,
 			file: this.file,
 			sidecar: this.options.sidecar,
+			voices: this.options.voiceMemory,
 			getSettings: this.options.getSettings,
 			saveSettings: this.options.saveSettings,
 			redrawSettings: this.options.redrawSettings,
@@ -574,40 +587,19 @@ export class SpeakerRenameModal extends PluginModal {
 					return;
 				}
 
-				this.updateVoices(outcome, entries);
+				if (outcome.kind === 'applied') {
+					console.debug(
+						`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
+					);
+				}
+
+				void this.voices?.remember(outcome.names);
 				this.close();
 			} catch (error) {
 				const message = errorMessage(error);
 				new Notice(`Failed to rename speakers: ${message}`);
 			}
 		});
-	}
-
-	/**
-	 * Brings what speaker memory holds of this recording in line with the
-	 * names applied. Voices under names since changed are forgotten whether or
-	 * not it listens now, then those it heard are learned under the new ones.
-	 * @param outcome - What the apply did
-	 * @param entries - The names applied, by speaker label
-	 */
-	private updateVoices(
-		outcome: SpeakerRenameOutcome,
-		entries: readonly SpeakerNameEntry[],
-	): void {
-		if (outcome.kind === 'applied') {
-			console.debug(
-				`${PLUGIN_LOG_PREFIX} Renamed speakers: ${outcome.counts}`,
-			);
-			if (outcome.formerNames.size > 0) {
-				void forgetVoices(
-					this.options.voiceMemory,
-					this.file,
-					outcome.formerNames,
-				);
-			}
-		}
-
-		void this.voices?.remember(entries);
 	}
 
 	/** Reverts the last applied rename and closes. */
@@ -626,7 +618,6 @@ export class SpeakerRenameModal extends PluginModal {
 						this.allowBroad,
 					),
 				);
-				await forgetVoices(this.options.voiceMemory, this.file);
 				this.close();
 			} catch (error) {
 				const message = errorMessage(error);
@@ -661,6 +652,7 @@ export class SpeakerRenameModal extends PluginModal {
 
 	override onClose(): void {
 		super.onClose();
+		this.closed = true;
 		this.voices?.dialogClosed();
 
 		// Released before the maps are dropped, so no excerpt can outlive the

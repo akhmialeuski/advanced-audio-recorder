@@ -10,7 +10,6 @@ import { Notice, type Setting, type TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { errorMessage } from '../errors';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
-import type { SpeakerNameEntry } from '../speakers/speakerRename';
 import { CancellationSource } from '../utils/cancellation';
 import type { HeardVoices, VoiceMemory } from '../voices/VoiceMemory';
 import type { VoiceMatch } from '../voices/voiceMatch';
@@ -24,26 +23,6 @@ function warn(what: string, file: TFile, error: unknown): void {
 function report(what: string, file: TFile, error: unknown): void {
 	warn(what, file, error);
 	new Notice(`${what}: ${errorMessage(error)}`);
-}
-
-/**
- * Forgets what a recording taught. It needs neither the model nor the setting
- * on: the voices may have been remembered before that was switched off.
- * @param memory - The speaker memory, absent where there is none
- * @param file - The recording
- * @param names - The names its speakers no longer have, to forget only those;
- * everything it taught, unless given
- */
-export async function forgetVoices(
-	memory: VoiceMemory | undefined,
-	file: TFile,
-	names?: ReadonlySet<string>,
-): Promise<void> {
-	try {
-		await (names ? memory?.forgetNames(file, names) : memory?.forget(file));
-	} catch (error) {
-		report('The voices were not forgotten', file, error);
-	}
 }
 
 /** Listens to the speakers of one recording for one open dialog. */
@@ -120,22 +99,22 @@ export class SpeakerVoices {
 	/**
 	 * Remembers the voices under the names applied. The dialog may close at
 	 * once: a listening still in progress is finished for it.
-	 * @param entries - The names applied, by speaker label
+	 * @param names - The name each speaker has now, by label
 	 */
-	async remember(entries: readonly SpeakerNameEntry[]): Promise<void> {
+	async remember(names: Readonly<Record<string, string>>): Promise<void> {
 		if (!this.heard) {
 			return;
 		}
 
 		this.remembering = true;
 		try {
-			const names = await this.memory.learnWhenHeard(
+			const remembered = await this.memory.learnWhenHeard(
 				this.file,
 				this.heard,
-				new Map(entries.map(({ label, name }) => [label, name])),
+				new Map(Object.entries(names)),
 			);
-			if (names.length > 0 && !this.memory.isUnloaded()) {
-				new Notice(`Voices remembered: ${names.join(', ')}.`);
+			if (remembered.length > 0 && !this.memory.isUnloaded()) {
+				new Notice(`Voices remembered: ${remembered.join(', ')}.`);
 			}
 		} catch (error) {
 			report('The voices were not remembered', this.file, error);

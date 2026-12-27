@@ -109,8 +109,20 @@ function openDialog(
 	file: TFile = createFile('talk.wav'),
 	history: { appliedAt: string; names: Record<string, string> }[] = [],
 ): HTMLElement {
+	const modal = dialogOver({ app, memory }, roster, file, history);
+	modal.open();
+	return modal.contentEl;
+}
+
+/** Rename speakers over a recording, not opened yet. */
+function dialogOver(
+	{ app, memory }: { app: App; memory: VoiceMemory },
+	roster: SpeakerEntry[] = speakers,
+	file: TFile = createFile('talk.wav'),
+	history: { appliedAt: string; names: Record<string, string> }[] = [],
+): SpeakerRenameModal {
 	const settings = mergeSettings({});
-	const modal = new SpeakerRenameModal(app, file, {
+	return new SpeakerRenameModal(app, file, {
 		getSettings: () => settings,
 		saveSettings: () => Promise.resolve(),
 		saveSettingsInBackground: () => Promise.resolve(),
@@ -122,9 +134,6 @@ function openDialog(
 		} as never),
 		voiceMemory: memory,
 	});
-
-	modal.open();
-	return modal.contentEl;
 }
 
 /** What the status row says now. */
@@ -226,11 +235,8 @@ describe('speaker memory in Rename speakers', () => {
 		await waitFor(() => noticeMessages().length === 2);
 
 		release();
-		await waitFor(
-			() =>
-				workers.length === 2 &&
-				workers.every(({ terminate }) => terminate.mock.calls.length),
-		);
+		await waitFor(() => workers[0]?.terminate.mock.calls.length === 1);
+		await drainPromises();
 
 		expect(await plugin.memory.store.people()).toEqual([]);
 		expect(noticeMessages()).toHaveLength(2);
@@ -266,6 +272,53 @@ describe('speaker memory in Rename speakers', () => {
 		expect(at(workers, 0).terminate).toHaveBeenCalledTimes(1);
 		await waitFor(() => at(workers, 0).terminate.mock.calls.length > 1);
 		expect(warned).not.toHaveBeenCalled();
+	});
+
+	it('starts no worker when it is closed before it is drawn', async () => {
+		const workers = hearVoices();
+		const modal = dialogOver(voiceMemoryOver());
+
+		modal.open();
+		modal.close();
+		await drainPromises();
+
+		expect(workers).toHaveLength(0);
+		expect(modal.contentEl.childElementCount).toBe(0);
+	});
+
+	it('starts no worker when it is closed while the files are read', async () => {
+		const warned = silenceConsole('warn');
+		const workers = hearVoices();
+		const plugin = voiceMemoryOver();
+		const release = holdListening(plugin.memory);
+		const dialog = openDialog(plugin);
+		await until(dialog, 'Listening');
+
+		rowButton(dialog, 'Cancel').click();
+		release();
+		await drainPromises();
+
+		expect(workers).toHaveLength(0);
+		expect(warned).not.toHaveBeenCalled();
+	});
+
+	it('remembers nobody under a label typed as the name', async () => {
+		hearVoices();
+		const plugin = voiceMemoryOver();
+		const dialog = openDialog(plugin, [
+			speaker('Speaker 1', 10, 'Maria'),
+			speaker('Speaker 2', 20, 'Alex'),
+		]);
+		await until(dialog, 'No voice was recognized');
+
+		rowInput(settingRow(dialog, 'Speaker 1')).value = 'Speaker 1';
+		rowButton(dialog, 'Apply').click();
+		await noticed('Voices remembered');
+
+		expect(noticeMessages()).toContain('Voices remembered: Alex.');
+		expect(await plugin.memory.store.people()).toEqual([
+			{ name: 'Alex', vectors: [[0, 1]] },
+		]);
 	});
 
 	it('ends with the plugin, saying and writing nothing after it', async () => {

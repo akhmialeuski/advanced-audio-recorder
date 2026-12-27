@@ -8,6 +8,7 @@
 
 import { VOICE_CLIPS_PER_SPEAKER } from '../constants';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
+import { listenedTurns } from '../sidecar/storedSpeakerTurns';
 import {
 	collectLongestTurns,
 	type SpeakerTurn,
@@ -19,16 +20,6 @@ import type {
 
 /** The name the transcript shows a speaker under. */
 const shownName = ({ label, name }: SpeakerEntry): string => name ?? label;
-
-/** The turns a speaker is listened to in, before the edit. */
-function storedTurns(entry: SpeakerEntry): readonly SpeakerTurn[] {
-	if (entry.longestTurns) {
-		return entry.longestTurns;
-	}
-	return entry.firstStart === undefined || entry.firstEnd === undefined
-		? []
-		: [{ start: entry.firstStart, end: entry.firstEnd }];
-}
 
 /** Cuts a stretch out of a turn, leaving what is before and after it. */
 function without(turn: SpeakerTurn, cut: SpeakerTurn): SpeakerTurn[] {
@@ -49,7 +40,7 @@ function turnsLeft(
 	entry: SpeakerEntry,
 	pieces: readonly TranscriptSegment[],
 ): SpeakerTurn[] | null {
-	const stored = storedTurns(entry);
+	const stored = listenedTurns(entry);
 	const given = pieces.filter(({ speaker }) => speaker !== shownName(entry));
 	const left = given.reduce<readonly SpeakerTurn[]>(
 		(turns, piece) => turns.flatMap((turn) => without(turn, piece)),

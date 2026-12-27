@@ -27,6 +27,26 @@ export interface StoredSpeakerTurns {
 	longestTurns?: SpeakerTurn[];
 }
 
+/**
+ * Finds where a speaker is listened to: their longest turns, or the first one
+ * on a roster written before those were stored.
+ * @param turns - The turns of the speaker's roster entry
+ * @returns The turns, none when nothing with an end is stored
+ */
+export function listenedTurns({
+	firstStart,
+	firstEnd,
+	longestTurns,
+}: StoredSpeakerTurns): readonly SpeakerTurn[] {
+	if (longestTurns) {
+		return longestTurns;
+	}
+
+	return firstStart === undefined || firstEnd === undefined
+		? []
+		: [{ start: firstStart, end: firstEnd }];
+}
+
 /** Reads a finite, non-negative number, or null when the value is neither. */
 export function offsetSeconds(value: unknown): number | null {
 	return typeof value === 'number' && Number.isFinite(value) && value >= 0

@@ -11,6 +11,7 @@ import { loadAudioEngine } from '../audio/audioEngine';
 import { resourceSource, withMediaInput } from '../audio/mediaInput';
 import { renderMono16k } from '../audio/mono16k';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
+import { listenedTurns } from '../sidecar/storedSpeakerTurns';
 import type { SpeakerTurn } from '../transcription/transcriptModel';
 import { VOICE_SAMPLE_RATE } from './voiceFeatures';
 
@@ -54,17 +55,12 @@ function clipsOfTurn({ start, end }: SpeakerTurn): SpeakerTurn[] {
 
 /**
  * Picks the clips a speaker is listened to in: one from each of their longest
- * turns, then further into those turns when there are too few. A roster
- * written before the longest turns were stored has only the first one.
+ * turns, then further into those turns when there are too few.
  * @param entry - The speaker's roster entry
  * @returns The clips, none for a speaker who never talks long enough
  */
 export function planVoiceClips(entry: SpeakerEntry): SpeakerTurn[] {
-	const first =
-		entry.firstStart === undefined || entry.firstEnd === undefined
-			? []
-			: [{ start: entry.firstStart, end: entry.firstEnd }];
-	const turns = (entry.longestTurns ?? first).map(clipsOfTurn);
+	const turns = listenedTurns(entry).map(clipsOfTurn);
 
 	const picked: SpeakerTurn[] = [];
 	const rounds = Math.max(0, ...turns.map((clips) => clips.length));

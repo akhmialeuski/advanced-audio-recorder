@@ -5,13 +5,15 @@
  * @module voices/VoiceMemory
  */
 
-import type { App, TFile } from 'obsidian';
+import { TFile, type App, type TAbstractFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
+import { isAudioFile } from '../utils/audioFile';
 import {
 	CancellationSource,
 	onCancelled,
+	throwIfCancelled,
 	type CancellationToken,
 } from '../utils/cancellation';
 import { VoiceEngine } from './VoiceEngine';
@@ -112,12 +114,12 @@ export class VoiceMemory {
 			throw new Error('This build carries no voice worker');
 		}
 
-		const engine = await VoiceEngine.open(
-			this.workerSource,
-			await this.files.read(),
-		);
+		const files = await this.files.read();
+		const stops = [token, this.unloadToken];
+		stops.forEach(throwIfCancelled);
 
-		const detach = [token, this.unloadToken].map((stop) =>
+		const engine = await VoiceEngine.open(this.workerSource, files);
+		const detach = stops.map((stop) =>
 			onCancelled(stop, () => {
 				engine.close();
 			}),
@@ -179,17 +181,24 @@ export class VoiceMemory {
 	}
 
 	/**
-	 * Follows a recording that was renamed or moved.
+	 * Follows a recording that was renamed or moved. It is told of everything
+	 * renamed in the vault, and reads the voices for a recording alone.
+	 * @param file - What was renamed, under its new path
 	 * @param oldPath - Path it had
-	 * @param newPath - Path it has
 	 */
-	followRename(oldPath: string, newPath: string): void {
-		this.store.renameRecording(oldPath, newPath).catch((error: unknown) => {
-			console.warn(
-				`${PLUGIN_LOG_PREFIX} The remembered voices did not follow ${oldPath}:`,
-				error,
-			);
-		});
+	followRename(file: TAbstractFile, oldPath: string): void {
+		if (!(file instanceof TFile) || !isAudioFile(file)) {
+			return;
+		}
+
+		this.store
+			.renameRecording(oldPath, file.path)
+			.catch((error: unknown) => {
+				console.warn(
+					`${PLUGIN_LOG_PREFIX} The remembered voices did not follow ${oldPath}:`,
+					error,
+				);
+			});
 	}
 
 	/**

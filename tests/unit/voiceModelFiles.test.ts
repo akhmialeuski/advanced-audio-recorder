@@ -59,6 +59,12 @@ describe('the runtime named for download', () => {
 	});
 });
 
+describe('the model named for download', () => {
+	it('is linked at a commit, not at a branch that can change', () => {
+		expect(VOICE_MODEL_FILE.url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
+	});
+});
+
 describe('VoiceModelFiles', () => {
 	it('takes a file in by its contents, under its own name', async () => {
 		const { app, files } = appWithFiles();

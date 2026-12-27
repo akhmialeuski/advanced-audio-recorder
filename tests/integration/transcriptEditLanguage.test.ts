@@ -88,10 +88,12 @@ async function editAndReadBack(
 		],
 	]);
 	const { app } = createMockApp({ vault: files.vault });
+
 	const recorded = await readRecordedTranscript(app, OUTPUTS);
 	if (!recorded) {
 		throw new Error('the seeded JSON output was not read');
 	}
+
 	const { span, pieces } = edit(recorded);
 	await applyTranscriptEdit(
 		app,
@@ -105,6 +107,7 @@ async function editAndReadBack(
 			added: [],
 		},
 	);
+
 	const reread = await readRecordedTranscript(app, OUTPUTS);
 	return reread?.transcript.segments.map((segment) => segment.language);
 }

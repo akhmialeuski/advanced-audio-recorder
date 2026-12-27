@@ -168,16 +168,19 @@ export async function speakersFromCli(
 	if (section === 'empty') {
 		return `No speakers are stored for ${file.path}. Transcribe it with speaker diarization first.`;
 	}
+
 	const notes = collectingNotify();
 	const deps: SpeakerRenameDeps = {
 		app: services.app,
 		file,
 		sidecar: services.recordingSidecar,
+		voices: services.voiceMemory,
 		getSettings: services.getSettings,
 		saveSettings: services.saveSettings,
 		redrawSettings: services.redrawSettings,
 		notify: notes.notify,
 	};
+
 	const allowBroad = cliFlag(args, BROAD_FLAG);
 	if (cliFlag(args, UNDO_FLAG)) {
 		// Only what a rename recorded can be undone, as the dialog offers
@@ -188,18 +191,22 @@ export async function speakersFromCli(
 		}
 		return notes.answer(await undoSpeakerRename(deps, section, allowBroad));
 	}
+
 	const map = cliText(args, MAP_PARAM);
 	if (map === null) {
 		return listSpeakers(section);
 	}
+
 	const names = parseSpeakerMap(section, map);
 	if (isRefusal(names)) {
 		return names.refusal;
 	}
+
 	const profile = namesProfile(context, section, args);
 	if (isRefusal(profile)) {
 		return profile.refusal;
 	}
+
 	let unconfirmed: readonly SpeakerMerge[] = [];
 	const outcome = await applySpeakerNames(deps, section, {
 		// Every speaker keeps the name it has unless the map names it, as the
@@ -216,6 +223,7 @@ export async function speakersFromCli(
 		},
 		broadOptInHint: `add ${BROAD_FLAG} to rewrite them as well.`,
 	});
+
 	if (outcome.kind === 'declined') {
 		return `${describeMerges(unconfirmed)}. Merged speakers cannot be told apart again; add ${MERGE_FLAG} to do it anyway.`;
 	}
