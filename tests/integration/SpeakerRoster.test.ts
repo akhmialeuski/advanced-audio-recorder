@@ -109,6 +109,20 @@ function settingsWithProfile(): AudioRecorderSettings {
 	});
 }
 
+/** Where the first speaker's only turn is stored, over two segments. */
+const OPENING = {
+	firstStart: 3,
+	firstEnd: 9.5,
+	longestTurns: [{ start: 3, end: 9.5 }],
+};
+
+/** Where the second speaker's only turn is stored. */
+const REPLY = {
+	firstStart: 10,
+	firstEnd: 14,
+	longestTurns: [{ start: 10, end: 14 }],
+};
+
 /** The transcript section of the sidecar file as it actually sits on disk. */
 function storedTranscript(files: Map<string, string>): Record<string, unknown> {
 	const raw = files.get(SIDECAR_PATH);
@@ -182,8 +196,8 @@ describe('speaker roster round trip', () => {
 		expect(transcript.participantProfileId).toBe('p1');
 		// ...and Speaker 1's turn spans both of its consecutive segments.
 		expect(transcript.speakers).toEqual([
-			{ label: 'Speaker 1', firstStart: 3, firstEnd: 9.5 },
-			{ label: 'Speaker 2', firstStart: 10, firstEnd: 14 },
+			{ label: 'Speaker 1', ...OPENING },
+			{ label: 'Speaker 2', ...REPLY },
 		]);
 	});
 
@@ -237,8 +251,8 @@ describe('speaker roster round trip', () => {
 		expect(transcript.participants).toEqual(['Maria', 'Ivan', 'Priya']);
 		// The name landed on the roster and the offsets survived the rename.
 		expect(transcript.speakers).toEqual([
-			{ label: 'Speaker 1', name: 'Priya', firstStart: 3, firstEnd: 9.5 },
-			{ label: 'Speaker 2', firstStart: 10, firstEnd: 14 },
+			{ label: 'Speaker 1', name: 'Priya', ...OPENING },
+			{ label: 'Speaker 2', ...REPLY },
 		]);
 		// The profile learned it too, for the next recording that picks it.
 		expect(settings.profiles[0]?.body).toBe('Maria\nIvan\nPriya');
@@ -259,12 +273,11 @@ describe('speaker roster round trip', () => {
 
 		const transcript = storedTranscript(files);
 		expect(transcript.speakers).toEqual([
-			{ label: 'Speaker 1', name: 'Priya', firstStart: 3, firstEnd: 9.5 },
+			{ label: 'Speaker 1', name: 'Priya', ...OPENING },
 			{
 				label: 'Speaker 2',
 				name: 'Priya',
-				firstStart: 10,
-				firstEnd: 14,
+				...REPLY,
 			},
 		]);
 		// One person, stored once, however many labels resolve to the name.
@@ -285,8 +298,8 @@ describe('speaker roster round trip', () => {
 
 		const transcript = storedTranscript(files);
 		expect(transcript.speakers).toEqual([
-			{ label: 'Speaker 1', name: 'Priya', firstStart: 3, firstEnd: 9.5 },
-			{ label: 'Speaker 2', firstStart: 10, firstEnd: 14 },
+			{ label: 'Speaker 1', name: 'Priya', ...OPENING },
+			{ label: 'Speaker 2', ...REPLY },
 		]);
 		// The run re-recorded its profile without dropping the applied name.
 		expect(transcript.participants).toEqual(['Maria', 'Ivan', 'Priya']);

@@ -226,7 +226,7 @@ Below Transcription, while transcription is on. See [Transcription presets](tran
 
 Speaker rows (**Include speakers**, **Merge speaker turns**, **Speaker format**) are disabled whenever diarization is not in effect. See [Output](transcription.md#output-where-the-transcript-goes).
 
-![Transcript output settings with the destination dropdown, note heading, timestamp and speaker toggles, the three format fields and the rename speakers toggle](images/settings-transcript-output.png)
+![Transcript output settings with the destination dropdown, note heading, timestamp and speaker toggles, the three format fields, the rename speakers and remember voices toggles, and the manage remembered voices row](images/settings-transcript-output.png)
 
 | Setting                        | What it does                                                                                                                          | Options / range                                                                        | Default                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------ |
@@ -241,6 +241,8 @@ Speaker rows (**Include speakers**, **Merge speaker turns**, **Speaker format**)
 | **Speaker format**             | Template with `{speaker}`                                                                                                             | Template with `{speaker}`                                                              | `**{speaker}**`                |
 | **Line format**                | Arrangement of `{timestamp} {speaker} {text}`                                                                                         | Template with `{timestamp} {speaker} {text}`                                           | `{timestamp} {speaker} {text}` |
 | **Rename speakers**            | Adds the [Rename speakers](transcription-speakers.md#naming-speakers) action                                                          | On / Off                                                                               | Off                            |
+| **Remember voices**            | [Recognizes people](transcription-speakers.md#recognizing-voices) named before by voice. With **Rename speakers** on                  | On / Off                                                                               | Off                            |
+| **Manage remembered voices**   | Adds the two files recognition needs, and forgets voices. With **Rename speakers** on                                                 | Opens a dialog                                                                         | -                              |
 
 ### Auto chapters
 

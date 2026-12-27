@@ -73,6 +73,18 @@ export interface SpeakerRenameSidecarAccess {
 	popHistory(path: string): Promise<void>;
 }
 
+/**
+ * The slice of speaker memory a rename needs: what a recording taught is
+ * forgotten once its names are taken back. It works with the setting off too,
+ * because the voices may have been remembered before that.
+ */
+export interface SpeakerVoiceAccess {
+	/** Forgets what a recording taught under names nobody in it has now. */
+	forgetNames(file: TFile, names: ReadonlySet<string>): Promise<void>;
+	/** Forgets everything a recording taught. */
+	forget(file: TFile): Promise<void>;
+}
+
 /** Everything a rename reaches beyond the recording itself. */
 export interface SpeakerRenameDeps {
 	/** Obsidian App. */
@@ -81,6 +93,8 @@ export interface SpeakerRenameDeps {
 	readonly file: TFile;
 	/** Its sidecar. */
 	readonly sidecar: SpeakerRenameSidecarAccess;
+	/** Speaker memory; undefined where there is none. */
+	readonly voices: SpeakerVoiceAccess | undefined;
 	/** Returns current plugin settings. */
 	readonly getSettings: () => AudioRecorderSettings;
 	/** Persists settings after a profile grew. */
@@ -159,11 +173,15 @@ export type SpeakerRenameOutcome =
 	| {
 			/** There was nothing to change. */
 			readonly kind: 'unchanged';
+			/** The name each speaker has, by label; an unnamed one is absent. */
+			readonly names: Readonly<Record<string, string>>;
 			readonly message: string;
 	  }
 	| {
 			/** The rename was applied. */
 			readonly kind: 'applied';
+			/** The name each speaker has now, by label; an unnamed one is absent. */
+			readonly names: Readonly<Record<string, string>>;
 			readonly message: string;
 			/** Every count, for the debug log. */
 			readonly counts: string;
@@ -210,6 +228,7 @@ export async function applySpeakerNames(
 				'speaker, give both rows the same real name instead.',
 		};
 	}
+
 	const merges = addedMerges(
 		speakerMerges(
 			section.speakers.map((entry) => ({
@@ -222,20 +241,30 @@ export async function applySpeakerNames(
 	if (merges.length > 0 && !(await request.confirmMerges(merges))) {
 		return { kind: 'declined' };
 	}
+
 	const typed = new Map(entries.map((entry) => [entry.label, entry.name]));
 	const plan = planSpeakerRename(
 		section.speakers,
 		(label) => typed.get(label) ?? '',
 	);
+
 	// The roster and the outputs are two different questions. A roster that
 	// already holds these names still leaves healing rules for an output that
 	// shows an engine label (a write that failed, a note the broad opt-in had
 	// not been granted for yet), so an apply is refused only when neither has
 	// anything left to do.
 	if (!planHasWork(plan)) {
-		return { kind: 'unchanged', message: 'No speaker names to change.' };
+		return {
+			kind: 'unchanged',
+			names: plan.nextNames,
+			message: 'No speaker names to change.',
+		};
 	}
-	await rememberNames(deps, request.profileId, entries);
+
+	// The names the plan stores, not the text typed: a label typed as the name
+	// means no name, and is nobody to suggest or to remember.
+	const names = Object.values(plan.nextNames);
+	await rememberNames(deps, request.profileId, names);
 	const applied = await applySpeakerRenamesWithSidecar(
 		deps.app,
 		deps.file,
@@ -243,6 +272,7 @@ export async function applySpeakerNames(
 		plan.renames,
 		{ allowBroad: request.allowBroad },
 	);
+
 	// One atomic commit: the roster, its history entry, and the names this
 	// apply introduced can never be persisted without each other, so the undo
 	// baseline always matches what was actually applied. A name that was in
@@ -256,20 +286,67 @@ export async function applySpeakerNames(
 			deps.file.path,
 			plan.nextEntries,
 			plan.nextNames,
-			{
-				names: Object.values(plan.nextNames),
-				profileId: request.profileId,
-			},
+			{ names, profileId: request.profileId },
 		);
 	}
+
+	const former = formerNames(section.speakers, plan.nextEntries);
+	if (former.size > 0) {
+		await forgetVoices(deps, (voices) =>
+			voices.forgetNames(deps.file, former),
+		);
+	}
+
 	return {
 		kind: 'applied',
+		names: plan.nextNames,
 		message: describeRenameOutcome(applied, {
 			broadOptInHint: request.broadOptInHint,
 			ambiguous: plan.ambiguous,
 		}),
 		counts: describeRenameCounts(applied),
 	};
+}
+
+/**
+ * Finds the names a rename took from the speakers who had them.
+ * @param before - The roster before it
+ * @param after - The same speakers after it, in the same order
+ */
+function formerNames(
+	before: readonly SpeakerEntry[],
+	after: readonly SpeakerEntry[],
+): Set<string> {
+	return new Set(
+		before.flatMap(({ name }, index) =>
+			name && name !== after[index]?.name ? [name] : [],
+		),
+	);
+}
+
+/**
+ * Forgets voices after the names were changed. The rename is done by then, so
+ * a failure is told and does not undo it.
+ * @param deps - What the rename reaches
+ * @param forget - Forgets what has to go
+ */
+async function forgetVoices(
+	{ voices, file, notify }: SpeakerRenameDeps,
+	forget: (voices: SpeakerVoiceAccess) => Promise<void>,
+): Promise<void> {
+	if (!voices) {
+		return;
+	}
+
+	try {
+		await forget(voices);
+	} catch (error) {
+		console.warn(
+			`${PLUGIN_LOG_PREFIX} The voices were not forgotten (${file.path}):`,
+			error,
+		);
+		notify(`The voices were not forgotten: ${errorMessage(error)}`);
+	}
 }
 
 /**
@@ -296,9 +373,11 @@ export async function undoSpeakerRename(
 		section.history.length >= 2
 			? (section.history[section.history.length - 2]?.names ?? {})
 			: {};
+
 	const plan = planSpeakerRename(section.speakers, (label) =>
 		Object.hasOwn(previous, label) ? (previous[label] ?? '') : '',
 	);
+
 	let message = 'Nothing to undo: the names are already the same.';
 	// Same split as apply: an output can still show the name this undo
 	// reverses while the roster already reads the older one, and the healing
@@ -319,6 +398,7 @@ export async function undoSpeakerRename(
 			ambiguous: plan.ambiguous,
 		});
 	}
+
 	// The undone entry is consumed either way, so the next undo steps further
 	// back instead of replaying this one. Unlike apply, the two writes need no
 	// atomic commit: if this pop fails after the roster reverted, the next
@@ -326,6 +406,8 @@ export async function undoSpeakerRename(
 	// change, and only pops - the tear heals itself instead of corrupting the
 	// baseline.
 	await deps.sidecar.popHistory(deps.file.path);
+	await forgetVoices(deps, (voices) => voices.forget(deps.file));
+
 	return message;
 }
 
@@ -338,28 +420,23 @@ export const PARTICIPANT_GROWTH: ProfileGrowthKind = {
 };
 
 /**
- * Adds the typed names to a participant profile, so they are suggested for
+ * Adds the names given to a participant profile, so they are suggested for
  * the next recording that picks it. A no-op when no profile is picked or
- * nothing was typed - the recording's own roster grows either way, in the
+ * nobody was named - the recording's own roster grows either way, in the
  * atomic commit of the apply.
  * @param deps - What the rename reaches
  * @param profileId - The profile, '' for none
- * @param entries - The typed entries
+ * @param names - The names the speakers have now
  */
 async function rememberNames(
 	deps: SpeakerRenameDeps,
 	profileId: string,
-	entries: readonly SpeakerNameEntry[],
+	names: readonly string[],
 ): Promise<void> {
-	if (!profileId) {
+	if (!profileId || names.length === 0) {
 		return;
 	}
-	const names = entries
-		.map((entry) => entry.name.trim())
-		.filter((name) => name.length > 0);
-	if (names.length === 0) {
-		return;
-	}
+
 	const grown = await growProfile(
 		{
 			app: deps.app,
@@ -371,6 +448,7 @@ async function rememberNames(
 		names,
 		PARTICIPANT_GROWTH,
 	);
+
 	// The roster only feeds the suggestions of the next recording, and the
 	// rename is what was applied: a roster that cannot be written is
 	// reported, and the rename goes ahead.

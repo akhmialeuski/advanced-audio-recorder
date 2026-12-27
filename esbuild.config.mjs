@@ -117,6 +117,18 @@ const workerBuild = await esbuild.build(
 );
 const encodingWorkerSource = workerBuild.outputFiles[0].text;
 
+// The voice worker: ONNX Runtime's script and the feature extraction. Its
+// WebAssembly and the model are not in the build; the user adds them.
+const voiceWorkerBuild = await esbuild.build(
+	pluginBundle({
+		entryPoints: ["src/voices/voiceWorker.ts"],
+		format: "iife",
+		minify: prod,
+		write: false,
+	}),
+);
+const voiceWorkerSource = voiceWorkerBuild.outputFiles[0].text;
+
 const context = await esbuild.context(
 	pluginBundle({
 		banner: {
@@ -127,6 +139,7 @@ const context = await esbuild.context(
 			__AUDIO_ENGINE_SOURCE__: JSON.stringify(audioEngineSource),
 			__AUDIO_ENGINE_GLOBAL__: JSON.stringify(ENGINE_GLOBAL),
 			__ENCODING_WORKER_SOURCE__: JSON.stringify(encodingWorkerSource),
+			__VOICE_WORKER_SOURCE__: JSON.stringify(voiceWorkerSource),
 		},
 		metafile: true,
 		external: [

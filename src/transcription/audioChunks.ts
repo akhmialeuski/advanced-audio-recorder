@@ -4,20 +4,15 @@
  * upload limit) is pure and tested; producing the actual 16 kHz mono WAV
  * for each chunk uses the Web Audio API and is kept thin.
  *
- * The resampling stays with the OfflineAudioContext rather than moving to
- * mediabunny's resampler, which interpolates linearly with no low-pass filter
- * in front, so taking 48 kHz down to 16 kHz through it folds what lies above
- * 8 kHz back into the band speech recognition listens to. Which engine's
- * resampler is the better one is a measurement nobody has made here, and
- * swapping one for the other changes the audio every engine transcribes, so
- * the one the uploads were always built with is kept. The WAV itself is
- * written by WavEncoder, the plugin's one hand-written WAV writer.
+ * The resampling is audio/mono16k's, which says why that resampler. The WAV
+ * itself is written by WavEncoder, the plugin's one hand-written WAV writer.
  * @module transcription/audioChunks
  */
 
 import { TRANSCRIBE_BYTES_PER_SEC, TRANSCRIBE_SAMPLE_RATE } from '../constants';
 import { encodeFloatsAsInt16Wav, WAV_HEADER_SIZE } from '../audio/WavEncoder';
 import { decodeAudioBlob } from '../audio/AudioFormatConverter';
+import { renderMono16k } from '../audio/mono16k';
 
 /**
  * Encodes mono Float32 samples (range -1..1) into the 16-bit PCM WAV a
@@ -149,22 +144,7 @@ export async function decodeToMono16k(
 ): Promise<Float32Array> {
 	// Reuse the shared decoder (owns the AudioContext lifecycle and closes it
 	// even on failure) instead of re-implementing decode here.
-	const decoded = await decodeAudioBlob(data, 'transcribe');
-	const frameCount = Math.round(decoded.duration * TRANSCRIBE_SAMPLE_RATE);
-	if (!Number.isFinite(frameCount) || frameCount <= 0) {
-		return new Float32Array(0);
-	}
-	const offline = new OfflineAudioContext(
-		1,
-		frameCount,
-		TRANSCRIBE_SAMPLE_RATE,
-	);
-	const source = offline.createBufferSource();
-	source.buffer = decoded;
-	source.connect(offline.destination);
-	source.start();
-	const rendered = await offline.startRendering();
-	return rendered.getChannelData(0);
+	return renderMono16k(await decodeAudioBlob(data, 'transcribe'));
 }
 
 /**

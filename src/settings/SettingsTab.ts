@@ -68,6 +68,8 @@ import { InputDeviceWatch } from '../recording/InputDeviceWatch';
 import { DOCS_URL, FORMAT_WAV } from '../constants';
 import { SystemDiagnostics } from '../diagnostics/SystemDiagnostics';
 import { SystemInfoModal } from '../diagnostics/SystemInfoModal';
+import { VoiceMemoryModal } from '../ui/VoiceMemoryModal';
+import type { VoiceMemory } from '../voices/VoiceMemory';
 import {
 	isNoteBacked,
 	addProfile,
@@ -144,6 +146,8 @@ const TEST_STATUS_CLASS: Record<TestRecordingStatus['kind'], string> = {
  */
 export interface AudioRecorderPluginInterface extends Plugin {
 	settings: AudioRecorderSettings;
+	/** Recognizes speakers named before by their voices. */
+	readonly voiceMemory: VoiceMemory;
 	/**
 	 * Saves the settings and reports a failure itself. Resolves once the save
 	 * has ended either way, so a page is drawn again from the live settings.
@@ -421,6 +425,9 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 				selectModel: (engine, model): void => {
 					void this.engineSettings(engine).selectModel(model);
 				},
+			},
+			openVoiceMemory: (): void => {
+				new VoiceMemoryModal(this.app, this.plugin.voiceMemory).open();
 			},
 			diagnostics: {
 				startTestRecording: (rowEl): void => {

@@ -234,7 +234,7 @@ Speaker 2: (no name)
 Rename with map="<label>=<name>; <label>=<name>".
 ```
 
-With `map` it renames exactly as the [rename dialog](transcription-speakers.md#naming-speakers) does, in every transcript of the recording. Unnamed speakers keep their names.
+With `map` it renames exactly as the [rename dialog](transcription-speakers.md#naming-speakers) does, in every transcript of the recording. Unnamed speakers keep their names. A voice [remembered](transcription-speakers.md#recognizing-voices) under a name that `map` or `undo` takes back is forgotten. No new voice is learned: only the dialog listens.
 
 | Parameter                   | What it does                                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
