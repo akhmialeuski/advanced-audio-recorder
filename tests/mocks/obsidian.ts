@@ -3589,4 +3589,6 @@ export interface Command {
 	checkCallback?: (checking: boolean) => boolean | void;
 	editorCallback?: (...args: unknown[]) => void;
 	icon?: string;
+	/** Extra words the command is found by, read from Obsidian 1.16.2 on. */
+	aliases?: string[];
 }

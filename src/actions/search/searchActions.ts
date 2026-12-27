@@ -192,6 +192,12 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 	{
 		commandId: COMMAND_IDS.searchMarkers,
 		title: 'Search markers and chapters',
+		aliases: [
+			'find bookmark',
+			'jump to',
+			'найти закладку',
+			'поиск по главам',
+		],
 		icon: PLAYER_ICONS.searchMarkers,
 		isAvailable: always,
 		run: (services): Promise<void> => services.openMarkerSearch(),
@@ -221,6 +227,7 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 	{
 		commandId: COMMAND_IDS.openTranscriptionQueue,
 		title: 'Show the transcription queue',
+		aliases: ['jobs', 'progress', 'pending', 'очередь расшифровки'],
 		icon: 'list-ordered',
 		isAvailable: always,
 		run: (services): void => {
@@ -245,6 +252,7 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 	{
 		commandId: COMMAND_IDS.openRecordingPanel,
 		title: 'Open the recording panel',
+		aliases: ['sidebar', 'recorder view', 'панель записи'],
 		// The microphone the panel's sidebar tab and the ribbon carry.
 		icon: ICON_MIC,
 		isAvailable: always,
@@ -263,6 +271,13 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 	{
 		commandId: COMMAND_IDS.openRecordingsBase,
 		title: 'Open the recordings base',
+		aliases: [
+			'list of recordings',
+			'library',
+			'all audio',
+			'список записей',
+			'все записи',
+		],
 		icon: 'table',
 		isAvailable: always,
 		run: async (services): Promise<void> => {

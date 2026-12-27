@@ -28,6 +28,17 @@ export interface SavedAudio {
 }
 
 /**
+ * Whether the app under test is at least a version.
+ * @param since - The version something came with
+ */
+export async function appIsAtLeast(since: string): Promise<boolean> {
+	return browser.executeObsidian(
+		({ obsidian }, version) => obsidian.requireApiVersion(version),
+		since,
+	);
+}
+
+/**
  * Runs one of the plugin's commands.
  * @param command - Command id without the plugin's prefix
  */

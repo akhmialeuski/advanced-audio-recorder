@@ -4,7 +4,7 @@
  */
 
 import { browser, expect } from '@wdio/globals';
-import { PLUGIN_ID } from './app';
+import { appIsAtLeast, PLUGIN_ID } from './app';
 
 /** The app from which an install sets settings it finds aside. */
 const SETS_ASIDE_SINCE = '1.15.1';
@@ -72,11 +72,7 @@ const answer = (label: string) =>
 
 describe('an install over settings that were there before', () => {
 	beforeEach(async function () {
-		const setsAside = await browser.executeObsidian(
-			({ obsidian }, since) => obsidian.requireApiVersion(since),
-			SETS_ASIDE_SINCE,
-		);
-		if (!setsAside) {
+		if (!(await appIsAtLeast(SETS_ASIDE_SINCE))) {
 			this.skip();
 		}
 

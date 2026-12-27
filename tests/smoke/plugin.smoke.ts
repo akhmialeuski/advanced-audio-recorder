@@ -8,6 +8,7 @@ import { browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 import { PLAYER } from '../helpers/selectors';
 import {
+	appIsAtLeast,
 	consoleErrors,
 	inSettings,
 	PLUGIN_ID,
@@ -22,6 +23,9 @@ const settingSwitch = (name: string) =>
 	browser.$(
 		`//*[contains(@class,"setting-item ") or @class="setting-item"][.//*[contains(@class,"setting-item-name") and .="${name}"]]//*[contains(@class,"checkbox-container")]`,
 	);
+
+/** The app from which the palette finds a command by its aliases. */
+const ALIASES_SINCE = '1.16.2';
 
 /** Where an embed is shown: the open note, and a card of the open board. */
 const PLACES = ['.markdown-source-view', '.canvas-node'];
@@ -61,6 +65,23 @@ describe('the plugin in Obsidian', () => {
 		expect(found.ribbon).toBe(1);
 		expect(found.statusBar).toBe(1);
 	});
+
+	for (const alias of ['dictaphone', 'диктофон']) {
+		it(`finds a command in the palette by "${alias}"`, async function () {
+			if (!(await appIsAtLeast(ALIASES_SINCE))) {
+				this.skip();
+			}
+
+			await browser.executeObsidianCommand('command-palette:open');
+			await browser.$('.prompt-input').setValue(alias);
+
+			await expect(browser.$('.prompt .suggestion-item')).toHaveText(
+				expect.stringContaining('Start/stop recording'),
+			);
+
+			await browser.keys('Escape');
+		});
+	}
 
 	it('keeps a setting changed in its tab over a restart', async () => {
 		const name = 'Save recordings near active file';

@@ -15,6 +15,17 @@ import type { Plugin } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../../constants';
 import type { ActionFamily, PluginCommand } from './PluginAction';
 
+declare module 'obsidian' {
+	interface Command {
+		/**
+		 * Extra words the palette and the Hotkeys settings find the command
+		 * by. Read from Obsidian 1.16.2 on, which the published typings do not
+		 * cover yet; an older app keeps the field and never looks at it.
+		 */
+		aliases?: string[];
+	}
+}
+
 /**
  * Asks the user which of several targets an action is for, then runs it on
  * the one chosen. Injected rather than built here, so the registration stays
@@ -81,6 +92,7 @@ export function registerActionCommands<TContext>(
 		plugin.addCommand({
 			id: action.commandId,
 			name: action.title,
+			aliases: [...action.aliases],
 			icon: action.icon,
 			checkCallback: (checking: boolean): boolean => {
 				if (checking && family.offeredWithoutTargets) {

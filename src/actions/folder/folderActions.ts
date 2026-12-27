@@ -103,6 +103,13 @@ export const FOLDER_ACTIONS: readonly FolderAction[] = [
 		commandId: COMMAND_IDS.transcribeFolder,
 		title: 'Transcribe every recording in a folder',
 		menuTitle: 'Transcribe every recording in this folder',
+		aliases: [
+			'batch',
+			'bulk',
+			'speech to text',
+			'расшифровать папку',
+			'пакетная расшифровка',
+		],
 		icon: 'list-plus',
 		isAvailable: ({ services }: FolderContext): boolean =>
 			services.getSettings().transcriptionEnabled,

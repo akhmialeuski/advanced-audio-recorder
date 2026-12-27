@@ -108,6 +108,22 @@ describe('loading the plugin', () => {
 		}
 	});
 
+	it('gives every command words of both languages that its name lacks', async () => {
+		const { plugin } = await loadPlugin();
+
+		for (const { name, aliases = [] } of asMockPlugin(plugin)
+			.registeredCommands) {
+			const words = aliases.join(' ');
+			expect(words).toMatch(/[a-z]/);
+			expect(words).toMatch(/[\u0430-\u044f]/);
+			expect(
+				aliases.filter((alias) =>
+					name.toLowerCase().includes(alias.toLowerCase()),
+				),
+			).toEqual([]);
+		}
+	});
+
 	it('registers no command twice', async () => {
 		const { plugin } = await loadPlugin();
 
