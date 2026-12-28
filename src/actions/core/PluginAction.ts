@@ -36,6 +36,10 @@ export interface PluginCommand<TContext> {
 	 * Obsidian matches an alias by substring, not fuzzily, so a Russian word
 	 * needs each form a user would type: the noun and the verb, and a command
 	 * that switches something needs both of its directions.
+	 *
+	 * Never words a command of Obsidian is named by, such as "sidebar", in
+	 * either language: an alias ranks above a longer name, so it would take
+	 * that command's place in the palette.
 	 */
 	readonly aliases: readonly string[];
 	/**
