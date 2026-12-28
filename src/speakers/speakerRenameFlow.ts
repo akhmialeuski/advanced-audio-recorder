@@ -356,12 +356,47 @@ async function forgetVoices(
 }
 
 /**
- * Reverts the last applied rename: the roster returns to the assignment
- * before it (the second-newest history entry, or the bare engine labels when
- * the history holds a single apply), with the names recognized by voice as
- * unconfirmed as they were, the outputs are rewritten through the
- * same plan/apply path, and the undone entry is removed from the history - so
- * each undo walks one step further back instead of ping-ponging.
+ * Finds what undoing the last rename calls each speaker. Only speakers who
+ * still have what the rename left them step back: anything else was written by
+ * a later transcription, which the history does not know. A name such a run
+ * gave to somebody else is not brought back either, or two speakers would
+ * share it.
+ * @param section - The stored roster and its history
+ * @returns The name of a label, '' for none
+ */
+function undoneNames({
+	speakers,
+	history,
+}: TranscriptSection): (label: string) => string {
+	const undone = history.at(-1);
+	const left = new Map(Object.entries(undone?.names ?? {}));
+	// An entry written before it kept the names itself has them in the one
+	// before it, except those recognized by voice.
+	const before = new Map(
+		Object.entries(
+			undone?.before ?? { ...history.at(-2)?.names, ...undone?.guessed },
+		),
+	);
+
+	const since = new Map(
+		speakers
+			.filter(({ label, name }) => name !== left.get(label))
+			.map(({ label, name }) => [label, name ?? '']),
+	);
+	const held = new Set(since.values());
+
+	return (label) => {
+		const name = before.get(label) ?? '';
+		return since.get(label) ?? (held.has(name) ? '' : name);
+	};
+}
+
+/**
+ * Reverts the last applied rename: every speaker it named returns to the name
+ * before it (see {@link undoneNames}), with the names recognized by voice as
+ * unconfirmed as they were, the outputs are rewritten through the same
+ * plan/apply path, and the undone entry is removed from the history - so each
+ * undo walks one step further back instead of ping-ponging.
  *
  * A merge is the one rename this cannot walk back: both speakers render as
  * the same text by now, so the plan reports that text as ambiguous and the
@@ -376,13 +411,12 @@ export async function undoSpeakerRename(
 	section: TranscriptSection,
 	allowBroad: boolean,
 ): Promise<string> {
-	// Names the undone rename found recognized by voice are in no earlier
-	// entry: it kept them itself.
 	const guessed = section.history.at(-1)?.guessed ?? {};
-	const previous = { ...section.history.at(-2)?.names, ...guessed };
-
-	const plan = planSpeakerRename(section.speakers, (label) =>
-		Object.hasOwn(previous, label) ? (previous[label] ?? '') : '',
+	const plan = planSpeakerRename(
+		section.speakers,
+		undoneNames(section),
+		// The user gives no name here, so a guess that stays keeps its mark
+		() => false,
 	);
 
 	let message = 'Nothing to undo: the names are already the same.';

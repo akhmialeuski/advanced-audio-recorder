@@ -85,13 +85,14 @@ function makeApp(): { app: App; files: Map<string, string> } {
 }
 
 /**
- * A whole-file provider returning the diarized segments untouched.
+ * A whole-file provider returning diarized segments untouched.
+ * @param said - The segments
  * @returns The provider double
  */
-function makeProvider(): TranscriptionProvider {
+function makeProvider(said: TranscriptSegment[]): TranscriptionProvider {
 	return fakeProvider({
 		id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-		transcribe: { segments },
+		transcribe: { segments: said },
 	});
 }
 
@@ -144,9 +145,10 @@ describe('speaker roster round trip', () => {
 		store: RecordingSidecarStore,
 		settings: AudioRecorderSettings,
 		recognizeSpeakers?: SpeakerRecognizer,
+		said = segments,
 	): Promise<void> {
 		const service = new TranscriptionService(app, () => settings, {
-			createProvider: () => makeProvider(),
+			createProvider: () => makeProvider(said),
 		});
 		await service.run(audioFile, {
 			notePathForLinks: 'note.md',
@@ -257,16 +259,129 @@ describe('speaker roster round trip', () => {
 		modal.close();
 	});
 
+	/** Settings under which a run listens to its speakers. */
+	const listeningSettings = (): AudioRecorderSettings => ({
+		...settingsWithProfile(),
+		transcriptionSpeakerRenameEnabled: true,
+		speakerVoiceMemoryEnabled: true,
+		speakerVoicesOnTranscribe: true,
+	});
+
+	describe('undoing a rename after a later transcription', () => {
+		/** A recording whose runs and dialogs share one real sidecar. */
+		function recording(): {
+			run: (
+				heard: Record<string, string>,
+				said?: TranscriptSegment[],
+			) => Promise<void>;
+			apply: (names: Record<string, string>) => Promise<void>;
+			undo: () => Promise<void>;
+			names: () => Record<string, unknown>;
+		} {
+			installControlledAudio({ duration: 600 });
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			const settings = listeningSettings();
+
+			return {
+				run: (heard, said) =>
+					transcribe(
+						app,
+						store,
+						settings,
+						() => Promise.resolve(new Map(Object.entries(heard))),
+						said,
+					),
+				apply: async (names) => {
+					const { internals } = await dialogOver(
+						app,
+						store,
+						settings,
+					);
+					typeSpeakerNames(internals.inputs, names);
+					await internals.apply();
+				},
+				undo: async () => {
+					const { internals } = await dialogOver(
+						app,
+						store,
+						settings,
+					);
+					await internals.undo();
+				},
+				names: () =>
+					Object.fromEntries(
+						(
+							storedTranscript(files).speakers as SpeakerEntry[]
+						).map(({ label, name, recognized }) => [
+							label,
+							recognized ? `${String(name)}?` : name,
+						]),
+					),
+			};
+		}
+
+		/** The same two people as another engine labels them. */
+		const otherLabels = segments.map((segment) => ({
+			...segment,
+			speaker: String(segment.speaker).replace('Speaker ', 'speaker_'),
+		}));
+
+		it('keeps a name the later run recognized', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({});
+			await apply({ 'Speaker 1': 'Priya' });
+			await run({ 'Speaker 2': 'Alex' });
+
+			await undo();
+
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': 'Alex?',
+			});
+		});
+
+		it('does not give a name back to the label it moved away from', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({});
+			await apply({ 'Speaker 1': 'Alex' });
+			await run({ speaker_1: 'Alex' }, otherLabels);
+			await apply({ speaker_2: 'Bea' });
+
+			const moved = {
+				speaker_1: 'Alex?',
+				speaker_2: undefined,
+				'Speaker 1': undefined,
+				'Speaker 2': undefined,
+			};
+			await undo();
+			expect(names()).toEqual(moved);
+
+			// The rename that gave the name to the old label is undone next
+			await undo();
+			expect(names()).toEqual(moved);
+		});
+
+		it('does not bring a guess back that a later run gave to somebody else', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({ 'Speaker 1': 'Alex' });
+			await apply({ 'Speaker 1': 'Bob' });
+			await run({ 'Speaker 2': 'Alex' });
+
+			await undo();
+
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': 'Alex?',
+			});
+		});
+	});
+
 	it("a voice match follows the voice until Apply makes the name the user's", async () => {
 		installControlledAudio({ duration: 600 });
 		const { app, files } = makeApp();
 		const store = new RecordingSidecarStore(app);
-		const settings: AudioRecorderSettings = {
-			...settingsWithProfile(),
-			transcriptionSpeakerRenameEnabled: true,
-			speakerVoiceMemoryEnabled: true,
-			speakerVoicesOnTranscribe: true,
-		};
+		const settings = listeningSettings();
 
 		await transcribe(app, store, settings, hearing('Alex', 'Maria'));
 		// The engine numbers the same two people the other way

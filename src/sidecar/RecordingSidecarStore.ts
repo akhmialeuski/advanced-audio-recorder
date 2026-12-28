@@ -411,7 +411,12 @@ export class RecordingSidecarStore {
 		participants?: ParticipantUpdate,
 	): Promise<void> {
 		return this.mutate(path, (sidecar) => {
-			const guessed = guessedNames(sidecar.transcript.speakers);
+			const { speakers } = sidecar.transcript;
+			const before = storedNames(speakers);
+			const guessed = storedNames(
+				speakers.filter(({ recognized }) => recognized),
+			);
+
 			replaceSpeakers(sidecar, entries);
 			applyParticipants(sidecar, participants);
 
@@ -420,7 +425,8 @@ export class RecordingSidecarStore {
 				{
 					at: new Date().toISOString(),
 					names: { ...names },
-					...(guessed ? { guessed } : {}),
+					before,
+					...(Object.keys(guessed).length > 0 ? { guessed } : {}),
 				},
 			].slice(-SIDECAR_HISTORY_LIMIT);
 		});
@@ -1273,20 +1279,19 @@ function sidecarText(sidecar: RecordingSidecar): string {
 }
 
 /**
- * The names of a roster that were recognized by voice and nobody confirmed.
+ * The names a roster holds, by label; an unnamed speaker is absent.
  * @param speakers - The roster
- * @returns The names by label, null when there are none
  */
-function guessedNames(
+function storedNames(
 	speakers: readonly SpeakerEntry[],
-): Record<string, string> | null {
+): Record<string, string> {
 	const names = emptyNameMap();
-	for (const { label, name, recognized } of speakers) {
-		if (name && recognized) {
+	for (const { label, name } of speakers) {
+		if (name) {
 			names[label] = name;
 		}
 	}
-	return Object.keys(names).length > 0 ? names : null;
+	return names;
 }
 
 /**

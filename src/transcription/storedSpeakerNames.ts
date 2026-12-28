@@ -22,6 +22,7 @@ import {
 	collectLongestTurns,
 	renameSpeakers,
 } from './transcriptModel';
+import { fileNameOf } from '../utils/paths';
 import type { Transcript } from './TranscriptTypes';
 
 /**
@@ -117,7 +118,7 @@ export function applicableNames(
 
 /** What became of the speakers a run recognized by voice. */
 interface RecognizedNames {
-	/** The names given, by label. */
+	/** Who was recognized, by label; one may be labelled that way already. */
 	readonly added: ReadonlyMap<string, string>;
 	/** Who each speaker left without a name sounds like, by label. */
 	readonly heldBack: ReadonlyMap<string, string>;
@@ -149,10 +150,17 @@ function addRecognized(
 		if (names[label] !== undefined) {
 			continue;
 		}
+
+		// The engine labelled the speaker by name, and the voice agrees
+		if (name === label) {
+			added.set(label, name);
+			continue;
+		}
 		if (taken.has(name)) {
 			heldBack.set(label, name);
 			continue;
 		}
+
 		names[label] = name;
 		taken.add(name);
 		added.set(label, name);
@@ -171,7 +179,7 @@ function tellRecognized(
 	path: string,
 	{ added, heldBack }: RecognizedNames,
 ): void {
-	const recording = path.slice(path.lastIndexOf('/') + 1);
+	const recording = fileNameOf(path);
 	if (added.size + heldBack.size === 0) {
 		new Notice(`No speaker of ${recording} was recognized by voice.`);
 	}

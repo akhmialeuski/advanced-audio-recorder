@@ -189,6 +189,8 @@ export interface RenameHistoryEntry {
 	 * apply, by label. No earlier entry holds them, so an undo finds them here.
 	 */
 	guessed?: Record<string, string>;
+	/** The names before the apply, by label; absent in older entries. */
+	before?: Record<string, string>;
 }
 
 /** The transcript section of a recording sidecar. */
@@ -559,42 +561,39 @@ function parseNameMap(names: Record<string, unknown>): Record<string, string> {
 	return mapping;
 }
 
+/** A history entry as it is stored: only its names are known to be a mapping. */
+type HistoryEntrySource = {
+	readonly [Key in keyof RenameHistoryEntry]: unknown;
+} & { readonly names: Record<string, unknown> };
+
 /**
- * Copies a history entry, so neither copy shares a mapping with the other.
+ * Copies a history entry, so neither copy shares a mapping with the other. It
+ * reads an entry from disk the same way, dropping what is no mapping.
  * @param entry - The entry
  */
 function cloneHistoryEntry({
 	at,
 	names,
 	guessed,
-}: RenameHistoryEntry): RenameHistoryEntry {
+	before,
+}: HistoryEntrySource): RenameHistoryEntry {
 	return {
-		at,
-		names: Object.assign(emptyNameMap(), names),
-		...(guessed ? { guessed: Object.assign(emptyNameMap(), guessed) } : {}),
+		at: typeof at === 'string' ? at : '',
+		names: parseNameMap(names),
+		...(isRecord(guessed) ? { guessed: parseNameMap(guessed) } : {}),
+		...(isRecord(before) ? { before: parseNameMap(before) } : {}),
 	};
 }
 
 /** Parses the rename history, keeping only the newest entries at the cap. */
 function parseHistory(value: unknown): RenameHistoryEntry[] {
-	if (!Array.isArray(value)) {
-		return [];
-	}
-	const result: RenameHistoryEntry[] = [];
-	for (const entry of value) {
-		if (!isRecord(entry) || !isRecord(entry.names)) {
-			continue;
-		}
-
-		result.push({
-			at: typeof entry.at === 'string' ? entry.at : '',
-			names: parseNameMap(entry.names),
-			...(isRecord(entry.guessed)
-				? { guessed: parseNameMap(entry.guessed) }
-				: {}),
-		});
-	}
-	return result.slice(-SIDECAR_HISTORY_LIMIT);
+	return (Array.isArray(value) ? value : [])
+		.filter(
+			(entry): entry is HistoryEntrySource =>
+				isRecord(entry) && isRecord(entry.names),
+		)
+		.map(cloneHistoryEntry)
+		.slice(-SIDECAR_HISTORY_LIMIT);
 }
 
 /**
@@ -733,12 +732,14 @@ export function serializeRecordingSidecar(
 		version: SIDECAR_VERSION,
 		markers: serializeMarkers(sidecar.markers),
 	};
+
 	if (sidecar.playback) {
 		payload.playback = {
 			position: sidecar.playback.position,
 			updatedAt: sidecar.playback.updatedAt,
 		};
 	}
+
 	if (sidecar.failedParts) {
 		payload.failedParts = {
 			recordedAt: sidecar.failedParts.recordedAt,
@@ -752,6 +753,7 @@ export function serializeRecordingSidecar(
 			})),
 		};
 	}
+
 	if (!isTranscriptSectionEmpty(sidecar.transcript)) {
 		payload.transcript = {
 			speakers: sidecar.transcript.speakers.map(cloneSpeakerEntry),
@@ -787,5 +789,6 @@ export function serializeRecordingSidecar(
 				: {}),
 		};
 	}
+
 	return payload;
 }

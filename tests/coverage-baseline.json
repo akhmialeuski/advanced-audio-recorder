@@ -1185,7 +1185,7 @@
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
 				"statements": 99.1,
-				"branches": 98.01,
+				"branches": 98.63,
 				"functions": 98.87,
 				"lines": 99.07
 			},
@@ -1239,7 +1239,7 @@
 			},
 			"src/speakers/speakerRenameFlow.ts": {
 				"statements": 100,
-				"branches": 96.15,
+				"branches": 96.51,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1923,7 +1923,7 @@
 			},
 			"src/transcription/storedSpeakerNames.ts": {
 				"statements": 100,
-				"branches": 97.87,
+				"branches": 97.95,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2471,8 +2471,8 @@
 	},
 	"suite": {
 		"suites": 466,
-		"tests": 11159,
-		"passed": 11159,
+		"tests": 11164,
+		"passed": 11164,
 		"failed": 0,
 		"todo": 0
 	}

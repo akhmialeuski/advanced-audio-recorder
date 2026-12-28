@@ -20,6 +20,7 @@ import {
 	type TranscribeRunOptions,
 	type TranscribeRunResult,
 } from 'src/transcription/TranscriptionService';
+import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
 import { CancellationSource } from 'src/utils/cancellation';
 import { noticeMessages } from '../mocks/obsidian';
 import { createFile, createMockApp } from '../helpers/createApp';
@@ -59,13 +60,20 @@ const recognizing = (
 /** What a case changes about the run. */
 interface RunCase {
 	readonly recognize: SpeakerRecognizer;
+	readonly said?: TranscriptSegment[];
 	readonly stored?: SpeakerEntry[];
 	readonly settings?: Partial<AudioRecorderSettings>;
 	readonly run?: Partial<TranscribeRunOptions>;
 }
 
 /** Transcribes the recording once. */
-function transcribe({ recognize, stored = [], settings, run }: RunCase): {
+function transcribe({
+	recognize,
+	said = segments,
+	stored = [],
+	settings,
+	run,
+}: RunCase): {
 	result: Promise<TranscribeRunResult>;
 	sidecar: SpeakerSidecarDouble;
 } {
@@ -82,7 +90,7 @@ function transcribe({ recognize, stored = [], settings, run }: RunCase): {
 		createProvider: () =>
 			fakeProvider({
 				id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-				transcribe: { segments },
+				transcribe: { segments: said },
 			}),
 	});
 
@@ -244,6 +252,26 @@ describe('a transcription that recognizes its speakers by voice', () => {
 				'Correct a wrong name with "Rename speakers".',
 			'Speaker 1 in standup.webm also sounds like Alex and kept its ' +
 				'label. Merge them with "Rename speakers" if it is one person.',
+		]);
+	});
+
+	it('counts a speaker the engine labelled by name as recognized', async () => {
+		const { result, sidecar } = transcribe({
+			recognize: recognizing({ Olga: 'Olga', 'Speaker 2': 'Alex' }),
+			said: [
+				{ start: 0, end: 5, text: 'morning all', speaker: 'Olga' },
+				{ start: 5, end: 9, text: 'api is done', speaker: 'Speaker 2' },
+			],
+		});
+
+		expect((await result).transcript.speakers).toEqual(['Olga', 'Alex']);
+		expect(storedNames(sidecar)).toEqual({
+			Olga: undefined,
+			'Speaker 2': 'Alex',
+		});
+		expect(noticeMessages()).toEqual([
+			'Recognized by voice in standup.webm: Olga, Alex. ' +
+				'Correct a wrong name with "Rename speakers".',
 		]);
 	});
 

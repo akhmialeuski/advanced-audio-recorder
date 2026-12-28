@@ -486,8 +486,9 @@ describe('speaker first-turn offsets', () => {
 					at: 't1',
 					names: { 'Speaker 1': 'Alex' },
 					guessed: { 'Speaker 1': 'Alex', 'Speaker 2': 5 },
+					before: { 'Speaker 1': 'Alex', 'Speaker 2': null },
 				},
-				{ at: 't2', names: {}, guessed: 'none' },
+				{ at: 't2', names: {}, guessed: 'none', before: 1 },
 			],
 		});
 
@@ -499,11 +500,13 @@ describe('speaker first-turn offsets', () => {
 		expect(section.speakers.map(cloneSpeakerEntry)).toEqual(
 			section.speakers,
 		);
+
 		expect(section.history).toEqual([
 			{
 				at: 't1',
 				names: { 'Speaker 1': 'Alex' },
 				guessed: { 'Speaker 1': 'Alex' },
+				before: { 'Speaker 1': 'Alex' },
 			},
 			{ at: 't2', names: {} },
 		]);
