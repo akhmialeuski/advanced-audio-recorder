@@ -11,6 +11,7 @@
  */
 
 import { showActionNotice, type ActionNotice } from '../obsidian/actionNotice';
+import type { JobProgress } from '../recording/SourceReplacer';
 import {
 	CancellationSource,
 	type CancellationToken,
@@ -31,16 +32,13 @@ export class JobProgressNotice {
 	 */
 	static async around<T>(
 		title: string,
-		job: (
-			onProgress: (text: string) => void,
-			token: CancellationToken,
-		) => Promise<T>,
+		job: (onProgress: JobProgress, token: CancellationToken) => Promise<T>,
 	): Promise<T> {
 		const cancellation = new CancellationSource();
 		const notice = new JobProgressNotice(title, cancellation);
 		try {
-			return await job((text) => {
-				notice.setProgress(text);
+			return await job((text, fraction) => {
+				notice.setProgress(text, fraction);
 			}, cancellation.token);
 		} finally {
 			notice.hide();
@@ -90,10 +88,11 @@ export class JobProgressNotice {
 	/**
 	 * Shows the job's latest progress.
 	 * @param text - Progress text; an empty string leaves the notice as it is
+	 * @param fraction - The share of the work done, 0 to 1, when it is known
 	 */
-	setProgress(text: string): void {
+	setProgress(text: string, fraction?: number): void {
 		if (text !== '' && !this.cancelling) {
-			this.notice.setText(`${this.title}: ${text}`);
+			this.notice.setText(`${this.title}: ${text}`, fraction);
 		}
 	}
 

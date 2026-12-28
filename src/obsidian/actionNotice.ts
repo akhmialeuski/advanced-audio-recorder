@@ -4,9 +4,9 @@
  * On a phone, Obsidian 1.16.2 hands a notice to the system to draw, but only
  * one made of text and of the buttons Obsidian adds itself. A single element
  * of the plugin's own keeps the notice, and every other one on screen, inside
- * the page. The method that adds such a button is missing from the published
- * typings, so its shape is declared in this module alone, as read from
- * Obsidian 1.16.2.
+ * the page. The one exception is a `<progress>` with nothing but its value.
+ * The method that adds a button is missing from the published typings, so it is
+ * declared here, as read from Obsidian 1.16.2.
  * @module obsidian/actionNotice
  */
 
@@ -20,14 +20,21 @@ export interface NoticeAction {
 
 /** A notice with buttons, on screen until it is hidden or its time is up. */
 export interface ActionNotice {
-	/** Rewrites the text and leaves the buttons. */
-	setText(text: string): void;
+	/**
+	 * Rewrites the text and leaves the buttons.
+	 * @param text - What the notice says now
+	 * @param fraction - The share of the work done, 0 to 1, drawn as a bar;
+	 *   without it there is none
+	 */
+	setText(text: string, fraction?: number): void;
 	hide(): void;
 }
 
-/** What the typings leave out of a notice. */
-interface NoticeButtons {
-	addButton(text: string, callback: () => void): unknown;
+declare module 'obsidian' {
+	interface Notice {
+		/** Adds a button that takes the notice down and then answers. */
+		addButton(text: string, callback: () => void): this;
+	}
 }
 
 /**
@@ -39,7 +46,8 @@ const NATIVE_BUTTONS_SINCE = '1.16.2';
 
 /**
  * Shows a notice with a button for each action. Pressing one takes the notice
- * down and then runs the action, which is what Obsidian's own buttons do.
+ * down and then runs the action, which is what Obsidian's own buttons do. A
+ * notice answers one press, and none once it is hidden.
  * @param text - What the notice says
  * @param actions - The buttons, in order
  * @param duration - How long it stays, in milliseconds; 0 until hidden
@@ -49,9 +57,52 @@ export function showActionNotice(
 	actions: readonly NoticeAction[],
 	duration: number,
 ): ActionNotice {
-	return requireApiVersion(NATIVE_BUTTONS_SINCE)
-		? withNativeButtons(text, actions, duration)
-		: withOwnButtons(text, actions, duration);
+	// A notice still answers while it slides away, so a press that comes after
+	// it was hidden or pressed must not run anything more
+	let open = true;
+	const answered = actions.map(({ label, run }) => ({
+		label,
+		run: () => {
+			if (open) {
+				open = false;
+				run();
+			}
+		},
+	}));
+
+	const shown = requireApiVersion(NATIVE_BUTTONS_SINCE)
+		? withNativeButtons(text, answered, duration)
+		: withOwnButtons(text, answered, duration);
+
+	return {
+		setText: (next, fraction) => {
+			shown.setText(next, fraction);
+		},
+		hide: () => {
+			open = false;
+			shown.hide();
+		},
+	};
+}
+
+/**
+ * A text with the bar of the work done under it. The bar has no class and no
+ * other attribute, which would keep the notice inside the page of a phone.
+ * @param text - What the notice says
+ * @param fraction - The share done, 0 to 1
+ */
+function textWithBar(
+	text: string,
+	fraction: number | undefined,
+): string | DocumentFragment {
+	if (fraction === undefined) {
+		return text;
+	}
+
+	return createFragment((fragment) => {
+		fragment.append(text);
+		fragment.createEl('progress', { attr: { value: fraction, max: 1 } });
+	});
 }
 
 /** The notice as Obsidian builds it, which a phone can show natively. */
@@ -61,16 +112,15 @@ function withNativeButtons(
 	duration: number,
 ): ActionNotice {
 	const notice = new Notice(text, duration);
-	const buttons = notice as unknown as NoticeButtons;
 
 	for (const { label, run } of actions) {
-		buttons.addButton(label, () => {
-			run();
-		});
+		notice.addButton(label, run);
 	}
 
 	return {
-		setText: (next) => notice.setMessage(next),
+		setText: (next, fraction) => {
+			notice.setMessage(textWithBar(next, fraction));
+		},
 		hide: () => {
 			notice.hide();
 		},
@@ -102,8 +152,8 @@ function withOwnButtons(
 	const notice = new Notice(fragment, duration);
 
 	return {
-		setText: (next) => {
-			textEl.setText(next);
+		setText: (next, fraction) => {
+			textEl.setText(textWithBar(next, fraction));
 		},
 		hide: () => {
 			notice.hide();

@@ -496,9 +496,11 @@ describe('cancelling a job started from the command line', () => {
 			expect(notice.timeout).toBe(0);
 
 			pressNotice(notice, 'Cancel');
+			const cancelling = at(noticeInstances, 1);
+			expect(noticeText(cancelling)).toBe(`${title}: cancelling...`);
 
 			await expect(settled).resolves.toBe(answer);
-			expect(notice.hide).toHaveBeenCalled();
+			expect(cancelling.hide).toHaveBeenCalledTimes(1);
 		},
 	);
 });

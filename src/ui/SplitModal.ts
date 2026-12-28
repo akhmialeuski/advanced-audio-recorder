@@ -299,8 +299,8 @@ export class SplitModal extends CancellableJobModal {
 					linkAction: this.linkAction,
 					...(this.byChapters ? { cuts: this.chapterCuts } : {}),
 				},
-				(text) => {
-					this.setProgress(progressEl, text);
+				(text, fraction) => {
+					this.setProgress(progressEl, text, fraction);
 				},
 				token,
 			);

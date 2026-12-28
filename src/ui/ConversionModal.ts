@@ -238,8 +238,8 @@ export class ConversionModal extends CancellableJobModal {
 					deleteSource: this.deleteSource,
 					linkAction: this.linkAction,
 				},
-				(text) => {
-					this.setProgress(progressEl, text);
+				(text, fraction) => {
+					this.setProgress(progressEl, text, fraction);
 				},
 				token,
 			);

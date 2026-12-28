@@ -35,7 +35,7 @@ import { recordingVault } from '../helpers/recordingVault';
 import { valueOrThrow } from 'src/utils/refusal';
 import { at } from '../helpers/assertions';
 import { tick } from '../helpers/async';
-import { pressNotice } from '../helpers/notices';
+import { noticeShare, pressNotice } from '../helpers/notices';
 import { noticeInstances, noticeMessages, noticeText } from '../mocks/obsidian';
 
 const TAKE = 'Recordings/take.webm';
@@ -626,12 +626,18 @@ describe('starting a transcription from the command line', () => {
 		expect(noticeText(notice)).toBe(
 			'Transcribing "take.webm": Transcribing part 2 of 5... 40% Cancel',
 		);
+		expect(noticeShare(notice)).toBeCloseTo(0.4);
+
 		pressNotice(notice, 'Cancel');
+		const cancelling = at(noticeInstances, 1);
+		expect(noticeText(cancelling)).toBe(
+			'Transcribing "take.webm": cancelling...',
+		);
 
 		await expect(settled).resolves.toBe(
 			`Transcription of ${TAKE} was cancelled in Obsidian.`,
 		);
-		expect(notice.hide).toHaveBeenCalledTimes(1);
+		expect(cancelling.hide).toHaveBeenCalledTimes(1);
 		expect(noticeMessages()).toContain('Transcription cancelled.');
 	});
 
