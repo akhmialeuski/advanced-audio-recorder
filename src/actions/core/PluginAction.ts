@@ -40,6 +40,10 @@ export interface PluginCommand<TContext> {
 	 * Never words a command of Obsidian is named by, such as "sidebar", in
 	 * either language: an alias ranks above a longer name, so it would take
 	 * that command's place in the palette.
+	 *
+	 * Nor does one begin with the word such a command begins with. The verb
+	 * goes last, as in "bookmark find": the words of a query match in any
+	 * order, and the closer to the start a match is, the higher it ranks.
 	 */
 	readonly aliases: readonly string[];
 	/**

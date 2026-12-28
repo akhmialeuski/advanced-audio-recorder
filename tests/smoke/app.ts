@@ -5,7 +5,7 @@
  */
 
 import fs from 'node:fs';
-import { browser } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 
 /** The plugin's id, which starts every one of its command ids. */
@@ -13,6 +13,9 @@ export const PLUGIN_ID = 'advanced-audio-recorder';
 
 /** The note every check records into. */
 export const NOTE = 'Recordings.md';
+
+/** The app from which the palette finds a command by its aliases. */
+export const ALIASES_SINCE = '1.16.2';
 
 /** How long a closing Obsidian may take before the check calls it stuck. */
 const CLOSE_TIMEOUT_MS = 20_000;
@@ -44,6 +47,25 @@ export async function appIsAtLeast(since: string): Promise<boolean> {
  */
 export async function runCommand(command: string): Promise<void> {
 	await browser.executeObsidianCommand(`${PLUGIN_ID}:${command}`);
+}
+
+/**
+ * Types into the command palette and checks which command is first.
+ * @param query - What is typed
+ * @param name - A part of the name expected first
+ */
+export async function expectFirstInPalette(
+	query: string,
+	name: string,
+): Promise<void> {
+	await browser.executeObsidianCommand('command-palette:open');
+	await browser.$('.prompt-input').setValue(query);
+
+	await expect(browser.$$('.prompt .suggestion-item')[0]!).toHaveText(
+		expect.stringContaining(name),
+	);
+
+	await browser.keys('Escape');
 }
 
 /**

@@ -18,7 +18,7 @@ import { asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { setPlatform } from '../helpers/platform';
 import { showDeviceSelectionModal } from 'src/ui/DeviceSelectionModal';
 import { RecordingManager } from 'src/recording/RecordingManager';
-import { App } from 'obsidian';
+import { App, prepareSimpleSearch } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { validateSettings } from 'src/settings/settingsValidation';
@@ -124,8 +124,7 @@ describe('loading the plugin', () => {
 		}
 	});
 
-	// Obsidian finds an alias that holds every word of the query as it is
-	// typed, so the noun does not find the verb, nor one direction the other.
+	// Obsidian finds an alias that holds every word of the query, so the noun does not find the verb, nor one direction the other.
 	it.each([
 		['расшифровать', 'Transcribe audio'],
 		['расшифровка', 'Transcribe audio'],
@@ -163,11 +162,10 @@ describe('loading the plugin', () => {
 	])('is searched with "%s" and offers "%s"', async (query, expected) => {
 		const { plugin } = await loadPlugin();
 
+		const matches = prepareSimpleSearch(query);
 		const found = asMockPlugin(plugin)
 			.registeredCommands.filter(({ aliases = [] }) =>
-				aliases.some((alias) =>
-					query.split(' ').every((word) => alias.includes(word)),
-				),
+				aliases.some((alias) => matches(alias) !== null),
 			)
 			.map(({ name }) => name);
 
