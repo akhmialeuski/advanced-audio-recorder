@@ -1282,6 +1282,14 @@ function recordedDebouncer(): RecordedDebouncer {
  * registered for them.
  */
 export class Workspace extends Events {
+	/**
+	 * Its own, as in the app's typings: an event the plugin declares on
+	 * `Workspace` would otherwise hide the inherited method.
+	 */
+	override on(name: string, callback: EventCallback): EventRef {
+		return super.on(name, callback);
+	}
+
 	private activeView: unknown = null;
 	private activeFile: TFile | null = null;
 

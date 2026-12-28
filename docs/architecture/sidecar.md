@@ -2,7 +2,7 @@
 
 [Architecture](../architecture.md) › Recording sidecar
 
-Each recording has a sidecar document, `recording.ext.markers.json`, kept by one shared `RecordingSidecarStore` (`src/sidecar/`). It holds the markers and chapters, the speaker roster, the recording's participant names, the written transcript outputs and their history. Recording, the player, auto chapters and transcription all use the same store, so they share one cache and one serialized write chain. The marker data model (`src/markers/`) belongs to neither subsystem.
+Each recording has a sidecar document, `recording.ext.markers.json`, kept by one shared `RecordingSidecarStore` (`src/sidecar/`). It holds the markers and chapters, the speaker roster (a name recognized by voice is marked until the user applies it), the recording's participant names, the written transcript outputs and their history. Recording, the player, auto chapters and transcription all use the same store, so they share one cache and one serialized write chain. The marker data model (`src/markers/`) belongs to neither subsystem.
 
 A sidecar is an ordinary vault file handled through the Vault API. The store never goes past the vault to the raw adapter for a file the vault lists, so the index, other plugins' vault events and the user's trash preference see sidecar operations like any other file.
 

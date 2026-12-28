@@ -34,6 +34,7 @@ import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
 import { showNotice, type Notify } from '../utils/notify';
 import {
 	cloneSpeakerEntry,
+	emptyNameMap,
 	cloneTranscriptSection,
 	emptyRecordingSidecar,
 	isSidecarEmpty,
@@ -410,11 +411,23 @@ export class RecordingSidecarStore {
 		participants?: ParticipantUpdate,
 	): Promise<void> {
 		return this.mutate(path, (sidecar) => {
+			const { speakers } = sidecar.transcript;
+			const before = storedNames(speakers);
+			const guessed = storedNames(
+				speakers.filter(({ recognized }) => recognized),
+			);
+
 			replaceSpeakers(sidecar, entries);
 			applyParticipants(sidecar, participants);
+
 			sidecar.transcript.history = [
 				...sidecar.transcript.history,
-				{ at: new Date().toISOString(), names: { ...names } },
+				{
+					at: new Date().toISOString(),
+					names: { ...names },
+					before,
+					...(Object.keys(guessed).length > 0 ? { guessed } : {}),
+				},
 			].slice(-SIDECAR_HISTORY_LIMIT);
 		});
 	}
@@ -1263,6 +1276,22 @@ export class RecordingSidecarStore {
  */
 function sidecarText(sidecar: RecordingSidecar): string {
 	return JSON.stringify(serializeRecordingSidecar(sidecar));
+}
+
+/**
+ * The names a roster holds, by label; an unnamed speaker is absent.
+ * @param speakers - The roster
+ */
+function storedNames(
+	speakers: readonly SpeakerEntry[],
+): Record<string, string> {
+	const names = emptyNameMap();
+	for (const { label, name } of speakers) {
+		if (name) {
+			names[label] = name;
+		}
+	}
+	return names;
 }
 
 /**

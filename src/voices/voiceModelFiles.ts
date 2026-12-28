@@ -54,6 +54,11 @@ export const VOICE_MODEL_FILES: readonly VoiceModelFile[] = [
 	VOICE_MODEL_FILE,
 ];
 
+/** Told when recognition is asked for without its files. */
+export const VOICE_FILES_MISSING =
+	'Two files are missing. Add them in the plugin settings, under "Manage ' +
+	'remembered voices".';
+
 /** The files' contents, as the voice worker takes them. */
 export interface VoiceModelContents {
 	readonly runtime: ArrayBuffer;

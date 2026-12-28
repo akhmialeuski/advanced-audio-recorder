@@ -25,7 +25,10 @@ import {
 } from '../settings/profileResolution';
 import { ProfileKindId, selectedProfileId } from '../settings/profiles';
 import { ProfileTextSource } from '../settings/ProfileTextSource';
-import { advancedTwoPassEnabled } from '../settings/settingsSchema';
+import {
+	advancedTwoPassEnabled,
+	recognizesSpeakersOnTranscribe,
+} from '../settings/settingsSchema';
 import type {
 	AudioRecorderSettings,
 	LlmProviderId,
@@ -78,6 +81,10 @@ import {
 	transcribePass,
 	type TranscribeRunCost,
 } from './runPasses';
+import {
+	recognizeRunSpeakers,
+	type SpeakerRecognizer,
+} from './recognizedSpeakers';
 import {
 	isRestrictedRun,
 	prepareParts,
@@ -133,6 +140,11 @@ export interface TranscribeRunOptions {
 	 * Absent, the run is stateless and its speakers keep the engine labels.
 	 */
 	sidecar?: TranscriptionSidecarAccess | undefined;
+	/**
+	 * Recognizes speakers by voice. Asked only when the settings want it,
+	 * and only with a sidecar, which keeps the names it finds.
+	 */
+	recognizeSpeakers?: SpeakerRecognizer | undefined;
 	/**
 	 * Stretches of the recording to transcribe, when the run is asked for
 	 * some of it rather than all of it. Every prepared part outside them is
@@ -586,8 +598,36 @@ export class TranscriptionService {
 					),
 				},
 				wholeRecording: !isRestrictedRun(options.onlyRanges),
+				recognized: await this.recognizedNames(run, canonical),
 			},
 		);
+	}
+
+	/**
+	 * Listens to the speakers when the settings ask for it. A restricted run
+	 * is not listened to: it holds only stretches of the recording, and the
+	 * run it completes has named the speakers already.
+	 * @param run - The run
+	 * @param transcript - The transcript as the engine labelled it
+	 * @returns The names by label, null when nobody was listened to
+	 */
+	private async recognizedNames(
+		{ file, options, settings, token }: RecordingRun,
+		transcript: Transcript,
+	): Promise<ReadonlyMap<string, string> | null> {
+		const { sidecar, recognizeSpeakers: recognize } = options;
+		return sidecar &&
+			recognize &&
+			recognizesSpeakersOnTranscribe(settings) &&
+			!isRestrictedRun(options.onlyRanges)
+			? recognizeRunSpeakers(transcript, {
+					file,
+					sidecar,
+					recognize,
+					token,
+					onProgress: options.onProgress,
+				})
+			: null;
 	}
 
 	/**

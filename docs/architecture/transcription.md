@@ -2,11 +2,11 @@
 
 [Architecture](../architecture.md) › Transcription pipeline
 
-`TranscriptionService` (`src/transcription/`) reads the audio, prepares provider-ready payloads, transcribes them through the configured engine, stitches the results onto one timeline, optionally post-processes with an LLM and renders the output. Its `run` is a sequence of steps: plan the request (`runRequest`), send the parts and keep the ledger they are priced in (`runPasses`), settle the speakers (`storedSpeakerNames`), and make the text (`TranscriptTextPass`: Templater commands, Markdown, the LLM task and the callout about missing parts). `runTranscription.ts` runs it and writes the configured destinations.
+`TranscriptionService` (`src/transcription/`) reads the audio, prepares provider-ready payloads, transcribes them through the configured engine, stitches the results onto one timeline, optionally post-processes with an LLM and renders the output. Its `run` is a sequence of steps: plan the request (`runRequest`), send the parts and keep the ledger they are priced in (`runPasses`), settle the speakers (`recognizedSpeakers` listens to them when the settings ask for it, `storedSpeakerNames` applies the names), and make the text (`TranscriptTextPass`: Templater commands, Markdown, the LLM task and the callout about missing parts). `runTranscription.ts` runs it and writes the configured destinations.
 
 ## One way to start a run
 
-`RecordingTranscriber` starts every run, from the dialog, the transcription queue and the command line alike. The plugin builds it once with the sidecar store, the session cost tracker and the chapter generator, so no surface can forget one. Around the pipeline it:
+`RecordingTranscriber` starts every run, from the dialog, the transcription queue and the command line alike. The plugin builds it once with the sidecar store, the session cost tracker, the chapter generator and the speaker recognizer, so no surface can forget one. Around the pipeline it:
 
 - refuses an engine this device cannot run before reading the file.
 - adds what the engine billed to the session total, even for a failed or cancelled run.
