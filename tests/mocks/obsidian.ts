@@ -3292,16 +3292,19 @@ export function getLinkpath(linktext: string): string {
 
 /**
  * Mock prepareSimpleSearch: every space-separated word of the query must
- * occur in the text, in any order and without regard to case, as Obsidian's
- * simple search reads a query. The score is the negated count of characters
+ * occur in the text, in any order and without regard to case or to the dots of
+ * the Russian yo, as Obsidian's simple search reads a query. The score is the negated count of characters
  * between the matches, so a tighter match scores higher.
  */
 export function prepareSimpleSearch(
 	query: string,
 ): (text: string) => { score: number; matches: [number, number][] } | null {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const fold = (text: string): string =>
+		text.toLowerCase().replaceAll('\u0451', '\u0435');
+	const words = fold(query).split(/\s+/).filter(Boolean);
+
 	return (text: string) => {
-		const lower = text.toLowerCase();
+		const lower = fold(text);
 		const matches: [number, number][] = [];
 		for (const word of words) {
 			const start = lower.indexOf(word);

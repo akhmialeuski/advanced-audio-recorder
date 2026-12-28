@@ -1,15 +1,17 @@
 /**
  * The other words of the plugin's commands beside the commands of Obsidian. An
- * alias ranks above a longer name, so one that is a word of a built-in command
- * would run the plugin instead.
+ * alias ranks above a longer name, so one that is a word of a built-in command,
+ * or begins with its first word, would run the plugin instead.
  * @module tests/smoke/aliases.smoke
  */
 
 import { browser, expect } from '@wdio/globals';
-import { appIsAtLeast, PLUGIN_ID } from './app';
-
-/** The app from which the palette reads aliases. */
-const ALIASES_SINCE = '1.16.2';
+import {
+	ALIASES_SINCE,
+	appIsAtLeast,
+	expectFirstInPalette,
+	PLUGIN_ID,
+} from './app';
 
 /**
  * The core plugin whose commands do what the plugin's own do. Its words, such
@@ -41,6 +43,39 @@ async function startIn(language: string): Promise<void> {
 	await browser.reloadObsidian();
 }
 
+/**
+ * The aliases that rank above a built-in name for the word it begins with,
+ * by the search the palette ranks with.
+ * @param builtIn - Names of Obsidian's commands
+ * @param aliases - The plugin's aliases
+ */
+async function ranksAbove(
+	builtIn: string[],
+	aliases: string[],
+): Promise<string[]> {
+	const above = await browser.executeObsidian(
+		({ obsidian }, names, words) =>
+			names.flatMap((name) => {
+				const first = /[\p{L}']{3,}/u.exec(name)?.[0] ?? name;
+				const search = obsidian.prepareSimpleSearch(first);
+				const own = search(name);
+
+				// A name that says the word twice ranks below any alias
+				if (!own || own.matches.length > 1) {
+					return [];
+				}
+
+				return words.filter(
+					(word) => (search(word)?.score ?? -Infinity) > own.score,
+				);
+			}),
+		builtIn,
+		aliases,
+	);
+
+	return [...new Set(above)];
+}
+
 /** Every command by id, with those of every core plugin. */
 async function allCommands(): Promise<Record<string, NamedCommand>> {
 	return browser.executeObsidian(async ({ app }) => {
@@ -68,7 +103,7 @@ describe('the aliases beside the commands of Obsidian', () => {
 	});
 
 	for (const language of ['en', 'ru']) {
-		it(`take no word of a built-in command in "${language}"`, async () => {
+		it(`take the place of no built-in command in "${language}"`, async () => {
 			await startIn(language);
 			const commands = Object.entries(await allCommands());
 
@@ -78,20 +113,25 @@ describe('the aliases beside the commands of Obsidian', () => {
 					([id]) =>
 						!id.startsWith(PLUGIN_ID) && !id.startsWith(SAME_JOB),
 				)
-				.map(([, { name }]) => name.toLowerCase());
-			const taken = ours
-				.flatMap(([, { aliases = [] }]) => aliases)
-				.filter((alias) => names.some((name) => name.includes(alias)));
+				.map(([, { name }]) => name);
+			const aliases = ours.flatMap(([, { aliases: own = [] }]) => own);
+
+			const taken = aliases.filter((alias) =>
+				names.some((name) => name.toLowerCase().includes(alias)),
+			);
+			const above = await ranksAbove(names, aliases);
 
 			expect(ours.length).toBeGreaterThan(30);
 			expect(names.length).toBeGreaterThan(100);
 			expect(taken).toEqual([]);
+			expect(above).toEqual([]);
 		});
 	}
 
 	for (const [query, first] of [
 		['sidebar', 'Toggle left sidebar'],
 		['release notes', 'Show release notes'],
+		['change', 'Change theme'],
 	] as const) {
 		it(`leave the first place for "${query}" to Obsidian`, async function () {
 			if (!(await appIsAtLeast(ALIASES_SINCE))) {
@@ -99,13 +139,7 @@ describe('the aliases beside the commands of Obsidian', () => {
 			}
 			await startIn('en');
 
-			await browser.executeObsidianCommand('command-palette:open');
-			await browser.$('.prompt-input').setValue(query);
-
-			await expect(browser.$$('.prompt .suggestion-item')[0]!).toHaveText(
-				expect.stringContaining(first),
-			);
-			await browser.keys('Escape');
+			await expectFirstInPalette(query, first);
 		});
 	}
 });

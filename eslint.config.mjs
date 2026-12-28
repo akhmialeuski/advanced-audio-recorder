@@ -332,6 +332,7 @@ export default tseslint.config(
                         // Fails the type check rather than the run.
                         'expectTypeOf',
                         // Helpers that assert on the caller's behalf.
+                        'expectFirstInPalette',
                         'settingRow',
                         'defined',
                     ],
