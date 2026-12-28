@@ -293,6 +293,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 			'timestamp',
 			'отметить момент',
 			'поставить метку',
+			'метка в записи',
 		],
 		icon: 'bookmark',
 		isAvailable: whileDropping,

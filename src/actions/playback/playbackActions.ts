@@ -238,7 +238,7 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.previousChapter,
 		title: 'Go to previous chapter',
-		aliases: ['back', 'section', 'предыдущая глава'],
+		aliases: ['section', 'предыдущая глава', 'перейти к предыдущей главе'],
 		icon: PLAYER_ICONS.previousChapter,
 		isAvailable: withChapters,
 		name: 'previous-chapter',
@@ -251,7 +251,7 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.nextChapter,
 		title: 'Go to next chapter',
-		aliases: ['forward', 'section', 'следующая глава'],
+		aliases: ['section', 'следующая глава', 'перейти к следующей главе'],
 		icon: PLAYER_ICONS.nextChapter,
 		isAvailable: withChapters,
 		name: 'next-chapter',
