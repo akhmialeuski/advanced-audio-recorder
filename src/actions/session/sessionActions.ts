@@ -354,9 +354,9 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		title: 'Add chapter at current recording position',
 		aliases: [
 			'section',
-			'new topic',
+			'topic new',
 			'глава в записи',
-			'добавить главу в запись',
+			'главу в запись добавить',
 		],
 		icon: PLAYER_ICONS.addChapter,
 		isAvailable: whileDropping,
