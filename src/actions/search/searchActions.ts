@@ -193,8 +193,8 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 		commandId: COMMAND_IDS.searchMarkers,
 		title: 'Search markers and chapters',
 		aliases: [
-			'bookmark find',
-			'jump to marker',
+			'recording bookmark find',
+			'marker to jump to',
 			'закладку найти',
 			'по главам поиск',
 			'закладок поиск',
@@ -259,7 +259,7 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 	{
 		commandId: COMMAND_IDS.openRecordingPanel,
 		title: 'Open the recording panel',
-		aliases: ['recorder view', 'панель записи открыть'],
+		aliases: ['recorder view', 'записи панель открыть'],
 		// The microphone the panel's sidebar tab and the ribbon carry.
 		icon: ICON_MIC,
 		isAvailable: always,
@@ -279,7 +279,7 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 		commandId: COMMAND_IDS.openRecordingsBase,
 		title: 'Open the recordings base',
 		aliases: [
-			'list of recordings',
+			'library list of recordings',
 			'library',
 			'all audio',
 			'список записей открыть',

@@ -131,7 +131,12 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 		// plugin loads, so it names the action and leaves the number to the
 		// setting rather than promising one it may no longer skip by.
 		title: 'Skip playback back',
-		aliases: ['rewind', 'jump back', 'перемотать назад', 'перемотка назад'],
+		aliases: [
+			'rewind',
+			'playback jump back',
+			'перемотать назад',
+			'перемотка назад',
+		],
 		icon: PLAYER_ICONS.skipBack,
 		isAvailable: whilePlaying,
 		name: 'skip-back',
@@ -145,8 +150,8 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 		commandId: COMMAND_IDS.skipPlaybackForward,
 		title: 'Skip playback forward',
 		aliases: [
-			'fast forward',
-			'jump ahead',
+			'playback fast forward',
+			'playback jump ahead',
 			'перемотать вперёд',
 			'перемотка вперёд',
 		],

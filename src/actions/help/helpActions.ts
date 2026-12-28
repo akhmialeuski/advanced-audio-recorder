@@ -36,7 +36,7 @@ export const HELP_ACTIONS: readonly HelpAction[] = [
 		aliases: [
 			'plugin release notes',
 			'plugin changelog',
-			'new version',
+			'what changed in the new version',
 			'что нового показать',
 		],
 		// Not `sparkles`, which the chapter generation already carries: two

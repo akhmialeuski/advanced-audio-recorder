@@ -3277,8 +3277,9 @@ export function getLinkpath(linktext: string): string {
 /**
  * Mock prepareSimpleSearch: every space-separated word of the query must
  * occur in the text, in any order and without regard to case or to the dots of
- * the Russian yo, as Obsidian's simple search reads a query. The score is the negated count of characters
- * between the matches, so a tighter match scores higher.
+ * the Russian yo, as Obsidian's simple search reads a query. The score is the
+ * negated count of characters between the matches, so a tighter match scores
+ * higher.
  */
 export function prepareSimpleSearch(
 	query: string,
@@ -3290,6 +3291,7 @@ export function prepareSimpleSearch(
 	return (text: string) => {
 		const lower = fold(text);
 		const matches: [number, number][] = [];
+
 		for (const word of words) {
 			const start = lower.indexOf(word);
 			if (start < 0) {
@@ -3297,11 +3299,13 @@ export function prepareSimpleSearch(
 			}
 			matches.push([start, start + word.length]);
 		}
+
 		const span =
 			matches.length === 0
 				? 0
 				: Math.max(...matches.map(([, end]) => end)) -
 					Math.min(...matches.map(([start]) => start));
+
 		return { score: span === 0 ? 0 : -span, matches };
 	};
 }
