@@ -136,8 +136,8 @@ describe('the profiles in the settings', () => {
 	});
 });
 
-describe('the number of tracks in the settings', () => {
-	it('is stepped from the keyboard, with the rows of a track following', async function () {
+describe('the numbers of a few steps in the settings', () => {
+	it('step the tracks from the keyboard, with the rows of a track following', async function () {
 		if (!(await appIsAtLeast(STEPPER_SINCE))) {
 			this.skip();
 		}
@@ -158,5 +158,28 @@ describe('the number of tracks in the settings', () => {
 		});
 
 		expect(await setting('maxTracks')).toBe(4);
+	});
+
+	it('step a share by its own step, down to a round number', async function () {
+		if (!(await appIsAtLeast(STEPPER_SINCE))) {
+			this.skip();
+		}
+		await changeSettings({
+			transcriptionEnabled: true,
+			transcriptionAdvancedSettingsEnabled: true,
+			transcriptionAdvancedEnabled: true,
+			advancedSecondPassMinRatio: 0.8,
+		});
+
+		await inSettings(async () => {
+			await openPage('Transcription');
+			const stepper = rowsNamed('Second-pass length safeguard')[0]!;
+
+			await stepper.$('.mod-decrement').click();
+
+			await expect(stepper.$('.stepper-value')).toHaveText('0.75');
+		});
+
+		expect(await setting('advancedSecondPassMinRatio')).toBe(0.75);
 	});
 });

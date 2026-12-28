@@ -155,6 +155,10 @@ export const BANNER = {
 
 /** Obsidian's own settings markup, plus the parts this plugin adds to it. */
 export const SETTING = {
+	/** The number a stepper stands at, and its two buttons. */
+	stepperValue: '.stepper-value',
+	stepperLess: '.stepper-button.mod-decrement',
+	stepperMore: '.stepper-button.mod-increment',
 	item: '.setting-item',
 	name: '.setting-item-name',
 	description: '.setting-item-description',

@@ -68,6 +68,7 @@ import {
 	type ProfileCatalogue,
 	type SettingsDefinitionContext,
 } from 'src/settings/settingsDefinitions';
+import { NUMBER_CONTROL_TYPES } from 'src/obsidian/stepperControl';
 import { __setApiVersion } from '../mocks/obsidian';
 import { numberControlRejection } from '../mocks/settingsFramework';
 import {
@@ -1849,6 +1850,16 @@ describe('settings definitions', () => {
 					0,
 				);
 
+			it('steps the number of a profile from Obsidian 1.16.2', () => {
+				__setApiVersion('1.16.2');
+				profileForm = FORM;
+
+				expect(
+					at(blockOf('Advanced').items as RowDefinition[], 1).control
+						?.type,
+				).toBe('stepper');
+			});
+
 			it('gives every option a row bound to that option of that profile', () => {
 				profileForm = FORM;
 
@@ -3294,9 +3305,13 @@ describe('settings definitions', () => {
 	});
 
 	describe('numeric bounds', () => {
+		/** The longest range walked in presses rather than typed. */
+		const FEW_STEPS = 10;
+
 		/** The bounds one number control declares, with the row it belongs to. */
 		interface NumericBounds {
 			name: string;
+			type: string;
 			min: number | undefined;
 			max: number | undefined;
 			step: number | undefined;
@@ -3313,9 +3328,13 @@ describe('settings definitions', () => {
 						walk(entry.items);
 						continue;
 					}
-					if (entry.control?.type === 'number') {
+					if (
+						entry.control &&
+						NUMBER_CONTROL_TYPES.has(entry.control.type)
+					) {
 						found.push({
 							name: entry.name,
+							type: entry.control.type,
 							min: entry.control.min as number | undefined,
 							max: entry.control.max as number | undefined,
 							step: entry.control.step as number | undefined,
@@ -3346,6 +3365,35 @@ describe('settings definitions', () => {
 			);
 
 			expect(unreachable).toEqual([]);
+		});
+
+		it('steps every number of a few steps from Obsidian 1.16.2, and no other', () => {
+			__setApiVersion('1.16.2');
+
+			const stepped = numberControls().filter(
+				({ type }) => type === 'stepper',
+			);
+			const few = numberControls().filter(
+				({ min, max, step }) =>
+					(Number(max) - Number(min)) / Number(step) <= FEW_STEPS,
+			);
+
+			expect(stepped).toEqual(few);
+			expect([
+				...new Set(few.map(({ name }) => name.replace(/\d/, 'N'))),
+			]).toEqual([
+				'Maximum tracks',
+				'Track N position',
+				'Second-pass length safeguard',
+			]);
+		});
+
+		it('leaves every number a field before it', () => {
+			__setApiVersion('1.16.1');
+
+			expect(new Set(numberControls().map(({ type }) => type))).toEqual(
+				new Set(['number']),
+			);
 		});
 
 		it('finds every numeric row, so the invariant covers the tree', () => {

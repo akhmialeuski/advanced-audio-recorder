@@ -24,7 +24,7 @@ The main tab keeps inline what a recording needs before a session: input, output
 
 ## Where settings live and how they apply
 
-Settings are stored in the plugin's `data.json` on this device. API keys are in Obsidian's keychain (see [Engines](#engines)). Changes save at once: toggles and dropdowns immediately, number fields when committed (Enter, leaving the field, or the stepper), text fields shortly after you stop typing. There is no Save button.
+Settings are stored in the plugin's `data.json` on this device. API keys are in Obsidian's keychain (see [Engines](#engines)). Changes save at once: toggles and dropdowns immediately, number fields when committed (Enter, leaving the field, or its arrows), minus and plus buttons on each press, text fields shortly after you stop typing. There is no Save button.
 
 Controls that reveal others:
 
@@ -120,7 +120,7 @@ Fixed-length parts, and defaults for the manual split dialog. Not applied to a s
 
 Several inputs at once. See [Multi-track recording](multi-track-recording.md).
 
-![Multi-track recording settings section with the enable toggle, maximum tracks number field, output mode dropdown, match track levels toggle, and the Track 1 source and Track 1 input dropdowns](images/settings-multi-track.png)
+![Multi-track recording settings section with the enable toggle, the Maximum tracks minus and plus buttons, output mode dropdown, match track levels toggle, and the Track 1 source and Track 1 input dropdowns](images/settings-multi-track.png)
 
 ![Track 1 input set to a microphone with Track 1 processing on Voice, and Track 2 input set to a Stereo Mix loopback marked "(system audio)" with Track 2 processing on Raw](images/settings-multi-track-processing.png)
 
@@ -284,14 +284,14 @@ See [LLM post-processing](llm-post-processing.md) and [Note templates](note-temp
 
 Last block on the Transcription page, behind **Advanced settings** (off: one plain pass, no biasing). Two-pass costs about 2x the engine plus several LLM calls. Any failure, or a second pass shorter than the safeguard, keeps the first. See [Dictionary and two-pass transcription](transcription-dictionary.md).
 
-![Advanced transcription settings with the advanced toggle on, the two-pass toggle, the context agents engine, the second-pass safeguard and the dictionary profile row](images/settings-transcription-advanced.png)
+![Advanced transcription settings with the advanced toggle on, the two-pass toggle, the context agents engine, the minus and plus buttons of the second-pass safeguard and the dictionary profile row](images/settings-transcription-advanced.png)
 
 | Setting                             | What it does                                                                                            | Options / range                                                  | Default                            |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------- |
 | **Advanced settings**               | Reveals the dictionary and two-pass rows                                                                | On / Off                                                         | Off                                |
 | **Advanced two-pass transcription** | Two passes, the second biased by LLM-mined context and your dictionary                                  | On / Off                                                         | Off                                |
 | **Context agents engine**           | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek                                        | OpenAI / Anthropic (Claude) / Google Gemini / Mistral / DeepSeek | Follows the post-processing engine |
-| **Second-pass length safeguard**    | Keep the second pass only if at least this fraction of the first (0.5-1.0)                              | Number field, 0.5-1.0                                            | 0.8                                |
+| **Second-pass length safeguard**    | Keep the second pass only if at least this fraction of the first (0.5-1.0)                              | 0.5-1.0                                                          | 0.8                                |
 | **Dictionary profile(s)**           | Glossaries. Picked per run, last pick remembered. Terms over an engine's limit are trimmed and reported | None or a profile / profile pages                                | None                               |
 
 ## Audio processing & feedback
