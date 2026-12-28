@@ -1440,6 +1440,19 @@ describe('ContextMenu', () => {
 				expect(new Set(titles).size).toBe(titles.length);
 			});
 
+			it('keeps every action but the delete in a link menu of another plugin', () => {
+				// Pane Relief raises file-menu for an entry of its history, and
+				// no link-menu follows
+				const menu = new Menu();
+				linkMenu(menu, recording, 'link-context-menu');
+				const titles = titlesOf(menu);
+
+				expect([...titles, WITH_LINK]).toEqual(
+					titlesOf(raise('audio.mp3', 'properties')),
+				);
+				expect(titles).toContain('Audio file info');
+			});
+
 			it('names the note the link is written in, not the active one', async () => {
 				showActiveNote('Active.md');
 				jest.mocked(mockMetadataCache.getFileCache).mockReturnValue(
@@ -1473,7 +1486,7 @@ describe('ContextMenu', () => {
 				const live = clickLinkInEditor();
 
 				await clickItem(
-					raise('audio.mp3', 'quick-switcher'),
+					raise('audio.mp3', 'outgoing-links'),
 					WITH_LINK,
 				);
 

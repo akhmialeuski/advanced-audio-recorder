@@ -90,6 +90,13 @@ describe('what each way of reaching a recording allows', () => {
 			dialogNote: note,
 		},
 		{
+			reached: 'through a link nothing has named',
+			origin: RecordingOrigin.throughUnnamedLink(),
+			plain: false,
+			withLinks: false,
+			dialogNote: null,
+		},
+		{
 			reached: 'named alone on the command line',
 			origin: RecordingOrigin.named(null),
 			plain: true,
@@ -130,6 +137,8 @@ describe('what two handlers of one menu found together', () => {
 	// in an order nothing guarantees; either order has to end the same.
 	const fromEditor = RecordingOrigin.atLink(note, link, false);
 	const fromLinkMenu = RecordingOrigin.throughLink(null, null, true);
+	const unnamed = RecordingOrigin.throughUnnamedLink();
+	const whole = RecordingOrigin.throughLink(note, null, false);
 
 	it.each([
 		{ order: 'editor menu first', merged: fromEditor.merge(fromLinkMenu) },
@@ -151,6 +160,16 @@ describe('what two handlers of one menu found together', () => {
 			dialogNote: note,
 		});
 	});
+
+	it.each([
+		{ order: 'last', merged: unnamed.merge(whole) },
+		{ order: 'first', merged: whole.merge(unnamed) },
+	])(
+		'offers the delete once a handler names the link, $order',
+		({ merged }) => {
+			expect(merged.offersLinkDelete()).toBe(true);
+		},
+	);
 
 	it('keeps the note the first handler found', () => {
 		const other = createFile('Meetings/retro.md');
