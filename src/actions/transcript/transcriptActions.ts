@@ -411,7 +411,7 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 		aliases: [
 			'join lines',
 			'combine',
-			'объединить строки',
+			'выделенные строки в одну объединить',
 			'объединение строк',
 		],
 		icon: 'merge',
