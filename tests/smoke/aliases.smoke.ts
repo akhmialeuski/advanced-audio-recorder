@@ -1,7 +1,7 @@
 /**
  * The other words of the plugin's commands beside the commands of Obsidian. An
  * alias ranks above a longer name, so one that is a word of a built-in command,
- * or begins with its first word, would run the plugin instead.
+ * or holds such a word closer to its start, would run the plugin instead.
  * @module tests/smoke/aliases.smoke
  */
 
@@ -18,6 +18,27 @@ import {
  * as the Russian for a dictaphone, are what a user of this plugin types.
  */
 const SAME_JOB = 'audio-recorder:';
+
+/**
+ * Words an alias may hold closer to its start than a built-in name does,
+ * because nobody looks a command up by one of them alone.
+ */
+const FREE_WORDS = [
+	// Filler
+	'all',
+	'and',
+	'the',
+	'this',
+	'все',
+	// Russian case forms, which only follow another word
+	'закладок',
+	'информацию',
+	'папку',
+	'ссылку',
+	'строк',
+	'строки',
+	'файле',
+];
 
 /** The core plugins, each of which brings commands of its own. */
 interface CorePlugins {
@@ -44,36 +65,45 @@ async function startIn(language: string): Promise<void> {
 }
 
 /**
- * The aliases that rank above a built-in name for the word it begins with,
- * by the search the palette ranks with.
+ * The aliases that rank above every built-in name for a word of that name, by
+ * the search the palette ranks with.
  * @param builtIn - Names of Obsidian's commands
  * @param aliases - The plugin's aliases
+ * @returns Each as the word, then the alias
  */
 async function ranksAbove(
 	builtIn: string[],
 	aliases: string[],
 ): Promise<string[]> {
-	const above = await browser.executeObsidian(
-		({ obsidian }, names, words) =>
-			names.flatMap((name) => {
-				const first = /[\p{L}']{3,}/u.exec(name)?.[0] ?? name;
-				const search = obsidian.prepareSimpleSearch(first);
-				const own = search(name);
+	return browser.executeObsidian(
+		({ obsidian }, names, words, free) => {
+			const split = (text: string): string[] =>
+				text.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+			const typed = [...new Set(names.flatMap(split))];
 
-				// A name that says the word twice ranks below any alias
-				if (!own || own.matches.length > 1) {
-					return [];
-				}
+			return typed
+				.filter((word) => !free.includes(word))
+				.flatMap((word) => {
+					const search = obsidian.prepareFuzzySearch(word);
+					const rank = (text: string): number =>
+						search(text)?.score ?? -Infinity;
 
-				return words.filter(
-					(word) => (search(word)?.score ?? -Infinity) > own.score,
-				);
-			}),
+					const best = Math.max(
+						...names
+							.filter((name) => name.toLowerCase().includes(word))
+							.map(rank),
+					);
+
+					return words
+						.filter((alias) => split(alias).includes(word))
+						.filter((alias) => rank(alias) > best)
+						.map((alias) => `${word}: ${alias}`);
+				});
+		},
 		builtIn,
 		aliases,
+		FREE_WORDS,
 	);
-
-	return [...new Set(above)];
 }
 
 /** Every command by id, with those of every core plugin. */
@@ -132,6 +162,7 @@ describe('the aliases beside the commands of Obsidian', () => {
 		['sidebar', 'Toggle left sidebar'],
 		['release notes', 'Show release notes'],
 		['change', 'Change theme'],
+		['bookmark', 'Bookmarks'],
 	] as const) {
 		it(`leave the first place for "${query}" to Obsidian`, async function () {
 			if (!(await appIsAtLeast(ALIASES_SINCE))) {

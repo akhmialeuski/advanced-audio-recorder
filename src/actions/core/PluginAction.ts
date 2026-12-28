@@ -41,9 +41,10 @@ export interface PluginCommand<TContext> {
 	 * either language: an alias ranks above a longer name, so it would take
 	 * that command's place in the palette.
 	 *
-	 * Nor does one begin with the word such a command begins with. The verb
-	 * goes last, as in "bookmark find": the words of a query match in any
-	 * order, and the closer to the start a match is, the higher it ranks.
+	 * Nor does one hold any word of such a name closer to its start than the
+	 * name does, because the closer a match is, the higher it ranks. Another
+	 * word goes in front, as in "speaker change": the words of a query match
+	 * in any order.
 	 */
 	readonly aliases: readonly string[];
 	/**
