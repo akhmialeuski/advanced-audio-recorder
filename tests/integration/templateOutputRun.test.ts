@@ -203,6 +203,70 @@ describe('a template run writing into the recording note', () => {
 			'"meeting"',
 		);
 	});
+
+	it.each([
+		{ kind: 'number', answer: 42, written: '42' },
+		{ kind: 'number', answer: '42', written: '42' },
+		{ kind: 'checkbox', answer: true, written: 'true' },
+		{ kind: 'checkbox', answer: false, written: 'false' },
+		{
+			kind: 'list',
+			answer: '- Ship in May, pending review',
+			written: '["Ship in May, pending review"]',
+		},
+		{
+			kind: 'list',
+			answer: ['Ship in May, pending review'],
+			written: '["Ship in May, pending review"]',
+		},
+		{
+			kind: 'list',
+			answer: ['Anna', 'Ben'],
+			settings: 'callout="quote"',
+			written: '["Anna","Ben"]',
+		},
+		{
+			kind: 'list',
+			answer: ['Anna', 'Ben'],
+			settings: 'format="bullets" callout=true',
+			written: '["Anna","Ben"]',
+		},
+		{
+			kind: 'list',
+			answer: ['Anna', 'Ben', 'Carl'],
+			settings: 'max=2',
+			written: '["Anna","Ben"]',
+		},
+		{
+			kind: 'list',
+			answer: [{ term: 'OKR', definition: 'Goals' }],
+			settings: 'format="terms"',
+			written: '["**OKR**: Goals"]',
+		},
+		{
+			// A table is no list, so its property stays the text it is.
+			kind: 'list',
+			answer: [{ term: 'OKR', definition: 'Goals' }],
+			settings: 'format="terms" layout="table"',
+			written: JSON.stringify(
+				'| Term | Definition |\n| ---- | ---------- |\n| OKR  | Goals      |',
+			),
+		},
+	])(
+		'writes a $kind the model answered as $answer with settings $settings',
+		async ({ kind, answer, settings = '', written }) => {
+			const { read } = await run(
+				MEETING,
+				{},
+				{
+					body: `{{#part "p" property="p" as="${kind}" ${settings}}}The value.{{/part}}\n{{#part "s"}}The points.{{/part}}`,
+					answer: JSON.stringify({ p: answer, s: 'ok' }),
+				},
+			);
+
+			expect(await read(MEETING)).toContain(`\np: ${written}\n---\n`);
+		},
+	);
 });
 
 describe('a template run writing its note apart', () => {

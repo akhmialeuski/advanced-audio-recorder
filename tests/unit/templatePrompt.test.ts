@@ -54,6 +54,46 @@ const transcript = {
 };
 
 describe('buildTemplatePrompt', () => {
+	/**
+	 * The system prompt of a call for one part.
+	 * @param overrides - The part's settings
+	 */
+	function systemFor(overrides: Partial<PartSpec>): string {
+		return buildTemplatePrompt({
+			parts: [{ spec: spec(overrides), instruction: 'The part.' }],
+			facts,
+			glossary: [],
+			transcript,
+		}).system;
+	}
+
+	it.each([
+		['date', 'Answer with the date alone, as YYYY-MM-DD.'],
+		[
+			'number',
+			'Answer with the number alone, in digits, with a dot for decimals and no separator between thousands.',
+		],
+		['list', 'Put each item on a line of its own, starting with "- ".'],
+	] as const)(
+		'asks for a %s in the form it is read from',
+		(propertyKind, request) => {
+			expect(systemFor({ property: 'p', propertyKind })).toContain(
+				`${request}\nThe part.`,
+			);
+		},
+	);
+
+	it('leaves the form of a list to a format that writes one', () => {
+		const system = systemFor({
+			format: 'bullets',
+			property: 'p',
+			propertyKind: 'list',
+		});
+
+		expect(system).toContain('without list markers.\nThe part.');
+		expect(system).not.toContain('starting with "- "');
+	});
+
 	it('describes every part with its contract, limit, language and instruction', () => {
 		const prompt = buildTemplatePrompt({
 			parts: [

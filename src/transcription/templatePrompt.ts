@@ -13,7 +13,8 @@
 
 import type { LlmPrompt } from './llmPostProcess';
 import type { PartSpec } from '../templates/noteTemplate';
-import { formatOf } from '../templates/partFormats';
+import { answersWithText, formatOf } from '../templates/partFormats';
+import { propertyRequest } from '../templates/propertyValues';
 import type { RunFacts } from '../templates/runVariables';
 import { formatDate, formatDuration } from '../templates/templateHelpers';
 import type { Transcript } from './TranscriptTypes';
@@ -95,16 +96,23 @@ function languageClause(language: string): string {
 function partClause(part: PromptPart): string {
 	const { spec } = part;
 	const format = formatOf(spec.format);
+	const shape = { max: spec.max, options: spec.options };
+
 	const lines = [
-		`"${spec.name}": ${format.contract({ max: spec.max, options: spec.options })}.`,
+		`"${spec.name}": ${format.contract(shape)}.`,
 		...(spec.max === undefined
 			? []
 			: [`At most ${String(spec.max)} items, the most important first.`]),
 		...(spec.language === undefined
 			? []
 			: [`Write it in ${spec.language}.`]),
+		// A format that writes a list has said how its items are answered.
+		answersWithText(format, shape)
+			? propertyRequest(spec.propertyKind)
+			: '',
 		part.instruction,
 	];
+
 	return lines.filter((line) => line !== '').join('\n');
 }
 

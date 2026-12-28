@@ -30,6 +30,18 @@ function written(
 	return format.render(format.read(answer, full), full);
 }
 
+describe('a part answered with something else than text', () => {
+	it.each([
+		[42, '42'],
+		[0, '0'],
+		[true, 'true'],
+		[false, 'false'],
+		[{ text: 'Anna' }, ''],
+	])('reads %j as %j', (answer, text) => {
+		expect(written(DEFAULT_PART_FORMAT, answer)).toBe(text);
+	});
+});
+
 describe('partFormat', () => {
 	it('finds a format by name and nothing for an unknown one', () => {
 		expect(partFormat(DEFAULT_PART_FORMAT)?.id).toBe('prose');

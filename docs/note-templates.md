@@ -69,6 +69,7 @@ How a template degrades:
 | `separate=true`          | Asks for the part in its own call                                                                                                          |
 | `callout="success"`      | Puts the result in a callout. `title="..."` and `folded=true` shape it                                                                     |
 | `property="summary"`     | Writes the result to that note property instead of the body ([below](#properties-and-a-note-of-its-own))                                   |
+| `as="list"`              | The type of that property: `text` (default), `number`, `checkbox`, `list`, `date` or `datetime`                                            |
 | `inline=false`           | Keeps the part out of its place, so `{{parts.title}}` can write it elsewhere, e.g. in a heading                                            |
 | `model=false`            | Uses the part's body (with run facts filled in) as its result. No model call                                                               |
 
@@ -316,7 +317,7 @@ Thursday, 26 November 2026 · 12:41 · Anna, Ben
 
 ## Properties and a note of its own
 
-`property="name"` writes a part's result to the note's frontmatter as text, so Dataview or Bases can read it. Nothing of the part (heading included) stays in the body unless the template writes `{{parts.name}}`. Other properties are kept. An empty result leaves the property as it was. With `model=false` a part turns a run fact into a property without a model call:
+`property="name"` writes a part's result to the note's frontmatter, so Dataview or Bases can read it. It is text unless `as` names another type. Nothing of the part (heading included) stays in the body unless the template writes `{{parts.name}}`. Other properties are kept. An empty result leaves the property as it was. With `model=false` a part turns a run fact into a property without a model call:
 
 <!-- prettier-ignore -->
 ```handlebars
@@ -324,8 +325,31 @@ Thursday, 26 November 2026 · 12:41 · Anna, Ben
 The one decision the meeting took, in a sentence.
 {{/part}}
 
-{{#part "people" property="participants" model=false}}{{join participants ", "}}{{/part}}
+{{#part "people" property="participants" as="list" model=false}}{{join participants ", "}}{{/part}}
+
+{{#part "due" property="due" as="date"}}The deadline the meeting agreed on.{{/part}}
 ```
+
+| Type       | The result it takes                                                           | In the note        |
+| ---------- | ----------------------------------------------------------------------------- | ------------------ |
+| `number`   | Digits, with a dot for decimals and nothing between thousands                 | `42`               |
+| `checkbox` | `true`, `false`, `yes` or `no`                                                | `true`             |
+| `list`     | An item per line (list markers are dropped), or one line with commas          | One value per item |
+| `date`     | `2026-12-27`; a time after it is dropped                                      | `2026-12-27`       |
+| `datetime` | `2026-12-27T14:05` or `2026-12-27 14:05`; seconds and a time zone are dropped | `2026-12-27T14:05` |
+
+Which types a part can take depends on its format, and the editor reports the rest:
+
+| Format of the part                                   | Types             |
+| ---------------------------------------------------- | ----------------- |
+| `prose`                                              | All               |
+| `bullets`, `numbered`, `tasks`, `decisions`, `terms` | `text` and `list` |
+| `outline`, `quotes`, `table`, `callout`              | `text`            |
+| `terms` with `layout="table"`                        | `text`            |
+
+A list keeps at most `max` items. A property of a type other than `text` takes no `callout`.
+
+With a type set on a `prose` part, the model is told the form to answer in. The list formats already ask for one item at a time. A result that still does not fit is written as text, so nothing is lost. Obsidian reads the type from the value. A type you set for the property yourself in Obsidian stays in force: the plugin never changes it.
 
 Reading a property sends its value to the model. Writing one sends nothing.
 

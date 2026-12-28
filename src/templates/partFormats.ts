@@ -46,6 +46,7 @@ import {
 	choiceSetting,
 	textSetting,
 } from './partSettings';
+import { PROPERTY_KIND_IDS, type PropertyKindId } from './propertyValues';
 
 export type { PartShape } from './partRenderers';
 
@@ -73,6 +74,15 @@ export interface PartFormat {
 	 * only the values it accepts ({@link module:templates/partSettings}).
 	 */
 	readonly options: readonly PartSetting[];
+	/**
+	 * The types a property can take the format's result as. A property is read
+	 * from the Markdown the format writes, so a format whose lines are not
+	 * items of a list, such as a table, gives text only.
+	 * @param options - The part's settings
+	 */
+	readonly propertyKinds: (
+		options: Readonly<Record<string, unknown>>,
+	) => readonly PropertyKindId[];
 	/**
 	 * What is wrong with the settings of a part in this format beyond what
 	 * each holds, checked as the template is typed.
@@ -194,6 +204,15 @@ function recordFormat(
 	};
 }
 
+/** The types of a result that is the model's own text. */
+const anyKind = (): readonly PropertyKindId[] => PROPERTY_KIND_IDS;
+
+/** The types of a result written as one list item per line. */
+const listKinds = (): readonly PropertyKindId[] => ['text', 'list'];
+
+/** The types of a result only its whole Markdown makes sense of. */
+const textOnly = (): readonly PropertyKindId[] => ['text'];
+
 /** Paragraphs of text, the format a part takes when it names none. */
 const PROSE: PartFormat = {
 	id: 'prose',
@@ -201,6 +220,7 @@ const PROSE: PartFormat = {
 	description: 'Paragraphs of text.',
 	outputRatio: 0.15,
 	options: [],
+	propertyKinds: anyKind,
 	read: answerText,
 	render: asText,
 };
@@ -214,6 +234,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'A bulleted list.',
 		outputRatio: 0.08,
 		options: [],
+		propertyKinds: listKinds,
 		read: answerItems,
 		render: (value, shape) => listOf(asItems(value), shape, () => '-'),
 	},
@@ -223,6 +244,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'A numbered list, for steps in order.',
 		outputRatio: 0.08,
 		options: [],
+		propertyKinds: listKinds,
 		read: answerItems,
 		render: (value, shape) =>
 			listOf(asItems(value), shape, (index) => `${String(index + 1)}.`),
@@ -241,6 +263,7 @@ const FORMATS: readonly PartFormat[] = [
 			'A checklist of action items with owner and due date; style="dataview" writes them as Dataview fields, style="tasks" as the Tasks plugin reads them.',
 		outputRatio: 0.06,
 		options: [choiceSetting('style', Object.values(TaskStyle))],
+		propertyKinds: listKinds,
 		write: renderTasks,
 	}),
 	recordFormat({
@@ -252,6 +275,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'Decisions, each with its reason.',
 		outputRatio: 0.05,
 		options: [],
+		propertyKinds: listKinds,
 		splitsAtColon: true,
 		write: renderDecisions,
 	}),
@@ -265,6 +289,8 @@ const FORMATS: readonly PartFormat[] = [
 			'A glossary of the terms used, each with its meaning; layout="table" writes it as a table.',
 		outputRatio: 0.05,
 		options: [choiceSetting('layout', TERM_LAYOUTS)],
+		propertyKinds: ({ layout }) =>
+			layout === 'table' ? textOnly() : listKinds(),
 		splitsAtColon: true,
 		write: renderTerms,
 	}),
@@ -281,6 +307,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'The topics discussed, each with its points.',
 		outputRatio: 0.1,
 		options: [],
+		propertyKinds: textOnly,
 		write: renderOutline,
 	}),
 	recordFormat({
@@ -294,6 +321,7 @@ const FORMATS: readonly PartFormat[] = [
 			'Quotes as said, each with who said it and a link to the moment.',
 		outputRatio: 0.05,
 		options: [],
+		propertyKinds: textOnly,
 		write: renderQuotes,
 	}),
 	{
@@ -304,6 +332,7 @@ const FORMATS: readonly PartFormat[] = [
 		description: 'A table with the columns columns="A, B, C" names.',
 		outputRatio: 0.08,
 		options: [textSetting('columns')],
+		propertyKinds: textOnly,
 		// A setting given as an expression is present with no value: it is
 		// left to the run, which knows what it holds.
 		check: (options) =>
@@ -327,10 +356,21 @@ const FORMATS: readonly PartFormat[] = [
 			textSetting('title'),
 			booleanSetting('folded'),
 		],
+		propertyKinds: textOnly,
 		read: answerText,
 		render: (value, shape) => renderCallout(asText(value), shape),
 	},
 ];
+
+/**
+ * Whether the model answers a part with one text rather than with a list,
+ * which the format writes itself.
+ * @param format - The part's format
+ * @param shape - The part's settings
+ */
+export function answersWithText(format: PartFormat, shape: PartShape): boolean {
+	return format.schema(shape) === TEXT;
+}
 
 /**
  * The format a template names, or undefined for a name no format has.

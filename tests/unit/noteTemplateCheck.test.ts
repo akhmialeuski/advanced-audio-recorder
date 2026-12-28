@@ -341,9 +341,21 @@ describe('checking where a part writes and who fills it', () => {
 			check(
 				[
 					'{{#part "summary" property="summary"}}The points.{{/part}}',
-					'{{#part "people" property="participants" model=false}}{{join participants ", "}}{{/part}}',
+					'{{#part "people" property="participants" as="list" model=false}}{{join participants ", "}}{{/part}}',
 				].join('\n'),
 			),
+		).toEqual([]);
+	});
+
+	it.each([
+		'format="bullets" as="list"',
+		'format="terms" as="list"',
+		'format="table" columns="A, B" as="text"',
+		'as="text" callout="quote"',
+		'as="list" callout=false',
+	])('takes a property written with %s', (settings) => {
+		expect(
+			check(`{{#part "a" property="x" ${settings}}}A{{/part}}`),
 		).toEqual([]);
 	});
 
@@ -351,6 +363,36 @@ describe('checking where a part writes and who fills it', () => {
 		[
 			'{{#part "a" property=3}}A{{/part}}',
 			'Part "a" needs property to be text in quotes, e.g. property="...".',
+		],
+		[
+			'{{#part "a" property="x" as="tags"}}A{{/part}}',
+			'Part "a" needs as to be text, number, checkbox, list, date or datetime.',
+		],
+		[
+			'{{#part "a" as="list"}}A{{/part}}',
+			'Part "a" writes no property, so it has no type to set with as.',
+		],
+		...(['outline', 'quotes', 'callout'] as const).map((format) => [
+			`{{#part "a" format="${format}" property="x" as="list"}}A{{/part}}`,
+			'Part "a" needs as to be text.',
+		]),
+		[
+			'{{#part "a" format="table" columns="A, B" property="x" as="list"}}A{{/part}}',
+			'Part "a" needs as to be text.',
+		],
+		[
+			'{{#part "a" format="terms" layout="table" property="x" as="list"}}A{{/part}}',
+			'Part "a" needs as to be text.',
+		],
+		...['bullets', 'numbered', 'tasks', 'decisions', 'terms'].map(
+			(format) => [
+				`{{#part "a" format="${format}" property="x" as="date"}}A{{/part}}`,
+				'Part "a" needs as to be text or list.',
+			],
+		),
+		[
+			'{{#part "a" property="x" as="list" callout="quote"}}A{{/part}}',
+			'Part "a" writes a property of a type (as), which takes no callout; leave callout or as out.',
 		],
 		[
 			'{{#part "a" model="no"}}A{{/part}}',

@@ -4,11 +4,17 @@
  *
  * Two parts writing one property would leave it holding whichever came last. A part its
  * own body fills asks no model, so a profile or a call of its own would be a
- * setting that does nothing.
+ * setting that does nothing. So is the type of a property on a part that
+ * writes none, and a callout around a result a property reads as its type.
  * @module templates/partOutputCheck
  */
 
-import { MODEL_SETTING, PROPERTY_SETTING } from './noteTemplate';
+import {
+	MODEL_SETTING,
+	PROPERTY_KIND_SETTING,
+	PROPERTY_SETTING,
+} from './noteTemplate';
+import { isTyped } from './propertyValues';
 import { type AstCall, literal, setting } from './templateLiterals';
 
 /**
@@ -32,14 +38,54 @@ export function asksModel(node: AstCall): boolean {
 }
 
 /**
- * What is wrong with a part's model setting beyond its kind, which the
- * settings schema judges with every other setting
- * ({@link module:templates/partSettings}): the settings that do nothing on a
- * part its own text fills.
+ * What is wrong with where a part's result goes and who fills it, beyond the
+ * kind of each setting, which the settings schema judges with every other one
+ * ({@link module:templates/partSettings}): the settings that do nothing.
  * @param node - The part's call
  * @returns The problems, each a sentence to follow the part's label
  */
 export function partOutputProblems(node: AstCall): string[] {
+	return [
+		...untypedProblems(node),
+		...typedCalloutProblems(node),
+		...ownTextProblems(node),
+	];
+}
+
+/**
+ * The type of a property on a part that writes its result in the body.
+ * @param node - The part's call
+ */
+function untypedProblems(node: AstCall): string[] {
+	return setting(node, PROPERTY_KIND_SETTING) !== undefined &&
+		setting(node, PROPERTY_SETTING) === undefined
+		? ['writes no property, so it has no type to set with as.']
+		: [];
+}
+
+/**
+ * A callout around the result of a part whose property has a type: the value
+ * is read from the bare result, so the callout is written nowhere.
+ * @param node - The part's call
+ */
+function typedCalloutProblems(node: AstCall): string[] {
+	const callout = literal(setting(node, 'callout'));
+	const typed =
+		propertyOf(node) !== undefined &&
+		isTyped(literal(setting(node, PROPERTY_KIND_SETTING)));
+
+	return typed && callout !== undefined && callout !== false
+		? [
+				'writes a property of a type (as), which takes no callout; leave callout or as out.',
+			]
+		: [];
+}
+
+/**
+ * The settings of a model call on a part its own text fills.
+ * @param node - The part's call
+ */
+function ownTextProblems(node: AstCall): string[] {
 	if (asksModel(node)) {
 		return [];
 	}

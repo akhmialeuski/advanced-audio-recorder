@@ -1,7 +1,7 @@
 {
 	"coverage": {
 		"total": {
-			"statements": 99.52,
+			"statements": 99.53,
 			"branches": 97.39,
 			"functions": 99.64,
 			"lines": 99.52
@@ -1363,6 +1363,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/templates/propertyValues.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/templates/runVariables.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -2488,7 +2494,7 @@
 		}
 	},
 	"suite": {
-		"suites": 466,
+		"suites": 467,
 		"tests": 11168,
 		"passed": 11168,
 		"failed": 0,
