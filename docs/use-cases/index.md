@@ -55,14 +55,15 @@ The **Local whisper.cpp** engine runs a binary you install yourself and a GGML m
 
 These guides combine several features into one end-to-end procedure.
 
-| Guide                                                                     | What it covers                                                              |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [Transcribe automatically after recording](transcribe-after-recording.md) | Turn on **Transcribe after recording** so every clip produces a transcript. |
-| [Record and summarize a meeting](meeting-notes-workflow.md)               | Record a meeting, transcribe it with diarization, and add an LLM summary.   |
-| [A meeting from a script](../command-line.md#a-meeting-from-a-script)     | Transcribe, name speakers, chapter and split a meeting from a terminal.     |
-| [Script recordings from the terminal](scripting-from-the-terminal.md)     | Timed recordings, overnight queues, marker search, exports from a shell.    |
-| [Record a voice memo or lecture on your phone](record-on-mobile.md)       | Record on the Obsidian mobile app and optionally transcribe in the cloud.   |
-| [Transcribe a language lesson](language-lesson.md)                        | Keep each language of a lesson in its own script and the student's errors.  |
+| Guide                                                                            | What it covers                                                              |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [Transcribe automatically after recording](transcribe-after-recording.md)        | Turn on **Transcribe after recording** so every clip produces a transcript. |
+| [Record and summarize a meeting](meeting-notes-workflow.md)                      | Record a meeting, transcribe it with diarization, and add an LLM summary.   |
+| [Recognize the people in your meetings by voice](recognize-speakers-by-voice.md) | Name people once and have their names filled in at the next meeting.        |
+| [A meeting from a script](../command-line.md#a-meeting-from-a-script)            | Transcribe, name speakers, chapter and split a meeting from a terminal.     |
+| [Script recordings from the terminal](scripting-from-the-terminal.md)            | Timed recordings, overnight queues, marker search, exports from a shell.    |
+| [Record a voice memo or lecture on your phone](record-on-mobile.md)              | Record on the Obsidian mobile app and optionally transcribe in the cloud.   |
+| [Transcribe a language lesson](language-lesson.md)                               | Keep each language of a lesson in its own script and the student's errors.  |
 
 The meeting-notes workflow produces a single note with the recording, a diarized transcript, and an LLM summary - see the finished example in that guide.
 

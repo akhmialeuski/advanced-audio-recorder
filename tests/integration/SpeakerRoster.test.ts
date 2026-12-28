@@ -17,11 +17,13 @@ import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
 import { mergeSettings } from 'src/settings/settingsSerialization';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
 import { RecordingSidecarStore } from 'src/sidecar/RecordingSidecarStore';
+import type { SpeakerEntry } from 'src/sidecar/recordingSidecarModel';
+import type { SpeakerRecognizer } from 'src/transcription/recognizedSpeakers';
 import { TranscriptionService } from 'src/transcription/TranscriptionService';
 import type { TranscriptionProvider } from 'src/transcription/providers/TranscriptionProvider';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
 import { SpeakerRenameModal } from 'src/ui/SpeakerRenameModal';
-import { internalsOf, partial } from '../helpers/doubles';
+import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
 import { applyAnsweringMerge, typeSpeakerNames } from '../helpers/speakerRows';
 import { createMockApp, fakeVaultFiles } from '../helpers/createApp';
 import { fakeProvider } from '../helpers/providerFixtures';
@@ -31,6 +33,7 @@ import { installControlledAudio } from '../helpers/mediaMocks';
 interface ModalInternals {
 	render(): Promise<void>;
 	apply(): Promise<void>;
+	undo(): Promise<void>;
 	suggestionPool(): string[];
 	inputs: Map<string, HTMLInputElement>;
 	previewButtons: Map<string, { buttonEl: HTMLButtonElement }>;
@@ -82,13 +85,14 @@ function makeApp(): { app: App; files: Map<string, string> } {
 }
 
 /**
- * A whole-file provider returning the diarized segments untouched.
+ * A whole-file provider returning diarized segments untouched.
+ * @param said - The segments
  * @returns The provider double
  */
-function makeProvider(): TranscriptionProvider {
+function makeProvider(said: TranscriptSegment[]): TranscriptionProvider {
 	return fakeProvider({
 		id: TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM,
-		transcribe: { segments },
+		transcribe: { segments: said },
 	});
 }
 
@@ -140,14 +144,53 @@ describe('speaker roster round trip', () => {
 		app: App,
 		store: RecordingSidecarStore,
 		settings: AudioRecorderSettings,
+		recognizeSpeakers?: SpeakerRecognizer,
+		said = segments,
 	): Promise<void> {
 		const service = new TranscriptionService(app, () => settings, {
-			createProvider: () => makeProvider(),
+			createProvider: () => makeProvider(said),
 		});
 		await service.run(audioFile, {
 			notePathForLinks: 'note.md',
 			sidecar: store,
+			recognizeSpeakers,
 		});
+	}
+
+	/** The names on disk, each with whether it is still a guess. */
+	const namesOnDisk = (files: Map<string, string>): unknown[] =>
+		(storedTranscript(files).speakers as SpeakerEntry[]).map(
+			({ name, recognized }) => [name, recognized ?? false],
+		);
+
+	/** A listening that recognizes the two speakers as given. */
+	const hearing =
+		(first: string, second: string): SpeakerRecognizer =>
+		() =>
+			Promise.resolve(
+				new Map([
+					['Speaker 1', first],
+					['Speaker 2', second],
+				]),
+			);
+
+	/** Opens the rename dialog over a store, rendered and ready to type into. */
+	async function dialogOver(
+		app: App,
+		sidecar: RecordingSidecarStore,
+		settings: AudioRecorderSettings,
+	): Promise<{ modal: SpeakerRenameModal; internals: ModalInternals }> {
+		const modal = new SpeakerRenameModal(app, audioFile, {
+			getSettings: () => settings,
+			saveSettings: () => Promise.resolve(),
+			saveSettingsInBackground: () => Promise.resolve(),
+			redrawSettings: () => undefined,
+			sidecar,
+		});
+		const internals = internalsOf<ModalInternals>(modal);
+		modal.open();
+		await internals.render();
+		return { modal, internals };
 	}
 
 	/**
@@ -170,16 +213,7 @@ describe('speaker roster round trip', () => {
 		const settings = settingsWithProfile();
 		await transcribe(app, store, settings);
 
-		const modal = new SpeakerRenameModal(app, audioFile, {
-			getSettings: () => settings,
-			saveSettings: () => Promise.resolve(),
-			saveSettingsInBackground: () => Promise.resolve(),
-			redrawSettings: () => undefined,
-			sidecar: store,
-		});
-		const internals = internalsOf<ModalInternals>(modal);
-		modal.open();
-		await internals.render();
+		const { modal, internals } = await dialogOver(app, store, settings);
 
 		return { app, store, files, settings, modal, internals };
 	}
@@ -211,18 +245,7 @@ describe('speaker roster round trip', () => {
 		// A second store instance, so the dialog genuinely parses the file from
 		// disk rather than reading a cache the run left behind.
 		const reader = new RecordingSidecarStore(app);
-		const modal = new SpeakerRenameModal(app, audioFile, {
-			getSettings: () => settings,
-			saveSettings: () => Promise.resolve(),
-			saveSettingsInBackground: () => Promise.resolve(),
-			redrawSettings: () => undefined,
-			sidecar: reader,
-		});
-
-		const internals = internalsOf<ModalInternals>(modal);
-
-		modal.open();
-		await internals.render();
+		const { modal, internals } = await dialogOver(app, reader, settings);
 
 		// The stored profile re-selects itself, so its names suggest.
 		expect(internals.suggestionPool()).toEqual(['Maria', 'Ivan']);
@@ -234,6 +257,220 @@ describe('speaker roster round trip', () => {
 		expect(audio.audio.currentTime).toBe(10);
 
 		modal.close();
+	});
+
+	/** Settings under which a run listens to its speakers. */
+	const listeningSettings = (): AudioRecorderSettings => ({
+		...settingsWithProfile(),
+		transcriptionSpeakerRenameEnabled: true,
+		speakerVoiceMemoryEnabled: true,
+		speakerVoicesOnTranscribe: true,
+	});
+
+	describe('names and labels across several transcriptions', () => {
+		/** A recording whose runs and dialogs share one real sidecar. */
+		function recording(): {
+			run: (
+				heard: Record<string, string>,
+				said?: TranscriptSegment[],
+			) => Promise<void>;
+			runWith: (
+				recognize: SpeakerRecognizer,
+				said?: TranscriptSegment[],
+			) => Promise<void>;
+			apply: (names: Record<string, string>) => Promise<void>;
+			undo: () => Promise<void>;
+			names: () => Record<string, unknown>;
+		} {
+			installControlledAudio({ duration: 600 });
+			const { app, files } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			const settings = listeningSettings();
+
+			const runWith = (
+				recognize: SpeakerRecognizer,
+				said?: TranscriptSegment[],
+			): Promise<void> =>
+				transcribe(app, store, settings, recognize, said);
+
+			return {
+				runWith,
+				run: (heard, said) =>
+					runWith(
+						() => Promise.resolve(new Map(Object.entries(heard))),
+						said,
+					),
+				apply: async (names) => {
+					const { internals } = await dialogOver(
+						app,
+						store,
+						settings,
+					);
+					typeSpeakerNames(internals.inputs, names);
+					await internals.apply();
+				},
+				undo: async () => {
+					const { internals } = await dialogOver(
+						app,
+						store,
+						settings,
+					);
+					await internals.undo();
+				},
+				names: () =>
+					Object.fromEntries(
+						(
+							storedTranscript(files).speakers as SpeakerEntry[]
+						).map(({ label, name, recognized }) => [
+							label,
+							recognized ? `${String(name)}?` : name,
+						]),
+					),
+			};
+		}
+
+		/** What the same two people said, under the labels of another engine. */
+		const labelled = (first: string, second: string): TranscriptSegment[] =>
+			segments.map((segment) => ({
+				...segment,
+				speaker: segment.speaker === 'Speaker 1' ? first : second,
+			}));
+		const otherLabels = labelled('speaker_1', 'speaker_2');
+		/** An engine asked for real names as labels knew one of them. */
+		const namedLabels = labelled('Olga', 'Speaker 2');
+
+		it('keeps a name the later run recognized', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({});
+			await apply({ 'Speaker 1': 'Priya' });
+			await run({ 'Speaker 2': 'Alex' });
+
+			await undo();
+
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': 'Alex?',
+			});
+		});
+
+		it('gives no name that is a label of an earlier run', async () => {
+			const { run, apply, names } = recording();
+			await run({}, namedLabels);
+			await run({ 'Speaker 1': 'Olga' });
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': undefined,
+				Olga: undefined,
+			});
+
+			// The dialog refuses every name while one equals a label
+			await apply({ 'Speaker 2': 'Ben' });
+
+			expect(names()).toMatchObject({ 'Speaker 2': 'Ben' });
+		});
+
+		it.each<[string, SpeakerRecognizer]>([
+			['the listening fails', () => Promise.reject(new Error('closed'))],
+			['nobody is recognized', () => Promise.resolve(new Map())],
+		])(
+			'takes a guess off a label that is gone when it became a label and %s',
+			async (_what, recognize) => {
+				silenceConsole('warn');
+				const { run, runWith, apply, names } = recording();
+				await run({ speaker_1: 'Olga' }, otherLabels);
+				await runWith(recognize, namedLabels);
+				expect(names()).toMatchObject({
+					Olga: undefined,
+					speaker_1: undefined,
+				});
+
+				await apply({ 'Speaker 2': 'Ben' });
+
+				expect(names()).toMatchObject({ 'Speaker 2': 'Ben' });
+			},
+		);
+
+		it('does not bring back a guess that has become a label', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({ speaker_1: 'Olga' }, otherLabels);
+			await apply({ speaker_1: 'Bob' });
+			await run({}, namedLabels);
+
+			await undo();
+
+			expect(names()).toMatchObject({
+				Olga: undefined,
+				speaker_1: undefined,
+			});
+		});
+
+		it('does not give a name back to the label it moved away from', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({});
+			await apply({ 'Speaker 1': 'Alex' });
+			await run({ speaker_1: 'Alex' }, otherLabels);
+			await apply({ speaker_2: 'Bea' });
+
+			const moved = {
+				speaker_1: 'Alex?',
+				speaker_2: undefined,
+				'Speaker 1': undefined,
+				'Speaker 2': undefined,
+			};
+			await undo();
+			expect(names()).toEqual(moved);
+
+			// The rename that gave the name to the old label is undone next
+			await undo();
+			expect(names()).toEqual(moved);
+		});
+
+		it('does not bring a guess back that a later run gave to somebody else', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({ 'Speaker 1': 'Alex' });
+			await apply({ 'Speaker 1': 'Bob' });
+			await run({ 'Speaker 2': 'Alex' });
+
+			await undo();
+
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': 'Alex?',
+			});
+		});
+	});
+
+	it("a voice match follows the voice until Apply makes the name the user's", async () => {
+		installControlledAudio({ duration: 600 });
+		const { app, files } = makeApp();
+		const store = new RecordingSidecarStore(app);
+		const settings = listeningSettings();
+
+		await transcribe(app, store, settings, hearing('Alex', 'Maria'));
+		// The engine numbers the same two people the other way
+		await transcribe(app, store, settings, hearing('Maria', 'Alex'));
+		expect(namesOnDisk(files)).toEqual([
+			['Maria', true],
+			['Alex', true],
+		]);
+
+		const opened = await dialogOver(app, store, settings);
+		await opened.internals.apply();
+
+		const recognize = jest.fn(hearing('Alex', 'Maria'));
+		await transcribe(app, store, settings, recognize);
+		expect(recognize).not.toHaveBeenCalled();
+		expect(namesOnDisk(files)).toEqual([
+			['Maria', false],
+			['Alex', false],
+		]);
+
+		const reopened = await dialogOver(app, store, settings);
+		await reopened.internals.undo();
+		expect(namesOnDisk(files)).toEqual([
+			['Maria', true],
+			['Alex', true],
+		]);
 	});
 
 	it('a name applied in the dialog is written back into the same file', async () => {

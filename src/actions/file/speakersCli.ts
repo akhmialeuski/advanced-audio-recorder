@@ -215,6 +215,7 @@ export async function speakersFromCli(
 			label: entry.label,
 			name: names.value.get(entry.label) ?? entry.name ?? '',
 		})),
+		given: new Set(names.value.keys()),
 		allowBroad,
 		profileId: profile.value,
 		confirmMerges: (merges) => {

@@ -42,7 +42,6 @@ import {
 	appRaisesLinkMenu,
 	EDITOR_LINK_SOURCE,
 	LINK_MENU_SOURCE,
-	onLinkMenu,
 } from '../obsidian/linkMenu';
 import { recordingLinkAt, type RecordingLink } from './file/recordingTargets';
 
@@ -530,8 +529,8 @@ export class ContextMenu {
 	 */
 	private registerLinkMenu(): void {
 		this.plugin.registerEvent(
-			onLinkMenu(
-				this.app.workspace,
+			this.app.workspace.on(
+				'link-menu',
 				(menu, linktext, sourcePath, file, source) => {
 					if (!file || !isAudioFile(file)) {
 						return;

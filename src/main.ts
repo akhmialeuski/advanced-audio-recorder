@@ -326,6 +326,8 @@ export default class AudioRecorderPlugin extends Plugin {
 			app: this.app,
 			termsAction: dictionaryTermsAction(this),
 			sidecar: this.sidecarStore,
+			recognizeSpeakers: (...asked) =>
+				this.voiceMemory.recognizeSpeakers(...asked),
 			costs: this.transcriptionCostTracker,
 			unloadToken: this.unloading.token,
 			generateChapters: async (

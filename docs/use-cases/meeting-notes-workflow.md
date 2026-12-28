@@ -123,7 +123,7 @@ Then, under **Multi-track recording** (leave **Include system audio** off):
 
     ![Status-bar playback controls shown while reviewing a meeting recording, with skip, play or pause, stop, volume, marker, chapter, and the elapsed over total time](../images/status-bar-playback-controls.png)
 
-8. **Name the speakers.** Right-click the recording and choose **Rename speakers**. Each row has a ▶ button that plays where that speaker first talks, so you identify `Speaker 2` by ear. **Apply** rewrites every line in the note and the transcript files, and the names are stored with the recording. For a recurring team, save a **participant profile** and pick it in the Transcribe dialog. See [Naming speakers](../transcription-speakers.md#naming-speakers).
+8. **Name the speakers.** Right-click the recording and choose **Rename speakers**. Each row has a ▶ button that plays where that speaker first talks, so you identify `Speaker 2` by ear. **Apply** rewrites every line in the note and the transcript files, and the names are stored with the recording. For a recurring team, save a **participant profile** and pick it in the Transcribe dialog. See [Naming speakers](../transcription-speakers.md#naming-speakers). To have the names of people you named before filled in by voice, set up [speaker memory](recognize-speakers-by-voice.md).
 9. **Read the summary** and action items, written alongside the transcript.
 
 A meeting can also be processed from a script: transcribed, named, chaptered and split. See [A meeting from a script](../command-line.md#a-meeting-from-a-script).
@@ -142,7 +142,7 @@ A meeting can also be processed from a script: transcribed, named, chaptered and
 2. **Speaker diarization** on.
 3. **Destination** = **Note and file**, format **JSON**.
 4. **LLM post-processing** on, task **Summarize**, its engine and key set.
-5. Optional: **Rename speakers**, **Transcribe after recording**, **Markers and chapters**, **Multi-track recording** (Single file), and **Include system audio** for calls (with the macOS permission granted first).
+5. Optional: **Rename speakers**, **Remember voices**, **Transcribe after recording**, **Markers and chapters**, **Multi-track recording** (Single file), and **Include system audio** for calls (with the macOS permission granted first).
 
 **Per meeting:**
 

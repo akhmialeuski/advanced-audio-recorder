@@ -12,6 +12,7 @@ import { errorMessage } from '../errors';
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
 import { CancellationSource } from '../utils/cancellation';
 import type { HeardVoices, VoiceMemory } from '../voices/VoiceMemory';
+import { VOICE_FILES_MISSING } from '../voices/voiceModelFiles';
 import type { VoiceMatch } from '../voices/voiceMatch';
 
 /** Logs a failure with the recording it concerns. */
@@ -55,10 +56,7 @@ export class SpeakerVoices {
 	): Promise<void> {
 		try {
 			if (!(await this.memory.files.complete())) {
-				this.status.setDesc(
-					'Two files are missing. Add them in the plugin settings, ' +
-						'under "Manage remembered voices".',
-				);
+				this.status.setDesc(VOICE_FILES_MISSING);
 				return;
 			}
 

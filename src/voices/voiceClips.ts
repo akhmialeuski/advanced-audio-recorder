@@ -28,34 +28,44 @@ const CLIP_MIN_SECONDS = 1.5;
 export const VOICE_CLIP_MIN_SAMPLES = CLIP_MIN_SECONDS * VOICE_SAMPLE_RATE;
 
 /**
- * Seconds left out at each end of a turn, where engines place the border and
- * the other speaker is often still heard. A short turn gives up a tenth.
+ * Seconds left out at each end of a turn, where the other speaker is often
+ * still heard. A short turn gives up a tenth.
  */
 const TURN_EDGE_SECONDS = 0.5;
 
-/** Cuts a turn into clips, first to last. */
+/**
+ * Cuts a turn into clips, from its middle outwards. Engines place the border
+ * between two speakers up to some seconds off, so the start and the end of a
+ * turn may hold the other one, and the middle is the last place that does.
+ * @param turn - The turn
+ * @returns The clips, the one furthest from both borders first
+ */
 function clipsOfTurn({ start, end }: SpeakerTurn): SpeakerTurn[] {
 	const edge = Math.min(TURN_EDGE_SECONDS, (end - start) / 10);
-	const last = end - edge;
-	const clips: SpeakerTurn[] = [];
+	const [first, last] = [start + edge, end - edge];
+	const length = Math.min(CLIP_MAX_SECONDS, last - first);
+	if (length < CLIP_MIN_SECONDS) {
+		return [];
+	}
 
+	const middle = (start + end - length) / 2;
+	const clips: SpeakerTurn[] = [{ start: middle, end: middle + length }];
 	for (
-		let from = start + edge;
-		last - from >= CLIP_MIN_SECONDS;
-		from += CLIP_MAX_SECONDS
+		let away = length;
+		middle - away >= first && clips.length < VOICE_CLIPS_PER_SPEAKER;
+		away += length
 	) {
-		clips.push({
-			start: from,
-			end: Math.min(last, from + CLIP_MAX_SECONDS),
-		});
+		for (const from of [middle - away, middle + away]) {
+			clips.push({ start: from, end: from + length });
+		}
 	}
 
 	return clips;
 }
 
 /**
- * Picks the clips a speaker is listened to in: one from each of their longest
- * turns, then further into those turns when there are too few.
+ * Picks the clips a speaker is listened to in: the middle of each of their
+ * longest turns, then the stretches beside it when there are too few.
  * @param entry - The speaker's roster entry
  * @returns The clips, none for a speaker who never talks long enough
  */
