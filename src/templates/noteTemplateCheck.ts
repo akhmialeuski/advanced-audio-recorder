@@ -356,8 +356,9 @@ function settingProblems(
 	label: string,
 	error: PartError,
 ): TemplateProblem[] {
-	const settings = partSettingsOf(partFormat(part.format));
 	const given = literalSettings(part.node);
+	const settings = partSettingsOf(partFormat(part.format), given);
+
 	return [
 		...refusedSettings(settings, given).map((setting) =>
 			error(`${label} ${settingNeed(setting)}`),

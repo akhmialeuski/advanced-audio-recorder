@@ -129,6 +129,15 @@ export function propertyValue(
 }
 
 /**
+ * Whether a property is written as something other than plain text, so the
+ * result it is read from has to stand bare, without a callout around it.
+ * @param kind - The type; undefined for a part that names none
+ */
+export function isTyped(kind: unknown): boolean {
+	return kind !== undefined && kind !== 'text';
+}
+
+/**
  * A model's answer as the text a type is read from. A list answered as an
  * array gets the markers it was asked for, so that its only item is not taken
  * for items divided by commas.

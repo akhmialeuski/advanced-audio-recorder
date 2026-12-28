@@ -12,6 +12,8 @@ describe('noteProperties', () => {
 			'{{#part "summary" property="summary"}}The points.{{/part}}',
 			'{{#part "risks" property="risks"}}The risks.{{/part}}',
 			'{{#part "people" property="people" as="list"}}Who spoke.{{/part}}',
+			'{{#part "topics" property="topics" as="list" max=1}}The topics.{{/part}}',
+			'{{#part "own" property="own" as="list" max=2 model=false}}a, b, c{{/part}}',
 			'{{#part "body"}}In the body.{{/part}}',
 		].join('\n'),
 		{},
@@ -22,6 +24,8 @@ describe('noteProperties', () => {
 			['summary', '  Ship on Friday.  '],
 			['risks', ''],
 			['people', '- Anna\n- Ben'],
+			['topics', '- Budget\n- Hiring'],
+			['own', 'a, b, c'],
 			['body', 'Stays in the note.'],
 		]);
 
@@ -29,6 +33,8 @@ describe('noteProperties', () => {
 		expect(noteProperties(specs, results)).toEqual({
 			summary: 'Ship on Friday.',
 			people: ['Anna', 'Ben'],
+			topics: ['Budget'],
+			own: ['a', 'b'],
 		});
 	});
 });

@@ -41,7 +41,7 @@ import {
 	answersWithText,
 	formatOf,
 } from '../templates/partFormats';
-import { propertyAnswer } from '../templates/propertyValues';
+import { isTyped, propertyAnswer } from '../templates/propertyValues';
 import { dedupeTerms } from './dictionary';
 import {
 	PROPERTIES_ROOT,
@@ -345,8 +345,12 @@ export function renderPart(
 
 	const markdown = format.render(format.read(read, shape), shape).trim();
 	// In a callout when the part asks for one; the settings of a part of the
-	// callout format hold no callout setting, as it writes one already.
-	return markdown === '' ? markdown : inCallout(markdown, spec.options);
+	// callout format hold no callout setting, as it writes one already. A
+	// typed property is read from the bare result: the callout's own lines
+	// would be items of the list.
+	return markdown === '' || isTyped(spec.propertyKind)
+		? markdown
+		: inCallout(markdown, spec.options);
 }
 
 /** Runs one template over one transcript. */

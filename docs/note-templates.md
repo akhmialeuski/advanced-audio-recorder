@@ -338,7 +338,18 @@ The one decision the meeting took, in a sentence.
 | `date`     | `2026-12-27`; a time after it is dropped                                      | `2026-12-27`       |
 | `datetime` | `2026-12-27T14:05` or `2026-12-27 14:05`; seconds and a time zone are dropped | `2026-12-27T14:05` |
 
-With a type set, the model is told the form to answer in. A result that still does not fit is written as text, so nothing is lost. Obsidian reads the type from the value. A type you set for the property yourself in Obsidian stays in force: the plugin never changes it.
+Which types a part can take depends on its format, and the editor reports the rest:
+
+| Format of the part                                   | Types             |
+| ---------------------------------------------------- | ----------------- |
+| `prose`                                              | All               |
+| `bullets`, `numbered`, `tasks`, `decisions`, `terms` | `text` and `list` |
+| `outline`, `quotes`, `table`, `callout`              | `text`            |
+| `terms` with `layout="table"`                        | `text`            |
+
+A list keeps at most `max` items. A property of a type other than `text` takes no `callout`.
+
+With a type set on a `prose` part, the model is told the form to answer in. The list formats already ask for one item at a time. A result that still does not fit is written as text, so nothing is lost. Obsidian reads the type from the value. A type you set for the property yourself in Obsidian stays in force: the plugin never changes it.
 
 Reading a property sends its value to the model. Writing one sends nothing.
 

@@ -64,7 +64,7 @@ export const EmptyPart = {
 /** The setting that names the type that property is written as. */
 export const PROPERTY_KIND_SETTING = 'as';
 
-/** Settings every part takes, whatever its format, with what each holds. */
+/** Settings every part takes alike, whatever its format, with what each holds. */
 export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
 	textSetting('format'),
 	textSetting('profile'),
@@ -73,7 +73,6 @@ export const SHARED_PART_SETTINGS: readonly PartSetting[] = [
 	textSetting('language'),
 	booleanSetting('separate'),
 	textSetting('property'),
-	choiceSetting(PROPERTY_KIND_SETTING, PROPERTY_KIND_IDS),
 	booleanSetting('model'),
 	booleanSetting('inline'),
 ];
@@ -92,16 +91,23 @@ export const MODEL_SETTING = 'model';
 
 /**
  * Every setting a part of a format takes, with what each holds: those every
- * part takes, those that put it in a callout unless its format writes one
- * already, and the format's own. The run reads, and the check judges the
- * names and the values of, exactly this list.
+ * part takes, the type of its property among those its format can give, those
+ * that put it in a callout unless its format writes one already, and the
+ * format's own. The run reads, and the check judges the names and the values
+ * of, exactly this list.
  * @param format - The part's format, undefined for a name no format has
+ * @param given - The part's settings, which can narrow the types it gives
  */
 export function partSettingsOf(
 	format: PartFormat | undefined,
+	given: Readonly<Record<string, unknown>> = {},
 ): readonly PartSetting[] {
 	return [
 		...SHARED_PART_SETTINGS,
+		choiceSetting(
+			PROPERTY_KIND_SETTING,
+			format?.propertyKinds(given) ?? PROPERTY_KIND_IDS,
+		),
 		...(format?.id === CALLOUT_FORMAT ? [] : CALLOUT_SETTINGS),
 		...(format?.options ?? []),
 	];
@@ -246,7 +252,11 @@ function partSpec(
 
 	// Only the values the check accepts, so the run never reads a setting
 	// the check reports, such as a quoted max or folded="true".
-	const options = acceptedSettings(partSettingsOf(formatOf(format)), hash);
+	const options = acceptedSettings(
+		partSettingsOf(formatOf(format), hash),
+		hash,
+	);
+	const property = nonBlank(options[PROPERTY_SETTING]);
 
 	return {
 		name,
@@ -257,9 +267,13 @@ function partSpec(
 		empty: (options['empty'] as string | undefined) ?? EmptyPart.Remove,
 		language: nonBlank(options['language']),
 		separate: options['separate'] === true,
-		property: nonBlank(options[PROPERTY_SETTING]),
-		propertyKind: options[PROPERTY_KIND_SETTING] as
-			PropertyKindId | undefined,
+		property,
+		// A part written in the body has no property to be of a type.
+		propertyKind:
+			property === undefined
+				? undefined
+				: (options[PROPERTY_KIND_SETTING] as
+						PropertyKindId | undefined),
 		asksModel: options[MODEL_SETTING] !== false,
 		options,
 	};

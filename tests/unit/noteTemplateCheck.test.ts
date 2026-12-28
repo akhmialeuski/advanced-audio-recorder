@@ -348,6 +348,18 @@ describe('checking where a part writes and who fills it', () => {
 	});
 
 	it.each([
+		'format="bullets" as="list"',
+		'format="terms" as="list"',
+		'format="table" columns="A, B" as="text"',
+		'as="text" callout="quote"',
+		'as="list" callout=false',
+	])('takes a property written with %s', (settings) => {
+		expect(
+			check(`{{#part "a" property="x" ${settings}}}A{{/part}}`),
+		).toEqual([]);
+	});
+
+	it.each([
 		[
 			'{{#part "a" property=3}}A{{/part}}',
 			'Part "a" needs property to be text in quotes, e.g. property="...".',
@@ -359,6 +371,28 @@ describe('checking where a part writes and who fills it', () => {
 		[
 			'{{#part "a" as="list"}}A{{/part}}',
 			'Part "a" writes no property, so it has no type to set with as.',
+		],
+		...(['outline', 'quotes', 'callout'] as const).map((format) => [
+			`{{#part "a" format="${format}" property="x" as="list"}}A{{/part}}`,
+			'Part "a" needs as to be text.',
+		]),
+		[
+			'{{#part "a" format="table" columns="A, B" property="x" as="list"}}A{{/part}}',
+			'Part "a" needs as to be text.',
+		],
+		[
+			'{{#part "a" format="terms" layout="table" property="x" as="list"}}A{{/part}}',
+			'Part "a" needs as to be text.',
+		],
+		...['bullets', 'numbered', 'tasks', 'decisions', 'terms'].map(
+			(format) => [
+				`{{#part "a" format="${format}" property="x" as="date"}}A{{/part}}`,
+				'Part "a" needs as to be text or list.',
+			],
+		),
+		[
+			'{{#part "a" property="x" as="list" callout="quote"}}A{{/part}}',
+			'Part "a" writes a property of a type (as), which takes no callout; leave callout or as out.',
 		],
 		[
 			'{{#part "a" model="no"}}A{{/part}}',
