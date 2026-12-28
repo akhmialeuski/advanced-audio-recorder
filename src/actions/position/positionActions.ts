@@ -181,6 +181,7 @@ export const POSITION_ACTIONS: readonly PositionAction[] = [
 			'flag this moment',
 			'поставить закладку',
 			'добавить закладку',
+			'закладка',
 		],
 		icon: PLAYER_ICONS.addBookmark,
 		name: 'add-bookmark',

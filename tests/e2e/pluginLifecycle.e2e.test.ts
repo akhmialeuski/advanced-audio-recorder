@@ -154,6 +154,12 @@ describe('loading the plugin', () => {
 		['поиск закладок', 'Search markers and chapters'],
 		['выбор микрофона', 'Select audio input device'],
 		['объединение строк', 'Merge selected lines into one'],
+		['закладка', 'Add bookmark at current playback position'],
+		['метка', 'Add marker/chapter at current position'],
+		['открыть панель', 'Open the recording panel'],
+		['показать очередь', 'Show the transcription queue'],
+		['показать что нового', "Show what's new"],
+		['перейти к следующей главе', 'Go to next chapter'],
 	])('is searched with "%s" and offers "%s"', async (query, expected) => {
 		const { plugin } = await loadPlugin();
 
