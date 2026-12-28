@@ -3,7 +3,7 @@
  * @module main
  */
 
-import { ButtonComponent, Notice, Plugin, normalizePath } from 'obsidian';
+import { Notice, Plugin, normalizePath } from 'obsidian';
 import type { TFile } from 'obsidian';
 import { RecordingStatus } from './types';
 import type { RecordingSaveResult } from './types';
@@ -74,6 +74,7 @@ import { MediaKindStore, MEDIA_KIND_STORE_FILE } from './player/MediaKindStore';
 import { RecordingSidecarStore } from './sidecar/RecordingSidecarStore';
 import { AutoChapterService } from './chapters/AutoChapterService';
 import { RecordingMarkerModal } from './ui/MarkerModal';
+import { showActionNotice, type ActionNotice } from './obsidian/actionNotice';
 import { onLayoutReadyWhileLoaded } from './obsidian/layoutReady';
 import { finishBeforeQuit, RunningWork } from './obsidian/quitTasks';
 import { openPluginSettings } from './obsidian/settingsNavigation';
@@ -185,7 +186,7 @@ export default class AudioRecorderPlugin extends Plugin {
 	private transcriptionQueue: QueueCoordinator | null = null;
 
 	/** Current actionable silent-channel notice, replaced per save. */
-	private silentChannelNotice: Notice | null = null;
+	private silentChannelNotice: ActionNotice | null = null;
 	/** Invalidates an older asynchronous analysis when a newer save starts. */
 	private silentChannelSuggestionGeneration = 0;
 	/**
@@ -1556,52 +1557,44 @@ export default class AudioRecorderPlugin extends Plugin {
 	}
 
 	/**
-	 * Shows the actionable lopsided-stereo Notice. Clicking "Convert to
-	 * mono" opens the conversion dialog preset to the channel that
-	 * carries audio, so the user confirms format/links and runs it.
+	 * Shows the actionable lopsided-stereo Notice. Its button opens the
+	 * conversion dialog preset to the channel that carries audio, so the
+	 * user confirms format/links and runs it. A press takes the notice down,
+	 * so it comes back for the recordings that are left.
 	 * @param suggestions - Lopsided files and the channel each should keep
 	 */
 	private showSilentChannelNotice(
-		suggestions: SilentChannelSuggestion[],
+		suggestions: readonly SilentChannelSuggestion[],
 	): void {
 		this.silentChannelNotice?.hide();
-		const fragment = createFragment();
-		if (suggestions.length > 1) {
-			fragment.append(
-				`${String(suggestions.length)} recordings have a silent channel: `,
-			);
+		this.silentChannelNotice = null;
+
+		const [first, ...others] = suggestions;
+		if (!first) {
+			return;
 		}
-		for (const [index, suggestion] of suggestions.entries()) {
-			if (index > 0) {
-				fragment.append(' ');
-			}
-			if (suggestions.length === 1) {
-				fragment.append(
-					`Recording's ${suggestion.silentSide} channel is silent. `,
-				);
-			}
-			const actionEl = createSpan();
-			new ButtonComponent(actionEl)
-				.setButtonText(
-					suggestions.length === 1
-						? 'Convert to mono'
-						: `Convert ${suggestion.file.name}`,
-				)
-				.setClass('aar-notice-action')
-				.setClass('aar-silent-channel-convert')
-				.onClick(() => {
-					if (suggestions.length === 1) {
-						this.silentChannelNotice?.hide();
-						this.silentChannelNotice = null;
-					}
+		const several = others.length > 0;
+
+		this.silentChannelNotice = showActionNotice(
+			several
+				? `${String(suggestions.length)} recordings have a silent channel.`
+				: `The ${first.silentSide} channel of "${first.file.name}" is silent.`,
+			suggestions.map((suggestion) => ({
+				label: several
+					? `Convert ${suggestion.file.name}`
+					: 'Convert to mono',
+				run: () => {
+					this.showSilentChannelNotice(
+						suggestions.filter((other) => other !== suggestion),
+					);
 					this.openMonoConversion(
 						suggestion.file,
 						suggestion.keepMode,
 					);
-				});
-			fragment.append(actionEl);
-		}
-		this.silentChannelNotice = new Notice(fragment, 0);
+				},
+			})),
+			0,
+		);
 	}
 
 	/**

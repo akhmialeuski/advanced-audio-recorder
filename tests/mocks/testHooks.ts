@@ -36,7 +36,7 @@ export interface TestHooks {
 		| 'icon'
 		| 'section'
 		| 'title';
-	Notice: 'initialMessage' | 'message' | 'timeout';
+	Notice: 'buttons' | 'initialMessage' | 'message' | 'timeout';
 	Plugin:
 		| 'editorExtensions'
 		| 'invokeCliCommand'

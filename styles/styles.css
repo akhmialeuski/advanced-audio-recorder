@@ -1801,7 +1801,7 @@ body:not(.is-mobile) .setting-group.mod-list.aar-filter-line-list > .setting-ite
     font-weight: var(--font-semibold);
 }
 
-/* An action inside a Notice: converting a recording with a silent channel,
+/* An action inside a Notice before Obsidian 1.16.2: converting a recording with a silent channel,
    cancelling a conversion or a split. Native button semantics keep it keyboard
    accessible; link styling keeps it compact inside the notice. The
    app paints every button through button:not(.clickable-icon) and sizes it

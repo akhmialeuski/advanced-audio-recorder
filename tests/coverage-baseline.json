@@ -339,7 +339,7 @@
 			},
 			"src/main.ts": {
 				"statements": 100,
-				"branches": 98.41,
+				"branches": 98.36,
 				"functions": 100,
 				"lines": 100
 			},
@@ -362,6 +362,12 @@
 				"lines": 100
 			},
 			"src/markers/markerModel.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/actionNotice.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -1988,10 +1994,10 @@
 				"lines": 100
 			},
 			"src/transcription/transcriptOutput.ts": {
-				"statements": 98.64,
-				"branches": 95.83,
+				"statements": 100,
+				"branches": 97.91,
 				"functions": 100,
-				"lines": 98.64
+				"lines": 100
 			},
 			"src/transcription/transcriptionErrors.ts": {
 				"statements": 100,

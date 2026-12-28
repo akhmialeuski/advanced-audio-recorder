@@ -27,8 +27,7 @@ import { recordingVault } from '../helpers/recordingVault';
 import { at } from '../helpers/assertions';
 import type { CancellationToken } from 'src/utils/cancellation';
 import { noticeInstances, noticeText } from '../mocks/obsidian';
-import { el } from '../helpers/dom';
-import { MODAL } from '../helpers/selectors';
+import { pressNotice } from '../helpers/notices';
 import { tick } from '../helpers/async';
 
 jest.mock('src/audio/AudioEncoder', () => ({
@@ -496,13 +495,12 @@ describe('cancelling a job started from the command line', () => {
 			);
 			expect(notice.timeout).toBe(0);
 
-			el(
-				notice.initialMessage as DocumentFragment,
-				MODAL.noticeAction,
-			).click();
+			pressNotice(notice, 'Cancel');
+			const cancelling = at(noticeInstances, 1);
+			expect(noticeText(cancelling)).toBe(`${title}: cancelling...`);
 
 			await expect(settled).resolves.toBe(answer);
-			expect(notice.hide).toHaveBeenCalled();
+			expect(cancelling.hide).toHaveBeenCalledTimes(1);
 		},
 	);
 });

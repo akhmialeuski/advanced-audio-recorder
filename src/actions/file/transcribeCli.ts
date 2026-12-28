@@ -255,6 +255,7 @@ async function transcribePresetRun(
 				onProgress: (fraction, label) => {
 					onProgress(
 						`${label} ${String(Math.round(fraction * 100))}%`,
+						fraction,
 					);
 				},
 			});

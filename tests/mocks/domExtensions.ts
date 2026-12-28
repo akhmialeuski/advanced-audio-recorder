@@ -146,8 +146,8 @@ export function addObsidianDomExtensions<T extends HTMLElement>(el: T): T {
 		return createEl('div', opts);
 	};
 
-	extended['setText'] = (text: string): void => {
-		el.textContent = text;
+	extended['setText'] = (text: string | DocumentFragment): void => {
+		el.replaceChildren(text);
 	};
 
 	extended['addClass'] = (...classes: string[]): void => {

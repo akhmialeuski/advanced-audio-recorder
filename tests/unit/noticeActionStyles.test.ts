@@ -1,7 +1,7 @@
 /**
  * Regression guard for the actions inside a notice: Convert to mono on the
  * silent-channel notice, and Cancel on the notice of a conversion or a split.
- * An action is a native button styled as a link, and Obsidian's
+ * Before Obsidian 1.16.2 an action is a native button styled as a link, and Obsidian's
  * button:not(.clickable-icon) rule (specificity 0,1,1) outranked the bare
  * class (0,1,0), so the notice showed a grey shadowed button with
  * underlined text. jsdom resolves the cascade by source order alone, so
@@ -52,13 +52,8 @@ describe('notice action styles', () => {
 
 	// A rule left on the bare class would lose the same way and read as if
 	// it still applied.
-	it('leaves no rule on the bare classes', () => {
-		for (const selector of [
-			MODAL.noticeAction,
-			MODAL.silentChannelConvert,
-		]) {
-			expect(ruleBody(selector)).toBeNull();
-			expect(ruleBody(`${selector}:focus-visible`)).toBeNull();
-		}
+	it('leaves no rule on the bare class', () => {
+		expect(ruleBody(MODAL.noticeAction)).toBeNull();
+		expect(ruleBody(`${MODAL.noticeAction}:focus-visible`)).toBeNull();
 	});
 });

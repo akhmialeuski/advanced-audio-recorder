@@ -476,7 +476,7 @@ describe('ConversionService', () => {
 
 		await service.convert(createRequest(request), onProgress);
 
-		expect(onProgress).toHaveBeenCalledWith('Converting... 40%');
+		expect(onProgress).toHaveBeenCalledWith('Converting... 40%', 0.4);
 	});
 
 	describe('a cancel that arrives while the converted file is written', () => {

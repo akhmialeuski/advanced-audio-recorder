@@ -15,7 +15,8 @@ import type { PlaybackControlsState } from 'src/player/playbackControls';
 import type { TranscriptionModalOptions } from 'src/ui/TranscriptionModal';
 import type { PluginManifest, TFile } from 'obsidian';
 import { createFile, fakeVaultFiles } from '../helpers/createApp';
-import { allEls, el, textOf } from '../helpers/dom';
+import { textOf } from '../helpers/dom';
+import { noticeButtons, pressNotice } from '../helpers/notices';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
 import { openSettingTab } from '../helpers/declarativeSettings';
@@ -27,7 +28,12 @@ import {
 	startPlugin,
 } from '../helpers/obsidianMock';
 import { SHIPPED_PROFILES_GIVEN } from '../helpers/settingsFixtures';
-import { modalInstances, noticeMessages } from '../mocks/obsidian';
+import {
+	modalInstances,
+	noticeInstances,
+	noticeMessages,
+	noticeText,
+} from '../mocks/obsidian';
 import { ReleaseNotesModal } from 'src/ui/ReleaseNotesModal';
 import { ActionTargetModal } from 'src/ui/ActionTargetModal';
 import { makePlaybackState } from '../helpers/playbackHarness';
@@ -2329,7 +2335,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		).toHaveBeenCalledWith(['Recordings/take-mono.wav']);
 	});
 
-	it('renders a native keyboard-accessible action and hides a single notice on click', () => {
+	it('names the recording and converts it at the press of the button', () => {
 		const { hooks, file } = primedPlugin();
 		const openSpy = jest
 			.spyOn(hooks, 'openMonoConversion')
@@ -2338,24 +2344,17 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		hooks.showSilentChannelNotice([
 			{ file, keepMode: 'mono-left', silentSide: 'right' },
 		]);
+		const notice = at(noticeInstances, 0);
 
-		const notice = jest.mocked(Notice).mock.instances.at(-1) as unknown as {
-			message: DocumentFragment;
-			hide: jest.Mock;
-		};
-		const button = el<HTMLButtonElement>(
-			notice.message,
-			MODAL.silentChannelConvert,
+		expect(noticeText(notice)).toContain(
+			`The right channel of "${file.name}" is silent.`,
 		);
 
-		// A native button, Obsidian's ButtonComponent, is what makes the
-		// action reachable from the keyboard. A notice holds no form, so the
-		// button's type submits nothing whatever it is.
-		expect(button.tagName).toBe('BUTTON');
+		pressNotice(notice, 'Convert to mono');
 
-		button.click();
 		expect(notice.hide).toHaveBeenCalled();
 		expect(openSpy).toHaveBeenCalledWith(file, 'mono-left');
+		expect(noticeInstances).toHaveLength(1);
 	});
 
 	it('replaces a previous persistent silent-channel notice', () => {
@@ -2374,7 +2373,7 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 		expect(first.hide).toHaveBeenCalled();
 	});
 
-	it('renders one conversion action per affected track', () => {
+	it('offers every affected track, and the rest again after one is taken', () => {
 		const { hooks, file } = primedPlugin();
 		const second = { path: 'mic-2.wav', name: 'mic-2.wav' };
 		const openSpy = jest
@@ -2385,21 +2384,21 @@ describe('AudioRecorderPlugin silent-channel suggestion', () => {
 			{ file, keepMode: 'mono-left', silentSide: 'right' },
 			{ file: second, keepMode: 'mono-right', silentSide: 'left' },
 		]);
+		const both = at(noticeInstances, 0);
 
-		const notice = jest.mocked(Notice).mock.instances.at(-1) as unknown as {
-			message: DocumentFragment;
-			hide: jest.Mock;
-		};
-		const buttons = allEls<HTMLButtonElement>(
-			notice.message,
-			MODAL.silentChannelConvert,
-		);
-		expect(buttons).toHaveLength(2);
+		expect(noticeButtons(both)).toEqual([
+			`Convert ${file.name}`,
+			'Convert mic-2.wav',
+		]);
 
-		at(buttons, 1).click();
+		pressNotice(both, 'Convert mic-2.wav');
+
 		expect(openSpy).toHaveBeenCalledWith(second, 'mono-right');
-		// Keep the aggregate notice available so the other file can be fixed.
-		expect(notice.hide).not.toHaveBeenCalled();
+		// The press took the notice down, and the other file still needs it.
+		const rest = at(noticeInstances, 1);
+		expect(noticeText(rest)).toContain(`"${file.name}"`);
+		expect(noticeButtons(rest)).toEqual(['Convert to mono']);
+		expect(rest.hide).not.toHaveBeenCalled();
 	});
 });
 

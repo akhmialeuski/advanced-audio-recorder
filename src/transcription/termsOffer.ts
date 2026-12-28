@@ -11,6 +11,7 @@
  * @module transcription/termsOffer
  */
 
+import type { NoticeAction } from '../obsidian/actionNotice';
 import {
 	newDictionaryTerms,
 	resolveRunParticipants,
@@ -29,12 +30,6 @@ export interface TermsOffer {
 	readonly profile: Profile;
 	/** The terms it does not hold yet, as the model spelled them. */
 	readonly terms: readonly string[];
-}
-
-/** An action a notice offers: a button, and what pressing it does. */
-export interface NoticeAction {
-	readonly label: string;
-	readonly run: () => void;
 }
 
 /**

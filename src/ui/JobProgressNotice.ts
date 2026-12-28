@@ -10,7 +10,8 @@
  * @module ui/JobProgressNotice
  */
 
-import { ButtonComponent, Notice } from 'obsidian';
+import { showActionNotice, type ActionNotice } from '../obsidian/actionNotice';
+import type { JobProgress } from '../recording/SourceReplacer';
 import {
 	CancellationSource,
 	type CancellationToken,
@@ -31,25 +32,20 @@ export class JobProgressNotice {
 	 */
 	static async around<T>(
 		title: string,
-		job: (
-			onProgress: (text: string) => void,
-			token: CancellationToken,
-		) => Promise<T>,
+		job: (onProgress: JobProgress, token: CancellationToken) => Promise<T>,
 	): Promise<T> {
 		const cancellation = new CancellationSource();
 		const notice = new JobProgressNotice(title, cancellation);
 		try {
-			return await job((text) => {
-				notice.setProgress(text);
+			return await job((text, fraction) => {
+				notice.setProgress(text, fraction);
 			}, cancellation.token);
 		} finally {
 			notice.hide();
 		}
 	}
 
-	private readonly notice: Notice;
-	/** The text part of the notice, rewritten as the job progresses. */
-	private readonly textEl: HTMLElement;
+	private notice: ActionNotice;
 	/** Set once Cancel was pressed, so later progress does not hide it. */
 	private cancelling = false;
 
@@ -65,33 +61,38 @@ export class JobProgressNotice {
 		cancellation: CancellationSource,
 		initialText = `${title}...`,
 	) {
-		this.textEl = createSpan({ text: initialText });
-		const actionEl = createSpan();
-		const button = new ButtonComponent(actionEl)
-			.setButtonText('Cancel')
-			.setClass('aar-notice-action')
-			.onClick((event) => {
-				// A click on a notice also dismisses it, which would leave
-				// the job running with nothing on screen to say so.
-				event.stopPropagation();
-				button.setDisabled(true);
-				this.cancelling = true;
-				this.textEl.setText(`${this.title}: cancelling...`);
-				cancellation.cancel();
-			});
-		const fragment = createFragment();
-		fragment.append(this.textEl, ' ', actionEl);
 		// Timeout 0 keeps the notice until the job's owner hides it.
-		this.notice = new Notice(fragment, 0);
+		this.notice = showActionNotice(
+			initialText,
+			[
+				{
+					label: 'Cancel',
+					run: () => {
+						this.cancelling = true;
+						// The press took the notice down, and the job still
+						// has to wind up: without this one nothing on screen
+						// would say so.
+						this.notice = showActionNotice(
+							`${this.title}: cancelling...`,
+							[],
+							0,
+						);
+						cancellation.cancel();
+					},
+				},
+			],
+			0,
+		);
 	}
 
 	/**
 	 * Shows the job's latest progress.
 	 * @param text - Progress text; an empty string leaves the notice as it is
+	 * @param fraction - The share of the work done, 0 to 1, when it is known
 	 */
-	setProgress(text: string): void {
+	setProgress(text: string, fraction?: number): void {
 		if (text !== '' && !this.cancelling) {
-			this.textEl.setText(`${this.title}: ${text}`);
+			this.notice.setText(`${this.title}: ${text}`, fraction);
 		}
 	}
 

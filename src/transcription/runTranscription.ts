@@ -36,7 +36,8 @@ import { TemplateOutput } from './llmPostProcess';
 import { writeTemplateNote } from './templateNoteOutput';
 import { withTranscriptOverrides } from './templatePass';
 import { transcriptMarkdownOptions } from './transcriptFormat';
-import type { NoticeAction, TermsAction } from './termsOffer';
+import type { NoticeAction } from '../obsidian/actionNotice';
+import type { TermsAction } from './termsOffer';
 
 /**
  * The sidecar surface a transcribe-and-write run needs: the service's name

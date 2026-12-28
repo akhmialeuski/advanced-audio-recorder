@@ -176,7 +176,6 @@ export const SETTING = {
 	testAudio: '.aar-test-audio',
 	testStatus: '.aar-test-status',
 	speakerPreview: 'button.aar-speaker-preview',
-	silentChannelConvert: '.aar-silent-channel-convert',
 	formatFallbackNote: '.aar-format-fallback-note',
 } as const;
 
@@ -253,7 +252,6 @@ export const MODAL = {
 	recoverySession: '.aar-recovery-session',
 	/** The running clock of a transcription in flight. */
 	transcribeElapsed: '.aar-transcribe-elapsed',
-	silentChannelConvert: '.aar-silent-channel-convert',
 	/** An action inside a Notice, such as Convert to mono or Cancel. */
 	noticeAction: '.aar-notice-action',
 	/**
