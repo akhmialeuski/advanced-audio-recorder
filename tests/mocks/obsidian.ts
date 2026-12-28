@@ -3276,17 +3276,22 @@ export function getLinkpath(linktext: string): string {
 
 /**
  * Mock prepareSimpleSearch: every space-separated word of the query must
- * occur in the text, in any order and without regard to case, as Obsidian's
- * simple search reads a query. The score is the negated count of characters
- * between the matches, so a tighter match scores higher.
+ * occur in the text, in any order and without regard to case or to the dots of
+ * the Russian yo, as Obsidian's simple search reads a query. The score is the
+ * negated count of characters between the matches, so a tighter match scores
+ * higher.
  */
 export function prepareSimpleSearch(
 	query: string,
 ): (text: string) => { score: number; matches: [number, number][] } | null {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const fold = (text: string): string =>
+		text.toLowerCase().replaceAll('\u0451', '\u0435');
+	const words = fold(query).split(/\s+/).filter(Boolean);
+
 	return (text: string) => {
-		const lower = text.toLowerCase();
+		const lower = fold(text);
 		const matches: [number, number][] = [];
+
 		for (const word of words) {
 			const start = lower.indexOf(word);
 			if (start < 0) {
@@ -3294,11 +3299,13 @@ export function prepareSimpleSearch(
 			}
 			matches.push([start, start + word.length]);
 		}
+
 		const span =
 			matches.length === 0
 				? 0
 				: Math.max(...matches.map(([, end]) => end)) -
 					Math.min(...matches.map(([start]) => start));
+
 		return { score: span === 0 ? 0 : -span, matches };
 	};
 }
@@ -3589,4 +3596,6 @@ export interface Command {
 	checkCallback?: (checking: boolean) => boolean | void;
 	editorCallback?: (...args: unknown[]) => void;
 	icon?: string;
+	/** Extra words the command is found by, read from Obsidian 1.16.2 on. */
+	aliases?: string[];
 }

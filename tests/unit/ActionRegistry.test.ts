@@ -24,6 +24,7 @@ function action(id: string, name = id): PluginCommand<string> {
 	return {
 		commandId: id,
 		title: `Do ${id}`,
+		aliases: [],
 		icon: 'info',
 		isAvailable: (target) => target !== 'none',
 		run: jest.fn(),

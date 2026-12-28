@@ -33,6 +33,7 @@ function makeAction(
 	return {
 		commandId: 'act',
 		title: 'Act',
+		aliases: ['do it'],
 		icon: 'info',
 		isAvailable: (target) => target.takes,
 		run,
@@ -67,11 +68,16 @@ function createSut(
 }
 
 describe('a family registered on the palette', () => {
-	it('registers the action under its id, title and icon', () => {
+	it('registers the action under its id, title, aliases and icon', () => {
 		const { plugin } = createSut([]);
 
 		expect(plugin.registeredCommands).toEqual([
-			expect.objectContaining({ id: 'act', name: 'Act', icon: 'info' }),
+			expect.objectContaining({
+				id: 'act',
+				name: 'Act',
+				aliases: ['do it'],
+				icon: 'info',
+			}),
 		]);
 	});
 

@@ -18,7 +18,7 @@ import { asMockPlugin, startPlugin } from '../helpers/obsidianMock';
 import { setPlatform } from '../helpers/platform';
 import { showDeviceSelectionModal } from 'src/ui/DeviceSelectionModal';
 import { RecordingManager } from 'src/recording/RecordingManager';
-import { App } from 'obsidian';
+import { App, prepareSimpleSearch } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import { validateSettings } from 'src/settings/settingsValidation';
@@ -106,6 +106,70 @@ describe('loading the plugin', () => {
 		for (const command of asMockPlugin(plugin).registeredCommands) {
 			expect(command.name).not.toBe('');
 		}
+	});
+
+	it('gives every command words of both languages that its name lacks', async () => {
+		const { plugin } = await loadPlugin();
+
+		for (const { name, aliases = [] } of asMockPlugin(plugin)
+			.registeredCommands) {
+			const words = aliases.join(' ');
+			expect(words).toMatch(/[a-z]/);
+			expect(words).toMatch(/[\u0430-\u044f]/);
+			expect(
+				aliases.filter((alias) =>
+					name.toLowerCase().includes(alias.toLowerCase()),
+				),
+			).toEqual([]);
+		}
+	});
+
+	// Obsidian finds an alias that holds every word of the query, so the noun does not find the verb, nor one direction the other.
+	it.each([
+		['расшифровать', 'Transcribe audio'],
+		['расшифровка', 'Transcribe audio'],
+		['распознавание речи', 'Transcribe audio'],
+		['расшифровка папки', 'Transcribe every recording in a folder'],
+		['повторная расшифровка', 'Transcribe the parts that failed'],
+		['начать запись', 'Start/stop recording'],
+		['остановить запись', 'Start/stop recording'],
+		['начать диктовку', 'Start/stop quick note'],
+		['остановить диктовку', 'Start/stop quick note'],
+		['приостановить запись', 'Pause/resume recording'],
+		['продолжить запись', 'Pause/resume recording'],
+		['воспроизвести', 'Play/pause playback'],
+		['приостановить воспроизведение', 'Play/pause playback'],
+		['выключить звук', 'Mute/unmute playback'],
+		['включить звук', 'Mute/unmute playback'],
+		['sound on', 'Mute/unmute playback'],
+		['конвертация', 'Convert audio format'],
+		['очистить звук', 'Clean up audio'],
+		['удаление записи', 'Delete recording'],
+		['перемотка назад', 'Skip playback back'],
+		['перемотать вперед', 'Skip playback forward'],
+		['ускорение', 'Increase playback speed'],
+		['замедление', 'Decrease playback speed'],
+		['повтор главы', 'Repeat current chapter'],
+		['поиск закладок', 'Search markers and chapters'],
+		['выбор микрофона', 'Select audio input device'],
+		['объединение строк', 'Merge selected lines into one'],
+		['закладка', 'Add bookmark at current playback position'],
+		['метка', 'Add marker/chapter at current position'],
+		['открыть панель', 'Open the recording panel'],
+		['показать очередь', 'Show the transcription queue'],
+		['показать что нового', "Show what's new"],
+		['перейти к следующей главе', 'Go to next chapter'],
+	])('is searched with "%s" and offers "%s"', async (query, expected) => {
+		const { plugin } = await loadPlugin();
+
+		const matches = prepareSimpleSearch(query);
+		const found = asMockPlugin(plugin)
+			.registeredCommands.filter(({ aliases = [] }) =>
+				aliases.some((alias) => matches(alias) !== null),
+			)
+			.map(({ name }) => name);
+
+		expect(found).toContain(expected);
 	});
 
 	it('registers no command twice', async () => {

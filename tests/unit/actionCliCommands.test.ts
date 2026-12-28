@@ -35,6 +35,7 @@ function makeAction(
 	return {
 		commandId: 'act',
 		title: 'Act',
+		aliases: [],
 		icon: 'info',
 		isAvailable: (target) => target.takes,
 		run: jest.fn(),
