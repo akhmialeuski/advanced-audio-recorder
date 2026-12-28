@@ -10,7 +10,7 @@
  */
 
 import { requireApiVersion } from 'obsidian';
-import type { EventRef, Menu, TFile, Workspace } from 'obsidian';
+import type { Menu, TFile } from 'obsidian';
 
 /**
  * Adds to the menu of an internal link while it is built.
@@ -30,12 +30,11 @@ export type LinkMenuHandler = (
 	source: string,
 ) => void;
 
-/**
- * The workspace with the event. Not merged into `Workspace` itself: an
- * overload added to a class from outside hides the ones it has.
- */
-interface LinkMenuEvents {
-	on(name: 'link-menu', callback: LinkMenuHandler): EventRef;
+declare module 'obsidian' {
+	interface Workspace {
+		/** Raised for the menu of an internal link, from 1.16.1 on. */
+		on(name: 'link-menu', callback: LinkMenuHandler): EventRef;
+	}
 }
 
 /** The source Obsidian raises file-menu with for a link. */
@@ -53,17 +52,4 @@ const LINK_MENU_SINCE = '1.16.1';
  */
 export function appRaisesLinkMenu(): boolean {
 	return requireApiVersion(LINK_MENU_SINCE);
-}
-
-/**
- * Listens to the menus of internal links. An app without the event never
- * calls the handler.
- * @param workspace - The workspace
- * @param handler - What to do with a menu
- */
-export function onLinkMenu(
-	workspace: Workspace,
-	handler: LinkMenuHandler,
-): EventRef {
-	return (workspace as unknown as LinkMenuEvents).on('link-menu', handler);
 }
