@@ -34,6 +34,7 @@ import { TranscriptFileFormat } from '../transcription/TranscriptTypes';
 import { showNotice, type Notify } from '../utils/notify';
 import {
 	cloneSpeakerEntry,
+	emptyNameMap,
 	cloneTranscriptSection,
 	emptyRecordingSidecar,
 	isSidecarEmpty,
@@ -410,11 +411,17 @@ export class RecordingSidecarStore {
 		participants?: ParticipantUpdate,
 	): Promise<void> {
 		return this.mutate(path, (sidecar) => {
+			const guessed = guessedNames(sidecar.transcript.speakers);
 			replaceSpeakers(sidecar, entries);
 			applyParticipants(sidecar, participants);
+
 			sidecar.transcript.history = [
 				...sidecar.transcript.history,
-				{ at: new Date().toISOString(), names: { ...names } },
+				{
+					at: new Date().toISOString(),
+					names: { ...names },
+					...(guessed ? { guessed } : {}),
+				},
 			].slice(-SIDECAR_HISTORY_LIMIT);
 		});
 	}
@@ -1263,6 +1270,23 @@ export class RecordingSidecarStore {
  */
 function sidecarText(sidecar: RecordingSidecar): string {
 	return JSON.stringify(serializeRecordingSidecar(sidecar));
+}
+
+/**
+ * The names of a roster that were recognized by voice and nobody confirmed.
+ * @param speakers - The roster
+ * @returns The names by label, null when there are none
+ */
+function guessedNames(
+	speakers: readonly SpeakerEntry[],
+): Record<string, string> | null {
+	const names = emptyNameMap();
+	for (const { label, name, recognized } of speakers) {
+		if (name && recognized) {
+			names[label] = name;
+		}
+	}
+	return Object.keys(names).length > 0 ? names : null;
 }
 
 /**

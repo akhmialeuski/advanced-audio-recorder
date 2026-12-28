@@ -14,6 +14,7 @@
 
 import type { SpeakerEntry } from '../sidecar/recordingSidecarModel';
 import {
+	cloneSpeakerEntry,
 	emptyNameMap,
 	withSpeakerName,
 } from '../sidecar/recordingSidecarModel';
@@ -138,8 +139,9 @@ export function addedMerges(
 /** The full outcome of planning a rename against the stored roster. */
 export interface SpeakerRenamePlan {
 	/**
-	 * Whether the target assignment differs from the stored one. False means
-	 * the apply would not change any stored name (nothing to record).
+	 * Whether the target assignment differs from the stored one, or makes a
+	 * name recognized by voice the user's own. False means the apply would
+	 * not change any stored name (nothing to record).
 	 */
 	changed: boolean;
 	/** Display-level replacements to run over the outputs. */
@@ -195,6 +197,72 @@ interface RenameRule {
 }
 
 /**
+ * Moves one speaker to its target name.
+ * @param entry - The stored speaker
+ * @param target - The target display name, '' or the label for none
+ * @param given - Whether the user gave that target
+ * @returns The speaker, re-named in place so the first-turn offsets the dialog
+ * previews from survive every rename and undo, and whether anything changed
+ */
+function retarget(
+	entry: SpeakerEntry,
+	target: string,
+	given: boolean,
+): { next: SpeakerEntry; changed: boolean } {
+	const name = target === entry.label ? '' : target;
+	const confirmed = entry.recognized === true && given;
+	const changed = confirmed || name !== (entry.name ?? '');
+	return {
+		next: changed ? withSpeakerName(entry, name) : cloneSpeakerEntry(entry),
+		changed,
+	};
+}
+
+/**
+ * Records that one speaker wants a displayed text replaced.
+ * @param byFrom - The rule per source text, narrowed by the claim
+ * @param from - The text
+ * @param to - What this speaker wants in its place
+ * @param ownsLabel - Whether the text is this speaker's engine label
+ */
+function claimText(
+	byFrom: Map<string, RenameRule>,
+	from: string,
+	to: string,
+	ownsLabel: boolean,
+): void {
+	const existing = byFrom.get(from);
+	// The label's owner has spoken, whichever order the roster put the two in:
+	// a stale name claiming the same text neither overrides that nor makes the
+	// text ambiguous, and an owner arriving late settles a text two stale
+	// claims disagreed on.
+	if (!existing || ownsLabel) {
+		byFrom.set(from, { to, ownsLabel, agreed: true });
+	} else if (!existing.ownsLabel && existing.to !== to) {
+		existing.agreed = false;
+	}
+}
+
+/**
+ * Sorts the rules into the replacements to run and the texts nobody agreed on.
+ * @param byFrom - The rule per source text
+ */
+function settledRules(
+	byFrom: ReadonlyMap<string, RenameRule>,
+): Pick<SpeakerRenamePlan, 'renames' | 'ambiguous'> {
+	const renames: SpeakerRename[] = [];
+	const ambiguous: string[] = [];
+	for (const [from, rule] of byFrom) {
+		if (!rule.agreed) {
+			ambiguous.push(from);
+		} else if (from !== rule.to) {
+			renames.push({ from, to: rule.to });
+		}
+	}
+	return { renames, ambiguous };
+}
+
+/**
  * Plans a rename of the stored roster toward a target assignment: what to
  * store (roster and history mapping) and which display-level replacements to
  * run over the outputs. Each speaker's replacement covers every text it may
@@ -214,69 +282,49 @@ interface RenameRule {
  * win.
  * @param roster - The stored speaker roster
  * @param targetFor - Target display name per label ('' reverts to the label)
+ * @param isGiven - Whether the user gave the target of a label. A name that
+ * was recognized by voice and only stays as it is remains unconfirmed.
  */
 export function planSpeakerRename(
 	roster: readonly SpeakerEntry[],
 	targetFor: (label: string) => string,
+	isGiven: (label: string) => boolean = () => true,
 ): SpeakerRenamePlan {
-	let changed = false;
+	let anyChanged = false;
 	const nextEntries: SpeakerEntry[] = [];
 	const nextNames = emptyNameMap();
 	/** The rule per source text, narrowed by each claim, in first-seen order. */
 	const byFrom = new Map<string, RenameRule>();
+
 	for (const entry of roster) {
-		const target = targetFor(entry.label).trim();
-		const name = target && target !== entry.label ? target : '';
-		// Re-name in place rather than rebuilding the entry, so the first-turn
-		// offsets the dialog previews from survive every rename and undo.
-		nextEntries.push(withSpeakerName(entry, name));
-		if (name) {
-			nextNames[entry.label] = name;
+		const { label } = entry;
+		const { next, changed } = retarget(
+			entry,
+			targetFor(label).trim(),
+			isGiven(label),
+		);
+		nextEntries.push(next);
+		anyChanged ||= changed;
+		if (next.name) {
+			nextNames[label] = next.name;
 		}
-		if (name !== (entry.name ?? '')) {
-			changed = true;
-		}
-		const to = name || entry.label;
+
 		// Both the stored name and the engine label may be on display (the
 		// label when an earlier rewrite never reached this output); replace
 		// whichever is found. The rewriters apply all rules simultaneously,
 		// so the extra rule can never chain. A claim that changes nothing is
 		// recorded too: it is what tells a shared name apart from one only
 		// this speaker renders as.
-		const candidates = new Set([entry.label, entry.name ?? entry.label]);
-		for (const from of candidates) {
-			const ownsLabel = from === entry.label;
-			const existing = byFrom.get(from);
-			if (!existing) {
-				byFrom.set(from, { to, ownsLabel, agreed: true });
-				continue;
-			}
-			// The label's owner has spoken, whichever order the roster put
-			// the two in: a stale name claiming the same text neither
-			// overrides that nor makes the text ambiguous, and an owner
-			// arriving late settles a text two stale claims disagreed on.
-			if (existing.ownsLabel) {
-				continue;
-			}
-			if (ownsLabel) {
-				existing.to = to;
-				existing.ownsLabel = true;
-				existing.agreed = true;
-				continue;
-			}
-			if (existing.to !== to) {
-				existing.agreed = false;
-			}
+		const to = next.name ?? label;
+		for (const from of new Set([label, entry.name ?? label])) {
+			claimText(byFrom, from, to, from === label);
 		}
 	}
-	const renames: SpeakerRename[] = [];
-	const ambiguous: string[] = [];
-	for (const [from, rule] of byFrom) {
-		if (!rule.agreed) {
-			ambiguous.push(from);
-		} else if (from !== rule.to) {
-			renames.push({ from, to: rule.to });
-		}
-	}
-	return { changed, renames, ambiguous, nextEntries, nextNames };
+
+	return {
+		changed: anyChanged,
+		...settledRules(byFrom),
+		nextEntries,
+		nextNames,
+	};
 }

@@ -17,6 +17,8 @@ import type { CancellationToken } from '../utils/cancellation';
 import { rethrowIfRunCancelled, throwIfRunCancelled } from './runCancellation';
 import type { RunProgress } from './runPasses';
 import {
+	applicableNames,
+	confirmedOnly,
 	freshRoster,
 	type TranscriptionSidecarAccess,
 } from './storedSpeakerNames';
@@ -48,7 +50,9 @@ export interface RecognizedRun {
 }
 
 /**
- * Asks who the speakers without a stored name are.
+ * Asks who the speakers are whom the user has not named. One who was only
+ * recognized by an earlier run is asked about again, because the engine may
+ * have numbered the speakers another way.
  * @param transcript - The transcript with the engine's labels
  * @param run - The run
  * @returns The names by label, the surest first; null when nobody was asked
@@ -62,11 +66,12 @@ export async function recognizeRunSpeakers(
 	const { file, token } = run;
 	try {
 		const { speakers: stored } = await run.sidecar.getTranscript(file.path);
-		const named = new Set(
-			stored.filter(({ name }) => name).map(({ label }) => label),
+		const { names: given } = applicableNames(
+			confirmedOnly(stored),
+			transcript.speakers,
 		);
 		const unnamed = freshRoster(transcript).filter(
-			({ label }) => !named.has(label),
+			({ label }) => given[label] === undefined,
 		);
 		if (unnamed.length === 0) {
 			return null;

@@ -546,14 +546,6 @@
 			"count": 1
 		}
 	},
-	"src/speakers/speakerRename.ts": {
-		"complexity": {
-			"count": 1
-		},
-		"max-lines-per-function": {
-			"count": 1
-		}
-	},
 	"src/speakers/speakerRenameFlow.ts": {
 		"complexity": {
 			"count": 1

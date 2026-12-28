@@ -474,6 +474,50 @@ describe('speaker first-turn offsets', () => {
 		expect(copy.longestTurns).toEqual([{ start: 30, end: 60 }]);
 	});
 
+	it('keeps the mark of an unconfirmed name with its name alone', () => {
+		const section = parseTranscriptSection({
+			speakers: [
+				{ label: 'Speaker 1', name: 'Alex', recognized: true },
+				{ label: 'Speaker 2', recognized: true },
+				{ label: 'Speaker 3', name: 'Maria', recognized: 'yes' },
+			],
+			history: [
+				{
+					at: 't1',
+					names: { 'Speaker 1': 'Alex' },
+					guessed: { 'Speaker 1': 'Alex', 'Speaker 2': 5 },
+				},
+				{ at: 't2', names: {}, guessed: 'none' },
+			],
+		});
+
+		expect(section.speakers).toEqual([
+			{ label: 'Speaker 1', name: 'Alex', recognized: true },
+			{ label: 'Speaker 2' },
+			{ label: 'Speaker 3', name: 'Maria' },
+		]);
+		expect(section.speakers.map(cloneSpeakerEntry)).toEqual(
+			section.speakers,
+		);
+		expect(section.history).toEqual([
+			{
+				at: 't1',
+				names: { 'Speaker 1': 'Alex' },
+				guessed: { 'Speaker 1': 'Alex' },
+			},
+			{ at: 't2', names: {} },
+		]);
+	});
+
+	it("makes a recognized name the user's own when it is given", () => {
+		expect(
+			withSpeakerName(
+				{ label: 'Speaker 1', name: 'Alex', recognized: true },
+				'Alex',
+			),
+		).toEqual({ label: 'Speaker 1', name: 'Alex' });
+	});
+
 	it('survives a name change without losing the offsets', () => {
 		const entry = {
 			label: 'Speaker 1',

@@ -144,6 +144,11 @@ export async function readSpeakerSection(
 export interface SpeakerRenameRequest {
 	/** One entry per speaker of the roster: its label and the name typed. */
 	readonly entries: readonly SpeakerNameEntry[];
+	/**
+	 * The labels the user named, when that is not all of them. The others
+	 * keep their names as they are, unconfirmed ones included.
+	 */
+	readonly given?: ReadonlySet<string> | undefined;
 	/** Whether notes without timecode links may be rewritten as a whole. */
 	readonly allowBroad: boolean;
 	/** Participant profile the names are added to, '' for none. */
@@ -246,6 +251,7 @@ export async function applySpeakerNames(
 	const plan = planSpeakerRename(
 		section.speakers,
 		(label) => typed.get(label) ?? '',
+		(label) => request.given?.has(label) ?? true,
 	);
 
 	// The roster and the outputs are two different questions. A roster that
@@ -352,7 +358,8 @@ async function forgetVoices(
 /**
  * Reverts the last applied rename: the roster returns to the assignment
  * before it (the second-newest history entry, or the bare engine labels when
- * the history holds a single apply), the outputs are rewritten through the
+ * the history holds a single apply), with the names recognized by voice as
+ * unconfirmed as they were, the outputs are rewritten through the
  * same plan/apply path, and the undone entry is removed from the history - so
  * each undo walks one step further back instead of ping-ponging.
  *
@@ -369,10 +376,10 @@ export async function undoSpeakerRename(
 	section: TranscriptSection,
 	allowBroad: boolean,
 ): Promise<string> {
-	const previous =
-		section.history.length >= 2
-			? (section.history[section.history.length - 2]?.names ?? {})
-			: {};
+	// Names the undone rename found recognized by voice are in no earlier
+	// entry: it kept them itself.
+	const guessed = section.history.at(-1)?.guessed ?? {};
+	const previous = { ...section.history.at(-2)?.names, ...guessed };
 
 	const plan = planSpeakerRename(section.speakers, (label) =>
 		Object.hasOwn(previous, label) ? (previous[label] ?? '') : '',
@@ -390,7 +397,16 @@ export async function undoSpeakerRename(
 			plan.renames,
 			{ allowBroad },
 		);
-		await deps.sidecar.setSpeakers(deps.file.path, plan.nextEntries);
+
+		await deps.sidecar.setSpeakers(
+			deps.file.path,
+			plan.nextEntries.map((entry) =>
+				entry.name && guessed[entry.label] === entry.name
+					? { ...entry, recognized: true }
+					: entry,
+			),
+		);
+
 		// No opt-in advice here: it would advise an apply, which walks the
 		// names forward rather than back.
 		message = describeRenameOutcome(applied, {

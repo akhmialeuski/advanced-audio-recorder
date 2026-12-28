@@ -42,8 +42,14 @@ export const SIDECAR_HISTORY_LIMIT = 10;
 export interface SpeakerEntry extends StoredSpeakerTurns {
 	/** Original engine label, e.g. "Speaker 1". */
 	label: string;
-	/** Display name assigned by the user; absent until renamed. */
+	/** Display name; absent until the speaker is renamed or recognized. */
 	name?: string;
+	/**
+	 * Set while the name is a voice match the user has not confirmed. Such a
+	 * name is a guess: the next listening asks about the speaker again, and
+	 * a name the user gave always outranks it.
+	 */
+	recognized?: true;
 }
 
 /**
@@ -58,6 +64,7 @@ export function cloneSpeakerEntry(entry: SpeakerEntry): SpeakerEntry {
 	return {
 		label: entry.label,
 		...(entry.name ? { name: entry.name } : {}),
+		...(entry.name && entry.recognized ? { recognized: true } : {}),
 		...(entry.firstStart === undefined
 			? {}
 			: { firstStart: entry.firstStart }),
@@ -76,7 +83,8 @@ export function cloneSpeakerEntry(entry: SpeakerEntry): SpeakerEntry {
  * Returns the entry carrying a different name, everything else preserved. A
  * blank name clears the assignment (the speaker reverts to its engine label)
  * while the timeline offsets stay, so reverting a name never costs the user
- * their preview.
+ * their preview. The name counts as the user's from now on, also when it is
+ * the one a voice match had suggested.
  * @param entry - Entry to re-name
  * @param name - New display name ('' clears it)
  * @returns A copy with the new name
@@ -86,6 +94,7 @@ export function withSpeakerName(
 	name: string,
 ): SpeakerEntry {
 	const next = cloneSpeakerEntry(entry);
+	delete next.recognized;
 	if (name) {
 		next.name = name;
 	} else {
@@ -175,6 +184,11 @@ export interface RenameHistoryEntry {
 	at: string;
 	/** Full label-to-name assignment after the apply (unnamed labels absent). */
 	names: Record<string, string>;
+	/**
+	 * The names recognized by voice that nobody had confirmed before the
+	 * apply, by label. No earlier entry holds them, so an undo finds them here.
+	 */
+	guessed?: Record<string, string>;
 }
 
 /** The transcript section of a recording sidecar. */
@@ -380,6 +394,23 @@ function parsePlaybackState(value: unknown): PlaybackState | null {
 }
 
 /**
+ * Parses a speaker's name with where it came from. A name equal to the label
+ * is no name.
+ * @param entry - The stored entry
+ * @param label - Its label
+ */
+function parseSpeakerName(
+	entry: Record<string, unknown>,
+	label: string,
+): Pick<SpeakerEntry, 'name' | 'recognized'> {
+	const name = trimmedString(entry.name);
+	if (!name || name === label) {
+		return {};
+	}
+	return entry.recognized === true ? { name, recognized: true } : { name };
+}
+
+/**
  * Parses the speaker roster: non-object entries and entries without a usable
  * label are dropped, names equal to their label are omitted, a duplicated
  * label keeps its first entry, and an entry whose turns cannot be read
@@ -404,10 +435,9 @@ function parseSpeakers(value: unknown): SpeakerEntry[] {
 		}
 		seen.add(label);
 
-		const name = trimmedString(entry.name);
 		result.push({
 			label,
-			...(name && name !== label ? { name } : {}),
+			...parseSpeakerName(entry, label),
 			...parseSpeakerTurns(entry),
 		});
 	}
@@ -513,6 +543,38 @@ function parseFileOutputs(value: unknown): FileOutput[] {
 	return result;
 }
 
+/**
+ * Parses a label-to-name mapping. A null-prototype object keeps hostile
+ * labels ("__proto__", "constructor") plain data keys instead of touching the
+ * prototype.
+ * @param names - The stored mapping
+ */
+function parseNameMap(names: Record<string, unknown>): Record<string, string> {
+	const mapping: Record<string, string> = emptyNameMap();
+	for (const [label, name] of Object.entries(names)) {
+		if (typeof name === 'string') {
+			mapping[label] = name;
+		}
+	}
+	return mapping;
+}
+
+/**
+ * Copies a history entry, so neither copy shares a mapping with the other.
+ * @param entry - The entry
+ */
+function cloneHistoryEntry({
+	at,
+	names,
+	guessed,
+}: RenameHistoryEntry): RenameHistoryEntry {
+	return {
+		at,
+		names: Object.assign(emptyNameMap(), names),
+		...(guessed ? { guessed: Object.assign(emptyNameMap(), guessed) } : {}),
+	};
+}
+
 /** Parses the rename history, keeping only the newest entries at the cap. */
 function parseHistory(value: unknown): RenameHistoryEntry[] {
 	if (!Array.isArray(value)) {
@@ -520,24 +582,16 @@ function parseHistory(value: unknown): RenameHistoryEntry[] {
 	}
 	const result: RenameHistoryEntry[] = [];
 	for (const entry of value) {
-		if (!isRecord(entry)) {
+		if (!isRecord(entry) || !isRecord(entry.names)) {
 			continue;
 		}
-		const names = entry.names;
-		if (!isRecord(names)) {
-			continue;
-		}
-		// A null-prototype object keeps hostile labels ("__proto__",
-		// "constructor") plain data keys instead of touching the prototype.
-		const mapping: Record<string, string> = emptyNameMap();
-		for (const [label, name] of Object.entries(names)) {
-			if (typeof name === 'string') {
-				mapping[label] = name;
-			}
-		}
+
 		result.push({
 			at: typeof entry.at === 'string' ? entry.at : '',
-			names: mapping,
+			names: parseNameMap(entry.names),
+			...(isRecord(entry.guessed)
+				? { guessed: parseNameMap(entry.guessed) }
+				: {}),
 		});
 	}
 	return result.slice(-SIDECAR_HISTORY_LIMIT);
@@ -634,10 +688,7 @@ export function cloneTranscriptSection(
 			templates: { ...output.templates },
 		})),
 		fileOutputs: section.fileOutputs.map((output) => ({ ...output })),
-		history: section.history.map((entry) => ({
-			at: entry.at,
-			names: Object.assign(emptyNameMap(), entry.names),
-		})),
+		history: section.history.map(cloneHistoryEntry),
 		...(section.provenance
 			? { provenance: { ...section.provenance } }
 			: {}),
@@ -723,10 +774,7 @@ export function serializeRecordingSidecar(
 				writtenAt: output.writtenAt,
 				...(output.language ? { language: output.language } : {}),
 			})),
-			history: sidecar.transcript.history.map((entry) => ({
-				at: entry.at,
-				names: { ...entry.names },
-			})),
+			history: sidecar.transcript.history.map(cloneHistoryEntry),
 			...(sidecar.transcript.provenance
 				? { provenance: { ...sidecar.transcript.provenance } }
 				: {}),

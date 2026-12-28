@@ -269,6 +269,7 @@ export async function transcribeFile(
 ): Promise<TranscribeRunResult> {
 	const settings = getSettings();
 	const service = new TranscriptionService(app, getSettings, deps);
+
 	const result = await service.run(file, {
 		notePathForLinks: options.notePathForLinks,
 		onProgress: options.onProgress,

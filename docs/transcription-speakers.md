@@ -69,8 +69,9 @@ For every step with screenshots, follow [Recognize the people in your meetings b
 
 **Or let the transcription do it.** Turn on **Recognize speakers after transcription**, below **Remember voices** and off by default. Every new transcript then has its speakers listened to before it is written, so the names are in the note, the transcript file and the LLM's input from the start, and a notice lists them.
 
-- It needs speaker labels from the engine (**Speaker diarization**), the two files, and at least one remembered person. When something is missing or the listening fails, the notice says so and the transcript is written with the usual labels.
-- A name you gave to a speaker of the recording always stays. When two speakers sound like one person, only the closer one gets the name, because two speakers under one name cannot be told apart again. If the engine split one person in two, merge them in **Rename speakers**.
+- It needs speaker labels from the engine: without **Speaker diarization** the toggle is disabled. It also needs the two files and at least one remembered person. When one of these is missing or the listening fails, the notice says so and the transcript is written with the usual labels.
+- A name you gave to a speaker of the recording always stays. When two speakers sound like one person, only the closer one gets the name, because two speakers under one name cannot be told apart again. A notice names the other one: if the engine split one person in two, merge them in **Rename speakers**.
+- A recognized name is a guess until you press **Apply**. Transcribe the recording again before that, and its speakers are listened to anew, because an engine can number them in another order.
 - It teaches nothing by itself. Open **Rename speakers** and press **Apply** to remember the voices of the recording, or to correct a wrong name.
 - Transcribing only the missing parts of a recording does not listen again.
 

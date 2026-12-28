@@ -521,11 +521,11 @@ describe('speaker memory after a transcription', () => {
 	});
 
 	it.each([
-		['its files are missing', new Map(), 'two files are missing'],
+		['its files are missing', new Map(), 'Two files are missing'],
 		[
 			'nobody is remembered',
 			modelFilesInPlace(),
-			'nobody is remembered yet',
+			'Nobody is remembered yet',
 		],
 	])('says so without listening when %s', async (_what, files, reason) => {
 		const workers = hearVoices();

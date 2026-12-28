@@ -24,7 +24,11 @@ import {
 	withVoiceClips,
 	type ClipReader,
 } from './voiceClips';
-import { VoiceModelFiles, type PluginFilePath } from './voiceModelFiles';
+import {
+	VOICE_FILES_MISSING,
+	VoiceModelFiles,
+	type PluginFilePath,
+} from './voiceModelFiles';
 import {
 	averageVoice,
 	matchVoice,
@@ -197,14 +201,11 @@ export class VoiceMemory {
 		token: CancellationToken,
 	): Promise<ReadonlyMap<string, string>> {
 		if (!(await this.files.complete())) {
-			throw new Error(
-				'two files are missing. Add them in the plugin settings, ' +
-					'under "Manage remembered voices".',
-			);
+			throw new Error(VOICE_FILES_MISSING);
 		}
 		if ((await this.store.people()).length === 0) {
 			throw new Error(
-				'nobody is remembered yet. Name the speakers of a recording ' +
+				'Nobody is remembered yet. Name the speakers of a recording ' +
 					'with "Rename speakers" first.',
 			);
 		}

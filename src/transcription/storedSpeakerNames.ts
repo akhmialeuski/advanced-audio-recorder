@@ -8,7 +8,10 @@
 
 import { Notice } from 'obsidian';
 import { PLUGIN_LOG_PREFIX, VOICE_CLIPS_PER_SPEAKER } from '../constants';
-import { emptyNameMap } from '../sidecar/recordingSidecarModel';
+import {
+	emptyNameMap,
+	withSpeakerName,
+} from '../sidecar/recordingSidecarModel';
 import type {
 	ParticipantUpdate,
 	SpeakerEntry,
@@ -58,7 +61,7 @@ export interface RosterRefresh {
 	 */
 	readonly wholeRecording: boolean;
 	/**
-	 * Who the speakers without a stored name were recognized as by voice, the
+	 * Who the speakers the user has not named were recognized as by voice, the
 	 * surest first; null when the run did not listen to them.
 	 */
 	readonly recognized?: ReadonlyMap<string, string> | null;
@@ -68,13 +71,22 @@ export interface RosterRefresh {
 type NameMap = ReturnType<typeof emptyNameMap>;
 
 /**
+ * The roster without the names nobody confirmed: those of an earlier voice
+ * match, which a new listening replaces.
+ * @param stored - The stored roster
+ */
+export function confirmedOnly(stored: readonly SpeakerEntry[]): SpeakerEntry[] {
+	return stored.filter(({ recognized }) => !recognized);
+}
+
+/**
  * The stored names this run may apply.
  * @param stored - The stored roster
  * @param labels - The labels of this run
  * @returns The names by label, and whether one was dropped for matching
  *   another speaker's label
  */
-function applicableNames(
+export function applicableNames(
 	stored: readonly SpeakerEntry[],
 	labels: readonly string[],
 ): { names: NameMap; droppedCollisions: boolean } {
@@ -103,44 +115,81 @@ function applicableNames(
 	return { names, droppedCollisions };
 }
 
+/** What became of the speakers a run recognized by voice. */
+interface RecognizedNames {
+	/** The names given, by label. */
+	readonly added: ReadonlyMap<string, string>;
+	/** Who each speaker left without a name sounds like, by label. */
+	readonly heldBack: ReadonlyMap<string, string>;
+}
+
 /**
  * Adds the names recognized by voice to the stored ones. A stored name stays,
  * and a person gets one speaker: a second one under the same name would merge
  * two speakers in every output, which no later rename can undo, on nothing but
- * a likeness. That one keeps its label, for the user to decide.
+ * a likeness. That one keeps its label, for the user to decide. A name stored
+ * for a label this run did not return is free: nobody here has it.
  * @param names - The stored names by label, added to
  * @param recognized - The recognized ones, the surest first
  * @param labels - The labels of this run, which are no names either
- * @returns The names added
  */
 function addRecognized(
 	names: NameMap,
 	recognized: ReadonlyMap<string, string>,
 	labels: readonly string[],
-): string[] {
-	const taken = new Set([...labels, ...Object.values(names)]);
-	const added: string[] = [];
+): RecognizedNames {
+	const taken = new Set([
+		...labels,
+		...labels.flatMap((label) => names[label] ?? []),
+	]);
+	const added = new Map<string, string>();
+	const heldBack = new Map<string, string>();
 
 	for (const [label, name] of recognized) {
-		if (names[label] === undefined && !taken.has(name)) {
-			names[label] = name;
-			taken.add(name);
-			added.push(name);
+		if (names[label] !== undefined) {
+			continue;
 		}
+		if (taken.has(name)) {
+			heldBack.set(label, name);
+			continue;
+		}
+		names[label] = name;
+		taken.add(name);
+		added.set(label, name);
 	}
 
-	return added;
+	return { added, heldBack };
 }
 
-/** Tells whom a run named by voice, so a wrong name does not go unseen. */
-function tellRecognized(path: string, added: readonly string[]): void {
+/**
+ * Tells whom a run recognized by voice, so a wrong name does not go unseen,
+ * and who may be the same person under a second label.
+ * @param path - Vault path of the recording
+ * @param outcome - What became of the names recognized
+ */
+function tellRecognized(
+	path: string,
+	{ added, heldBack }: RecognizedNames,
+): void {
 	const recording = path.slice(path.lastIndexOf('/') + 1);
-	new Notice(
-		added.length === 0
-			? `No speaker of ${recording} was recognized by voice.`
-			: `Recognized by voice in ${recording}: ${added.join(', ')}. ` +
-					'Correct a wrong name with "Rename speakers".',
-	);
+	if (added.size + heldBack.size === 0) {
+		new Notice(`No speaker of ${recording} was recognized by voice.`);
+	}
+
+	if (added.size > 0) {
+		new Notice(
+			`Recognized by voice in ${recording}: ` +
+				`${[...added.values()].join(', ')}. ` +
+				'Correct a wrong name with "Rename speakers".',
+		);
+	}
+
+	heldBack.forEach((name, label) => {
+		new Notice(
+			`${label} in ${recording} also sounds like ${name} and kept its ` +
+				'label. Merge them with "Rename speakers" if it is one person.',
+		);
+	});
 }
 
 /**
@@ -176,12 +225,96 @@ export function freshRoster(transcript: Transcript): SpeakerEntry[] {
  * The roster a whole-recording run stores.
  * @param transcript - The transcript with its original labels
  * @param names - The names that apply, by label
+ * @param guessed - The labels whose name is a voice match nobody confirmed
  */
-function namedRoster(transcript: Transcript, names: NameMap): SpeakerEntry[] {
+function namedRoster(
+	transcript: Transcript,
+	names: NameMap,
+	guessed: ReadonlySet<string>,
+): SpeakerEntry[] {
 	return freshRoster(transcript).map((entry) => {
 		const name = names[entry.label];
-		return name ? { ...entry, name } : entry;
+		if (!name) {
+			return entry;
+		}
+		return guessed.has(entry.label)
+			? { ...entry, name, recognized: true }
+			: { ...entry, name };
 	});
+}
+
+/**
+ * The stored speakers this run did not return whose name it gave to another
+ * one, without that name. Kept on both, it would merge the two once an engine
+ * returns both labels, and no rename could tell them apart.
+ * @param stored - The stored roster
+ * @param labels - The labels of this run
+ * @param added - The names recognized in this run, by label
+ */
+function namesMovedAway(
+	stored: readonly SpeakerEntry[],
+	labels: readonly string[],
+	added: ReadonlyMap<string, string>,
+): SpeakerEntry[] {
+	const [returned, moved] = [new Set(labels), new Set(added.values())];
+	return stored
+		.filter(
+			({ label, name }) =>
+				name !== undefined && !returned.has(label) && moved.has(name),
+		)
+		.map((entry) => withSpeakerName(entry, ''));
+}
+
+/**
+ * Settles what each speaker of this run is called. A listening replaces the
+ * names of an earlier one, and leaves those the user gave.
+ * @param stored - The stored roster
+ * @param labels - The labels of this run
+ * @param recognized - Whom the run recognized, null when it did not listen
+ */
+function settledNames(
+	stored: readonly SpeakerEntry[],
+	labels: readonly string[],
+	recognized: ReadonlyMap<string, string> | null | undefined,
+): ReturnType<typeof applicableNames> & { outcome: RecognizedNames | null } {
+	if (!recognized) {
+		return { ...applicableNames(stored, labels), outcome: null };
+	}
+
+	const given = applicableNames(confirmedOnly(stored), labels);
+	return {
+		...given,
+		outcome: addRecognized(given.names, recognized, labels),
+	};
+}
+
+/**
+ * What a whole-recording run writes over the stored roster.
+ * @param stored - The stored roster
+ * @param transcript - The transcript with its original labels
+ * @param names - The names that apply, by label
+ * @param outcome - The names recognized, null when nobody was listened to
+ */
+function refreshedRoster(
+	stored: readonly SpeakerEntry[],
+	transcript: Transcript,
+	names: NameMap,
+	outcome: RecognizedNames | null,
+): SpeakerEntry[] {
+	if (outcome) {
+		const { added } = outcome;
+		return [
+			...namedRoster(transcript, names, new Set(added.keys())),
+			...namesMovedAway(stored, transcript.speakers, added),
+		];
+	}
+
+	const guessed = stored.filter(({ recognized }) => recognized);
+	return namedRoster(
+		transcript,
+		names,
+		new Set(guessed.map(({ label }) => label)),
+	);
 }
 
 /**
@@ -259,33 +392,30 @@ export async function applyStoredSpeakerNames(
 	}
 	try {
 		const { speakers: stored } = await sidecar.getTranscript(path);
-		const { names, droppedCollisions } = applicableNames(
+		const { speakers: labels } = transcript;
+		const { names, droppedCollisions, outcome } = settledNames(
 			stored,
-			transcript.speakers,
+			labels,
+			run.recognized,
 		);
-		const added = run.recognized
-			? addRecognized(names, run.recognized, transcript.speakers)
-			: null;
-		const renamed = renameSpeakers(transcript, names);
 
 		if (run.wholeRecording) {
 			await sidecar.setSpeakers(
 				path,
-				namedRoster(transcript, names),
+				refreshedRoster(stored, transcript, names, outcome),
 				run.participants,
 			);
 		}
 
-		if (added) {
-			tellRecognized(path, added);
+		if (outcome) {
+			tellRecognized(path, outcome);
 		}
-
 		tellDoubtfulNames(
 			droppedCollisions,
-			run.wholeRecording && labelsChanged(stored, transcript.speakers),
+			run.wholeRecording && labelsChanged(stored, labels),
 		);
 
-		return renamed;
+		return renameSpeakers(transcript, names);
 	} catch (error) {
 		console.warn(
 			`${PLUGIN_LOG_PREFIX} Failed to apply stored speaker names for ${path}:`,
