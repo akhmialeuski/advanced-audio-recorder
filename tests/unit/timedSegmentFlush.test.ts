@@ -7,6 +7,7 @@
  */
 
 import { encodeAudioBuffer } from 'src/audio/AudioEncoder';
+import { getPlatformCapabilities } from 'src/platform/capabilities';
 import { DEFAULT_SETTINGS } from 'src/settings/settingsSchema';
 import type { JournalSession } from 'src/recording/SessionJournal';
 import { RecordingStatus, type InsertionContext } from 'src/types';
@@ -567,16 +568,54 @@ describe('a recording folder renamed while its segments are in it', () => {
 	});
 });
 
+/** The bytes of each file that is not a leftover of the capture. */
+const savedAudio = (rig: CrashRig): number[][] =>
+	[...rig.files.binary]
+		.filter(([path]) => !path.endsWith('.tmp'))
+		.map(([, data]) => [...new Uint8Array(data)]);
+
 describe('a mobile recording', () => {
-	it('writes no segment on time or on a pause, where each would be a part', async () => {
+	beforeEach(() => {
 		useMobilePlatform();
+	});
+
+	it('gives back everything up to the last half minute', async () => {
 		const rig = await startCrashRig();
-		rig.at(300);
+		await rig.capture([1]);
+
+		rig.at(30);
+		await rig.capture([2]);
+
+		rig.at(59);
+		await rig.capture([3]);
+
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
+	});
+
+	it('gives back a paused recording whole', async () => {
+		const rig = await startCrashRig();
 		await rig.capture([1]);
 
 		rig.manager.togglePauseResume();
-		await rig.settle();
+		await rig.capture([2]);
 
-		expect(rig.segments()).toEqual([]);
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
+	});
+
+	it('counts what is on disk already towards the size of the part', async () => {
+		jest.replaceProperty(
+			getPlatformCapabilities(),
+			'chunkFlushThresholdBytes',
+			3,
+		);
+		const rig = await startCrashRig();
+		rig.at(30);
+		await rig.capture([1, 2]);
+		expect(rig.segments()).toHaveLength(1);
+
+		await rig.capture([3]);
+		await waitFor(() => savedAudio(rig).length > 0);
+
+		expect(savedAudio(rig)).toEqual([[1, 2, 3]]);
 	});
 });

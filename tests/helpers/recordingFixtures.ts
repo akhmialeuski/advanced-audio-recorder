@@ -24,6 +24,7 @@ export function createTarget(
 		sourceName: 'Track1',
 		bufferedChunks: [],
 		bufferedBytes: 0,
+		streamBytes: 0,
 		segmentIndex: 0,
 		segmentPaths: [],
 		unsavedStreams: [],

@@ -182,38 +182,36 @@ export class TrackWriteQueue {
 	 * the others still record.
 	 * @param targets - The session's tracks
 	 * @param paused - Whether the capture is paused
-	 * @param endedOnly - Whether only streams that have ended may be written,
-	 *   because a file cut from a running one would not play on its own
 	 */
-	flushDue(
-		targets: readonly RecordingTarget[],
-		paused: boolean,
-		endedOnly: boolean,
-	): void {
+	flushDue(targets: readonly RecordingTarget[], paused: boolean): void {
 		for (const target of targets) {
-			if (this.isFlushDue(target, paused, endedOnly)) {
-				void this.enqueue(target, () =>
-					endedOnly
-						? this.flushStreams(target, target.unsavedStreams)
-						: this.flushBuffers(target),
-				);
+			if (this.isFlushDue(target, paused)) {
+				void this.enqueue(target, () => this.flushBuffers(target));
 			}
 		}
 	}
 
+	/**
+	 * Has the next audio of each track written out as it arrives, together
+	 * with everything buffered before it, instead of after the interval.
+	 * @param targets - The session's tracks
+	 */
+	flushWithNextChunk(targets: readonly RecordingTarget[]): void {
+		for (const target of targets) {
+			this.flushedAt.set(target, Number.NEGATIVE_INFINITY);
+		}
+	}
+
 	/** Whether a track holds audio that should be on disk by now. */
-	private isFlushDue(
-		target: RecordingTarget,
-		paused: boolean,
-		endedOnly: boolean,
-	): boolean {
-		const running = endedOnly
-			? []
-			: [target.bufferedChunks, target.pcmBuffers];
-		const ended = target.unsavedStreams.map(
-			({ bufferedChunks }) => bufferedChunks,
-		);
-		if ([...running, ...ended].every((buffer) => buffer.length === 0)) {
+	private isFlushDue(target: RecordingTarget, paused: boolean): boolean {
+		const buffers = [
+			target.bufferedChunks,
+			target.pcmBuffers,
+			...target.unsavedStreams.map(
+				({ bufferedChunks }) => bufferedChunks,
+			),
+		];
+		if (buffers.every((buffer) => buffer.length === 0)) {
 			return false;
 		}
 
@@ -268,12 +266,8 @@ export class TrackWriteQueue {
 	 * the segments in capture order. Segments are byte
 	 * fragments of one continuous recorder stream; the finalization
 	 * paths concatenate them back into a whole container before any
-	 * conversion, so a flush is valid at any point of the stream. On
-	 * platforms whose flushes must produce standalone files instead
-	 * (mobile, no recovery journal), the rotation controller stops the
-	 * recorders before calling this, so the flushed segment is a
-	 * complete container that finalization immediately converts and
-	 * removes. Journaling is a no-op where no journal session is active.
+	 * conversion, so a flush is valid at any point of the stream.
+	 * Journaling is a no-op where no journal session is active.
 	 * @param target - Recording target to flush
 	 */
 	async flushChunkBuffer(target: RecordingTarget): Promise<void> {

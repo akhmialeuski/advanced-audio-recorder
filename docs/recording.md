@@ -208,10 +208,10 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 | **Discard**       | Deletes temporary segments, and on mobile the session's part files too (they are the recording). Desktop auto-split parts are never touched. |
 | **Decide later**  | Leaves every session not answered yet. Asks again next launch                                                                                |
 
-- Desktop sessions leave raw segments that are reassembled. Mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …).
+- Desktop sessions leave raw segments that are reassembled. Mobile sessions leave whole parts that are handed back as they are, keeping their normal names (`-part1`, …), and raw segments of the audio after the last part, reassembled the same way.
 - Output: `<name>-recovered.wav` for WAV (PCM), `<name>-recovered.<ext>` in the raw recorder container otherwise, in the folder the recording was going to (not the current save folder).
 - A multi-track **Single file** session also gets its merged `multitrack` file, mixed with the session's format, levels and positions. The recovered tracks stay beside it. If a track failed or wrote nothing, or the mix fails, there is no mix and a notice says so. Mobile part sets are not mixed.
-- **Audio still in memory** at the crash is lost. On desktop that is at most the last 30 seconds or so (about 35 for compressed formats), and nothing while the recording is paused. Everything written before is recoverable.
+- **Audio still in memory** at the crash is lost. That is at most the last 30 seconds or so (about 35 for compressed formats), and nothing while the recording is paused. A phone also writes it when Obsidian goes to the background. Everything written before is recoverable.
 - **Closing Obsidian** normally while recording loses no audio: the last of it is written first, and the recording is offered on the next launch instead of being saved then. Markers dropped during a recording that was interrupted, by closing Obsidian or by a crash, are not kept.
 - **Temporary files are found even without the journal**, by their names (`...-aar<device>-...-part1.webm.tmp`). They are offered with a note that nothing records what they belong to: if that recording is already saved in your vault, discard them. Files left by version 2.7.0 or older are not found this way.
 - **A save cut short loses nothing.** The temporary segments are deleted only once the finished file has its name. A leftover `...-saving.tmp` file is removed at the next launch, and the segments it was made from are offered.
@@ -219,7 +219,6 @@ While recording, the plugin journals what is on disk in `recording-journal.json`
 - A session that was being split can come back as several files, one for each part that was not finished.
 - A compressed track needs its first segment (container header). Without it the track is reported as failed.
 - Sessions with no surviving files, and entries whose parts you deleted, are pruned silently.
-- On mobile the part duration bounds what a crash can cost: see [Automatic splitting](splitting.md#automatic-splitting-during-recording).
 
 ## Recording on mobile
 
@@ -227,8 +226,8 @@ Recording works in the mobile app within platform limits (blocked options are gr
 
 - **One track, default microphone.** Multi-track and device selection are desktop-only. A synced multi-track config records a normal single track.
 - **Formats follow the device**, probed at runtime. iOS records AAC (`mp4`/`m4a`) natively and converts to others on save where an encoder exists. Android records Opus (`webm`/`ogg`) natively. An unrecordable synced format falls back to the best available, with a notice.
-- **Long recordings become parts.** Past the in-memory limit (about 50 MB) the recorder rotates: the finished chunk is saved as a complete part (`-part1`, `-part2`, …) and capture continues. **Split recordings automatically** rotates on your chosen duration too.
-- **A crash costs only the unfinished part**. Earlier parts are valid files offered for recovery.
+- **Long recordings become parts.** At about 50 MB the recorder rotates: what was recorded is saved as a complete part (`-part1`, `-part2`, …) and capture continues. **Split recordings automatically** rotates on your chosen duration too.
+- **Leaving Obsidian writes the audio to disk.** If the system closes the app in the background, the recording is offered for recovery. A crash with the app on the screen costs about the last half minute.
 - **Local whisper.cpp is desktop-only**. If a synced config selects it, auto-transcription after recording is skipped with a notice.
 - **The OS pauses background apps**: locking the screen, switching apps or a call can interrupt capture. Keep the app in front and the screen on.
 - Device-bound settings are stored per platform, so desktop and phone keep their own.

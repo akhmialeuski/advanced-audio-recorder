@@ -155,9 +155,8 @@ describe('RecordingManager', () => {
 
 			await manager.startRecording();
 
-			// Mobile flushes rotate whole parts instead of writing raw
-			// mid-stream segments, so what recovery is offered later is the
-			// part files themselves; the mode is what tells it so.
+			// A mobile session is cut into parts by size, so its part files
+			// belong to what recovery offers later; the mode says so.
 			expect(mockJournal.startSession).toHaveBeenCalledWith(
 				expect.objectContaining({ captureMode: 'rotation' }),
 			);

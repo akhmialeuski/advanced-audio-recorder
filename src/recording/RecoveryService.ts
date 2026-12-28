@@ -251,10 +251,10 @@ async function mergeAsStopWould(
 
 /**
  * Whether the session's part files are the interrupted recording
- * itself. They are on the rotation capture mode, where every part is a
- * forced buffer flush; on the stream mode they are auto-split
- * deliverables the user asked for, which recovery reports on but never
- * creates, moves, or deletes. A journal written before the field
+ * itself. They are on the rotation capture mode, where the platform
+ * cuts the recording by size, so they are pieces of it; on the stream mode
+ * they are auto-split deliverables the user asked for, which recovery
+ * reports on but never creates, moves, or deletes. A journal written before the field
  * existed can only have come from the stream mode.
  * @param session - Journaled session
  * @returns True when recovery owns the part files

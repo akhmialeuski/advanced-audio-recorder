@@ -35,7 +35,7 @@ import {
 } from '../constants';
 import {
 	getChunkFlushThresholdBytes,
-	isMidStreamSegmentFlushAllowed,
+	arePartsSizeBounded,
 	isPcmWavCaptureSupported,
 } from '../platform/capabilities';
 import { DebugLogger } from '../utils/DebugLogger';
@@ -499,17 +499,15 @@ export class RecordingManager {
 			this.refuseAfterUnload();
 
 			// Every session is journaled. What differs per platform is what
-			// the journal points at: raw mid-stream segments to concatenate
-			// on the desktop, and self-contained rotation parts where a
-			// flush must produce a complete file. recordedMs is left unset
+			// a recovery does with finished parts: on the desktop they were
+			// saved for good, while a session cut by size belongs to the
+			// user's answer as a whole. recordedMs is left unset
 			// until the first part lands, so a session that never reached a
 			// rotation reports no duration rather than a false zero.
 			this.journal.startSession({
 				sessionId: this.session.sessionId,
 				startedAt: this.recordingStartTime,
-				captureMode: isMidStreamSegmentFlushAllowed()
-					? 'stream'
-					: 'rotation',
+				captureMode: arePartsSizeBounded() ? 'rotation' : 'stream',
 				outputFormat: this.session.outputFormat,
 				recorderFormat: this.session.recorderFormat,
 				bitrate: this.session.bitrate,
@@ -715,6 +713,7 @@ export class RecordingManager {
 			sourceName,
 			bufferedChunks: [],
 			bufferedBytes: 0,
+			streamBytes: 0,
 			segmentIndex: 0,
 			segmentPaths: [],
 			unsavedStreams: [],
@@ -1028,16 +1027,40 @@ export class RecordingManager {
 
 	/**
 	 * Puts audio that waited long enough on disk, and all of it while the
-	 * capture is paused. Where every flush has to be a file that plays on its
-	 * own, the running stream waits for a part rotation, and only finished
-	 * parts whose write failed are tried again here.
+	 * capture is paused.
 	 */
 	private flushDueBuffers(): void {
 		this.writeQueue.flushDue(
 			this.chunkTargets,
 			this.status === RecordingStatus.Paused,
-			this.rotation.sizeRotationBytes() !== null,
 		);
+	}
+
+	/**
+	 * Puts everything captured so far on disk because the app is leaving the
+	 * screen, from where a phone may end it without another word. The capture
+	 * goes on: nothing is stopped, so an app switch leaves neither a gap nor
+	 * another part file. A paused session is on disk already, and one still
+	 * waiting for the microphone has nothing to write.
+	 */
+	secureForBackground(): void {
+		if (this.status !== RecordingStatus.Recording) {
+			return;
+		}
+
+		this.writeQueue.flushWithNextChunk(this.chunkTargets);
+		this.captureTracks.forEach((track) => {
+			track.deliverPending();
+		});
+	}
+
+	/**
+	 * Looks whether the microphone is still there once the app is back on the
+	 * screen. A session that lost it is saved and the user told, as when a
+	 * device is unplugged.
+	 */
+	checkAfterBackground(): void {
+		this.captureLoss.recheck();
 	}
 
 	/**
@@ -1171,12 +1194,9 @@ export class RecordingManager {
 		await this.writeQueue.enqueue(target, async () => {
 			target.bufferedChunks.push(data);
 			target.bufferedBytes += data.size;
-			// A plain flush writes a raw mid-stream segment, which is only
-			// usable where the journaled finalization later concatenates
-			// the segments (desktop). Where flushes must produce
-			// standalone files instead (mobile), the size boundary is
-			// handled by the rotation below, which stops the recorders
-			// first so the flushed container is complete.
+			target.streamBytes += data.size;
+			// Where a part has a size limit, the rotation below ends the
+			// part at the same size and flushes the buffer with it
 			if (
 				this.rotation.sizeRotationBytes() === null &&
 				target.bufferedBytes >= flushThreshold

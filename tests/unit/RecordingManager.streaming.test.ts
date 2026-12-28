@@ -115,12 +115,12 @@ describe('RecordingManager', () => {
 			const target = at(
 				(
 					manager as unknown as {
-						chunkTargets: Array<{ bufferedBytes: number }>;
+						chunkTargets: Array<{ streamBytes: number }>;
 					}
 				).chunkTargets,
 				0,
 			);
-			target.bufferedBytes = 50 * 1024 * 1024 - 1;
+			target.streamBytes = 50 * 1024 * 1024 - 1;
 
 			const chunk = new Blob([new Uint8Array([1])], {
 				type: 'audio/webm',

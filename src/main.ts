@@ -76,6 +76,7 @@ import { AutoChapterService } from './chapters/AutoChapterService';
 import { RecordingMarkerModal } from './ui/MarkerModal';
 import { showActionNotice, type ActionNotice } from './obsidian/actionNotice';
 import { onLayoutReadyWhileLoaded } from './obsidian/layoutReady';
+import { watchAppBackground } from './obsidian/appBackground';
 import { finishBeforeQuit, RunningWork } from './obsidian/quitTasks';
 import { openPluginSettings } from './obsidian/settingsNavigation';
 import { quickNotesAvailable } from './settings/settingsSchema';
@@ -524,6 +525,15 @@ export default class AudioRecorderPlugin extends Plugin {
 		// the user can see rather than during load.
 		onLayoutReadyWhileLoaded(this, this.app, () => {
 			void coordinator.resumeIfPending();
+		});
+
+		watchAppBackground(this, {
+			onLeave: () => {
+				this.recordingManager.secureForBackground();
+			},
+			onReturn: () => {
+				this.recordingManager.checkAfterBackground();
+			},
 		});
 
 		finishBeforeQuit(this, this.app, [

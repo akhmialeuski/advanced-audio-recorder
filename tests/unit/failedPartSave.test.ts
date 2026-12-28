@@ -201,7 +201,8 @@ describe('a part that cannot be saved at its boundary', () => {
 
 		expect(rig.segments()).toEqual([]);
 
-		// Too little for the next boundary, so only the clock asks for it
+		// Too little for the next boundary, so only the clock asks for it.
+		// Two files, since each recorder stream has a header of its own
 		rig.at(30);
 		await rig.capture([2]);
 
@@ -213,6 +214,6 @@ describe('a part that cannot be saved at its boundary', () => {
 						rig.files.binary.get(path) ?? new ArrayBuffer(0),
 					),
 				]),
-		).toEqual([[1, 1]]);
+		).toEqual([[1, 1], [2]]);
 	});
 });

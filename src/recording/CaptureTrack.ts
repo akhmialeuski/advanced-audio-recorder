@@ -58,6 +58,8 @@ export interface CaptureTrack {
 	pause(): void;
 	/** Resumes capture after {@link CaptureTrack.pause}. */
 	resume(): void;
+	/** Hands over what is captured and not delivered yet, without a stop. */
+	deliverPending(): void;
 	/** Ends capture and waits for the last data to arrive. */
 	stop(): Promise<void>;
 	/**
@@ -145,6 +147,12 @@ export class MediaRecorderCaptureTrack implements CaptureTrack {
 			this.recorder.pause();
 			// A paused recorder keeps up to a timeslice of audio to itself
 			// until the resume, so it is asked for it now
+			this.deliverPending();
+		}
+	}
+
+	deliverPending(): void {
+		if (this.recorder && this.recorder.state !== 'inactive') {
 			this.recorder.requestData();
 		}
 	}
@@ -300,6 +308,11 @@ export class PcmCaptureTrack implements CaptureTrack {
 
 	resume(): void {
 		this.recorder.resume();
+	}
+
+	deliverPending(): void {
+		// The worklet delivers continuously and holds nothing back worth
+		// asking for
 	}
 
 	stop(): Promise<void> {

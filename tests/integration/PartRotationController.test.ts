@@ -245,14 +245,14 @@ describe('PartRotationController', () => {
 			expect(controller.sizeRotationBytes()).toBeNull();
 		});
 
-		it('rotates when a target buffer reaches the size boundary without auto-split', async () => {
+		it('rotates when a recorder stream reaches the size boundary without auto-split', async () => {
 			buildController(
 				createSession({
 					chunkRotationBytes: 1024,
 					splitEnabled: false,
 				}),
 			);
-			at(targets, 0).bufferedBytes = 1024;
+			at(targets, 0).streamBytes = 1024;
 
 			controller.maybeRotate();
 			await controller.waitForPendingRotation();
@@ -269,21 +269,21 @@ describe('PartRotationController', () => {
 					splitEnabled: false,
 				}),
 			);
-			at(targets, 0).bufferedBytes = 1023;
+			at(targets, 0).streamBytes = 1023;
 
 			controller.maybeRotate();
 
 			expect(hooks.stopRecorders).not.toHaveBeenCalled();
 		});
 
-		it('never size-rotates when the session allows plain flushes', () => {
+		it('never size-rotates when the session has no size limit', () => {
 			buildController(
 				createSession({
 					chunkRotationBytes: null,
 					splitEnabled: false,
 				}),
 			);
-			at(targets, 0).bufferedBytes = Number.MAX_SAFE_INTEGER;
+			at(targets, 0).streamBytes = Number.MAX_SAFE_INTEGER;
 
 			controller.maybeRotate();
 

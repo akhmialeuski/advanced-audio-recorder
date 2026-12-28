@@ -14,6 +14,7 @@ import {
 	PlatformKind,
 } from 'src/platform/platformKind';
 import {
+	arePartsSizeBounded,
 	getChunkFlushThresholdBytes,
 	getMaxCleanupDecodedSamples,
 	getMaxCleanupSeconds,
@@ -26,7 +27,7 @@ import {
 	isChannelModeSelectionSupported,
 	isDeviceSelectionSupported,
 	isLocalTranscriptionSupported,
-	isMidStreamSegmentFlushAllowed,
+	isSuspendedInBackground,
 	isMultiTrackCaptureSupported,
 	isPcmWavCaptureSupported,
 	isRecordingBannerSupported,
@@ -95,7 +96,8 @@ describe('platform capability table', () => {
 		expect(desktop.channelModeSelection).toBe(true);
 		expect(desktop.sampleRateSelection).toBe(true);
 		expect(desktop.pcmWavCapture).toBe(true);
-		expect(desktop.midStreamSegmentFlush).toBe(true);
+		expect(desktop.sizeBoundedParts).toBe(false);
+		expect(desktop.suspendsInBackground).toBe(false);
 		expect(desktop.localTranscription).toBe(true);
 		expect(desktop.recordingBanner).toBe(false);
 	});
@@ -107,7 +109,8 @@ describe('platform capability table', () => {
 		expect(mobile.channelModeSelection).toBe(false);
 		expect(mobile.sampleRateSelection).toBe(false);
 		expect(mobile.pcmWavCapture).toBe(false);
-		expect(mobile.midStreamSegmentFlush).toBe(false);
+		expect(mobile.sizeBoundedParts).toBe(true);
+		expect(mobile.suspendsInBackground).toBe(true);
 		expect(mobile.localTranscription).toBe(false);
 		expect(mobile.recordingBanner).toBe(true);
 	});
@@ -166,11 +169,8 @@ describe('capability helper functions', () => {
 			true,
 		],
 		['isPcmWavCaptureSupported', isPcmWavCaptureSupported, true],
-		[
-			'isMidStreamSegmentFlushAllowed',
-			isMidStreamSegmentFlushAllowed,
-			true,
-		],
+		['arePartsSizeBounded', arePartsSizeBounded, false],
+		['isSuspendedInBackground', isSuspendedInBackground, false],
 		['isLocalTranscriptionSupported', isLocalTranscriptionSupported, true],
 		['isRecordingBannerSupported', isRecordingBannerSupported, false],
 	] as const)(

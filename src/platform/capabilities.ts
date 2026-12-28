@@ -43,15 +43,16 @@ export interface PlatformCapabilities {
 	/** Direct PCM capture via AudioWorklet for WAV output. */
 	readonly pcmWavCapture: boolean;
 	/**
-	 * Whether a plain buffer flush may leave a raw mid-stream segment on
-	 * disk. Such a segment carries no container header of its own, so it
-	 * is only usable where the finalization that follows is guaranteed to
-	 * concatenate the segments back into one container. Where the
-	 * operating system may kill the app without warning, every flush has
-	 * to produce a complete, self-contained file instead, which means
-	 * stopping and restarting the recorders: a part rotation.
+	 * Whether a compressed recording is cut into finished part files by
+	 * size. A part is encoded from memory when it is saved, so where memory
+	 * is scarce no part may grow without a limit.
 	 */
-	readonly midStreamSegmentFlush: boolean;
+	readonly sizeBoundedParts: boolean;
+	/**
+	 * Whether the system may stop or end the app once it is in the
+	 * background, so that going there is the last safe moment to write.
+	 */
+	readonly suspendsInBackground: boolean;
 	/** Local (on-device) whisper.cpp transcription. */
 	readonly localTranscription: boolean;
 	/** Floating on-screen recording banner (mobile has no ribbon/status bar). */
@@ -89,7 +90,8 @@ const DESKTOP_CAPABILITIES: PlatformCapabilities = {
 	channelModeSelection: true,
 	sampleRateSelection: true,
 	pcmWavCapture: true,
-	midStreamSegmentFlush: true,
+	sizeBoundedParts: false,
+	suspendsInBackground: false,
 	localTranscription: true,
 	recordingBanner: false,
 	chunkFlushThresholdBytes: DESKTOP_FLUSH_THRESHOLD_BYTES,
@@ -105,7 +107,8 @@ const MOBILE_CAPABILITIES: PlatformCapabilities = {
 	channelModeSelection: false,
 	sampleRateSelection: false,
 	pcmWavCapture: false,
-	midStreamSegmentFlush: false,
+	sizeBoundedParts: true,
+	suspendsInBackground: true,
 	localTranscription: false,
 	recordingBanner: true,
 	chunkFlushThresholdBytes: MOBILE_BUFFER_LIMIT_BYTES,
@@ -158,9 +161,14 @@ export function isPcmWavCaptureSupported(kind?: PlatformKind): boolean {
 	return getPlatformCapabilities(kind).pcmWavCapture;
 }
 
-/** Whether a buffer flush may write a raw mid-stream segment here. */
-export function isMidStreamSegmentFlushAllowed(kind?: PlatformKind): boolean {
-	return getPlatformCapabilities(kind).midStreamSegmentFlush;
+/** Whether compressed recordings are cut into parts by size here. */
+export function arePartsSizeBounded(kind?: PlatformKind): boolean {
+	return getPlatformCapabilities(kind).sizeBoundedParts;
+}
+
+/** Whether the system may stop the app once it is in the background. */
+export function isSuspendedInBackground(kind?: PlatformKind): boolean {
+	return getPlatformCapabilities(kind).suspendsInBackground;
 }
 
 /** Whether local whisper.cpp transcription is available on this platform. */

@@ -38,8 +38,8 @@ import {
 	effectiveBitrate,
 } from '../audio/AudioCapabilityDetector';
 import {
+	arePartsSizeBounded,
 	getChunkFlushThresholdBytes,
-	isMidStreamSegmentFlushAllowed,
 } from '../platform/capabilities';
 
 /**
@@ -147,11 +147,9 @@ export function createCaptureSession(
 		requestedSplit && outputMode === OutputMode.Single && streamCount > 1;
 	const session: CaptureSession = Object.freeze({
 		sessionId: request.sessionId,
-		// Platforms that must not leave raw mid-stream segments behind run
-		// their buffer flushes as full part rotations at this size boundary.
-		chunkRotationBytes: isMidStreamSegmentFlushAllowed()
-			? null
-			: getChunkFlushThresholdBytes(),
+		chunkRotationBytes: arePartsSizeBounded()
+			? getChunkFlushThresholdBytes()
+			: null,
 		isWavPcm: request.isWavPcm,
 		// Normalized here for the same reason the channel modes are: the
 		// capture worklet, the header writer and the mixer all branch on it,
