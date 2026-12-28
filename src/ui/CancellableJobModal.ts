@@ -78,10 +78,16 @@ export abstract class CancellableJobModal extends PluginModal {
 	 * when the dialog was closed mid-run.
 	 * @param progressEl - Progress element inside the dialog
 	 * @param text - Progress text; an empty string clears the element
+	 * @param fraction - The share of the work done, 0 to 1, when it is known;
+	 *   only the notice draws it
 	 */
-	protected setProgress(progressEl: HTMLElement, text: string): void {
+	protected setProgress(
+		progressEl: HTMLElement,
+		text: string,
+		fraction?: number,
+	): void {
 		progressEl.setText(text);
-		this.progressNotice?.setProgress(text);
+		this.progressNotice?.setProgress(text, fraction);
 	}
 
 	/**

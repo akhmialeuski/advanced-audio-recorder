@@ -1370,26 +1370,26 @@ export class Workspace extends Events {
  * The global clearMocks option resets the calls between tests.
  */
 export const Notice = jest.fn(raiseNotice) as unknown as NoticeClass;
-export type Notice = NoticeInstance;
 
 /** The class as code under test constructs it, and the spy it is. */
 interface NoticeClass extends jest.MockInstance<
-	NoticeInstance,
+	Notice,
 	[message: string | DocumentFragment, duration?: number]
 > {
-	new (message: string | DocumentFragment, duration?: number): NoticeInstance;
-	readonly prototype: NoticeInstance;
+	new (message: string | DocumentFragment, duration?: number): Notice;
+	readonly prototype: Notice;
 }
 
 /** Records what the notice was raised with, as its constructor. */
 function raiseNotice(
-	this: NoticeInstance,
+	this: Notice,
 	message: string | DocumentFragment,
 	timeout?: number,
 ): void {
 	this.initialMessage = message;
 	this.message = message;
 	this.timeout = timeout;
+
 	// The progress notices rewrite themselves in place, so setMessage has to
 	// keep the latest text where a test can read it.
 	this.setMessage = jest.fn((next: string | DocumentFragment) => {
@@ -1397,6 +1397,7 @@ function raiseNotice(
 		return this;
 	});
 	this.hide = jest.fn();
+
 	// As in the app, whose buttons take the notice down before they answer.
 	this.buttons = [];
 	this.addButton = jest.fn((label: string, callback: () => void) => {
@@ -1409,20 +1410,27 @@ function raiseNotice(
 		});
 		return this;
 	});
+
 	noticeInstances.push(this);
 }
 
-/** A Notice the code under test raised. */
-export interface NoticeInstance {
+/**
+ * A Notice the code under test raised. An interface, as in the published
+ * typings, so that a member the source declares on it merges here too.
+ */
+export interface Notice {
 	/** What the notice was raised with, before any setMessage. */
 	initialMessage: string | DocumentFragment;
 	/** What the notice currently reads, after any setMessage. */
 	message: string | DocumentFragment;
 	timeout: number | undefined;
-	setMessage: jest.Mock<NoticeInstance, [string | DocumentFragment]>;
+	setMessage: jest.Mock<Notice, [string | DocumentFragment]>;
 	hide: jest.Mock<void, []>;
-	/** Not in the published typings: the app's own button in a notice. */
-	addButton: jest.Mock<NoticeInstance, [string, () => void]>;
+	/**
+	 * Not in the published typings: the app's own button in a notice. A method,
+	 * so that the declaration in the source merges with it; a jest.fn, too.
+	 */
+	addButton(label: string, callback: () => void): this;
 	/** The buttons added with addButton, in order. */
 	buttons: { label: string; press: () => void }[];
 }
@@ -1432,7 +1440,7 @@ export interface NoticeInstance {
  * @param notice - A recorded notice
  * @returns Its current message as plain text
  */
-export function noticeText(notice: NoticeInstance): string {
+export function noticeText(notice: Notice): string {
 	return asText(notice.message);
 }
 
@@ -1453,7 +1461,7 @@ export function noticeMessages(): string[] {
  * @param notice - A recorded notice
  * @returns Its original message as plain text
  */
-export function noticeInitialText(notice: NoticeInstance): string {
+export function noticeInitialText(notice: Notice): string {
 	return asText(notice.initialMessage);
 }
 
@@ -1473,7 +1481,7 @@ function asText(message: string | DocumentFragment): string {
  * `mock.calls`; this is for the notices that are updated after they are shown,
  * where the final message is the interesting one.
  */
-export const noticeInstances: NoticeInstance[] = [];
+export const noticeInstances: Notice[] = [];
 
 // Cleared per test from tests/setupAfterEnv.ts: this module is loaded by
 // setupFiles, which runs before the test framework exists.

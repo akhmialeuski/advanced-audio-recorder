@@ -16,7 +16,7 @@ import type {
 } from '../settings/settingsSchema';
 import { errorMessage } from '../errors';
 import { moveToTrash } from '../obsidian/trash';
-import { SourceReplacer } from './SourceReplacer';
+import { SourceReplacer, type JobProgress } from './SourceReplacer';
 import { showNotice, type Notify } from '../utils/notify';
 import { isOfflineEncodingSupported } from '../audio/AudioEncoder';
 import { kilohertz } from '../audio/AudioCapabilityDetector';
@@ -140,7 +140,7 @@ export class ConversionService {
 	 */
 	async convert(
 		request: ConversionRequest,
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 		token: CancellationToken = NEVER_CANCELLED,
 	): Promise<ConversionOutcome> {
 		const baseName = request.sourceFile.basename;
@@ -220,7 +220,10 @@ export class ConversionService {
 				request.targetFormat,
 				request.bitrate,
 				(percent) => {
-					onProgress(`Converting... ${String(percent)}%`);
+					onProgress(
+						`Converting... ${String(percent)}%`,
+						percent / 100,
+					);
 				},
 				{
 					workerClient: this.getWorkerClient(),

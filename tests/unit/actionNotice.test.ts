@@ -8,7 +8,9 @@ import { showActionNotice } from 'src/obsidian/actionNotice';
 import { JobProgressNotice } from 'src/ui/JobProgressNotice';
 import { CancellationSource } from 'src/utils/cancellation';
 import { at } from '../helpers/assertions';
+import { el } from '../helpers/dom';
 import { noticeButtons, pressNotice } from '../helpers/notices';
+import { MODAL } from '../helpers/selectors';
 import {
 	__setApiVersion,
 	noticeInstances,
@@ -62,6 +64,31 @@ describe.each(['1.14.4', '1.16.2'])('a notice with buttons in %s', (app) => {
 		expect(noticeButtons(at(noticeInstances, 0))).toEqual(['Cancel']);
 	});
 
+	it('answers no press once it is hidden', () => {
+		const run = jest.fn();
+		const shown = showActionNotice(
+			'Working',
+			[{ label: 'Cancel', run }],
+			0,
+		);
+
+		shown.hide();
+		pressNotice(at(noticeInstances, 0), 'Cancel');
+
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it('answers one press', () => {
+		const run = jest.fn();
+		showActionNotice('Working', [{ label: 'Cancel', run }], 0);
+		const notice = at(noticeInstances, 0);
+
+		pressNotice(notice, 'Cancel');
+		pressNotice(notice, 'Cancel');
+
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
 	it('says a cancelled job is winding up until the job is over', () => {
 		const cancellation = new CancellationSource();
 		const job = new JobProgressNotice('Splitting', cancellation);
@@ -91,5 +118,45 @@ describe('what a phone can show natively', () => {
 
 		expect(notice.initialMessage).toBe('Plain');
 		expect(notice.addButton).toHaveBeenCalledTimes(1);
+	});
+
+	it('is one bar beside the text, with nothing on it but its value', () => {
+		__setApiVersion('1.16.2');
+		const job = new JobProgressNotice(
+			'Converting',
+			new CancellationSource(),
+		);
+
+		job.setProgress('40%', 0.4);
+		const { message } = at(noticeInstances, 0);
+		const parts = Array.from((message as DocumentFragment).childNodes);
+		const bar = parts[1] as HTMLProgressElement;
+
+		expect(parts.map((part) => part.nodeName)).toEqual([
+			'#text',
+			'PROGRESS',
+		]);
+		expect(bar.getAttributeNames().sort()).toEqual(['max', 'value']);
+		expect(bar.value / bar.max).toBeCloseTo(0.4);
+
+		job.setProgress('Saving...');
+
+		expect(at(noticeInstances, 0).message).toBe('Converting: Saving...');
+	});
+});
+
+describe('what an app before 1.16.2 gets', () => {
+	it('is a button of the plugin that the keyboard reaches', () => {
+		__setApiVersion('1.16.1');
+
+		showActionNotice('Plain', [{ label: 'Act', run: jest.fn() }], 0);
+		const notice = at(noticeInstances, 0);
+		const button = el(
+			notice.initialMessage as DocumentFragment,
+			MODAL.noticeAction,
+		);
+
+		expect(notice.addButton).not.toHaveBeenCalled();
+		expect(button.tagName).toBe('BUTTON');
 	});
 });

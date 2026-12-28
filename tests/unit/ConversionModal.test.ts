@@ -17,7 +17,7 @@ import {
 } from '../helpers/captureSettings';
 import { noticeInstances, noticeText } from '../mocks/obsidian';
 import { el } from '../helpers/dom';
-import { pressNotice } from '../helpers/notices';
+import { noticeShare, pressNotice } from '../helpers/notices';
 import { MODAL } from '../helpers/selectors';
 import { createMockApp } from '../helpers/createApp';
 import { updateLinksInVault } from 'src/utils/LinkUpdater';
@@ -305,6 +305,11 @@ describe('ConversionModal', () => {
 			);
 			expect(background).toBeDefined();
 			expect(background?.timeout).toBe(0);
+
+			const report = jest.mocked(convertBlobToFormatBuffer).mock
+				.lastCall?.[3];
+			report?.(40);
+			expect(noticeShare(defined(background))).toBeCloseTo(0.4);
 
 			resolveConversion();
 			await conversionPromise;
