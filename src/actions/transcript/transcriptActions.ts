@@ -355,6 +355,7 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 			'change speaker',
 			'другой спикер',
 			'разделить реплику',
+			'разделение реплики',
 		],
 		icon: 'user-plus',
 		isAvailable: ({
@@ -407,7 +408,12 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 	{
 		commandId: COMMAND_IDS.mergeTranscriptLines,
 		title: 'Merge selected lines into one',
-		aliases: ['join lines', 'combine', 'объединить строки'],
+		aliases: [
+			'join lines',
+			'combine',
+			'объединить строки',
+			'объединение строк',
+		],
 		icon: 'merge',
 		isAvailable: ({
 			services,

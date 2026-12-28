@@ -124,6 +124,50 @@ describe('loading the plugin', () => {
 		}
 	});
 
+	// Obsidian finds an alias that holds every word of the query as it is
+	// typed, so the noun does not find the verb, nor one direction the other.
+	it.each([
+		['расшифровать', 'Transcribe audio'],
+		['расшифровка', 'Transcribe audio'],
+		['распознавание речи', 'Transcribe audio'],
+		['расшифровка папки', 'Transcribe every recording in a folder'],
+		['повторная расшифровка', 'Transcribe the parts that failed'],
+		['начать запись', 'Start/stop recording'],
+		['остановить запись', 'Start/stop recording'],
+		['начать диктовку', 'Start/stop quick note'],
+		['остановить диктовку', 'Start/stop quick note'],
+		['приостановить запись', 'Pause/resume recording'],
+		['продолжить запись', 'Pause/resume recording'],
+		['воспроизвести', 'Play/pause playback'],
+		['приостановить воспроизведение', 'Play/pause playback'],
+		['выключить звук', 'Mute/unmute playback'],
+		['включить звук', 'Mute/unmute playback'],
+		['sound on', 'Mute/unmute playback'],
+		['конвертация', 'Convert audio format'],
+		['очистить звук', 'Clean up audio'],
+		['удаление записи', 'Delete recording'],
+		['перемотка назад', 'Skip playback back'],
+		['перемотать вперед', 'Skip playback forward'],
+		['ускорение', 'Increase playback speed'],
+		['замедление', 'Decrease playback speed'],
+		['повтор главы', 'Repeat current chapter'],
+		['поиск закладок', 'Search markers and chapters'],
+		['выбор микрофона', 'Select audio input device'],
+		['объединение строк', 'Merge selected lines into one'],
+	])('is searched with "%s" and offers "%s"', async (query, expected) => {
+		const { plugin } = await loadPlugin();
+
+		const found = asMockPlugin(plugin)
+			.registeredCommands.filter(({ aliases = [] }) =>
+				aliases.some((alias) =>
+					query.split(' ').every((word) => alias.includes(word)),
+				),
+			)
+			.map(({ name }) => name);
+
+		expect(found).toContain(expected);
+	});
+
 	it('registers no command twice', async () => {
 		const { plugin } = await loadPlugin();
 
