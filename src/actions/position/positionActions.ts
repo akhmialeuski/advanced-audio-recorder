@@ -202,7 +202,7 @@ export const POSITION_ACTIONS: readonly PositionAction[] = [
 		menuTitle: 'Copy timestamp link here',
 		aliases: [
 			'timecode',
-			'link to this moment',
+			'timestamp link to this moment',
 			'ссылка на момент',
 			'таймкод',
 			'ссылку на момент скопировать',
