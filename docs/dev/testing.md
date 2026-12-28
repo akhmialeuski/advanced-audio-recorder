@@ -537,6 +537,14 @@ offered for recovery, a recording the system trash refuses stays with its link a
 is reported once, an install over settings that were there before asks about them, and disabling and enabling the plugin changes the open
 note and board at once and leaves nothing behind.
 
+The files named `*.mobile.ts` run in each version once more, with Obsidian
+showing itself as on a phone (`emulateMobile`) and in a window of a phone's
+size. They check that a recording ignores the desktop settings a sync brought,
+is stopped from the banner and is saved as one file, and that a recording whose
+app is ended in the background is offered for recovery. The app is still the
+desktop one: the recorder is Chromium's, and a real phone, an iPhone above all,
+has to be checked by hand.
+
 The check of a refused trash runs on Linux only, and is skipped in an app before
 1.15.1, `earliest` included, which never refuses. It breaks the trash in
 `.obsidian-cache/data`, the data directory the suite gives Obsidian instead of

@@ -95,9 +95,23 @@ export async function audioFiles(): Promise<string[]> {
 	return browser.executeObsidian(({ app }) =>
 		app.vault
 			.getFiles()
-			.filter((file) => /^(wav|webm|mp3)$/.test(file.extension))
+			.filter((file) =>
+				/^(wav|webm|mp3|m4a|mp4|ogg)$/.test(file.extension),
+			)
 			.map((file) => file.path),
 	);
+}
+
+/**
+ * Finds the pieces a running recording has on disk. Obsidian indexes no file
+ * of that name, so the disk itself is asked.
+ * @returns Vault paths of the temporary files
+ */
+export async function temporaryFiles(): Promise<string[]> {
+	return browser.executeObsidian(async ({ app }) => {
+		const { files } = await app.vault.adapter.list('/');
+		return files.filter((path) => path.endsWith('.tmp'));
+	});
 }
 
 /**

@@ -53,28 +53,53 @@ const versions = process.env.OBSIDIAN_VERSION
 	? [process.env.OBSIDIAN_VERSION]
 	: ['earliest', 'latest'];
 
-export const config: WebdriverIO.Config = {
-	runner: 'local',
-	framework: 'mocha',
-	rootDir: ROOT,
-	specs: [path.join(__dirname, '*.smoke.ts')],
-	maxInstances: 1,
-	capabilities: versions.map((version) => ({
+/** The checks of Obsidian as a phone shows it. */
+const MOBILE_SPECS = path.join(__dirname, '*.mobile.ts');
+
+/** A microphone that beeps once a second, and nobody to ask. */
+const FAKE_MICROPHONE = [
+	'--use-fake-device-for-media-stream',
+	'--use-fake-ui-for-media-stream',
+];
+
+/**
+ * The app of a version.
+ * @param version - The app, and the installer it runs on
+ * @param emulateMobile - Whether it shows itself as it does on a phone
+ */
+function obsidian(
+	version: string,
+	emulateMobile: boolean,
+): WebdriverIO.Capabilities {
+	return {
 		browserName: 'obsidian',
 		browserVersion: version,
 		'wdio:obsidianOptions': {
 			installerVersion: version,
 			plugins: ['./dist'],
 			vault: 'tests/smoke/vault',
+			emulateMobile,
 		},
 		'goog:chromeOptions': {
-			args: [
-				// A microphone that beeps once a second, and nobody to ask
-				'--use-fake-device-for-media-stream',
-				'--use-fake-ui-for-media-stream',
-			],
+			args: FAKE_MICROPHONE,
+			...(emulateMobile && {
+				mobileEmulation: { deviceMetrics: { width: 390, height: 844 } },
+			}),
 		},
-	})),
+		[emulateMobile ? 'wdio:specs' : 'wdio:exclude']: [MOBILE_SPECS],
+	};
+}
+
+export const config: WebdriverIO.Config = {
+	runner: 'local',
+	framework: 'mocha',
+	rootDir: ROOT,
+	specs: [path.join(__dirname, '*.smoke.ts'), MOBILE_SPECS],
+	maxInstances: 1,
+	capabilities: versions.flatMap((version) => [
+		obsidian(version, false),
+		obsidian(version, true),
+	]),
 	services: ['obsidian'],
 	reporters: ['obsidian'],
 	cacheDir: path.join(ROOT, '.obsidian-cache'),
