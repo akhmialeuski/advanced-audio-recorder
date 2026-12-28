@@ -530,7 +530,7 @@ Both directories are ignored by git: **never commit Obsidian's files.**
 
 What it checks: the load leaves no error in the console, a setting changed in
 its tab survives a restart, a profile's page opens and stays open by the
-profile's id, the palette finds a command by its alias, the number of tracks is stepped, a list has its filter exactly while it has entries, an embed gets the plugin's player and plays, the
+profile's id, the palette finds a command by its alias, no alias is in the name of a command of Obsidian in English or Russian, the number of tracks is stepped, a list has its filter exactly while it has entries, an embed gets the plugin's player and plays, the
 file menu has the plugin's items, the menu of a link tells a moment from the whole recording, a notice with a button holds nothing a phone could not show natively and is pressed from the keyboard, a recording is saved and linked in the
 recorder's own format, in WAV and in MP3, a quit and a crash in the middle are
 offered for recovery, a recording the system trash refuses stays with its link and
@@ -541,7 +541,7 @@ The check of a refused trash runs on Linux only, and is skipped in an app before
 1.15.1, `earliest` included, which never refuses. It breaks the trash in
 `.obsidian-cache/data`, the data directory the suite gives Obsidian instead of
 your own. The check of an install is skipped in an app before 1.15.1 too, which
-sets no settings aside. The check of the aliases is skipped in an app before
+sets no settings aside. The check of the palette's aliases is skipped in an app before
 1.16.2, `earliest` included, whose palette does not read them.
 
 The microphone is Chromium's fake one, which beeps once a second. It is a stereo
