@@ -7,6 +7,7 @@
  * @module settings/sections/profilesSection
  */
 
+import { stepperControl } from '../../obsidian/stepperControl';
 import { ProfileSection } from '../profileKinds';
 import { ProfileTextSource } from '../ProfileTextSource';
 import type { AudioRecorderSettings } from '../settingsSchema';
@@ -86,13 +87,12 @@ function editedControl(field: PresetField, key: string): SettingControl {
 		case PresetControl.Dropdown:
 			return { type: 'dropdown', key, options: { ...field.options } };
 		case PresetControl.Number:
-			return {
-				type: 'number',
+			return stepperControl({
 				key,
 				min: field.min,
 				max: field.max,
 				step: field.step,
-			};
+			});
 		default:
 			return {
 				type: 'text',

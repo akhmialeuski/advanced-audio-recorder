@@ -9,6 +9,7 @@ import {
 	MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
 	MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 } from '../../constants';
+import { stepperControl } from '../../obsidian/stepperControl';
 import { LLM_JOBS } from '../../transcription/llm/vendors';
 import { ProfileSection } from '../profileKinds';
 import {
@@ -69,13 +70,12 @@ export function transcriptionAdvancedGroup(
 				desc: optionHelp('safeguard', settings),
 				visible: (): boolean =>
 					advanced() && settings.transcriptionAdvancedEnabled,
-				control: {
-					type: 'number',
+				control: stepperControl({
 					key: 'advancedSecondPassMinRatio',
 					min: MIN_ADVANCED_SECOND_PASS_MIN_RATIO,
 					max: MAX_ADVANCED_SECOND_PASS_MIN_RATIO,
 					step: ADVANCED_SECOND_PASS_RATIO_STEP,
-				},
+				}),
 			},
 			// The profiles this block owns, inside the block that gates them.
 			...profileCatalogues(ctx, section),

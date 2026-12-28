@@ -6,6 +6,8 @@
  */
 
 import type { Setting, SettingDefinitionItem } from 'obsidian';
+import { stepperControl } from 'src/obsidian/stepperControl';
+import { __setApiVersion } from '../../mocks/obsidian';
 import { at } from '../../helpers/assertions';
 import { allEls, clickControl, control, el, maybeEl } from '../../helpers/dom';
 import { SETTING } from '../../helpers/selectors';
@@ -392,6 +394,65 @@ describe('SettingsFramework', () => {
 			expect(
 				input.classList.contains(FRAMEWORK_INVALID_INPUT_CLASS),
 			).toBe(false);
+		});
+	});
+
+	describe('a stepper, as Obsidian 1.16.2 draws one', () => {
+		/** The row of a share stepped by quarters, and its two buttons. */
+		function createStepper(
+			stored: number,
+			disabled = false,
+		): { valueEl: HTMLElement; less: HTMLElement; more: HTMLElement } {
+			__setApiVersion('1.16.2');
+			values['share'] = stored;
+			renderer.render(containerEl, [
+				{
+					name: 'Share',
+					control: stepperControl({
+						key: 'share',
+						min: 0,
+						max: 1,
+						step: 0.25,
+						disabled: () => disabled,
+					}),
+				},
+			]);
+			const row = rowFor('Share');
+
+			return {
+				valueEl: el(row, SETTING.stepperValue),
+				less: el(row, SETTING.stepperLess),
+				more: el(row, SETTING.stepperMore),
+			};
+		}
+
+		it('writes a step at a time and stops at the end of the range', () => {
+			const { valueEl, less, more } = createStepper(0.75);
+
+			more.click();
+			more.click();
+			less.click();
+
+			expect(setControlValue.mock.calls).toEqual([
+				['share', 1],
+				['share', 0.75],
+			]);
+			expect(valueEl.textContent).toBe('0.75');
+		});
+
+		it('shows a value between two steps as the nearest one, and leaves it', () => {
+			const { valueEl } = createStepper(0.6);
+
+			expect(valueEl.textContent).toBe('0.50');
+			expect(setControlValue).not.toHaveBeenCalled();
+		});
+
+		it('takes no press while its row is disabled', () => {
+			const { more } = createStepper(0.5, true);
+
+			more.click();
+
+			expect(setControlValue).not.toHaveBeenCalled();
 		});
 	});
 

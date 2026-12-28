@@ -25,6 +25,7 @@ import {
 } from 'obsidian';
 import type { Plugin, TFile } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
+import { NUMBER_CONTROL_TYPES } from '../obsidian/stepperControl';
 import {
 	CONTROL_WRITE_EFFECTS,
 	LAYOUT_TRACK_FIELDS,
@@ -450,7 +451,7 @@ export class AudioRecorderSettingTab extends PluginSettingTab {
 		this.debouncedControlKeys = collectDebouncedControlKeys(definitions);
 		this.numberControlKeys = collectControlKeys(
 			definitions,
-			new Set(['number']),
+			NUMBER_CONTROL_TYPES,
 		);
 
 		return definitions;

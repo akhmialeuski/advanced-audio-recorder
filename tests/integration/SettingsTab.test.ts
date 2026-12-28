@@ -52,7 +52,11 @@ import {
 import { deferred, tick } from '../helpers/async';
 import { allEls, el, maybeEl, textsOf } from '../helpers/dom';
 import { SETTING } from '../helpers/selectors';
-import { modalInstances, noticeMessages } from '../mocks/obsidian';
+import {
+	__setApiVersion,
+	modalInstances,
+	noticeMessages,
+} from '../mocks/obsidian';
 import {
 	rowButton,
 	rowDescription,
@@ -4377,6 +4381,24 @@ describe('AudioRecorderSettingTab text typed while settings arrive', () => {
 		expect(stored(arrived)).toBe('typed');
 		expect(tab.plugin.saveSettingsInBackground).toHaveBeenCalledTimes(1);
 	});
+
+	it.each(['1.16.1', '1.16.2'])(
+		'is written again into them from a number in Obsidian %s',
+		async (app) => {
+			__setApiVersion(app);
+			const tab = createSut({
+				...defaultSettings(),
+				enableMultiTrack: true,
+			});
+			await tab.setControlValue('maxTracks', 3);
+			const arrived = defaultSettings();
+
+			tab.plugin.settings = arrived;
+			tab.restoreTextEdits();
+
+			expect(arrived.maxTracks).toBe(3);
+		},
+	);
 
 	it('stays unsaved when it was typed during an earlier save', async () => {
 		const tab = createSut(defaultSettings());
