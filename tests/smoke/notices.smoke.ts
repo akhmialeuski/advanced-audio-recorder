@@ -51,6 +51,7 @@ describe('a notice with a button', () => {
 				document.querySelectorAll<HTMLElement>('.notice-message'),
 			).find((el) => el.textContent?.includes(text));
 			const holder = message?.parentElement;
+
 			return {
 				message: message?.childElementCount,
 				className: message?.className,

@@ -17,6 +17,13 @@ import { errorMessage } from '../errors';
 import { moveToTrash } from '../obsidian/trash';
 import type { Notify } from '../utils/notify';
 
+/**
+ * Told how far a job on a recording has come.
+ * @param text - What it is doing now; empty when there is nothing to say
+ * @param fraction - The share of the work done, 0 to 1, when it is known
+ */
+export type JobProgress = (text: string, fraction?: number) => void;
+
 /** What a job was asked to do with the file it was made from. */
 export interface SourceReplacement {
 	/** The file the job read. */
@@ -68,7 +75,7 @@ export class SourceReplacer {
 	async replace(
 		request: SourceReplacement,
 		written: WrittenFiles,
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 	): Promise<boolean> {
 		let linkResult: VaultLinkUpdateResult | null = null;
 		if (request.linkAction !== ConversionLinkAction.None) {

@@ -48,7 +48,7 @@ import type {
 } from '../settings/settingsSchema';
 import { errorMessage } from '../errors';
 import { moveToTrash } from '../obsidian/trash';
-import { SourceReplacer } from './SourceReplacer';
+import { SourceReplacer, type JobProgress } from './SourceReplacer';
 import { showNotice, type Notify } from '../utils/notify';
 import { chapters, type PlayerMarker } from '../markers/markerModel';
 import {
@@ -266,7 +266,7 @@ export class SplitService {
 	 */
 	async split(
 		request: SplitRequest,
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 		token: CancellationToken = NEVER_CANCELLED,
 	): Promise<SplitOutcome> {
 		let written: WrittenParts | null;
@@ -383,7 +383,7 @@ export class SplitService {
 	private async prepareAndWrite(
 		request: SplitRequest,
 		sourceBytes: ArrayBuffer,
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 		attempt: SplitAttempt,
 		token: CancellationToken,
 	): Promise<WrittenParts | null> {
@@ -434,7 +434,7 @@ export class SplitService {
 	private async preparePartBlobs(
 		request: SplitRequest,
 		sourceBytes: ArrayBuffer,
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 		attempt: SplitAttempt,
 		token: CancellationToken,
 	): Promise<PreparedParts | null> {
@@ -641,7 +641,7 @@ export class SplitService {
 	private async writePartFiles(
 		parts: PreparedPart[],
 		partPaths: string[],
-		onProgress: (text: string) => void,
+		onProgress: JobProgress,
 		token: CancellationToken,
 	): Promise<TFile[]> {
 		const written: PartOnDisk[] = [];
@@ -651,6 +651,7 @@ export class SplitService {
 				throwIfCancelled(token);
 				onProgress(
 					`Writing part ${String(i + 1)} of ${String(parts.length)}...`,
+					i / parts.length,
 				);
 				const part = parts[i];
 				const partPath = partPaths[i];

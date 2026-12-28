@@ -72,7 +72,7 @@ import {
 } from '../helpers/captureSettings';
 import { noticeInitialText, noticeInstances } from '../mocks/obsidian';
 import { el } from '../helpers/dom';
-import { noticeButtons, pressNotice } from '../helpers/notices';
+import { noticeButtons, noticeShare, pressNotice } from '../helpers/notices';
 import { MODAL } from '../helpers/selectors';
 import { internalsOf, partial } from '../helpers/doubles';
 import { createFile, createMockApp } from '../helpers/createApp';
@@ -331,6 +331,29 @@ describe('SplitModal', () => {
 			/^Splitting "recording\.wav": Updating links\.\.\. Cancel$/,
 		);
 		expect(notice.hide).toHaveBeenCalled();
+	});
+
+	it('draws the share of the parts written in the notice of a closed dialog', async () => {
+		jest.mocked(mockApp.vault.readBinary).mockResolvedValue(
+			buildTestWav(1, 1000, 250000),
+		);
+		const modal = new SplitModal(mockApp, mockFile, () => mockSettings);
+		const shares: (number | null)[] = [];
+		jest.mocked(mockApp.vault.createBinary).mockImplementation(
+			(path: string) => {
+				shares.push(noticeShare(at(noticeInstances, 0)));
+				return Promise.resolve(makePartFile(path));
+			},
+		);
+
+		const split = internals(modal).runSplit(progressEl);
+		modal.onClose();
+		await split;
+
+		expect(shares).toEqual(shares.map((_, i) => i / shares.length));
+		expect(shares.length).toBeGreaterThan(1);
+		// The links are updated next, and how long that takes is not known.
+		expect(noticeShare(at(noticeInstances, 0))).toBeNull();
 	});
 
 	it('trashes the parts written so far when the notice of a closed dialog cancels the split', async () => {
