@@ -184,7 +184,7 @@ These take the [target parameters](#which-recording-a-command-acts-on). What the
 - **Long jobs.** The terminal cannot interrupt a command, so `convert`, `split` (and `transcribe`) show progress in the app in a notice with **Cancel**. A cancelled job leaves the vault as it was and answers `Conversion of Recordings/standup.webm was cancelled in Obsidian.` (or `Split of …`).
 - `convert` and `split` refuse a format this device cannot encode. `cleanup` refuses a run that would change nothing. `cleanup source=delete` needs a note that embeds the recording: the cleaned copy replaces those embeds, then the original is trashed (a note that only links it is refused).
 - `export-chapters` writes the list or cue sheet next to the recording, or prints it with `print`. The outline (Markdown timecode links) is always printed. Pipe it into `obsidian append`.
-- `delete` trashes a recording named on its own. One named through a note is refused (its links would break), use `delete-with-links`, which needs the note (`file=<note>` or `note=` beside `path=`) and keeps timecode links like `[[standup.webm#t=90]]`.
+- `delete` trashes a recording named on its own. One named through a note is refused (its links would break), use `delete-with-links`, which needs the note (`file=<note>` or `note=` beside `path=`) and keeps timecode links like `[[standup.webm#t=90]]`. Neither asks anything: the answer names the other notes whose links to the recording were left in place.
 
 ## Transcribing
 

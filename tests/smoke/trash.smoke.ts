@@ -68,14 +68,21 @@ describe('a recording the system trash refuses', () => {
 		fs.rmSync(TRASH, { recursive: true, force: true });
 	});
 
-	for (const { command, open } of [
-		{ command: 'delete-recording', open: RECORDING },
-		{ command: 'delete-recording-and-link', open: NOTE },
+	for (const { command, open, asks } of [
+		{ command: 'delete-recording', open: RECORDING, asks: true },
+		{ command: 'delete-recording-and-link', open: NOTE, asks: false },
 	]) {
 		it(`stays with its link after ${command}, and one notice says so`, async () => {
 			await openFile(open);
 
 			await runCommand(command);
+
+			if (asks) {
+				// Reached on its own, so the note that embeds it is another
+				const dialog = browser.$('.modal');
+				await expect(dialog).toHaveText(expect.stringContaining(NOTE));
+				await dialog.$('button=Delete').click();
+			}
 
 			await browser.waitUntil(async () => (await notices()).length > 0);
 			await browser.pause(500);
