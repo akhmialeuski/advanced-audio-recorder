@@ -197,6 +197,8 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
 			'jump to',
 			'найти закладку',
 			'поиск по главам',
+			'поиск закладок',
+			'найти главу',
 		],
 		icon: PLAYER_ICONS.searchMarkers,
 		isAvailable: always,

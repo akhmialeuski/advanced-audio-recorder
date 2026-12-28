@@ -32,6 +32,10 @@ export interface PluginCommand<TContext> {
 	 * settings, from Obsidian 1.16.2 on; nobody sees them. Required, because
 	 * the titles are English and say one thing in one way. English and
 	 * Russian, and only what the title does not already say.
+	 *
+	 * Obsidian matches an alias by substring, not fuzzily, so a Russian word
+	 * needs each form a user would type: the noun and the verb, and a command
+	 * that switches something needs both of its directions.
 	 */
 	readonly aliases: readonly string[];
 	/**
