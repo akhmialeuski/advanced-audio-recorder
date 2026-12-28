@@ -35,9 +35,9 @@ export const HELP_ACTIONS: readonly HelpAction[] = [
 		title: "Show what's new",
 		aliases: [
 			'plugin release notes',
-			'changelog',
+			'plugin changelog',
 			'new version',
-			'показать что нового',
+			'что нового показать',
 		],
 		// Not `sparkles`, which the chapter generation already carries: two
 		// commands under one glyph is two commands nobody can tell apart in

@@ -352,7 +352,7 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 		title: 'Split selection into another speaker',
 		aliases: [
 			'reassign speaker',
-			'change speaker',
+			'speaker change',
 			'другой спикер',
 			'разделить реплику',
 			'разделение реплики',
