@@ -82,6 +82,7 @@ interface Sut {
 	unloading: CancellationSource;
 	tracker: SessionCostTracker;
 	sidecar: TranscriptOutputSidecar;
+	recognizeSpeakers: jest.Mock;
 	generateChapters: jest.Mock;
 	app: App;
 }
@@ -95,11 +96,13 @@ function createSut(): Sut {
 	// ever handed on.
 	const sidecar = partial<TranscriptOutputSidecar>({});
 	const generateChapters = jest.fn().mockResolvedValue(undefined);
+	const recognizeSpeakers = jest.fn();
 
 	return {
 		transcriber: new RecordingTranscriber({
 			app,
 			sidecar,
+			recognizeSpeakers,
 			costs: tracker,
 			generateChapters,
 			unloadToken: unloading.token,
@@ -107,6 +110,7 @@ function createSut(): Sut {
 		unloading,
 		tracker,
 		sidecar,
+		recognizeSpeakers,
 		generateChapters,
 		app,
 	};
@@ -169,7 +173,8 @@ describe('what a finished run reports', () => {
 	});
 
 	it('hands the pipeline the run it was asked for, with the plugin services', async () => {
-		const { transcriber, tracker, sidecar, app } = createSut();
+		const { transcriber, tracker, sidecar, recognizeSpeakers, app } =
+			createSut();
 		const bytes = new ArrayBuffer(8);
 		const run = request({}, { audioBytes: bytes });
 
@@ -188,6 +193,7 @@ describe('what a finished run reports', () => {
 			notePathForLinks: NOTE,
 			audioBytes: bytes,
 			sidecar,
+			recognizeSpeakers,
 		});
 
 		// The run's LLM steps report to the same session total as it goes.

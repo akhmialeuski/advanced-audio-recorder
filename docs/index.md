@@ -74,7 +74,7 @@ Everything in this documentation set, grouped by topic. Each page is self-contai
 | Page                                          | What it covers                                                                                                         |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [Transcription](transcription.md)             | Speech-to-text with six engines, the Transcribe dialog, output destinations and formats, the queue, and auto chapters. |
-| [Speakers](transcription-speakers.md)         | Diarization, naming speakers, participant profiles, and fixing lines given to the wrong speaker.                       |
+| [Speakers](transcription-speakers.md)         | Diarization, naming speakers, recognizing voices, participant profiles, and fixing lines given to the wrong speaker.   |
 | [Dictionary](transcription-dictionary.md)     | Names and terms that bias recognition, per engine, and the two-pass mode.                                              |
 | [Presets](transcription-presets.md)           | Every run setting kept for a kind of recording, as a profile or a template file.                                       |
 | [LLM post-processing](llm-post-processing.md) | Clean up, summarize, translate, or run a custom instruction with OpenAI, Anthropic, Gemini, Mistral, or DeepSeek.      |
@@ -107,6 +107,7 @@ Everything in this documentation set, grouped by topic. Each page is self-contai
 | [Transcribe after recording](use-cases/transcribe-after-recording.md)           | Transcribe every recording automatically as soon as it stops.                 |
 | [Script recordings from the terminal](use-cases/scripting-from-the-terminal.md) | Timed recordings, overnight queues, marker search and exports from a shell.   |
 | [Meeting notes workflow](use-cases/meeting-notes-workflow.md)                   | Record a meeting, diarize speakers, and summarize into action items.          |
+| [Recognize speakers by voice](use-cases/recognize-speakers-by-voice.md)         | Name people once and have their names filled in at the next meeting.          |
 | [Language lesson](use-cases/language-lesson.md)                                 | Transcribe a lesson that moves between two languages, keeping each as spoken. |
 | [Record on mobile](use-cases/record-on-mobile.md)                               | Record a memo or lecture on the phone and transcribe it with a cloud engine.  |
 

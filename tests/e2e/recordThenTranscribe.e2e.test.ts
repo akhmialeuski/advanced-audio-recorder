@@ -12,9 +12,13 @@
 import { App } from 'obsidian';
 import AudioRecorderPlugin from 'src/main';
 import { TRANSCRIPTION_PROVIDER_IDS } from 'src/constants';
+import type { RecordingTranscriberServices } from 'src/transcription/RecordingTranscriber';
 import type { RecordingSaveResult } from 'src/types';
 import type { AudioRecorderSettings } from 'src/settings/settingsSchema';
-import { at } from '../helpers/assertions';
+import { NEVER_CANCELLED } from 'src/utils/cancellation';
+import { at, defined } from '../helpers/assertions';
+import { createFile } from '../helpers/createApp';
+import { internalsOf } from '../helpers/doubles';
 import { setPlatform } from '../helpers/platform';
 import { asMockVault } from '../helpers/obsidianMock';
 import { noticeMessages } from '../mocks/obsidian';
@@ -121,6 +125,30 @@ describe('a recording that should be transcribed', () => {
 
 		const options = at(jest.mocked(TranscriptionModal).mock.calls, 0)[3];
 		expect(options?.notePath).toBeUndefined();
+	});
+
+	it('runs it with the voices the plugin remembers', async () => {
+		const plugin = await loadWithRecording(transcribingSettings());
+		const recognized = new Map([['Speaker 1', 'Alex']]);
+		const asked = jest
+			.spyOn(plugin.voiceMemory, 'recognizeSpeakers')
+			.mockResolvedValue(recognized);
+		reportSaved();
+		const options = at(jest.mocked(TranscriptionModal).mock.calls, 0)[3];
+		const { services } = internalsOf<{
+			services: RecordingTranscriberServices;
+		}>(defined(options).transcriber);
+
+		const file = createFile('Recordings/take.webm');
+		const answer = await services.recognizeSpeakers?.(
+			file,
+			[],
+			jest.fn(),
+			NEVER_CANCELLED,
+		);
+
+		expect(answer).toBe(recognized);
+		expect(asked.mock.lastCall?.[0]).toBe(file);
 	});
 
 	it('opens the dialog it built', async () => {

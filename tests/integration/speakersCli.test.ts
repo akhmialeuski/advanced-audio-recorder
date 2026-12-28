@@ -423,6 +423,24 @@ describe('the participant profile the names grow', () => {
 	});
 });
 
+describe('a roster with names recognized by voice', () => {
+	const RECOGNIZED = [
+		{ label: 'Speaker 1', name: 'Alex', recognized: true as const },
+		{ label: 'Speaker 2', name: 'Bea', recognized: true as const },
+	];
+
+	it('confirms only the speakers the map names', async () => {
+		const sut = createSut(roster({ speakers: RECOGNIZED }));
+
+		await sut.run({ map: 'Speaker 1=Alex' });
+
+		expect(sut.sidecar.commitRename.mock.lastCall?.[1]).toEqual([
+			{ label: 'Speaker 1', name: 'Alex' },
+			RECOGNIZED[1],
+		]);
+	});
+});
+
 describe('undoing the last rename', () => {
 	it('steps the names back and consumes the history entry', async () => {
 		const sut = createSut(

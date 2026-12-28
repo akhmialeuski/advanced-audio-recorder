@@ -171,6 +171,7 @@ export function fullyPopulatedSettings(): Omit<
 		advancedSecondPassMinRatio: 0.7,
 		transcriptionSpeakerRenameEnabled: false,
 		speakerVoiceMemoryEnabled: false,
+		speakerVoicesOnTranscribe: false,
 		transcriptionAutoChaptersEnabled: true,
 		transcriptionAutoChaptersOnTranscribe: true,
 		quickNotesEnabled: true,
