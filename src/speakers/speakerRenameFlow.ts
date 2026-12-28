@@ -360,7 +360,7 @@ async function forgetVoices(
  * still have what the rename left them step back: anything else was written by
  * a later transcription, which the history does not know. A name such a run
  * gave to somebody else is not brought back either, or two speakers would
- * share it.
+ * share it, and neither is one that has become a label since.
  * @param section - The stored roster and its history
  * @returns The name of a label, '' for none
  */
@@ -370,12 +370,9 @@ function undoneNames({
 }: TranscriptSection): (label: string) => string {
 	const undone = history.at(-1);
 	const left = new Map(Object.entries(undone?.names ?? {}));
-	// An entry written before it kept the names itself has them in the one
-	// before it, except those recognized by voice.
+	// An older entry does not keep them: they are the names of the one before it
 	const before = new Map(
-		Object.entries(
-			undone?.before ?? { ...history.at(-2)?.names, ...undone?.guessed },
-		),
+		Object.entries(undone?.before ?? history.at(-2)?.names ?? {}),
 	);
 
 	const since = new Map(
@@ -383,7 +380,10 @@ function undoneNames({
 			.filter(({ label, name }) => name !== left.get(label))
 			.map(({ label, name }) => [label, name ?? '']),
 	);
-	const held = new Set(since.values());
+	const held = new Set([
+		...since.values(),
+		...speakers.map(({ label }) => label),
+	]);
 
 	return (label) => {
 		const name = before.get(label) ?? '';

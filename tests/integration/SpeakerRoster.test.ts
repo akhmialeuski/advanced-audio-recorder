@@ -23,7 +23,7 @@ import { TranscriptionService } from 'src/transcription/TranscriptionService';
 import type { TranscriptionProvider } from 'src/transcription/providers/TranscriptionProvider';
 import type { TranscriptSegment } from 'src/transcription/TranscriptTypes';
 import { SpeakerRenameModal } from 'src/ui/SpeakerRenameModal';
-import { internalsOf, partial } from '../helpers/doubles';
+import { internalsOf, partial, silenceConsole } from '../helpers/doubles';
 import { applyAnsweringMerge, typeSpeakerNames } from '../helpers/speakerRows';
 import { createMockApp, fakeVaultFiles } from '../helpers/createApp';
 import { fakeProvider } from '../helpers/providerFixtures';
@@ -267,11 +267,15 @@ describe('speaker roster round trip', () => {
 		speakerVoicesOnTranscribe: true,
 	});
 
-	describe('undoing a rename after a later transcription', () => {
+	describe('names and labels across several transcriptions', () => {
 		/** A recording whose runs and dialogs share one real sidecar. */
 		function recording(): {
 			run: (
 				heard: Record<string, string>,
+				said?: TranscriptSegment[],
+			) => Promise<void>;
+			runWith: (
+				recognize: SpeakerRecognizer,
 				said?: TranscriptSegment[],
 			) => Promise<void>;
 			apply: (names: Record<string, string>) => Promise<void>;
@@ -283,12 +287,16 @@ describe('speaker roster round trip', () => {
 			const store = new RecordingSidecarStore(app);
 			const settings = listeningSettings();
 
+			const runWith = (
+				recognize: SpeakerRecognizer,
+				said?: TranscriptSegment[],
+			): Promise<void> =>
+				transcribe(app, store, settings, recognize, said);
+
 			return {
+				runWith,
 				run: (heard, said) =>
-					transcribe(
-						app,
-						store,
-						settings,
+					runWith(
 						() => Promise.resolve(new Map(Object.entries(heard))),
 						said,
 					),
@@ -321,11 +329,15 @@ describe('speaker roster round trip', () => {
 			};
 		}
 
-		/** The same two people as another engine labels them. */
-		const otherLabels = segments.map((segment) => ({
-			...segment,
-			speaker: String(segment.speaker).replace('Speaker ', 'speaker_'),
-		}));
+		/** What the same two people said, under the labels of another engine. */
+		const labelled = (first: string, second: string): TranscriptSegment[] =>
+			segments.map((segment) => ({
+				...segment,
+				speaker: segment.speaker === 'Speaker 1' ? first : second,
+			}));
+		const otherLabels = labelled('speaker_1', 'speaker_2');
+		/** An engine asked for real names as labels knew one of them. */
+		const namedLabels = labelled('Olga', 'Speaker 2');
 
 		it('keeps a name the later run recognized', async () => {
 			const { run, apply, undo, names } = recording();
@@ -338,6 +350,57 @@ describe('speaker roster round trip', () => {
 			expect(names()).toEqual({
 				'Speaker 1': undefined,
 				'Speaker 2': 'Alex?',
+			});
+		});
+
+		it('gives no name that is a label of an earlier run', async () => {
+			const { run, apply, names } = recording();
+			await run({}, namedLabels);
+			await run({ 'Speaker 1': 'Olga' });
+			expect(names()).toEqual({
+				'Speaker 1': undefined,
+				'Speaker 2': undefined,
+				Olga: undefined,
+			});
+
+			// The dialog refuses every name while one equals a label
+			await apply({ 'Speaker 2': 'Ben' });
+
+			expect(names()).toMatchObject({ 'Speaker 2': 'Ben' });
+		});
+
+		it.each<[string, SpeakerRecognizer]>([
+			['the listening fails', () => Promise.reject(new Error('closed'))],
+			['nobody is recognized', () => Promise.resolve(new Map())],
+		])(
+			'takes a guess off a label that is gone when it became a label and %s',
+			async (_what, recognize) => {
+				silenceConsole('warn');
+				const { run, runWith, apply, names } = recording();
+				await run({ speaker_1: 'Olga' }, otherLabels);
+				await runWith(recognize, namedLabels);
+				expect(names()).toMatchObject({
+					Olga: undefined,
+					speaker_1: undefined,
+				});
+
+				await apply({ 'Speaker 2': 'Ben' });
+
+				expect(names()).toMatchObject({ 'Speaker 2': 'Ben' });
+			},
+		);
+
+		it('does not bring back a guess that has become a label', async () => {
+			const { run, apply, undo, names } = recording();
+			await run({ speaker_1: 'Olga' }, otherLabels);
+			await apply({ speaker_1: 'Bob' });
+			await run({}, namedLabels);
+
+			await undo();
+
+			expect(names()).toMatchObject({
+				Olga: undefined,
+				speaker_1: undefined,
 			});
 		});
 

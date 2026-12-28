@@ -133,14 +133,19 @@ interface RecognizedNames {
  * @param names - The stored names by label, added to
  * @param recognized - The recognized ones, the surest first
  * @param labels - The labels of this run, which are no names either
+ * @param stored - The stored roster, which keeps the labels of earlier runs
  */
 function addRecognized(
 	names: NameMap,
 	recognized: ReadonlyMap<string, string>,
 	labels: readonly string[],
+	stored: readonly SpeakerEntry[],
 ): RecognizedNames {
 	const taken = new Set([
 		...labels,
+		// No name may equal a label the roster holds, or Rename speakers could
+		// not tell the two apart
+		...stored.map(({ label }) => label),
 		...labels.flatMap((label) => names[label] ?? []),
 	]);
 	const added = new Map<string, string>();
@@ -253,7 +258,7 @@ function namedRoster(
 
 /**
  * The stored speakers this run did not return whose name it gave to another
- * one, without that name. Kept on both, it would merge the two once an engine
+ * one, or whose guessed name it returned as a label, without that name. Kept on both, it would merge the two once an engine
  * returns both labels, and no rename could tell them apart.
  * @param stored - The stored roster
  * @param labels - The labels of this run
@@ -267,8 +272,10 @@ function namesMovedAway(
 	const [returned, moved] = [new Set(labels), new Set(added.values())];
 	return stored
 		.filter(
-			({ label, name }) =>
-				name !== undefined && !returned.has(label) && moved.has(name),
+			({ label, name, recognized }) =>
+				name !== undefined &&
+				!returned.has(label) &&
+				(moved.has(name) || (recognized && returned.has(name))),
 		)
 		.map((entry) => withSpeakerName(entry, ''));
 }
@@ -292,7 +299,7 @@ function settledNames(
 	const given = applicableNames(confirmedOnly(stored), labels);
 	return {
 		...given,
-		outcome: addRecognized(given.names, recognized, labels),
+		outcome: addRecognized(given.names, recognized, labels, stored),
 	};
 }
 
@@ -309,20 +316,17 @@ function refreshedRoster(
 	names: NameMap,
 	outcome: RecognizedNames | null,
 ): SpeakerEntry[] {
-	if (outcome) {
-		const { added } = outcome;
-		return [
-			...namedRoster(transcript, names, new Set(added.keys())),
-			...namesMovedAway(stored, transcript.speakers, added),
-		];
-	}
+	const added = outcome?.added ?? new Map<string, string>();
+	const guessed = outcome
+		? [...added.keys()]
+		: stored.flatMap(({ label, recognized }) =>
+				recognized ? [label] : [],
+			);
 
-	const guessed = stored.filter(({ recognized }) => recognized);
-	return namedRoster(
-		transcript,
-		names,
-		new Set(guessed.map(({ label }) => label)),
-	);
+	return [
+		...namedRoster(transcript, names, new Set(guessed)),
+		...namesMovedAway(stored, transcript.speakers, added),
+	];
 }
 
 /**

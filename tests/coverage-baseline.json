@@ -2,7 +2,7 @@
 	"coverage": {
 		"total": {
 			"statements": 99.52,
-			"branches": 97.38,
+			"branches": 97.39,
 			"functions": 99.64,
 			"lines": 99.52
 		},
@@ -1239,7 +1239,7 @@
 			},
 			"src/speakers/speakerRenameFlow.ts": {
 				"statements": 100,
-				"branches": 96.51,
+				"branches": 96.55,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1923,7 +1923,7 @@
 			},
 			"src/transcription/storedSpeakerNames.ts": {
 				"statements": 100,
-				"branches": 97.95,
+				"branches": 98.18,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2471,8 +2471,8 @@
 	},
 	"suite": {
 		"suites": 466,
-		"tests": 11164,
-		"passed": 11164,
+		"tests": 11168,
+		"passed": 11168,
 		"failed": 0,
 		"todo": 0
 	}

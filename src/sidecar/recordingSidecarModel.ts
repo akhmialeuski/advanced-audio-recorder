@@ -184,13 +184,10 @@ export interface RenameHistoryEntry {
 	at: string;
 	/** Full label-to-name assignment after the apply (unnamed labels absent). */
 	names: Record<string, string>;
-	/**
-	 * The names recognized by voice that nobody had confirmed before the
-	 * apply, by label. No earlier entry holds them, so an undo finds them here.
-	 */
-	guessed?: Record<string, string>;
 	/** The names before the apply, by label; absent in older entries. */
 	before?: Record<string, string>;
+	/** Those of `before` that were voice matches nobody had confirmed. */
+	guessed?: Record<string, string>;
 }
 
 /** The transcript section of a recording sidecar. */
