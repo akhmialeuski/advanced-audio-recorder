@@ -26,16 +26,20 @@ const TEXT = [
 /** The app from which the menu of a link names the link. */
 const NAMES_LINK_SINCE = '1.16.1';
 
+/** An app whose quick switcher has a menu, which 1.14.4 has not. */
+const SWITCHER_MENU_IN = '1.16.2';
+
 /** The delete a link to the whole recording has, and one to a moment has not. */
 const DELETE = 'Delete recording & link to file';
 
 /**
  * Right-clicks a link and reads the menu it opens.
  * @param selector - The link
+ * @param index - Which one, where the selector finds several
  * @returns The titles of the menu's items
  */
-async function menuOf(selector: string): Promise<string[]> {
-	await browser.$(selector).click({ button: 'right' });
+async function menuOf(selector: string, index = 0): Promise<string[]> {
+	await browser.$$(selector)[index]!.click({ button: 'right' });
 	await browser.$('.menu').waitForDisplayed();
 
 	const titles = await browser
@@ -95,6 +99,35 @@ describe('the menu of a link to a recording', () => {
 		const titles = await menuOf(
 			'.markdown-preview-view .metadata-container .metadata-link-inner',
 		);
+
+		expect(titles).toContain('Audio file info');
+		expect(titles).not.toContain(DELETE);
+	});
+
+	it('tells a moment from the whole recording in Outgoing links', async function () {
+		if (!(await appIsAtLeast(NAMES_LINK_SINCE))) {
+			this.skip();
+		}
+
+		await browser.executeObsidianCommand('outgoing-links:open-for-current');
+		// In the order of the note, where the properties come first
+		const moment = await menuOf('.outgoing-link-item', 0);
+		const whole = await menuOf('.outgoing-link-item', 1);
+
+		expect(moment).toContain('Audio file info');
+		expect(moment).not.toContain(DELETE);
+		expect(whole).toContain(DELETE);
+	});
+
+	it("leaves the delete to Obsidian's own in the quick switcher", async function () {
+		if (!(await appIsAtLeast(SWITCHER_MENU_IN))) {
+			this.skip();
+		}
+
+		await browser.executeObsidianCommand('switcher:open');
+		await browser.$('.prompt-input').setValue(RECORDING);
+		const titles = await menuOf('.prompt .suggestion-item');
+		await browser.keys('Escape');
 
 		expect(titles).toContain('Audio file info');
 		expect(titles).not.toContain(DELETE);

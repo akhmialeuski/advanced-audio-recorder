@@ -498,19 +498,13 @@ export class ContextMenu {
 							return;
 						}
 
-						if (source !== LINK_MENU_SOURCE) {
-							this.addFileItems(
-								menu,
-								file,
-								fileMenuOrigin(source),
-							);
-						} else if (!appRaisesLinkMenu()) {
-							this.addFileItems(
-								menu,
-								file,
-								this.originOfClickedLink(file, leaf),
-							);
-						}
+						this.addFileItems(
+							menu,
+							file,
+							source === LINK_MENU_SOURCE
+								? this.originOfLinkMenu(file, leaf)
+								: fileMenuOrigin(source),
+						);
 						return;
 					}
 					// A folder is not a file action: it targets no recording
@@ -531,9 +525,8 @@ export class ContextMenu {
 	/**
 	 * Registers the link menu event: the file actions for a link to a
 	 * recording, wherever Obsidian shows one. The event names the link and its
-	 * note, so a link in the properties, in Outgoing links or in the quick
-	 * switcher is told from a link to the whole recording as well as one in
-	 * the text.
+	 * note, so a link to a moment is told from one to the whole recording in
+	 * the properties and in Outgoing links as well as in the text.
 	 */
 	private registerLinkMenu(): void {
 		this.plugin.registerEvent(
@@ -586,6 +579,23 @@ export class ContextMenu {
 			this.fileContextFor(menu, file, origin),
 			this.renderedSetFor(menu),
 		);
+	}
+
+	/**
+	 * How the file-menu of a link reached its recording. Where `link-menu`
+	 * follows, the link is left for it to name. A plugin that raises this menu
+	 * itself raises no `link-menu`, and its menu keeps every action but the
+	 * delete.
+	 * @param file - The recording
+	 * @param leaf - The leaf Obsidian names, if any
+	 */
+	private originOfLinkMenu(
+		file: TFile,
+		leaf: WorkspaceLeaf | undefined,
+	): RecordingOrigin {
+		return appRaisesLinkMenu()
+			? RecordingOrigin.throughUnnamedLink()
+			: this.originOfClickedLink(file, leaf);
 	}
 
 	/**
