@@ -332,7 +332,7 @@ The one decision the meeting took, in a sentence.
 
 | Type       | The result it takes                                                           | In the note        |
 | ---------- | ----------------------------------------------------------------------------- | ------------------ |
-| `number`   | Digits, with a dot for decimals                                               | `42`               |
+| `number`   | Digits, with a dot for decimals and nothing between thousands                 | `42`               |
 | `checkbox` | `true`, `false`, `yes` or `no`                                                | `true`             |
 | `list`     | An item per line (list markers are dropped), or one line with commas          | One value per item |
 | `date`     | `2026-12-27`; a time after it is dropped                                      | `2026-12-27`       |

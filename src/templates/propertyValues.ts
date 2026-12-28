@@ -9,6 +9,8 @@
  * @module templates/propertyValues
  */
 
+import { answerItems, unmarked } from './partReaders';
+
 /** A value of a property, as the note's frontmatter holds it. */
 export type PropertyValue = string | number | boolean | readonly string[];
 
@@ -26,9 +28,6 @@ const NUMBER = /^[+-]?\d+(\.\d+)?$/;
 /** A date with an optional time, whose seconds and zone are let go. */
 const DATE_TIME =
 	/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
-
-/** What a line of a Markdown list starts with, a task's box included. */
-const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?/;
 
 /** A comma between items, not one inside the brackets of a link. */
 const ITEM_COMMA = /,(?![^[\]]*\])/;
@@ -68,11 +67,9 @@ function dateAndTime(
  * @param text - The result
  */
 function items(text: string): readonly string[] | undefined {
-	const lines = text.split('\n');
-	const parts =
-		lines.length === 1 && !LIST_MARKER.test(text)
-			? text.split(ITEM_COMMA)
-			: lines.map((line) => line.replace(LIST_MARKER, ''));
+	const bare = unmarked(text);
+	const isList = text.includes('\n') || bare !== text;
+	const parts = isList ? bare.split('\n') : text.split(ITEM_COMMA);
 
 	const found = parts.map((part) => part.trim()).filter(Boolean);
 	return found.length > 0 ? found : undefined;
@@ -82,7 +79,8 @@ function items(text: string): readonly string[] | undefined {
 const PROPERTY_KINDS = {
 	text: { request: '', read: (text) => text },
 	number: {
-		request: 'Answer with the number alone, in digits.',
+		request:
+			'Answer with the number alone, in digits, with a dot for decimals and no separator between thousands.',
 		read: (text) => (NUMBER.test(text) ? Number(text) : undefined),
 	},
 	checkbox: {
@@ -90,7 +88,8 @@ const PROPERTY_KINDS = {
 		read: (text) => CHECKBOX.get(text.toLowerCase()),
 	},
 	list: {
-		request: 'Put each item on a line of its own.',
+		// The marker tells the only item of a list from items divided by commas
+		request: 'Put each item on a line of its own, starting with "- ".',
 		read: items,
 	},
 	date: {
@@ -127,6 +126,24 @@ export function propertyValue(
 	kind: PropertyKindId = 'text',
 ): PropertyValue {
 	return PROPERTY_KINDS[kind].read(text) ?? text;
+}
+
+/**
+ * A model's answer as the text a type is read from. A list answered as an
+ * array gets the markers it was asked for, so that its only item is not taken
+ * for items divided by commas.
+ * @param answer - What the model answered for a part that asks for text
+ * @param kind - The type; undefined for a part that names none
+ */
+export function propertyAnswer(
+	answer: unknown,
+	kind: PropertyKindId | undefined,
+): unknown {
+	return kind === 'list' && Array.isArray(answer)
+		? answerItems(answer)
+				.map((item) => `- ${item}`)
+				.join('\n')
+		: answer;
 }
 
 /**

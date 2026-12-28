@@ -203,6 +203,37 @@ describe('a template run writing into the recording note', () => {
 			'"meeting"',
 		);
 	});
+
+	it.each([
+		{ kind: 'number', answer: 42, written: '42' },
+		{ kind: 'number', answer: '42', written: '42' },
+		{ kind: 'checkbox', answer: true, written: 'true' },
+		{ kind: 'checkbox', answer: false, written: 'false' },
+		{
+			kind: 'list',
+			answer: '- Ship in May, pending review',
+			written: '["Ship in May, pending review"]',
+		},
+		{
+			kind: 'list',
+			answer: ['Ship in May, pending review'],
+			written: '["Ship in May, pending review"]',
+		},
+	])(
+		'writes a $kind the model answered as $answer',
+		async ({ kind, answer, written }) => {
+			const { read } = await run(
+				MEETING,
+				{},
+				{
+					body: `{{#part "p" property="p" as="${kind}"}}The value.{{/part}}\n{{#part "s"}}The points.{{/part}}`,
+					answer: JSON.stringify({ p: answer, s: 'ok' }),
+				},
+			);
+
+			expect(await read(MEETING)).toContain(`\np: ${written}\n---\n`);
+		},
+	);
 });
 
 describe('a template run writing its note apart', () => {

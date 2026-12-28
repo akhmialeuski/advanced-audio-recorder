@@ -333,6 +333,16 @@ const FORMATS: readonly PartFormat[] = [
 ];
 
 /**
+ * Whether the model answers a part with one text rather than with a list,
+ * which the format writes itself.
+ * @param format - The part's format
+ * @param shape - The part's settings
+ */
+export function answersWithText(format: PartFormat, shape: PartShape): boolean {
+	return format.schema(shape) === TEXT;
+}
+
+/**
  * The format a template names, or undefined for a name no format has.
  * @param id - The name from `format="..."`
  */

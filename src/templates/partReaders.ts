@@ -41,14 +41,12 @@ function clean(text: string): string {
 }
 
 /**
- * The text of an answer that should be text: a string as it is, a list joined
- * into paragraphs, anything else nothing.
+ * The text of an answer that should be text: a string as it is, a number or a
+ * true or false as it is written, a list of texts joined into paragraphs,
+ * anything else nothing.
  * @param answer - What the model answered for the part
  */
 export function answerText(answer: unknown): string {
-	if (typeof answer === 'string') {
-		return clean(answer);
-	}
 	if (Array.isArray(answer)) {
 		return answer
 			.filter((item): item is string => typeof item === 'string')
@@ -56,7 +54,10 @@ export function answerText(answer: unknown): string {
 			.filter((item) => item !== '')
 			.join('\n\n');
 	}
-	return '';
+
+	return typeof answer === 'boolean'
+		? String(answer)
+		: clean(scalarText(answer));
 }
 
 /**
@@ -75,7 +76,7 @@ const LIST_MARKERS =
  * never keeps the markers of its later lines.
  * @param text - Text a model wrote
  */
-function unmarked(text: string): string {
+export function unmarked(text: string): string {
 	return text.replace(LIST_MARKERS, '');
 }
 

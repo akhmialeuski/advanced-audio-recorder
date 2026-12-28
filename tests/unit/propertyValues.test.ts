@@ -24,6 +24,8 @@ describe('propertyValue', () => {
 		['list', '1. One\n2. Two', ['One', 'Two']],
 		['list', '- [ ] Call Ben\n- [x] Pay', ['Call Ben', 'Pay']],
 		['list', 'One, first\nTwo', ['One, first', 'Two']],
+		['list', '• Anna\n• Ben', ['Anna', 'Ben']],
+		['list', '• Ship Friday, not Monday', ['Ship Friday, not Monday']],
 		['date', '2026-12-27', '2026-12-27'],
 		['date', '2026-12-27T14:05:00Z', '2026-12-27'],
 		['datetime', '2026-12-27T14:05', '2026-12-27T14:05'],

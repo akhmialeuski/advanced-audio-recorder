@@ -243,9 +243,11 @@ function partSpec(
 	body: string,
 ): PartSpec {
 	const format = nonBlank(hash['format']) ?? DEFAULT_PART_FORMAT;
+
 	// Only the values the check accepts, so the run never reads a setting
 	// the check reports, such as a quoted max or folded="true".
 	const options = acceptedSettings(partSettingsOf(formatOf(format)), hash);
+
 	return {
 		name,
 		instruction: body.trim(),
