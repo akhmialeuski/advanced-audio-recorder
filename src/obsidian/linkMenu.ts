@@ -47,7 +47,10 @@ export const EDITOR_LINK_SOURCE = 'editor';
 /** The app from which link-menu follows the file-menu of a link. */
 const LINK_MENU_SINCE = '1.16.1';
 
-/** Whether link-menu follows, so the file-menu of a link can be left to it. */
+/**
+ * Whether link-menu follows the file-menu Obsidian raises for a link. Nothing
+ * follows one that a plugin raises.
+ */
 export function appRaisesLinkMenu(): boolean {
 	return requireApiVersion(LINK_MENU_SINCE);
 }

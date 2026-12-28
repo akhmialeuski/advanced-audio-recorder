@@ -35,6 +35,8 @@ interface OriginFacts {
 	readonly link?: LinkLocation | undefined;
 	/** Reached through a link whose place in a note is not known. */
 	readonly throughLink: boolean;
+	/** That link is not named yet, so it may point at a moment. */
+	readonly linkUnnamed: boolean;
 	/** Reached at a moment of it: a timecode link, or a player at a timestamp. */
 	readonly atMoment: boolean;
 	/** The note above is the whole truth: there is no active note to fall back on. */
@@ -48,11 +50,27 @@ interface OriginFacts {
 /** Nothing known beyond the recording itself. */
 const NOTHING_KNOWN: OriginFacts = {
 	throughLink: false,
+	linkUnnamed: false,
 	atMoment: false,
 	noteFixed: false,
 	staysOpen: false,
 	appDeletes: false,
 };
+
+/**
+ * The first note and link two handlers of one menu found.
+ * @param first - What the earlier handler found
+ * @param second - What the later one found
+ */
+function placeFound(
+	first: OriginFacts,
+	second: OriginFacts,
+): Pick<OriginFacts, 'note' | 'link'> {
+	return {
+		note: first.note ?? second.note,
+		link: first.link ?? second.link,
+	};
+}
 
 /** How a recording was reached, and what that allows. */
 export class RecordingOrigin {
@@ -139,6 +157,21 @@ export class RecordingOrigin {
 	}
 
 	/**
+	 * Reached through a link nothing has named yet. Obsidian names it in a
+	 * second event for the same menu; a plugin that raises the menu of a link
+	 * itself never does. No delete is offered until then, because the link may
+	 * point at a moment.
+	 */
+	static throughUnnamedLink(): RecordingOrigin {
+		return new RecordingOrigin({
+			...NOTHING_KNOWN,
+			throughLink: true,
+			linkUnnamed: true,
+			noteFixed: true,
+		});
+	}
+
+	/**
 	 * Named on the command line, which names the note or names none: a script
 	 * cannot see which note is active, so there is none to fall back on.
 	 * @param note - The note named beside the recording, or null
@@ -155,7 +188,8 @@ export class RecordingOrigin {
 	 * What both origins know together. Obsidian raises the file menu and the
 	 * editor menu for one click on one menu, in an order nothing guarantees,
 	 * and each knows something the other does not; the first note and link
-	 * found are kept, and every fact either one learned holds.
+	 * found are kept, and every fact either one learned holds. One of them
+	 * naming the link is enough for it to be named.
 	 * @param other - What another handler of the same menu found
 	 * @returns The origin both describe
 	 */
@@ -163,9 +197,9 @@ export class RecordingOrigin {
 		const mine = this.facts;
 		const theirs = other.facts;
 		return new RecordingOrigin({
-			note: mine.note ?? theirs.note,
-			link: mine.link ?? theirs.link,
+			...placeFound(mine, theirs),
 			throughLink: mine.throughLink || theirs.throughLink,
+			linkUnnamed: mine.linkUnnamed && theirs.linkUnnamed,
 			atMoment: mine.atMoment || theirs.atMoment,
 			noteFixed: mine.noteFixed || theirs.noteFixed,
 			staysOpen: mine.staysOpen || theirs.staysOpen,
@@ -217,12 +251,14 @@ export class RecordingOrigin {
 
 	/**
 	 * Whether the delete that also removes the links is offered: the
-	 * recording was reached through a note or a link, and not at a moment.
+	 * recording was reached through a note or a link, and not at a moment or
+	 * through a link that may point at one.
 	 */
 	offersLinkDelete(): boolean {
-		const { note, link, throughLink, atMoment } = this.facts;
+		const { note, link, throughLink, linkUnnamed, atMoment } = this.facts;
 		return (
 			!atMoment &&
+			!linkUnnamed &&
 			(note !== undefined || link !== undefined || throughLink)
 		);
 	}
