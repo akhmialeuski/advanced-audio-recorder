@@ -28,6 +28,26 @@ export interface PluginCommand<TContext> {
 	/** Palette title, and the menu title unless one is given, in sentence case. */
 	readonly title: string;
 	/**
+	 * Other words the command is found by in the palette and in the Hotkeys
+	 * settings, from Obsidian 1.16.2 on; nobody sees them. Required, because
+	 * the titles are English and say one thing in one way. English and
+	 * Russian, and only what the title does not already say.
+	 *
+	 * Obsidian matches an alias by substring, not fuzzily, so a Russian word
+	 * needs each form a user would type: the noun and the verb, and a command
+	 * that switches something needs both of its directions.
+	 *
+	 * Never words a command of Obsidian is named by, such as "sidebar", in
+	 * either language: an alias ranks above a longer name, so it would take
+	 * that command's place in the palette.
+	 *
+	 * Nor does one hold any word of such a name closer to its start than the
+	 * name does, because the closer a match is, the higher it ranks. Another
+	 * word goes in front, as in "speaker change": the words of a query match
+	 * in any order.
+	 */
+	readonly aliases: readonly string[];
+	/**
 	 * The title a context menu shows instead, where the menu names its target
 	 * differently: a menu opened on a point of the player says "here" where
 	 * the palette has to say "at the current playback position".

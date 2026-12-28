@@ -140,6 +140,7 @@ function markerAction(
 	texts: {
 		commandId: string;
 		title: string;
+		aliases: readonly string[];
 		menuTitle: string;
 		icon: string;
 		name: string;
@@ -149,6 +150,7 @@ function markerAction(
 	return {
 		commandId: texts.commandId,
 		title: texts.title,
+		aliases: texts.aliases,
 		menuTitle: texts.menuTitle,
 		icon: texts.icon,
 		isAvailable: whereMarkersGo,
@@ -174,6 +176,13 @@ export const POSITION_ACTIONS: readonly PositionAction[] = [
 		commandId: COMMAND_IDS.addPlaybackBookmark,
 		title: 'Add bookmark at current playback position',
 		menuTitle: 'Add marker here',
+		aliases: [
+			'marker',
+			'flag this moment',
+			'поставить закладку',
+			'закладку добавить',
+			'закладка',
+		],
 		icon: PLAYER_ICONS.addBookmark,
 		name: 'add-bookmark',
 		description: 'Add a bookmark to a recording at a time.',
@@ -182,6 +191,7 @@ export const POSITION_ACTIONS: readonly PositionAction[] = [
 		commandId: COMMAND_IDS.addPlaybackChapter,
 		title: 'Add chapter at current playback position',
 		menuTitle: 'Add chapter here',
+		aliases: ['section', 'marker', 'главу добавить', 'глава новая'],
 		icon: PLAYER_ICONS.addChapter,
 		name: 'add-chapter',
 		description: 'Add a chapter to a recording at a time.',
@@ -190,6 +200,13 @@ export const POSITION_ACTIONS: readonly PositionAction[] = [
 		commandId: COMMAND_IDS.copyTimestampLink,
 		title: 'Copy timestamp link at current playback position',
 		menuTitle: 'Copy timestamp link here',
+		aliases: [
+			'timecode',
+			'timestamp link to this moment',
+			'ссылка на момент',
+			'таймкод',
+			'ссылку на момент скопировать',
+		],
 		icon: 'link',
 		isAvailable: (): boolean => true,
 		run: copyTimestampLink,

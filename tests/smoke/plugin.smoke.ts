@@ -8,7 +8,10 @@ import { browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 import { PLAYER } from '../helpers/selectors';
 import {
+	ALIASES_SINCE,
+	appIsAtLeast,
 	consoleErrors,
+	expectFirstInPalette,
 	inSettings,
 	PLUGIN_ID,
 	newAudioFile,
@@ -61,6 +64,16 @@ describe('the plugin in Obsidian', () => {
 		expect(found.ribbon).toBe(1);
 		expect(found.statusBar).toBe(1);
 	});
+
+	for (const alias of ['dictaphone', 'диктофон', 'остановить запись']) {
+		it(`finds a command in the palette by "${alias}"`, async function () {
+			if (!(await appIsAtLeast(ALIASES_SINCE))) {
+				this.skip();
+			}
+
+			await expectFirstInPalette(alias, 'Start/stop recording');
+		});
+	}
 
 	it('keeps a setting changed in its tab over a restart', async () => {
 		const name = 'Save recordings near active file';

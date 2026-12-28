@@ -41,6 +41,7 @@ function fileAction(
 	return {
 		commandId,
 		title,
+		aliases: [],
 		icon: 'info',
 		isAvailable: () => true,
 		run: jest.fn(),

@@ -350,6 +350,13 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 	{
 		commandId: COMMAND_IDS.splitTranscriptSelection,
 		title: 'Split selection into another speaker',
+		aliases: [
+			'reassign speaker',
+			'speaker change',
+			'другой спикер',
+			'разделить реплику',
+			'разделение реплики',
+		],
 		icon: 'user-plus',
 		isAvailable: ({
 			services,
@@ -401,6 +408,12 @@ export const TRANSCRIPT_ACTIONS: readonly TranscriptAction[] = [
 	{
 		commandId: COMMAND_IDS.mergeTranscriptLines,
 		title: 'Merge selected lines into one',
+		aliases: [
+			'join lines',
+			'combine',
+			'выделенные строки в одну объединить',
+			'объединение строк',
+		],
 		icon: 'merge',
 		isAvailable: ({
 			services,

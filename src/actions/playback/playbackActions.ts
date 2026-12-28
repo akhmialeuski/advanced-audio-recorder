@@ -37,6 +37,7 @@ const withChapters = (state: PlaybackControlsState): boolean =>
 interface PlaybackActionSpec {
 	readonly commandId: string;
 	readonly title: string;
+	readonly aliases: readonly string[];
 	readonly icon: string;
 	readonly isAvailable: (state: PlaybackControlsState) => boolean;
 	/** The command-line name. */
@@ -58,6 +59,7 @@ function playbackAction(spec: PlaybackActionSpec): PlaybackAction {
 	return {
 		commandId: spec.commandId,
 		title: spec.title,
+		aliases: spec.aliases,
 		icon: spec.icon,
 		isAvailable: spec.isAvailable,
 		run: spec.act,
@@ -85,6 +87,17 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.togglePlayback,
 		title: 'Play/pause playback',
+		aliases: [
+			'resume',
+			'listen',
+			'player',
+			'воспроизведение',
+			'слушать',
+			'пауза плеера',
+			'воспроизвести',
+			'приостановить воспроизведение',
+			'продолжить воспроизведение',
+		],
 		icon: PLAYER_ICONS.play,
 		isAvailable: whilePlaying,
 		name: 'play-pause',
@@ -97,6 +110,12 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.stopPlayback,
 		title: 'Stop playback',
+		aliases: [
+			'the player close',
+			'end listening',
+			'остановить воспроизведение',
+			'остановка воспроизведения',
+		],
 		icon: PLAYER_ICONS.stop,
 		isAvailable: whilePlaying,
 		name: 'stop-playback',
@@ -112,6 +131,12 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 		// plugin loads, so it names the action and leaves the number to the
 		// setting rather than promising one it may no longer skip by.
 		title: 'Skip playback back',
+		aliases: [
+			'rewind',
+			'playback jump back',
+			'перемотать назад',
+			'перемотка назад',
+		],
 		icon: PLAYER_ICONS.skipBack,
 		isAvailable: whilePlaying,
 		name: 'skip-back',
@@ -124,6 +149,12 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.skipPlaybackForward,
 		title: 'Skip playback forward',
+		aliases: [
+			'playback fast forward',
+			'playback jump ahead',
+			'перемотать вперёд',
+			'перемотка вперёд',
+		],
 		icon: PLAYER_ICONS.skipForward,
 		isAvailable: whilePlaying,
 		name: 'skip-forward',
@@ -136,6 +167,14 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.togglePlaybackMute,
 		title: 'Mute/unmute playback',
+		aliases: [
+			'silence',
+			'sound off',
+			'volume',
+			'выключить звук',
+			'sound on',
+			'звук включить',
+		],
 		icon: PLAYER_ICONS.muted,
 		isAvailable: whilePlaying,
 		name: 'mute',
@@ -148,6 +187,15 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.increasePlaybackSpeed,
 		title: 'Increase playback speed',
+		aliases: [
+			'faster',
+			'rate',
+			'speed up',
+			'быстрее',
+			'ускорить',
+			'ускорение',
+			'скорость увеличить',
+		],
 		icon: PLAYER_ICONS.speed,
 		isAvailable: whilePlaying,
 		name: 'speed-up',
@@ -166,6 +214,15 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.decreasePlaybackSpeed,
 		title: 'Decrease playback speed',
+		aliases: [
+			'slower',
+			'rate',
+			'slow down',
+			'медленнее',
+			'замедлить',
+			'замедление',
+			'скорость уменьшить',
+		],
 		icon: PLAYER_ICONS.speed,
 		isAvailable: whilePlaying,
 		name: 'slow-down',
@@ -184,6 +241,7 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.previousChapter,
 		title: 'Go to previous chapter',
+		aliases: ['section', 'предыдущая глава', 'к предыдущей главе перейти'],
 		icon: PLAYER_ICONS.previousChapter,
 		isAvailable: withChapters,
 		name: 'previous-chapter',
@@ -196,6 +254,7 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.nextChapter,
 		title: 'Go to next chapter',
+		aliases: ['section', 'следующая глава', 'к следующей главе перейти'],
 		icon: PLAYER_ICONS.nextChapter,
 		isAvailable: withChapters,
 		name: 'next-chapter',
@@ -208,6 +267,7 @@ export const PLAYBACK_ACTIONS: readonly PlaybackAction[] = [
 	playbackAction({
 		commandId: COMMAND_IDS.toggleChapterLoop,
 		title: 'Repeat current chapter',
+		aliases: ['loop', 'replay section', 'повторять главу', 'повтор главы'],
 		icon: PLAYER_ICONS.chapterLoop,
 		isAvailable: withChapters,
 		name: 'loop-chapter',

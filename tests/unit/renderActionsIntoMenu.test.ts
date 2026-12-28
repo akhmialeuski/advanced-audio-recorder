@@ -16,6 +16,7 @@ function failingAction(run: () => void | Promise<void>): PluginCommand<null> {
 	return {
 		commandId: 'broken-action',
 		title: 'Broken action',
+		aliases: [],
 		icon: 'bug',
 		isAvailable: () => true,
 		run,

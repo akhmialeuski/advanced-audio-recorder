@@ -23,6 +23,13 @@ describe('the simple search double', () => {
 		expect(matches('Weekly team call notes') !== null).toBe(hit);
 	});
 
+	it.each([
+		['вперед', 'вперёд'],
+		['вперёд', 'вперед'],
+	])('reads yo as ye when "%s" is looked for in "%s"', (query, text) => {
+		expect(prepareSimpleSearch(query)(text)).not.toBeNull();
+	});
+
 	it('matches anything with an empty query', () => {
 		expect(prepareSimpleSearch('  ')('anything')).toEqual({
 			score: 0,

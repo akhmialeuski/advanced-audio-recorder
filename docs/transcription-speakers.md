@@ -57,6 +57,8 @@ The **Participant profile** picker defaults to **This recording**, whose names l
 
 Name a person once, and **Rename speakers** fills in the name the next time it hears the voice. Turn on **Remember voices** below the **Rename speakers** toggle. It is off by default.
 
+For every step with screenshots, follow [Recognize the people in your meetings by voice](use-cases/recognize-speakers-by-voice.md).
+
 **Set it up once per device.** Open **Manage remembered voices**, download the two files it links in your browser and pick them with **Choose files**: the ONNX Runtime (14 MB) and a voice model (25 MB). A file is accepted only when it is exactly the one this version of the plugin was tested with, whatever it is called. An iPhone or iPad needs iOS 26 or later: earlier versions have no audio decoder that reads a part of a recording, so only WAV recordings can be listened to there, and the dialog says so before you download anything.
 
 **Then name speakers as before.**

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { browser, expect } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
-import { audioFiles, NOTE, openFile, runCommand } from './app';
+import { appIsAtLeast, audioFiles, NOTE, openFile, runCommand } from './app';
 
 /** A file in the vault under a recording's name. Nothing here plays it. */
 const RECORDING = 'refused.webm';
@@ -17,14 +17,6 @@ const TRASH = path.join(process.env.XDG_DATA_HOME!, 'Trash');
 
 /** The app from which a refused system trash leaves the file in the vault. */
 const REFUSES_SINCE = '1.15.1';
-
-/** Whether the app under test answers a refused trash with `false`. */
-async function trashCanRefuse(): Promise<boolean> {
-	return browser.executeObsidian(
-		({ obsidian }, since) => obsidian.requireApiVersion(since),
-		REFUSES_SINCE,
-	);
-}
 
 /** The texts of the notices on screen. */
 async function notices(): Promise<string[]> {
@@ -40,7 +32,10 @@ describe('a recording the system trash refuses', () => {
 	before(async function () {
 		// Only on Linux can a check take the trash away: there it is a
 		// directory, which `wdio.conf.ts` gives the app one of its own for
-		if (process.platform !== 'linux' || !(await trashCanRefuse())) {
+		if (
+			process.platform !== 'linux' ||
+			!(await appIsAtLeast(REFUSES_SINCE))
+		) {
 			this.skip();
 		}
 
