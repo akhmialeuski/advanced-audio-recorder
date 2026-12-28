@@ -202,6 +202,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 			'dictaphone',
 			'начать запись',
 			'диктофон',
+			'остановить запись',
 		],
 		icon: 'microphone',
 		isAvailable: always,
@@ -231,6 +232,8 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 			'voice typing',
 			'диктовка',
 			'голосовая заметка',
+			'начать диктовку',
+			'остановить диктовку',
 		],
 		icon: ICON_QUICK_NOTE,
 		// Absent from the palette, and inert as a hotkey, until quick notes
@@ -258,7 +261,13 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
 		commandId: COMMAND_IDS.pauseResumeRecording,
 		title: 'Pause/resume recording',
-		aliases: ['hold on', 'continue', 'пауза записи', 'продолжить запись'],
+		aliases: [
+			'hold on',
+			'continue',
+			'пауза записи',
+			'продолжить запись',
+			'приостановить запись',
+		],
 		icon: PLAYER_ICONS.pause,
 		// There is nothing to pause or resume without a session, so the key
 		// bound to this stays free while the recorder is idle.
@@ -279,7 +288,12 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
 		commandId: COMMAND_IDS.addRecordingMarker,
 		title: 'Add marker/chapter at current position',
-		aliases: ['flag this moment', 'timestamp', 'отметить момент'],
+		aliases: [
+			'flag this moment',
+			'timestamp',
+			'отметить момент',
+			'поставить метку',
+		],
 		icon: 'bookmark',
 		isAvailable: whileDropping,
 		run: ({ openMarkerModal }: SessionServices): void => {
@@ -313,7 +327,11 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
 		commandId: COMMAND_IDS.addRecordingBookmark,
 		title: 'Add bookmark at current recording position',
-		aliases: ['flag this moment', 'закладка в записи'],
+		aliases: [
+			'flag this moment',
+			'закладка в записи',
+			'добавить закладку в запись',
+		],
 		icon: PLAYER_ICONS.addBookmark,
 		isAvailable: whileDropping,
 		run: ({ openMarkerModal }: SessionServices): void => {
@@ -333,7 +351,12 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
 		commandId: COMMAND_IDS.addRecordingChapter,
 		title: 'Add chapter at current recording position',
-		aliases: ['section', 'new topic', 'глава в записи'],
+		aliases: [
+			'section',
+			'new topic',
+			'глава в записи',
+			'добавить главу в запись',
+		],
 		icon: PLAYER_ICONS.addChapter,
 		isAvailable: whileDropping,
 		run: ({ openMarkerModal }: SessionServices): void => {
@@ -353,7 +376,13 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
 		commandId: COMMAND_IDS.selectAudioInputDevice,
 		title: 'Select audio input device',
-		aliases: ['microphone', 'sound source', 'headset', 'выбрать микрофон'],
+		aliases: [
+			'microphone',
+			'sound source',
+			'headset',
+			'выбрать микрофон',
+			'выбор микрофона',
+		],
 		icon: 'mic',
 		// Hidden from the palette where device selection is unavailable
 		// (mobile records from the default microphone).

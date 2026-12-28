@@ -94,6 +94,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'bitrate',
 			'свойства аудио',
 			'длительность',
+			'информация о файле',
 		],
 		icon: 'info',
 		isAvailable: always,
@@ -122,6 +123,8 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'change format',
 			'конвертировать',
 			'экспорт аудио',
+			'конвертация',
+			'преобразовать',
 		],
 		icon: 'file-audio',
 		isAvailable: always,
@@ -147,7 +150,14 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 	{
 		commandId: COMMAND_IDS.splitAudio,
 		title: 'Split audio into parts',
-		aliases: ['cut', 'trim', 'divide', 'разрезать', 'разделить запись'],
+		aliases: [
+			'cut',
+			'trim',
+			'divide',
+			'разрезать',
+			'разделить запись',
+			'разделение записи',
+		],
 		icon: 'scissors',
 		isAvailable: always,
 		run: ({ file, services }: FileContext): void => {
@@ -177,6 +187,8 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'enhance',
 			'убрать шум',
 			'очистка звука',
+			'очистить звук',
+			'шумоподавление',
 		],
 		icon: 'wand-2',
 		isAvailable: always,
@@ -221,6 +233,9 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'расшифровать',
 			'транскрибировать',
 			'распознать речь',
+			'расшифровка',
+			'транскрибация',
+			'распознавание речи',
 		],
 		icon: 'captions',
 		isAvailable: whileTranscribing,
@@ -250,6 +265,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'retry transcription',
 			'resume transcription',
 			'повторить расшифровку',
+			'повторная расшифровка',
 		],
 		icon: 'refresh-cw',
 		// Left out only where the surface has read that no part failed; a
@@ -280,6 +296,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'участники',
 			'говорящие',
 			'переименовать спикеров',
+			'переименование спикеров',
 		],
 		icon: 'users',
 		isAvailable: ({ services }: FileContext): boolean =>
@@ -314,6 +331,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'sections',
 			'создать главы',
 			'оглавление',
+			'создание глав',
 		],
 		icon: 'sparkles',
 		isAvailable: ({ services }: FileContext): boolean =>
@@ -359,6 +377,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'протокол встречи',
 			'конспект',
 			'саммари',
+			'структурировать расшифровку',
 		],
 		icon: 'layout-template',
 		// Whether the recording has a transcript needs a read, and
@@ -385,6 +404,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			'bookmarks',
 			'экспорт глав',
 			'закладки',
+			'экспортировать главы',
 		],
 		icon: 'file-output',
 		// Whether the recording has markers needs a sidecar read, and
@@ -405,7 +425,7 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 	{
 		commandId: COMMAND_IDS.deleteRecording,
 		title: 'Delete recording',
-		aliases: ['remove audio', 'trash', 'удалить запись'],
+		aliases: ['remove audio', 'trash', 'удалить запись', 'удаление записи'],
 		icon: 'trash',
 		// Only a recording reached on its own, as the file explorer reaches
 		// it. One reached through a note - its link in the editor, its player,
@@ -440,7 +460,12 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 	{
 		commandId: COMMAND_IDS.deleteRecordingAndLink,
 		title: 'Delete recording & link to file',
-		aliases: ['remove audio and embed', 'trash', 'удалить запись и ссылку'],
+		aliases: [
+			'remove audio and embed',
+			'trash',
+			'удалить запись и ссылку',
+			'удаление записи и ссылки',
+		],
 		icon: 'trash',
 		// Wherever the recording was reached through a link: the one the menu
 		// or the cursor was on - an editor need not show a note file, as a

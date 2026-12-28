@@ -66,7 +66,7 @@ describe('the plugin in Obsidian', () => {
 		expect(found.statusBar).toBe(1);
 	});
 
-	for (const alias of ['dictaphone', 'диктофон']) {
+	for (const alias of ['dictaphone', 'диктофон', 'остановить запись']) {
 		it(`finds a command in the palette by "${alias}"`, async function () {
 			if (!(await appIsAtLeast(ALIASES_SINCE))) {
 				this.skip();
