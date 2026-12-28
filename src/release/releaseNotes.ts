@@ -34,6 +34,86 @@ export const MAX_SHOWN_VERSIONS = 10;
  * version cannot be titled one thing here and another there.
  */
 export const RELEASE_NOTES: Readonly<Record<string, string>> = {
+	'2.8.0': `
+This release puts names to voices, keeps a recording safe through a crash, and lists every recording in Obsidian Bases. With **Remember voices** on, a person named once in **Rename speakers** is recognized in later recordings, on your device, and the name can already be in the transcript when it is written. Audio now waits in memory for **at most 30 seconds** on desktop, and closing Obsidian in the middle of a recording loses none of it. **WAV recordings from a stereo microphone**, which came out twice as long and slow, are fixed. OpenAI shuts down \`whisper-1\` on February 26, 2027, so new installs start on **Deepgram**, and the plugin warns while you use a model its vendor is retiring.
+
+## New: Speakers recognized by voice
+
+Turn on **Remember voices**, below the **Rename speakers** toggle, and add two files in **Manage remembered voices**: the ONNX Runtime (14 MB) and a voice model (25 MB). You download both from the links there, once per device ([#230](https://github.com/akhmialeuski/advanced-audio-recorder/pull/230)). The feature is off by default.
+
+- **Rename speakers** listens to a few seconds of each speaker and fills in the names it knows, with the similarity beside each. A name already stored or typed is never replaced. **Apply** remembers the voices under the names you gave, also for recordings transcribed long ago.
+- **Recognize speakers after transcription**, a second toggle that is off by default, does the same before a new transcript is written, so the names are in the note, the transcript file and the text the LLM reads ([#235](https://github.com/akhmialeuski/advanced-audio-recorder/pull/235)). It needs speaker labels from the engine and teaches nothing by itself: only **Apply** remembers a voice.
+- In twelve real meetings it recognized 27 of 31 returning voices and took nobody for somebody else. The similarity it asks for was chosen on the same meetings, so expect somewhat less on yours.
+- No audio leaves the device and no sound is stored. A voice is kept as a list of numbers in \`speaker-voices.json\` in the plugin folder. Those numbers identify a person, which makes them biometric data in many countries, so ask the people you record. **Manage remembered voices** forgets one person or everyone.
+- An iPhone or iPad needs iOS 26 or later for anything but WAV recordings. The feature has not been tried on a real phone yet.
+
+The guide [Recognize the people in your meetings by voice](https://github.com/akhmialeuski/advanced-audio-recorder/blob/2.8.0/docs/use-cases/recognize-speakers-by-voice.md) shows every step with a screenshot ([#233](https://github.com/akhmialeuski/advanced-audio-recorder/pull/233)).
+
+## New: Recordings in Obsidian Bases
+
+**Open the recordings base**, in the command palette and as \`base\` on the command line, creates \`Recordings.base\` in the save folder and opens it ([#226](https://github.com/akhmialeuski/advanced-audio-recorder/pull/226)). It lists every audio file of the vault with its date, length, transcript, speakers, markers and linked note. A click opens the recording, and the menu of a row has the plugin's actions. Filters, sorting and groups are those of Bases and work on file properties, so the plugin's own columns cannot be sorted or filtered by. The [Recordings base](https://github.com/akhmialeuski/advanced-audio-recorder/blob/2.8.0/docs/recordings-base.md) guide describes the view.
+
+## New: A recording that survives a crash
+
+- On desktop a track is written to disk every 30 seconds and on every pause. Before, up to 50 MB waited in memory, which is about 10 minutes of mono WAV and up to an hour of compressed audio ([#220](https://github.com/akhmialeuski/advanced-audio-recorder/pull/220)). Mobile is unchanged.
+- Closing Obsidian while recording writes the last of the audio first, and the next launch offers the recording. Markers dropped during an interrupted recording are not kept.
+- The recording journal has a backup copy, and the temporary files are found by their names even when no journal lists them. A recording that another device is still making is left to that device.
+- A crash while a split recording was being encoded no longer joins two streams into one broken file.
+- Renaming the recording folder during a recording is followed.
+- A finished recording is written from its pieces under a temporary name and renamed once it is complete ([#224](https://github.com/akhmialeuski/advanced-audio-recorder/pull/224)). An hour of 48 kHz stereo WAV used to take about 690 MB of memory to save, and by calculation now takes about 23 MB at any length.
+
+## New: Template properties with a type
+
+A part of a note template can say what type its property is, for instance \`property="due" as="date"\` ([#239](https://github.com/akhmialeuski/advanced-audio-recorder/pull/239)). The types are \`text\`, which stays the default, \`number\`, \`checkbox\`, \`list\`, \`date\` and \`datetime\`, so Bases can sort a number and filter by an item of a list. A result that does not fit its type is written as text. Existing templates write the same as before.
+
+## New: Models, languages and shutdown warnings
+
+- A new install starts on **Deepgram**. An existing install keeps its engine ([#219](https://github.com/akhmialeuski/advanced-audio-recorder/pull/219)).
+- A **Shutdown notice** stands under a model its vendor is retiring, and a run on a retiring transcription model says so. It covers \`whisper-1\` and OpenAI's speech translation (February 26, 2027), \`voxtral-mini-latest\` (April 30, 2027) and older chat models of OpenAI, Mistral and Google. Whisper on Groq or on your own server is not affected, and no run is blocked.
+- The model lists follow the December 2026 catalogues ([#213](https://github.com/akhmialeuski/advanced-audio-recorder/pull/213)). The defaults are now \`claude-opus-5-6\`, \`gemini-helium\` and \`mistral-large-latest\`, and the model you selected stays selected.
+- Mistral's public previews are offered: Voxtral Transcribe 3 and 3.1, Mistral 5 Flash and Mistral 5 Nano ([#219](https://github.com/akhmialeuski/advanced-audio-recorder/pull/219), [#229](https://github.com/akhmialeuski/advanced-audio-recorder/pull/229)).
+- Several codes in **Language** now reach Deepgram \`nova-3\` and AssemblyAI as well as Gemini ([#222](https://github.com/akhmialeuski/advanced-audio-recorder/pull/222)). On Deepgram such a run is billed at the multilingual rate, $0.0052 a minute where one language costs $0.0043. A language the AssemblyAI flagship lacks is transcribed by \`universal-2\`.
+
+## New: With Obsidian 1.16
+
+These need a newer Obsidian than the plugin does, and an older one works as before.
+
+- Every command is found by other words in English and Russian, such as \`speech to text\` for **Transcribe audio**, from 1.16.2 ([#234](https://github.com/akhmialeuski/advanced-audio-recorder/pull/234)).
+- **Maximum tracks**, **Track N position** and **Second-pass length safeguard** are set with minus and plus buttons, from 1.16.2 ([#238](https://github.com/akhmialeuski/advanced-audio-recorder/pull/238)).
+- Notices use Obsidian's own buttons from 1.16.2, which lets a phone draw them as its own notifications ([#237](https://github.com/akhmialeuski/advanced-audio-recorder/pull/237)).
+- A link to a moment of a recording no longer offers to delete the recording in the properties and in Outgoing links, and **Delete recording & link to file** names the note that holds the link, from 1.16.1 ([#236](https://github.com/akhmialeuski/advanced-audio-recorder/pull/236)).
+
+## Fixed
+
+- A WAV recording from a stereo microphone with voice processing on, which is the default, was twice as long and played at half speed. This was so since 2.1.0, and recordings already saved this way stay as they are ([#227](https://github.com/akhmialeuski/advanced-audio-recorder/pull/227)).
+- When the system trash refused a file, the plugin said it was deleted and removed its link from the note. The link now stays with the file, on Obsidian 1.15.1 and later ([#216](https://github.com/akhmialeuski/advanced-audio-recorder/pull/216), [#228](https://github.com/akhmialeuski/advanced-audio-recorder/pull/228)).
+- Gemini's rate limit per minute was read as a spent account, so the part was never tried again. LLM steps now also wait out a passing refusal, up to three attempts, where one used to lose the clean-up of a finished transcript ([#217](https://github.com/akhmialeuski/advanced-audio-recorder/pull/217)).
+- An LLM answer cut short by a content filter, a full context window or an overloaded service no longer replaces the transcript. The context agents of advanced two-pass transcription no longer fail on OpenAI models that refuse a temperature ([#215](https://github.com/akhmialeuski/advanced-audio-recorder/pull/215)).
+- Text typed into the settings is kept when settings arrive by sync at the same moment ([#218](https://github.com/akhmialeuski/advanced-audio-recorder/pull/218)), and a save that failed is reported in a notice ([#214](https://github.com/akhmialeuski/advanced-audio-recorder/pull/214)).
+- Settings that Obsidian set aside as \`data.json.bak\` while installing the plugin are no longer restored without a question. The dialog names the server addresses they hold. The plugin's own backup is now \`settings.backup.json\` ([#231](https://github.com/akhmialeuski/advanced-audio-recorder/pull/231)).
+- Of two profiles with the same name, a click on the second opened the first. The page of a profile renamed on another device no longer goes blank ([#232](https://github.com/akhmialeuski/advanced-audio-recorder/pull/232)).
+- With **Language** on \`auto\`, local whisper.cpp took every recording for English ([#225](https://github.com/akhmialeuski/advanced-audio-recorder/pull/225)). AssemblyAI was sent regional codes it does not have, such as \`en_gb\` ([#222](https://github.com/akhmialeuski/advanced-audio-recorder/pull/222)).
+- Turning the plugin off or on redraws the open notes, so no dead player stays in them ([#227](https://github.com/akhmialeuski/advanced-audio-recorder/pull/227)).
+
+## Changed
+
+- **Delete recording** left the file menus where Obsidian has its own **Delete**, which takes the markers and the transcript data along ([#226](https://github.com/akhmialeuski/advanced-audio-recorder/pull/226)). **Delete recording & link to file** stays.
+- OpenAI, DeepSeek and the new Mistral models are asked for low reasoning effort in post-processing, so the output limit goes to the answer ([#213](https://github.com/akhmialeuski/advanced-audio-recorder/pull/213), [#215](https://github.com/akhmialeuski/advanced-audio-recorder/pull/215)).
+- Chapters and note templates ask the model for an answer in a fixed JSON form where the provider supports it ([#222](https://github.com/akhmialeuski/advanced-audio-recorder/pull/222)).
+
+## Internal
+
+- The plugin now runs in a real Obsidian in tests, on the oldest supported version and on a current one. The first runs found the WAV defect and the dead player ([#227](https://github.com/akhmialeuski/advanced-audio-recorder/pull/227)).
+- The test double of Obsidian is compiled against the published typings, the vendor parsers run over the vendors' documented responses, and mutation testing checks the timing maths ([#221](https://github.com/akhmialeuski/advanced-audio-recorder/pull/221), [#225](https://github.com/akhmialeuski/advanced-audio-recorder/pull/225)).
+- The logic of the dialogs and of the plugin object moved into modules with tests of their own ([#223](https://github.com/akhmialeuski/advanced-audio-recorder/pull/223)).
+- The suite is 11281 tests across 468 suites.
+
+## Compatibility
+
+Requires Obsidian 1.14.4+, unchanged. Existing recordings, transcripts and note templates are unaffected, and your engine and selected models stay as they are. Temporary files that 2.7.0 or older left behind are offered only while the recording journal lists them.
+
+**Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.7.0...2.8.0
+`,
 	'2.7.0': `
 This release lets a note be described once and built the same way every time, and lets one pick set up a whole transcription run. A **note template** is your own Markdown with parts a model fills from the transcript, so every recording of one kind gives a note of the same shape, the plugin writes the Markdown itself, and a template can be applied to a transcript you already have without paying for recognition again. A **transcription preset** keeps every option of a run under a name, so a language lesson and a team meeting are each one pick in the **Transcribe audio** dialog, and every way of starting a run begins from the **Default preset**. A long recording sent to **Google Gemini** is uploaded once and transcribed four parts at a time, and a self-hosted **Whisper API** server that labels speakers can now be used with **Speaker diarization**.
 
@@ -198,69 +278,6 @@ This release fixes transcription on older Obsidian installers and brings the mod
 Requires Obsidian 1.14.4+, unchanged. Existing recordings, stored settings, the recorder, and the players are unaffected. A saved model selection is kept, and only a new user starts on the new OpenAI and Gemini defaults.
 
 **Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.5.0...2.5.1
-`,
-	'2.5.0': `
-This release names recordings from a template, saves them in the background, and tops up a transcript that was inserted into a note. A new **File name template** setting puts the name of the note or the date into a recording's file name. A stopped recording is now written in the background, so the next one can start the moment the last one stops. **Transcribe the parts that failed** now fills the gaps of a transcript that lives in a note. A quick note dictated with Google Gemini costs one request instead of two, and a Gemini transcript of a long recording keeps its timecodes inside the recording. Every cloud request is now sent once, through Obsidian's \`requestUrl\`, so no endpoint bills one transcription twice.
-
-## New: Naming recordings from a template
-
-The **File name template** row under **File storage** takes \`{{prefix}}\`, \`{{notename}}\`, \`{{source}}\`, \`{{track}}\`, \`{{timestamp}}\`, \`{{date}}\` and \`{{time}}\`, in the notation of Obsidian's core Templates plugin. A date or time takes a Moment format after a colon, as in \`{{date:YYYYMMDD}}\` ([#161](https://github.com/akhmialeuski/advanced-audio-recorder/issues/161)).
-
-- \`{{notename}}\` is the note that was active when the recording started, so \`{{notename}}-{{date}}\` gives \`Chorus idea-2026-11-04.webm\`. A variable with nothing to show drops out together with the dash beside it.
-- The default, \`{{prefix}}-{{source}}-{{timestamp}}\`, spells out the name every recording had before, so an update renames nothing for an ordinary **File prefix**. The exception is a prefix that is empty, starts with a space or a dash, ends with a dash or holds two dashes in a row, whose dashes now fold.
-- A template that leaves out both \`{{source}}\` and \`{{track}}\` numbers the tracks of one recording, so none overwrites another. A variable the plugin does not know, a near miss such as \`{{Date}}\` included, is refused in the settings with a message naming it.
-- Characters a path cannot hold become dashes, and dots become dashes in the note name only. A very long note name is cut at its end so the whole name stays within 220 bytes, which a title in Cyrillic reaches sooner than one in Latin letters.
-- The template is read once when a recording starts, so the merged file of a multi-track session is named from the same values as its tracks.
-
-## New: Saving in the background
-
-A stopped recording is now saved in the background ([#151](https://github.com/akhmialeuski/advanced-audio-recorder/pull/151)). The next recording can start the moment the last one stops, so back-to-back meetings are captured from the first second, where earlier versions made the next recording wait for the save of a long one.
-
-- Saves run one at a time in the order the recordings stopped, and the status bar shows the running save and how many wait.
-- The recording panel opens with a **Saving** section whenever a save runs or waits, whatever file is open. It shows the recording being saved with its stage and progress bar, then every recording waiting behind it, each named by its start time and length ([#153](https://github.com/akhmialeuski/advanced-audio-recorder/pull/153)).
-- The command line's \`stop\` answers once the save is queued. With \`wait\` it answers once the file is written, or with the reason the save failed.
-- The microphone is released as soon as the recorders have delivered their last data, so the system's microphone indicator goes off when **Stop** is pressed and not when the file is written ([#150](https://github.com/akhmialeuski/advanced-audio-recorder/pull/150)).
-
-## New: Topping up a transcript inside a note
-
-**Transcribe the parts that failed** could only complete the transcript file, so a run with **Transcript output > Destination** set to **Insert into note** could never be topped up, and a run with **Note and file** left its gap in the note. The recovered lines are now rendered with the templates the note was written with and placed between the lines around the gap by their timecode links ([#158](https://github.com/akhmialeuski/advanced-audio-recorder/pull/158)). Only the lines inside a retried stretch are replaced, the incomplete-transcription callout is rewritten or removed, and the edits made anywhere else in the note stay. Notes written by earlier releases can be topped up too.
-
-A top-up that recovers at least one segment also generates the recording's chapters again from the completed transcript, replacing only generated chapters, so bookmarks and chapters placed by hand stay ([#157](https://github.com/akhmialeuski/advanced-audio-recorder/pull/157)).
-
-## New: Quick notes in one Gemini request
-
-With Google Gemini on both quick note engine rows, a quick note with a profile selected is heard and rewritten in one request instead of two ([#146](https://github.com/akhmialeuski/advanced-audio-recorder/pull/146)). No setting is added or removed.
-
-A quick note dictated with Gemini no longer fails on the first upload after Obsidian starts with "Upload has already been terminated", and its text lands where the cursor stood when the dictation began, even after edits above that spot. A dictation finished while another note is active still lands in the note it was started in, and a notice names that note ([#145](https://github.com/akhmialeuski/advanced-audio-recorder/pull/145)).
-
-## New: Transcription from the command line without a dialog
-
-The command line's \`transcribe\` now runs the same transcription the dialog runs, without opening it. The app shows the run's progress in a notice with a **Cancel**, as it does for \`convert\` and \`split\`, and the chapters the run is set to generate follow it. The dialog, the transcription queue and the command line start a run through one operation, so a queued run that the engine billed before it failed now counts in the session total, and an engine this device cannot run is refused before the file is read ([#155](https://github.com/akhmialeuski/advanced-audio-recorder/pull/155)).
-
-## Fixed
-
-- A cloud request is never sent twice. A request carrying the run's cancel used to go out through \`fetch\` and was sent again through \`requestUrl\` when \`fetch\` failed, so an endpoint that took the body and answered without CORS headers billed one transcription or completion twice. Every engine now uses \`requestUrl\`, on desktop and mobile alike ([#159](https://github.com/akhmialeuski/advanced-audio-recorder/pull/159)).
-- Transcribing a long recording with Google Gemini gave different transcripts on repeated runs and could place lines past the end of the recording, 26:06 in a recording of 24:13. The request now asks for \`MM:SS\` timecodes, which fitted all 10 parts of that recording where seconds drifted in 7 of 10, and every answer is checked against the part it was sent for. An answer that leaves the part or stops more than a minute short is sent once more, and a part that still does not fit keeps the lines inside it and is reported in the note with its reason ([#147](https://github.com/akhmialeuski/advanced-audio-recorder/pull/147)).
-- A recording transcribed from a folder queue with auto chapters set to follow every transcription now gets its chapters, as one transcribed from the dialog already did. The queue waits for each recording's chapters before it starts the next, so it still sends one paid request at a time ([#156](https://github.com/akhmialeuski/advanced-audio-recorder/pull/156)).
-- A quick note started while a long recording was being saved could break that save, which then left its segment files behind and made the next launch offer to recover them ([#150](https://github.com/akhmialeuski/advanced-audio-recorder/pull/150)).
-
-## Changed
-
-- The audio engine, mediabunny, starts on its first conversion, encode or probe instead of at plugin load, and \`main.js\` carries one copy of it instead of two. The bundle shrinks from 3274035 to 1998000 bytes, and the plugin's load up to its constructor drops from 41.16 to 26.63 ms ([#142](https://github.com/akhmialeuski/advanced-audio-recorder/pull/142), [#144](https://github.com/akhmialeuski/advanced-audio-recorder/pull/144)).
-
-## Internal
-
-- Converting and splitting a recording share the steps that finish them, so a source goes to the trash by one rule ([#143](https://github.com/akhmialeuski/advanced-audio-recorder/pull/143)).
-- The palette, the context menus, the command line and the recording panel ask each action's own gate whether it is offered, and every action family has a folder of its own ([#154](https://github.com/akhmialeuski/advanced-audio-recorder/pull/154)).
-- Both type-only import cycles in \`src\` are gone, and CI fails on a new one ([#148](https://github.com/akhmialeuski/advanced-audio-recorder/pull/148)).
-- \`@types/node\` moves to 24.19.2, the Node that Obsidian's Electron bundles ([#160](https://github.com/akhmialeuski/advanced-audio-recorder/pull/160)).
-- The suite is 8069 tests across 337 suites.
-
-## Compatibility
-
-Requires Obsidian 1.14.4+, unchanged. Existing recordings, stored settings, the recorder, and the players are unaffected. Settings written by an earlier version carry no file name template and read as the default, so nothing migrates.
-
-**Full Changelog**: https://github.com/akhmialeuski/advanced-audio-recorder/compare/2.4.1...2.5.0
 `,
 };
 
