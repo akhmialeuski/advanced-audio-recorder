@@ -11,6 +11,7 @@ This guide sets up speaker memory: you name the people of one meeting, and in th
     - [4. Add the files](#4-add-the-files)
 - [First meeting: name the speakers](#first-meeting-name-the-speakers)
 - [Next meeting: check the names](#next-meeting-check-the-names)
+- [Let the transcription write the names](#let-the-transcription-write-the-names)
 - [Teach it from meetings you already named](#teach-it-from-meetings-you-already-named)
 - [Correct a mistake or forget a voice](#correct-a-mistake-or-forget-a-voice)
 - [Privacy](#privacy)
@@ -41,11 +42,11 @@ Open **Settings > Advanced Audio Recorder**, scroll down to **Transcription** an
 ### 2. Turn on Remember voices
 
 1. Scroll to the end of the **Transcript output** section.
-2. Turn on **Rename speakers**. The two rows below it appear only while it is on.
-3. Turn on **Remember voices**.
+2. Turn on **Rename speakers**. **Remember voices** and **Manage remembered voices** appear below it only while it is on.
+3. Turn on **Remember voices**. **Recognize speakers after transcription** appears below it. Leave it off for now: nobody is remembered yet, and [a later step](#let-the-transcription-write-the-names) turns it on.
 4. Click the name **Manage remembered voices**. The name is the link, and the row has no separate button.
 
-![The last three rows of Transcript output: Rename speakers and Remember voices turned on, and Manage remembered voices shown as a link](../images/settings-remember-voices.png)
+![The last four rows of Transcript output: Rename speakers and Remember voices turned on, Recognize speakers after transcription turned off, and Manage remembered voices shown as a link](../images/settings-remember-voices.png)
 
 ### 3. Download the two files
 
@@ -100,6 +101,17 @@ Use the same spelling for a person in every meeting. `Alice` and `Alice Morgan` 
 
 ![The Remembered voices dialog listing Alice Morgan and Clara Novak with two voice samples each, and Ben Carter and David Stone with one, each with a trash button](../images/dialog-remembered-voices-people.png)
 
+## Let the transcription write the names
+
+Once people are remembered, a new transcript can have their names from the start, without the dialog.
+
+1. Go back to the end of the **Transcript output** section and turn on **Recognize speakers after transcription**. It is disabled when the engine does not label speakers.
+2. Transcribe the next recording. The progress says **Listening to the speakers** before the transcript is written.
+3. Read the notice. It lists the people recognized, and names a speaker who sounds like someone already named.
+4. Open **Rename speakers**, check the names, name whoever is new and press **Apply**. Until then the names are guesses: the plugin learns nothing from them, and transcribing the recording again replaces them.
+
+If the listening fails, a notice says why and the transcript is written with the usual labels.
+
 ## Teach it from meetings you already named
 
 You do not have to wait for the next meeting. A recording whose speakers you named before this setup can teach the plugin too:
@@ -137,6 +149,7 @@ The details are in [Recognizing voices](../transcription-speakers.md#recognizing
 - **Remember voices is not in the settings** - turn on **Enable transcription** and then **Rename speakers**. The row appears below it.
 - **The dialog says that two files are missing** - add them under **Manage remembered voices**, as in [step 4](#4-add-the-files). A second vault or device needs its own copy.
 - **The dialog has no Remembered voices row** - **Remember voices** is off.
+- **Recognize speakers after transcription is not in the settings** - turn on **Remember voices**. When the row is there but disabled, the engine does not label speakers: turn on **Speaker diarization**.
 - **No speakers are stored for this recording** - it was transcribed without speaker labels. Transcribe it again with **Speaker diarization** on.
 - **A known person stays empty** - they spoke too briefly, the line was poor, or the label mixes two people. Type the name and press **Apply**, and this recording becomes another sample.
 - **Someone is taken for another person** - overwrite the name before you press **Apply**. If it keeps happening, forget that person and name them again in a recording where they talk clearly.

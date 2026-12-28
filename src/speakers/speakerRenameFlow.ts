@@ -144,6 +144,11 @@ export async function readSpeakerSection(
 export interface SpeakerRenameRequest {
 	/** One entry per speaker of the roster: its label and the name typed. */
 	readonly entries: readonly SpeakerNameEntry[];
+	/**
+	 * The labels the user named, when that is not all of them. The others
+	 * keep their names as they are, unconfirmed ones included.
+	 */
+	readonly given?: ReadonlySet<string> | undefined;
 	/** Whether notes without timecode links may be rewritten as a whole. */
 	readonly allowBroad: boolean;
 	/** Participant profile the names are added to, '' for none. */
@@ -246,6 +251,7 @@ export async function applySpeakerNames(
 	const plan = planSpeakerRename(
 		section.speakers,
 		(label) => typed.get(label) ?? '',
+		(label) => request.given?.has(label) ?? true,
 	);
 
 	// The roster and the outputs are two different questions. A roster that
@@ -350,11 +356,47 @@ async function forgetVoices(
 }
 
 /**
- * Reverts the last applied rename: the roster returns to the assignment
- * before it (the second-newest history entry, or the bare engine labels when
- * the history holds a single apply), the outputs are rewritten through the
- * same plan/apply path, and the undone entry is removed from the history - so
- * each undo walks one step further back instead of ping-ponging.
+ * Finds what undoing the last rename calls each speaker. Only speakers who
+ * still have what the rename left them step back: anything else was written by
+ * a later transcription, which the history does not know. A name such a run
+ * gave to somebody else is not brought back either, or two speakers would
+ * share it, and neither is one that has become a label since.
+ * @param section - The stored roster and its history
+ * @returns The name of a label, '' for none
+ */
+function undoneNames({
+	speakers,
+	history,
+}: TranscriptSection): (label: string) => string {
+	const undone = history.at(-1);
+	const left = new Map(Object.entries(undone?.names ?? {}));
+	// An older entry does not keep them: they are the names of the one before it
+	const before = new Map(
+		Object.entries(undone?.before ?? history.at(-2)?.names ?? {}),
+	);
+
+	const since = new Map(
+		speakers
+			.filter(({ label, name }) => name !== left.get(label))
+			.map(({ label, name }) => [label, name ?? '']),
+	);
+	const held = new Set([
+		...since.values(),
+		...speakers.map(({ label }) => label),
+	]);
+
+	return (label) => {
+		const name = before.get(label) ?? '';
+		return since.get(label) ?? (held.has(name) ? '' : name);
+	};
+}
+
+/**
+ * Reverts the last applied rename: every speaker it named returns to the name
+ * before it (see {@link undoneNames}), with the names recognized by voice as
+ * unconfirmed as they were, the outputs are rewritten through the same
+ * plan/apply path, and the undone entry is removed from the history - so each
+ * undo walks one step further back instead of ping-ponging.
  *
  * A merge is the one rename this cannot walk back: both speakers render as
  * the same text by now, so the plan reports that text as ambiguous and the
@@ -369,13 +411,12 @@ export async function undoSpeakerRename(
 	section: TranscriptSection,
 	allowBroad: boolean,
 ): Promise<string> {
-	const previous =
-		section.history.length >= 2
-			? (section.history[section.history.length - 2]?.names ?? {})
-			: {};
-
-	const plan = planSpeakerRename(section.speakers, (label) =>
-		Object.hasOwn(previous, label) ? (previous[label] ?? '') : '',
+	const guessed = section.history.at(-1)?.guessed ?? {};
+	const plan = planSpeakerRename(
+		section.speakers,
+		undoneNames(section),
+		// The user gives no name here, so a guess that stays keeps its mark
+		() => false,
 	);
 
 	let message = 'Nothing to undo: the names are already the same.';
@@ -390,7 +431,16 @@ export async function undoSpeakerRename(
 			plan.renames,
 			{ allowBroad },
 		);
-		await deps.sidecar.setSpeakers(deps.file.path, plan.nextEntries);
+
+		await deps.sidecar.setSpeakers(
+			deps.file.path,
+			plan.nextEntries.map((entry) =>
+				entry.name && guessed[entry.label] === entry.name
+					? { ...entry, recognized: true }
+					: entry,
+			),
+		);
+
 		// No opt-in advice here: it would advise an apply, which walks the
 		// names forward rather than back.
 		message = describeRenameOutcome(applied, {

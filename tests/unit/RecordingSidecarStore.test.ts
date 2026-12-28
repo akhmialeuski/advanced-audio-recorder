@@ -943,6 +943,21 @@ describe('RecordingSidecarStore', () => {
 			]);
 		});
 
+		it('leaves the other outputs of the recording where they are', async () => {
+			const { app } = makeApp();
+			const store = new RecordingSidecarStore(app);
+			await store.recordNoteOutput('rec.wav', noteOutput('a.md'));
+			await store.recordNoteOutput('rec.wav', noteOutput('b.md'));
+
+			await store.handleOutputRename('a.md', 'moved.md');
+
+			const { noteOutputs } = await store.getTranscript('rec.wav');
+			expect(noteOutputs.map(({ path }) => path)).toEqual([
+				'moved.md',
+				'b.md',
+			]);
+		});
+
 		it('drops the stale entry when the new path is already recorded', async () => {
 			const { app } = makeApp();
 			const store = new RecordingSidecarStore(app);

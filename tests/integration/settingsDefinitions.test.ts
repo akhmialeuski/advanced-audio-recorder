@@ -2683,31 +2683,33 @@ describe('settings definitions', () => {
 			expect(typeof visible === 'function' && visible()).toBe(true);
 		});
 
-		it.each(['Include speakers', 'Merge speaker turns', 'Speaker format'])(
-			'disables %s without diarization in effect',
-			(rowName) => {
-				// The row exists; this engine and these settings just produce no
-				// speaker labels for it to format.
-				settings.transcriptionProvider =
-					TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
-				settings.transcriptionDiarize = true;
-				const disabled = rowOf(build(), OUTPUT, rowName).control
-					?.disabled;
+		it.each([
+			'Include speakers',
+			'Merge speaker turns',
+			'Speaker format',
+			'Recognize speakers after transcription',
+		])('disables %s without diarization in effect', (rowName) => {
+			// The row exists; this engine and these settings just produce no
+			// speaker labels for it to format.
+			settings.transcriptionProvider =
+				TRANSCRIPTION_PROVIDER_IDS.WHISPER_API;
+			settings.transcriptionDiarize = true;
+			const disabled = rowOf(build(), OUTPUT, rowName).control?.disabled;
 
-				expect(typeof disabled === 'function' && disabled()).toBe(true);
+			expect(typeof disabled === 'function' && disabled()).toBe(true);
 
-				settings.transcriptionProvider =
-					TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM;
+			settings.transcriptionProvider =
+				TRANSCRIPTION_PROVIDER_IDS.DEEPGRAM;
 
-				expect(typeof disabled === 'function' && disabled()).toBe(
-					false,
-				);
-			},
-		);
+			expect(typeof disabled === 'function' && disabled()).toBe(false);
+		});
 
 		it.each([
 			['Remember voices', false, true, false],
 			['Remember voices', true, false, true],
+			['Recognize speakers after transcription', true, false, false],
+			['Recognize speakers after transcription', false, true, false],
+			['Recognize speakers after transcription', true, true, true],
 			['Manage remembered voices', true, false, true],
 			['Manage remembered voices', false, true, false],
 			['Manage remembered voices', true, true, true],

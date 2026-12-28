@@ -14,7 +14,7 @@ import { globals, partial } from '../helpers/doubles';
 jest.mock('src/audio/audioEngine', () => ({ loadAudioEngine: jest.fn() }));
 
 describe('planVoiceClips', () => {
-	it('takes one clip from each of the longest turns before a second', () => {
+	it('takes the middle of each of the longest turns before a second clip', () => {
 		const clips = planVoiceClips({
 			label: 'Speaker 1',
 			longestTurns: [
@@ -24,10 +24,34 @@ describe('planVoiceClips', () => {
 		});
 
 		expect(clips).toEqual([
-			{ start: 100.5, end: 106.5 },
+			{ start: 107.5, end: 113.5 },
 			{ start: 10.5, end: 16.5 },
-			{ start: 106.5, end: 112.5 },
+			{ start: 101.5, end: 107.5 },
 		]);
+	});
+
+	it('goes on beside the middle, on both sides, in the only turn', () => {
+		const clips = planVoiceClips({
+			label: 'Speaker 1',
+			longestTurns: [{ start: 0, end: 60 }],
+		});
+
+		expect(clips).toEqual([
+			{ start: 27, end: 33 },
+			{ start: 21, end: 27 },
+			{ start: 33, end: 39 },
+		]);
+	});
+
+	it('stays clear of the ends of a turn too short for a second clip', () => {
+		// The borders an engine places are seconds off: what is left beside
+		// the middle may hold the other speaker
+		const clips = planVoiceClips({
+			label: 'Speaker 1',
+			longestTurns: [{ start: 0, end: 16 }],
+		});
+
+		expect(clips).toEqual([{ start: 5, end: 11 }]);
 	});
 
 	it('listens to the first turn of a roster without longest turns', () => {

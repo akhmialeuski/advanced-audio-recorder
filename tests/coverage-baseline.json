@@ -2,8 +2,8 @@
 	"coverage": {
 		"total": {
 			"statements": 99.52,
-			"branches": 97.35,
-			"functions": 99.63,
+			"branches": 97.39,
+			"functions": 99.64,
 			"lines": 99.52
 		},
 		"files": {
@@ -1184,10 +1184,10 @@
 				"lines": 100
 			},
 			"src/sidecar/RecordingSidecarStore.ts": {
-				"statements": 99.07,
-				"branches": 97.9,
-				"functions": 98.85,
-				"lines": 99.05
+				"statements": 99.1,
+				"branches": 98.63,
+				"functions": 98.87,
+				"lines": 99.07
 			},
 			"src/sidecar/recordingSidecarModel.ts": {
 				"statements": 100,
@@ -1239,7 +1239,7 @@
 			},
 			"src/speakers/speakerRenameFlow.ts": {
 				"statements": 100,
-				"branches": 94.59,
+				"branches": 96.55,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1819,6 +1819,12 @@
 				"functions": 100,
 				"lines": 100
 			},
+			"src/transcription/recognizedSpeakers.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
 			"src/transcription/recordedTranscript.ts": {
 				"statements": 100,
 				"branches": 100,
@@ -1917,7 +1923,7 @@
 			},
 			"src/transcription/storedSpeakerNames.ts": {
 				"statements": 100,
-				"branches": 96.15,
+				"branches": 98.18,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2464,9 +2470,9 @@
 		}
 	},
 	"suite": {
-		"suites": 465,
-		"tests": 11079,
-		"passed": 11079,
+		"suites": 466,
+		"tests": 11168,
+		"passed": 11168,
 		"failed": 0,
 		"todo": 0
 	}

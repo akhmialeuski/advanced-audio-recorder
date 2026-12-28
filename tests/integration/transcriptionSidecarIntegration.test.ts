@@ -566,6 +566,36 @@ describe('transcribeFile output registration', () => {
 		);
 	});
 
+	it('writes the names recognized by voice into the transcript file', async () => {
+		writeFileMock.mockResolvedValue(
+			createFile('audio/rec_1.transcript.json'),
+		);
+
+		await transcribeFile(
+			makeApp(),
+			() =>
+				diarizedSettings({
+					transcriptDestination: 'file',
+					transcriptionSpeakerRenameEnabled: true,
+					speakerVoiceMemoryEnabled: true,
+					speakerVoicesOnTranscribe: true,
+				}),
+			audioFile,
+			{
+				notePathForLinks: 'note.md',
+				sidecar: makeSidecar(emptyTranscriptSection()),
+				recognizeSpeakers: () =>
+					Promise.resolve(new Map([['Speaker 2', 'Alex']])),
+			},
+			{ createProvider: () => makeProvider(twoSpeakerSegments) },
+		);
+
+		expect(writeFileMock.mock.lastCall?.[2].speakers).toEqual([
+			'Speaker 1',
+			'Alex',
+		]);
+	});
+
 	it('records a note output holding facts about the note, not the run', async () => {
 		// A run's configuration is not a claim about what the note contains.
 		// Recording one as if it were made every later reader trust a
