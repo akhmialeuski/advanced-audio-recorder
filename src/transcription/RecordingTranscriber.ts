@@ -20,6 +20,7 @@ import {
 import { joinCancellations } from '../utils/cancellation';
 import type { LlmCostSink } from './llm/llmStep';
 import { unavailableEngineRefusal } from './providers/capabilities';
+import type { SpeakerRecognizer } from './recognizedSpeakers';
 import {
 	transcribeFile,
 	type TranscriptOutputSidecar,
@@ -54,6 +55,11 @@ export interface RecordingTranscriberServices {
 	readonly termsAction?: TermsAction | undefined;
 	/** Re-applies stored speaker names and registers what a run wrote. */
 	readonly sidecar: TranscriptOutputSidecar;
+	/**
+	 * Recognizes speakers by voice for the runs whose settings ask for it;
+	 * without it, speakers keep the engine's labels.
+	 */
+	readonly recognizeSpeakers?: SpeakerRecognizer | undefined;
 	/**
 	 * The session total: the engine's run and the run's LLM steps alike are
 	 * recorded into it, and a finished run reports what it has come to.
@@ -241,6 +247,7 @@ export class RecordingTranscriber {
 					notePathForLinks: request.notePath,
 					token,
 					sidecar: this.services.sidecar,
+					recognizeSpeakers: this.services.recognizeSpeakers,
 					termsAction: this.services.termsAction,
 					audioBytes: request.audioBytes,
 					onProgress: request.onProgress,

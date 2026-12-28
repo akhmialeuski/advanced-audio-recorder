@@ -10,6 +10,7 @@ import type { App, TFile } from 'obsidian';
 import { PLUGIN_LOG_PREFIX } from '../constants';
 import { TranscriptDestination } from './TranscriptTypes';
 import type { AudioRecorderSettings } from '../settings/settingsSchema';
+import type { SpeakerRecognizer } from './recognizedSpeakers';
 import type {
 	FileOutput,
 	NoteOutput,
@@ -225,6 +226,8 @@ export interface TranscribeFileOptions {
 	 * re-applied nor renamable later, and no output record is kept.
 	 */
 	sidecar?: TranscriptOutputSidecar | undefined;
+	/** Recognizes speakers by voice, when the settings ask for it. */
+	recognizeSpeakers?: SpeakerRecognizer | undefined;
 	/**
 	 * Builds the button the final notice offers for the terms a note
 	 * template's glossary collected; without it, no terms are offered.
@@ -266,6 +269,7 @@ export async function transcribeFile(
 ): Promise<TranscribeRunResult> {
 	const settings = getSettings();
 	const service = new TranscriptionService(app, getSettings, deps);
+
 	const result = await service.run(file, {
 		notePathForLinks: options.notePathForLinks,
 		onProgress: options.onProgress,
@@ -275,6 +279,7 @@ export async function transcribeFile(
 		// One injection channel: the same store serves speaker-name
 		// continuity inside the run and output registration below.
 		sidecar: options.sidecar,
+		recognizeSpeakers: options.recognizeSpeakers,
 	});
 
 	// The recording's note as the run left it: a note template's Templater

@@ -195,6 +195,27 @@ describe('speakerRename', () => {
 			});
 		});
 
+		it.each([
+			['confirms a recognized name that is kept', undefined, true, {}],
+			[
+				'leaves a recognized name nobody gave unconfirmed',
+				(): boolean => false,
+				false,
+				{ recognized: true },
+			],
+		])('%s', (_what, isGiven, changed, mark) => {
+			const plan = planSpeakerRename(
+				[{ label: 'Speaker 1', name: 'Alex', recognized: true }],
+				() => 'Alex',
+				isGiven,
+			);
+
+			expect(plan.changed).toBe(changed);
+			expect(plan.nextEntries).toEqual([
+				{ label: 'Speaker 1', name: 'Alex', ...mark },
+			]);
+		});
+
 		it('emits a healing rule even for an unchanged assignment', () => {
 			const plan = planSpeakerRename(roster, (label) =>
 				label === 'Speaker 1' ? 'Alex' : '',

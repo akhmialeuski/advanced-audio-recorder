@@ -550,6 +550,11 @@ export interface AudioRecorderSettings {
 	 */
 	speakerVoiceMemoryEnabled: boolean;
 	/**
+	 * Whether a transcription recognizes the remembered voices itself and
+	 * writes the names, instead of leaving them to "Rename speakers".
+	 */
+	speakerVoicesOnTranscribe: boolean;
+	/**
 	 * Whether the "Generate chapters from transcript" action and command
 	 * are offered (LLM-derived chapters written to the player's markers).
 	 */
@@ -1091,6 +1096,7 @@ export const DEFAULT_SETTINGS: AudioRecorderSettings = {
 	advancedSecondPassMinRatio: DEFAULT_ADVANCED_SECOND_PASS_MIN_RATIO,
 	transcriptionSpeakerRenameEnabled: false,
 	speakerVoiceMemoryEnabled: false,
+	speakerVoicesOnTranscribe: false,
 	transcriptionAutoChaptersEnabled: false,
 	transcriptionAutoChaptersOnTranscribe: false,
 	quickNotesEnabled: false,
@@ -1210,6 +1216,27 @@ export function advancedTwoPassEnabled(
 	return (
 		settings.transcriptionAdvancedSettingsEnabled &&
 		settings.transcriptionAdvancedEnabled
+	);
+}
+
+/**
+ * Whether a run names the speakers it recognizes by voice. The toggle counts
+ * only while the two it stands under are on, as its row shows only then.
+ * @param settings - The run's settings
+ * @returns True when the speakers are listened to after the transcription
+ */
+export function recognizesSpeakersOnTranscribe(
+	settings: Pick<
+		AudioRecorderSettings,
+		| 'transcriptionSpeakerRenameEnabled'
+		| 'speakerVoiceMemoryEnabled'
+		| 'speakerVoicesOnTranscribe'
+	>,
+): boolean {
+	return (
+		settings.transcriptionSpeakerRenameEnabled &&
+		settings.speakerVoiceMemoryEnabled &&
+		settings.speakerVoicesOnTranscribe
 	);
 }
 

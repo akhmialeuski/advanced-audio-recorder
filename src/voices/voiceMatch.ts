@@ -25,14 +25,14 @@ export interface VoiceMatch {
 }
 
 /**
- * Similarity a voice needs to be recognized. Measured on nine real meetings
+ * Similarity a voice needs to be recognized. Measured on twelve real meetings
  * with the clips planVoiceClips picks, each speaker against everyone in the
- * other meetings: a stranger reached 0.56 at most, and 21 of 25 returning
- * voices scored 0.65 or more. A missed voice costs one name typed by hand, a
- * wrong one puts words in somebody's mouth, so the line stands clear of the
- * highest stranger.
+ * other meetings: a stranger reached 0.60 at most, and 27 of 31 returning
+ * voices scored 0.67 or more. A missed voice costs one name typed by hand, a
+ * wrong one puts words in somebody's mouth, so the line stands midway between
+ * the two.
  */
-export const VOICE_MATCH_THRESHOLD = 0.6;
+export const VOICE_MATCH_THRESHOLD = 0.63;
 
 /**
  * Averages vectors into one of length one.
