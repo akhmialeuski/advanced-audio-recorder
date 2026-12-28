@@ -109,6 +109,7 @@ export const FOLDER_ACTIONS: readonly FolderAction[] = [
 			'speech to text',
 			'расшифровать папку',
 			'пакетная расшифровка',
+			'расшифровка папки',
 		],
 		icon: 'list-plus',
 		isAvailable: ({ services }: FolderContext): boolean =>
