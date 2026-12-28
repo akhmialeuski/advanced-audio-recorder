@@ -110,6 +110,9 @@ export function numberControlRejection(
 		: undefined;
 }
 
+/** The control the stepper shares its declaration with. */
+type NumberControl = Extract<SettingControl, { type: 'number' }>;
+
 /**
  * The read and write path a rendered control is bound to: the tab's own
  * `getControlValue`/`setControlValue`, as Obsidian calls them.
@@ -589,6 +592,16 @@ export class SettingsFramework {
 			// The framework refreshes predicates after every change it persists.
 			this.refreshState();
 		};
+		// Not in the published typings, so the switch below cannot name it.
+		if ((control.type as string) === 'stepper') {
+			return this.bindStepperControl(
+				setting,
+				control as NumberControl,
+				stored,
+				persist,
+			);
+		}
+
 		switch (control.type) {
 			case 'toggle': {
 				let hook: ((disabled: boolean) => void) | undefined;
@@ -741,7 +754,7 @@ export class SettingsFramework {
 	 */
 	private bindNumberControl(
 		setting: Setting,
-		control: Extract<SettingControl, { type: 'number' }>,
+		control: NumberControl,
 		stored: unknown,
 		hooks: ControlWriteHooks,
 	): (disabled: boolean) => void {
@@ -785,6 +798,65 @@ export class SettingsFramework {
 			};
 		});
 		return hook;
+	}
+
+	/**
+	 * Renders a stepper, as Obsidian 1.16.2 does: the value, rounded to its
+	 * grid, between nothing but a minus and a plus button.
+	 * @param setting - The row the control is added to
+	 * @param control - The control, declared as a number
+	 * @param stored - The current stored value
+	 * @param persist - Stores the value after a press
+	 * @returns A hook applying the row's disabled state
+	 */
+	private bindStepperControl(
+		setting: Setting,
+		control: NumberControl,
+		stored: unknown,
+		persist: (value: unknown) => void,
+	): (disabled: boolean) => void {
+		const { min = 0, max = 100 } = control;
+		const step = typeof control.step === 'number' ? control.step : 1;
+		const snap = (value: number): number => {
+			const steps = Math.round((value - min) / step);
+			const last = Math.floor((max - min) / step);
+
+			return min + Math.min(last, Math.max(0, steps)) * step;
+		};
+		let current = snap(typeof stored === 'number' ? stored : min);
+
+		setting.settingEl.addClass('mod-stepper');
+		const valueEl = setting.controlEl.createSpan({ cls: 'stepper-value' });
+		const show = (): void => {
+			valueEl.setText(step < 1 ? current.toFixed(2) : String(current));
+		};
+		show();
+
+		const groupEl = setting.controlEl.createDiv({ cls: 'stepper' });
+		const buttons = [
+			{ cls: 'mod-decrement', by: -step },
+			{ cls: 'mod-increment', by: step },
+		].map(({ cls, by }) => {
+			const button = groupEl.createEl('button', {
+				cls: `stepper-button ${cls}`,
+			});
+			button.addEventListener('click', () => {
+				const next = snap(current + by);
+				if (next !== current) {
+					current = next;
+					show();
+					persist(next);
+				}
+			});
+
+			return button;
+		});
+
+		return (disabled): void => {
+			for (const button of buttons) {
+				button.disabled = disabled;
+			}
+		};
 	}
 
 	/**

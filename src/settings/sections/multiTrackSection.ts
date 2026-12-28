@@ -66,14 +66,17 @@ export function multiTrackPage(
 ): SettingGroupItem {
 	const available = isMultiTrackCaptureSupported();
 	const active = (): boolean => settings.enableMultiTrack && available;
+
 	// Said once for the whole section, as the capture support beside it is
 	// read once. The answer is a fact of the platform and the installed build,
 	// identical on all eight rows, and asking it costs a synchronous trip
 	// through the remote module - which the framework would otherwise pay per
 	// track, on every rebuild of the settings tree.
 	const sourceDesc = systemAudioSourceDesc(systemAudio);
+
 	const trackRows = (): SettingGroupItem[] => {
 		const rows: SettingGroupItem[] = [];
+
 		for (let track = 1; track <= MAX_TRACK_COUNT; track++) {
 			const offered = (): boolean =>
 				active() && track <= settings.maxTracks;
@@ -182,19 +185,20 @@ export function multiTrackPage(
 					aliases: ['pan', 'stereo', 'left', 'right'],
 					desc: `Where track ${String(track)} sits in the combined file: -1 fully left, 0 centre, 1 fully right. A track placed off centre makes the combined file stereo.`,
 					visible: mixed,
-					control: {
-						type: 'number',
+					control: stepperControl({
 						key: trackControlKey(track, 'pan'),
 						min: -1,
 						max: 1,
 						step: 0.25,
 						disabled: unconfigured,
-					},
+					}),
 				},
 			);
 		}
+
 		return rows;
 	};
+
 	return {
 		type: 'page',
 		name: 'Multi-track recording',

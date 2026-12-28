@@ -56,7 +56,7 @@ The tab is described once, as data, in `settingsDefinitions.ts`. That tree _is_ 
 
 **A control's declaration is its whole value space**: a number's bounds and its grid of `min + n * step`, plus whatever `validate` adds. The framework refuses a change outside it and says why, and checks the stored value once on mount, so a config from an older version or another device is reported, not silently taken. The tab never rewrites a stored value it disagrees with: the value is the user's and works again on the device it came from. Tests check every number control for a bound no grid point reaches.
 
-**A number of a few steps is a stepper** (`obsidian/stepperControl.ts`): minus and plus buttons from Obsidian 1.16.2, a number field before it, where the control's type is unknown and its row would be empty. The stepper takes no typed value, so only **Maximum tracks** (1-8) is one, and a wide range such as **Skip step** (1-120) stays a field.
+**A number of a few steps is a stepper** (`obsidian/stepperControl.ts`): minus and plus buttons from Obsidian 1.16.2, a number field before it, where the control's type is unknown and its row would be empty. The stepper takes no typed value, so only a range of at most ten steps is one: **Maximum tracks** (1-8), **Track N position** (-1 to 1 by 0.25) and **Second-pass length safeguard** (0.5 to 1 by 0.05), on a preset's page too. A wide range such as **Skip step** (1-120) stays a field. A stored value between two steps is shown as the nearest one and rewritten only by a press. Code that looks for the numbers of the tree asks for `NUMBER_CONTROL_TYPES`, which names both types.
 
 ### Shapes
 

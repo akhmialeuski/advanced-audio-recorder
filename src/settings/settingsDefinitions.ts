@@ -195,7 +195,7 @@ export function collectDebouncedControlKeys(
  */
 export function collectControlKeys(
 	items: readonly SettingDefinitionItem[],
-	types: ReadonlySet<SettingControl['type']>,
+	types: ReadonlySet<string>,
 ): Set<string> {
 	const keys = new Set<string>();
 
