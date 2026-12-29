@@ -210,6 +210,7 @@ describe('the recordings the palette acts on', () => {
 			line: 4,
 			start: 0,
 			end: 14,
+			text: '![[retro.mp3]]',
 		});
 	});
 

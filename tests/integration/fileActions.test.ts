@@ -47,6 +47,7 @@ import {
 	queueServicesDouble,
 	transcriberDouble,
 } from '../helpers/doubles';
+import { mountLiveEditor } from '../helpers/liveEditor';
 
 // Each dialog is a spy that records the arguments and exposes open(): what an
 // action owes its surface is that picking it opens the right dialog over the
@@ -227,6 +228,7 @@ describe('FILE_ACTIONS registry', () => {
 		line: 0,
 		start: 0,
 		end: 9,
+		text: '![[a.mp3]]',
 	};
 	const standup = createFile('Meetings/standup.md');
 
@@ -733,25 +735,28 @@ describe('deleting a recording with its link', () => {
 
 	it('trashes the recording and removes the link it was opened on', async () => {
 		const { services } = createServices();
-		const replaceRange = jest.fn();
-		const editor = partial<Editor>({ replaceRange });
+		const text = '![[standup.webm]]';
+		const note = mountLiveEditor({ doc: `Agenda\n- ${text}` });
 
 		await action(COMMAND_IDS.deleteRecordingAndLink).run({
 			file,
 			services,
 			origin: RecordingOrigin.atLink(
 				createFile('Meetings/standup.md'),
-				{ editor, subpath: '', line: 4, start: 2, end: 20 },
+				{
+					editor: note.editor,
+					subpath: '',
+					line: 1,
+					start: 2,
+					end: 2 + text.length,
+					text,
+				},
 				false,
 			),
 		});
 
 		expect(services.app.fileManager.trashFile).toHaveBeenCalledWith(file);
-		expect(replaceRange).toHaveBeenCalledWith(
-			'',
-			{ line: 4, ch: 2 },
-			{ line: 4, ch: 20 },
-		);
+		expect(note.text()).toBe('Agenda\n- ');
 		expect(noticeMessages()).toContain('Recording and link deleted');
 	});
 

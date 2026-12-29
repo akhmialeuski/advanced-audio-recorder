@@ -8,10 +8,12 @@
 import { FILE_ACTIONS } from 'src/actions/file/fileActions';
 import type { FileContext } from 'src/actions/file/FileContext';
 import { RecordingOrigin } from 'src/actions/file/RecordingOrigin';
+import { recordingLinkAt } from 'src/actions/file/recordingTargets';
 import { COMMAND_IDS } from 'src/constants';
 import { defined } from '../helpers/assertions';
 import { drainPromises } from '../helpers/async';
 import { allEls, textsOf } from '../helpers/dom';
+import { mountLiveEditor } from '../helpers/liveEditor';
 import { recordingVault } from '../helpers/recordingVault';
 import { modalInstances, noticeMessages } from '../mocks/obsidian';
 
@@ -38,9 +40,11 @@ function createSut(paths: string[], reachedThrough?: string): Sut {
 		recordings: [STANDUP],
 		notes: Object.fromEntries(paths.map((path) => [path, EMBED])),
 	});
+
 	vault.app.metadataCache.resolvedLinks = Object.fromEntries(
 		paths.map((path) => [path, { [STANDUP]: 1 }]),
 	);
+
 	return {
 		context: {
 			file: vault.file(STANDUP),
@@ -165,5 +169,69 @@ describe('a recording in very many notes', () => {
 
 		await press('Cancel');
 		await run;
+	});
+});
+
+describe('a link deleted from an open note', () => {
+	/**
+	 * Asks to delete the recording from the menu of its link.
+	 * @param doc - The note, open in an editor
+	 * @returns The note and the delete, waiting for its confirmation
+	 */
+	async function askFromLink(doc: string): Promise<{
+		note: ReturnType<typeof mountLiveEditor>;
+		confirm: () => Promise<void>;
+	}> {
+		const { context } = createSut([MEETING, DIARY], MEETING);
+		const note = mountLiveEditor({ doc });
+		const line = doc.split('\n').indexOf(EMBED);
+		const found = defined(
+			recordingLinkAt(
+				context.services.app,
+				note.editor,
+				{ line, ch: 3 },
+				MEETING,
+			),
+		);
+
+		const run = action(COMMAND_IDS.deleteRecordingAndLink).run({
+			...context,
+			origin: RecordingOrigin.atLink(
+				defined(context.origin.note),
+				found.link,
+				false,
+			),
+		});
+		await drainPromises();
+
+		return {
+			note,
+			confirm: async () => {
+				await press('Delete');
+				await run;
+			},
+		};
+	}
+
+	it('goes with the recording', async () => {
+		const { note, confirm } = await askFromLink(`Agenda\n${EMBED}\nBudget`);
+
+		await confirm();
+
+		expect(note.text()).toBe('Agenda\n\nBudget');
+		expect(noticeMessages()).toEqual(['Recording and link deleted']);
+	});
+
+	it('stays when the note changed while the dialog was open', async () => {
+		const { note, confirm } = await askFromLink(`Agenda\n${EMBED}\nBudget`);
+		const added = 'Decisions of the meeting by speaker\n';
+		note.view.dispatch({ changes: { from: 0, insert: added } });
+
+		await confirm();
+
+		expect(note.text()).toBe(`${added}Agenda\n${EMBED}\nBudget`);
+		expect(noticeMessages()).toEqual([
+			'Recording deleted. The note changed meanwhile, so its link was left in place.',
+		]);
 	});
 });

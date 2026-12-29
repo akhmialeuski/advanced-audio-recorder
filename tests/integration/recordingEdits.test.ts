@@ -21,6 +21,7 @@ import type { PlayerMarker } from 'src/markers/markerModel';
 import { ProfileKindId, createProfile } from 'src/settings/profiles';
 import { LLM_PROVIDER_IDS } from 'src/constants';
 import { refuseTrash } from '../helpers/createApp';
+import { mountLiveEditor } from '../helpers/liveEditor';
 import { recordingVault } from '../helpers/recordingVault';
 import { partial } from '../helpers/doubles';
 import { noticeMessages } from '../mocks/obsidian';
@@ -69,24 +70,23 @@ function createSut(meeting = '![[standup.webm]]'): ReturnType<
 describe('deleting a recording with its links', () => {
 	it('removes exactly the link it was opened on, from the editor', async () => {
 		const sut = createSut();
-		const replaceRange = jest.fn();
+		const note = mountLiveEditor({
+			doc: '![[standup.webm]] and ![[standup.webm]]',
+		});
 
 		const answer = await deleteRecordingWithLink(
 			sut.atLink({
-				editor: partial<Editor>({ replaceRange }),
+				editor: note.editor,
 				subpath: '',
 				line: 0,
-				start: 0,
-				end: 17,
+				start: 22,
+				end: 39,
+				text: '![[standup.webm]]',
 			}),
 		);
 
 		expect(answer).toBe('Recording and link deleted');
-		expect(replaceRange).toHaveBeenCalledWith(
-			'',
-			{ line: 0, ch: 0 },
-			{ line: 0, ch: 17 },
-		);
+		expect(note.text()).toBe('![[standup.webm]] and ');
 		expect(sut.app.vault.getFileByPath(STANDUP)).toBeNull();
 	});
 
@@ -103,6 +103,7 @@ describe('deleting a recording with its links', () => {
 				line: 1,
 				start: 0,
 				end: 26,
+				text: '[[standup.webm#t=90|1:30]]',
 			}),
 		);
 
@@ -209,6 +210,7 @@ describe('deleting a recording with its links', () => {
 					line: 0,
 					start: 0,
 					end: 17,
+					text: '![[standup.webm]]',
 				}),
 			),
 		).rejects.toThrow(`${STANDUP} could not be moved to the trash`);

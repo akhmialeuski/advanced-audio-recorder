@@ -25,6 +25,8 @@ export interface LinkLocation {
 	readonly start: number;
 	/** Column just past its end. */
 	readonly end: number;
+	/** The link as the line held it, to tell whether it is still there. */
+	readonly text: string;
 }
 
 /** What is known about how a recording was reached. */

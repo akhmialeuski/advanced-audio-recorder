@@ -22,6 +22,7 @@ const link: LinkLocation = {
 	line: 2,
 	start: 0,
 	end: 17,
+	text: '![[standup.webm]]',
 };
 
 describe('what each way of reaching a recording allows', () => {
