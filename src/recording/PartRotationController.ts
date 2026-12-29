@@ -231,6 +231,7 @@ export class PartRotationController {
 		) {
 			return false;
 		}
+
 		if (session.splitEnabled) {
 			const activeMs =
 				this.partActiveMs + (Date.now() - this.activeAnchor);
@@ -238,12 +239,14 @@ export class PartRotationController {
 				return true;
 			}
 		}
+
 		const sizeBoundary = session.chunkRotationBytes;
 		if (sizeBoundary !== null) {
 			return this.hooks
 				.getTargets()
 				.some((target) => target.streamBytes >= sizeBoundary);
 		}
+
 		return false;
 	}
 

@@ -70,6 +70,8 @@ export class TrackWriteQueue {
 	private sessionBeganAt = 0;
 	/** When each track's buffer last went to disk, or was last tried. */
 	private readonly flushedAt = new WeakMap<RecordingTarget, number>();
+	/** Tracks whose next audio goes to disk as it arrives. */
+	private readonly flushOnArrival = new WeakSet<RecordingTarget>();
 
 	/**
 	 * Creates a new TrackWriteQueue.
@@ -192,13 +194,15 @@ export class TrackWriteQueue {
 	}
 
 	/**
-	 * Has the next audio of each track written out as it arrives, together
-	 * with everything buffered before it, instead of after the interval.
+	 * Writes out what each track holds without waiting for the interval, and
+	 * its next audio as it arrives. A recorder asked for its data may have
+	 * none to give, so what is buffered does not wait for the answer.
 	 * @param targets - The session's tracks
 	 */
-	flushWithNextChunk(targets: readonly RecordingTarget[]): void {
+	flushNow(targets: readonly RecordingTarget[]): void {
 		for (const target of targets) {
-			this.flushedAt.set(target, Number.NEGATIVE_INFINITY);
+			this.flushOnArrival.add(target);
+			void this.enqueue(target, () => this.flushBuffers(target));
 		}
 	}
 
@@ -213,6 +217,10 @@ export class TrackWriteQueue {
 		];
 		if (buffers.every((buffer) => buffer.length === 0)) {
 			return false;
+		}
+
+		if (this.flushOnArrival.delete(target)) {
+			return true;
 		}
 
 		const since = this.flushedAt.get(target) ?? this.sessionBeganAt;

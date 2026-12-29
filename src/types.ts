@@ -150,7 +150,7 @@ export interface RecordingSessionConfig {
 	/**
 	 * Size at which a compressed recording ends one part file and starts
 	 * the next, or null where parts have no size limit. A part is encoded
-	 * from memory, so the platform capability sizeBoundedParts sets a limit
+	 * from memory, so the platform capability maxPartBytes sets a limit
 	 * where memory is scarce (mobile).
 	 */
 	chunkRotationBytes: number | null;

@@ -185,11 +185,7 @@ describe('a part that cannot be saved at its boundary', () => {
 	it('is written on its own half a minute later on mobile', async () => {
 		useMobilePlatform();
 
-		jest.replaceProperty(
-			getPlatformCapabilities(),
-			'chunkFlushThresholdBytes',
-			2,
-		);
+		jest.replaceProperty(getPlatformCapabilities(), 'maxPartBytes', 2);
 
 		const rig = await startCrashRig();
 		const { rotation } = internalsOf<ManagerInternals>(rig.manager);

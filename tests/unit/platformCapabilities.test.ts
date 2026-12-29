@@ -15,7 +15,7 @@ import {
 } from 'src/platform/platformKind';
 import {
 	arePartsSizeBounded,
-	getChunkFlushThresholdBytes,
+	getMaxPartBytes,
 	getMaxCleanupDecodedSamples,
 	getMaxCleanupSeconds,
 	getMaxDecodeBytes,
@@ -34,13 +34,12 @@ import {
 	isSampleRateSelectionSupported,
 } from 'src/platform/capabilities';
 import {
-	DESKTOP_FLUSH_THRESHOLD_BYTES,
 	MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
 	MAX_AUDIO_CLEANUP_SECONDS,
-	MOBILE_BUFFER_LIMIT_BYTES,
 	MOBILE_MAX_AUDIO_CLEANUP_SECONDS,
 	MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
 	MOBILE_MAX_DECODE_BYTES,
+	MOBILE_PART_LIMIT_BYTES,
 	WAVEFORM_MAX_DECODE_BYTES,
 } from 'src/constants';
 import {
@@ -91,49 +90,53 @@ describe('platformKind', () => {
 describe('platform capability table', () => {
 	it('desktop allows the full feature set', () => {
 		const desktop = getPlatformCapabilities('desktop');
-		expect(desktop.multiTrackCapture).toBe(true);
-		expect(desktop.deviceSelection).toBe(true);
-		expect(desktop.channelModeSelection).toBe(true);
-		expect(desktop.sampleRateSelection).toBe(true);
-		expect(desktop.pcmWavCapture).toBe(true);
-		expect(desktop.sizeBoundedParts).toBe(false);
-		expect(desktop.suspendsInBackground).toBe(false);
-		expect(desktop.localTranscription).toBe(true);
-		expect(desktop.recordingBanner).toBe(false);
+
+		expect(desktop).toMatchObject({
+			multiTrackCapture: true,
+			deviceSelection: true,
+			channelModeSelection: true,
+			sampleRateSelection: true,
+			pcmWavCapture: true,
+			maxPartBytes: null,
+			suspendsInBackground: false,
+			localTranscription: true,
+			recordingBanner: false,
+		});
 	});
 
 	it('mobile blocks the desktop-only features and uses the banner', () => {
 		const mobile = getPlatformCapabilities('mobile');
-		expect(mobile.multiTrackCapture).toBe(false);
-		expect(mobile.deviceSelection).toBe(false);
-		expect(mobile.channelModeSelection).toBe(false);
-		expect(mobile.sampleRateSelection).toBe(false);
-		expect(mobile.pcmWavCapture).toBe(false);
-		expect(mobile.sizeBoundedParts).toBe(true);
-		expect(mobile.suspendsInBackground).toBe(true);
-		expect(mobile.localTranscription).toBe(false);
-		expect(mobile.recordingBanner).toBe(true);
+
+		expect(mobile).toMatchObject({
+			multiTrackCapture: false,
+			deviceSelection: false,
+			channelModeSelection: false,
+			sampleRateSelection: false,
+			pcmWavCapture: false,
+			maxPartBytes: MOBILE_PART_LIMIT_BYTES,
+			suspendsInBackground: true,
+			localTranscription: false,
+			recordingBanner: true,
+		});
 	});
 
 	it('bounds memory-heavy work far lower on mobile than on desktop', () => {
 		const desktop = getPlatformCapabilities('desktop');
 		const mobile = getPlatformCapabilities('mobile');
-		expect(desktop.chunkFlushThresholdBytes).toBe(
-			DESKTOP_FLUSH_THRESHOLD_BYTES,
-		);
-		expect(desktop.maxDecodeBytes).toBe(WAVEFORM_MAX_DECODE_BYTES);
-		expect(desktop.maxCleanupDecodedSamples).toBe(
-			MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
-		);
-		expect(desktop.maxCleanupSeconds).toBe(MAX_AUDIO_CLEANUP_SECONDS);
-		expect(desktop.maxSourceReadBytes).toBe(Number.POSITIVE_INFINITY);
-		expect(mobile.chunkFlushThresholdBytes).toBe(MOBILE_BUFFER_LIMIT_BYTES);
-		expect(mobile.maxDecodeBytes).toBe(MOBILE_MAX_DECODE_BYTES);
-		expect(mobile.maxSourceReadBytes).toBe(MOBILE_MAX_DECODE_BYTES);
-		expect(mobile.maxCleanupDecodedSamples).toBe(
-			MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
-		);
-		expect(mobile.maxCleanupSeconds).toBe(MOBILE_MAX_AUDIO_CLEANUP_SECONDS);
+
+		expect(desktop).toMatchObject({
+			maxDecodeBytes: WAVEFORM_MAX_DECODE_BYTES,
+			maxSourceReadBytes: Number.POSITIVE_INFINITY,
+			maxCleanupDecodedSamples: MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
+			maxCleanupSeconds: MAX_AUDIO_CLEANUP_SECONDS,
+		});
+		expect(mobile).toMatchObject({
+			maxDecodeBytes: MOBILE_MAX_DECODE_BYTES,
+			maxSourceReadBytes: MOBILE_MAX_DECODE_BYTES,
+			maxCleanupDecodedSamples: MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
+			maxCleanupSeconds: MOBILE_MAX_AUDIO_CLEANUP_SECONDS,
+		});
+
 		expect(mobile.maxDecodeBytes).toBeLessThan(desktop.maxDecodeBytes);
 		expect(mobile.maxCleanupDecodedSamples).toBeLessThan(
 			desktop.maxCleanupDecodedSamples,
@@ -188,7 +191,7 @@ describe('capability helper functions', () => {
 	describe.each([
 		{
 			platform: 'desktop' as const,
-			flushThreshold: DESKTOP_FLUSH_THRESHOLD_BYTES,
+			maxPart: null,
 			maxDecode: WAVEFORM_MAX_DECODE_BYTES,
 			maxSplitSource: Number.POSITIVE_INFINITY,
 			maxCleanupSamples: MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
@@ -196,7 +199,7 @@ describe('capability helper functions', () => {
 		},
 		{
 			platform: 'mobile' as const,
-			flushThreshold: MOBILE_BUFFER_LIMIT_BYTES,
+			maxPart: MOBILE_PART_LIMIT_BYTES,
 			maxDecode: MOBILE_MAX_DECODE_BYTES,
 			maxSplitSource: MOBILE_MAX_DECODE_BYTES,
 			maxCleanupSamples: MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
@@ -205,10 +208,8 @@ describe('capability helper functions', () => {
 	])('the numeric limits on $platform', (limits) => {
 		// Every one of these bounds memory-heavy work, and a phone that got a
 		// desktop bound would be killed by the OS rather than degrade.
-		it('flushes the chunk buffer at its threshold', () => {
-			expect(getChunkFlushThresholdBytes(limits.platform)).toBe(
-				limits.flushThreshold,
-			);
+		it('bounds the size of a part', () => {
+			expect(getMaxPartBytes(limits.platform)).toBe(limits.maxPart);
 		});
 
 		it('bounds what may be decoded whole', () => {
@@ -238,7 +239,7 @@ describe('capability helper functions', () => {
 		expect(getMaxDecodeBytes()).toBe(WAVEFORM_MAX_DECODE_BYTES);
 		setPlatform({ isMobile: true });
 		expect(getMaxDecodeBytes()).toBe(MOBILE_MAX_DECODE_BYTES);
-		expect(getChunkFlushThresholdBytes()).toBe(MOBILE_BUFFER_LIMIT_BYTES);
+		expect(getMaxPartBytes()).toBe(MOBILE_PART_LIMIT_BYTES);
 		expect(getMaxCleanupDecodedSamples()).toBe(
 			MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
 		);

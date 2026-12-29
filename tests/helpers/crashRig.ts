@@ -257,6 +257,17 @@ export async function startCrashRig(
 }
 
 /**
+ * What a recording has saved so far.
+ * @param rig - The recording
+ * @returns The bytes of each file that is not a leftover of the capture
+ */
+export function savedAudio(rig: CrashRig): number[][] {
+	return [...rig.files.binary]
+		.filter(([path]) => !path.endsWith('.tmp'))
+		.map(([, data]) => [...new Uint8Array(data)]);
+}
+
+/**
  * Loses the app, starts the next one and recovers the one session it offers.
  * @param rig - The recording that is lost
  * @returns The bytes of each recovered file

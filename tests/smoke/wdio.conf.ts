@@ -53,6 +53,9 @@ const versions = process.env.OBSIDIAN_VERSION
 	? [process.env.OBSIDIAN_VERSION]
 	: ['earliest', 'latest'];
 
+/** The checks of Obsidian on the desktop. */
+const DESKTOP_SPECS = path.join(__dirname, '*.smoke.ts');
+
 /** The checks of Obsidian as a phone shows it. */
 const MOBILE_SPECS = path.join(__dirname, '*.mobile.ts');
 
@@ -86,7 +89,9 @@ function obsidian(
 				mobileEmulation: { deviceMetrics: { width: 390, height: 844 } },
 			}),
 		},
-		[emulateMobile ? 'wdio:specs' : 'wdio:exclude']: [MOBILE_SPECS],
+		// An exclusion holds for a file named by `--spec` too, which
+		// `wdio:specs` does not
+		'wdio:exclude': [emulateMobile ? DESKTOP_SPECS : MOBILE_SPECS],
 	};
 }
 
@@ -94,7 +99,7 @@ export const config: WebdriverIO.Config = {
 	runner: 'local',
 	framework: 'mocha',
 	rootDir: ROOT,
-	specs: [path.join(__dirname, '*.smoke.ts'), MOBILE_SPECS],
+	specs: [DESKTOP_SPECS, MOBILE_SPECS],
 	maxInstances: 1,
 	capabilities: versions.flatMap((version) => [
 		obsidian(version, false),

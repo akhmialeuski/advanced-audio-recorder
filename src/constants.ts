@@ -85,8 +85,13 @@ export const ENCODING_WORKER_MAX_TIMEOUT_MS = 20 * 60_000;
 /** Bytes in one megabyte (binary), for size settings expressed in MB. */
 export const BYTES_PER_MB = 1024 * 1024;
 
-/** Maximum in-memory buffer size for mobile recordings before flushing to disk. */
-export const MOBILE_BUFFER_LIMIT_BYTES = 50 * 1024 * 1024;
+/**
+ * Size at which a mobile recording ends one part file and starts the next.
+ * It limits what is encoded from memory when a part is saved, not how much
+ * audio waits for the disk: {@link SEGMENT_FLUSH_INTERVAL_MS} does that. A
+ * smaller value cuts a long recording into more files.
+ */
+export const MOBILE_PART_LIMIT_BYTES = 50 * 1024 * 1024;
 
 /**
  * Upper bound on the encoded file size decode-heavy features (waveform,
@@ -115,14 +120,16 @@ export const MOBILE_MAX_AUDIO_CLEANUP_SECONDS = 45 * 60;
 /** PCM buffer flush threshold for WAV desktop recordings. */
 export const PCM_FLUSH_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
-/** Desktop MediaRecorder chunk buffer flush threshold before writing to disk. */
-export const DESKTOP_FLUSH_THRESHOLD_BYTES = 50 * 1024 * 1024;
+/**
+ * Size at which buffered MediaRecorder chunks go to disk without waiting for
+ * the interval, where the parts of a recording have no size limit.
+ */
+export const CHUNK_FLUSH_THRESHOLD_BYTES = 50 * 1024 * 1024;
 
 /**
  * Longest time captured audio waits in memory before it goes to a segment
- * file, on platforms whose flushes may write raw mid-stream segments. It
- * bounds what a crash loses, where the byte thresholds above only bound
- * memory. Every flush writes a new small file and never the earlier audio
+ * file. It bounds what a crash loses, where the byte thresholds above only
+ * bound memory. Every flush writes a new small file and never the earlier audio
  * again, so the cost per flush does not grow with the recording: 30 seconds
  * are 2.6 MB of 44.1 kHz mono WAV, and an hour is 120 files a track.
  */

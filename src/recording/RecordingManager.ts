@@ -28,14 +28,15 @@ import {
 import type { TrackAudioSource } from './AudioStreamHandler';
 import {
 	PLUGIN_LOG_PREFIX,
+	CHUNK_FLUSH_THRESHOLD_BYTES,
 	PCM_FLUSH_THRESHOLD_BYTES,
 	FORMAT_WEBM,
 	FORMAT_WAV,
 	MERGED_FILE_SOURCE_NAME,
 } from '../constants';
 import {
-	getChunkFlushThresholdBytes,
 	arePartsSizeBounded,
+	isDeviceSelectionSupported,
 	isPcmWavCaptureSupported,
 } from '../platform/capabilities';
 import { DebugLogger } from '../utils/DebugLogger';
@@ -88,6 +89,30 @@ const SYSTEM_AUDIO_SOURCE_NAME = 'SystemAudio';
 /** What a start answers when the plugin was unloaded under it. */
 const UNLOADED_DURING_START =
 	'The plugin was turned off before the recording started.';
+
+/**
+ * Says why the last capture of a session ended.
+ *
+ * A device is named, because a session holds several and the user has to know
+ * which one to go and look at. The system audio is not: a session captures
+ * this machine's output once, and the name standing in for the device it has
+ * not got is either a constant or "TrackN", neither of which says anything the
+ * sentence has not already said. Where no device can be chosen there is none
+ * to name or unplug: the system took the microphone, for a call or in the
+ * background.
+ * @param systemAudio - Whether it captured this machine's output
+ * @param name - The device it came from
+ * @returns The cause, for the middle of a sentence
+ */
+function whyCaptureEnded(systemAudio: boolean, name: string): string {
+	if (systemAudio) {
+		return "the capture of this computer's output ended";
+	}
+
+	return isDeviceSelectionSupported()
+		? `the input device "${name}" was disconnected`
+		: 'the system took the microphone away';
+}
 
 /**
  * Manages the audio recording lifecycle.
@@ -856,15 +881,7 @@ export class RecordingManager {
 		const trackCause = systemAudio
 			? 'its system audio capture ended'
 			: 'its input device was disconnected';
-		// The device half names which device went, because a session holds
-		// several and the user has to know which one to go and look at. The
-		// system-audio half names none: a session captures this machine's
-		// output once, and the name standing in for the device it has not got
-		// is either the constant below or "TrackN", neither of which says
-		// anything the sentence has not already said.
-		const sessionCause = systemAudio
-			? "the capture of this computer's output ended"
-			: `the input device "${name}" was disconnected`;
+
 		if (remaining > 0) {
 			// A track recorded straight off its capture stream stops by
 			// itself, because a recorder whose stream has gone inactive is
@@ -882,6 +899,7 @@ export class RecordingManager {
 			);
 			return;
 		}
+
 		// Capture genuinely ended at this instant, so the active span since
 		// the last resume is folded in before the status stops counting it.
 		// Without this the saved duration loses everything since that resume.
@@ -890,7 +908,7 @@ export class RecordingManager {
 		}
 		this.setStatus(RecordingStatus.Interrupted);
 		new Notice(
-			`Recording stopped: ${sessionCause}. ` +
+			`Recording stopped: ${whyCaptureEnded(systemAudio, name)}. ` +
 				'Saving what was recorded so far.',
 		);
 		void this.stopRecording();
@@ -1040,15 +1058,19 @@ export class RecordingManager {
 	 * Puts everything captured so far on disk because the app is leaving the
 	 * screen, from where a phone may end it without another word. The capture
 	 * goes on: nothing is stopped, so an app switch leaves neither a gap nor
-	 * another part file. A paused session is on disk already, and one still
-	 * waiting for the microphone has nothing to write.
+	 * another part file. A paused session is on disk already unless the disk
+	 * refused it, so it is tried again. One still waiting for the microphone
+	 * has nothing to write.
 	 */
 	secureForBackground(): void {
-		if (this.status !== RecordingStatus.Recording) {
+		if (
+			this.status !== RecordingStatus.Recording &&
+			this.status !== RecordingStatus.Paused
+		) {
 			return;
 		}
 
-		this.writeQueue.flushWithNextChunk(this.chunkTargets);
+		this.writeQueue.flushNow(this.chunkTargets);
 		this.captureTracks.forEach((track) => {
 			track.deliverPending();
 		});
@@ -1189,7 +1211,6 @@ export class RecordingManager {
 		}
 		this.totalChunks += 1;
 		this.recordedBytes += data.size;
-		const flushThreshold = getChunkFlushThresholdBytes();
 
 		await this.writeQueue.enqueue(target, async () => {
 			target.bufferedChunks.push(data);
@@ -1199,7 +1220,7 @@ export class RecordingManager {
 			// part at the same size and flushes the buffer with it
 			if (
 				this.rotation.sizeRotationBytes() === null &&
-				target.bufferedBytes >= flushThreshold
+				target.bufferedBytes >= CHUNK_FLUSH_THRESHOLD_BYTES
 			) {
 				await this.writeQueue.flushChunkBuffer(target);
 			}

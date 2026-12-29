@@ -96,10 +96,12 @@ describe('a recording on a phone', () => {
 		await startOnPhone();
 		await browser.pause(2000);
 		await leaveApp();
+
 		await browser.waitUntil(
 			async () => (await temporaryFiles()).length > 0,
 			{ timeoutMsg: 'nothing was written as the app left the screen' },
 		);
+
 		// The journal is written after the file it names
 		await browser.pause(500);
 		await endObsidian('kill');

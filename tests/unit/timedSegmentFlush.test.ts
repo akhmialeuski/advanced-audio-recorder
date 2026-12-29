@@ -17,6 +17,7 @@ import { createFile } from '../helpers/createApp';
 import {
 	JOURNAL_PATH,
 	recoverNextLaunch,
+	savedAudio,
 	startCrashRig,
 	type CrashRig,
 } from '../helpers/crashRig';
@@ -568,12 +569,6 @@ describe('a recording folder renamed while its segments are in it', () => {
 	});
 });
 
-/** The bytes of each file that is not a leftover of the capture. */
-const savedAudio = (rig: CrashRig): number[][] =>
-	[...rig.files.binary]
-		.filter(([path]) => !path.endsWith('.tmp'))
-		.map(([, data]) => [...new Uint8Array(data)]);
-
 describe('a mobile recording', () => {
 	beforeEach(() => {
 		useMobilePlatform();
@@ -603,11 +598,7 @@ describe('a mobile recording', () => {
 	});
 
 	it('counts what is on disk already towards the size of the part', async () => {
-		jest.replaceProperty(
-			getPlatformCapabilities(),
-			'chunkFlushThresholdBytes',
-			3,
-		);
+		jest.replaceProperty(getPlatformCapabilities(), 'maxPartBytes', 3);
 		const rig = await startCrashRig();
 		rig.at(30);
 		await rig.capture([1, 2]);

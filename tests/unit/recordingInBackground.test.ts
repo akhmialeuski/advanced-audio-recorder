@@ -14,11 +14,13 @@ import { at } from '../helpers/assertions';
 import { deferred, waitFor } from '../helpers/async';
 import {
 	recoverNextLaunch,
+	savedAudio,
 	startCrashRig,
 	type CrashRig,
 } from '../helpers/crashRig';
-import { internalsOf } from '../helpers/doubles';
+import { internalsOf, silenceConsole } from '../helpers/doubles';
 import { mockPluginHost } from '../helpers/obsidianMock';
+import { noticeMessages } from '../mocks/obsidian';
 import { useDesktopPlatform, useMobilePlatform } from '../helpers/platform';
 import { installRecordingMediaStubs } from '../helpers/recordingManagerTestKit';
 
@@ -51,13 +53,13 @@ async function startWatchedRig(): Promise<CrashRig> {
 /**
  * Has the recorder answer a request for its data, as a browser does.
  * @param rig - The running recording
- * @param byte - What it captured since its last chunk
+ * @param bytes - What it captured since its last chunk
  */
-function holdBack(rig: CrashRig, byte: number): void {
+function answerRequest(rig: CrashRig, bytes: readonly number[]): void {
 	const recorder = at(rig.recorders, 0);
 	recorder.requestData.mockImplementationOnce(() => {
 		recorder.ondataavailable?.({
-			data: new Blob([new Uint8Array([byte])]),
+			data: new Blob([new Uint8Array(bytes)]),
 		} as BlobEvent);
 	});
 }
@@ -77,7 +79,7 @@ describe('a phone recording whose app goes to the background', () => {
 	it('gives back everything captured by then when the app is ended there', async () => {
 		const rig = await startWatchedRig();
 		await rig.capture([1]);
-		holdBack(rig, 2);
+		answerRequest(rig, [2]);
 
 		leaveApp();
 		await rig.settle();
@@ -85,10 +87,40 @@ describe('a phone recording whose app goes to the background', () => {
 		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
 	});
 
+	it('gives back what was buffered when the recorder has nothing new', async () => {
+		const rig = await startWatchedRig();
+		await rig.capture([1]);
+		await rig.capture([2]);
+		answerRequest(rig, []);
+
+		leaveApp();
+		await rig.settle();
+
+		expect(await recoverNextLaunch(rig)).toEqual([[1, 2]]);
+	});
+
+	it('gives back a pause the disk refused to write', async () => {
+		silenceConsole('error');
+		const rig = await startWatchedRig();
+		await rig.capture([1]);
+		jest.mocked(rig.app.vault.adapter.writeBinary).mockRejectedValueOnce(
+			new Error('disk full'),
+		);
+
+		rig.manager.togglePauseResume();
+		await rig.settle();
+		expect(rig.segments()).toEqual([]);
+
+		leaveApp();
+		await rig.settle();
+
+		expect(await recoverNextLaunch(rig)).toEqual([[1]]);
+	});
+
 	it('goes on recording into the same file', async () => {
 		const rig = await startWatchedRig();
 		for (const byte of [1, 2, 3]) {
-			holdBack(rig, byte);
+			answerRequest(rig, [byte]);
 			leaveApp();
 			returnToApp();
 			await rig.settle();
@@ -97,11 +129,8 @@ describe('a phone recording whose app goes to the background', () => {
 		expect(at(rig.recorders, 0).stop).not.toHaveBeenCalled();
 		await rig.manager.stopRecording({ untilSaved: true });
 
-		expect(
-			[...rig.files.binary.values()].map((data) => [
-				...new Uint8Array(data),
-			]),
-		).toEqual([[1, 2, 3]]);
+		expect(rig.segments()).toEqual([]);
+		expect(savedAudio(rig)).toEqual([[1, 2, 3]]);
 	});
 
 	it('writes nothing where nothing was captured', async () => {
@@ -115,7 +144,7 @@ describe('a phone recording whose app goes to the background', () => {
 
 	it('leaves a paused recording as the pause wrote it', async () => {
 		const rig = await startWatchedRig();
-		holdBack(rig, 1);
+		answerRequest(rig, [1]);
 		rig.manager.togglePauseResume();
 		await rig.settle();
 		const written = rig.segments();
@@ -139,12 +168,16 @@ describe('a phone recording whose app goes to the background', () => {
 		).onStatusChange = (status) => statuses.push(status);
 
 		returnToApp();
-		await waitFor(() => rig.manager.getStatus() === RecordingStatus.Idle);
+		await waitFor(() => savedAudio(rig).length > 0);
 
 		expect(statuses).toEqual([
 			RecordingStatus.Interrupted,
 			RecordingStatus.Idle,
 		]);
+		expect(savedAudio(rig)).toEqual([[1]]);
+		expect(noticeMessages()).toContain(
+			'Recording stopped: the system took the microphone away. Saving what was recorded so far.',
+		);
 	});
 
 	it('goes on when the microphone is still there', async () => {
@@ -162,12 +195,14 @@ describe('a recording that is not running yet', () => {
 		useMobilePlatform();
 		const rig = await startWatchedRig();
 		await rig.manager.stopRecording({ untilSaved: true });
+
 		const { getAudioStreams } = jest.requireMock<{
 			getAudioStreams: jest.Mock;
 		}>('src/recording/AudioStreamHandler');
 		const granted = await (getAudioStreams() as Promise<unknown>);
 		const answer = deferred<unknown>();
 		getAudioStreams.mockReturnValue(answer.promise);
+
 		const started = rig.manager.startRecording();
 
 		leaveApp();

@@ -3,9 +3,9 @@
  * (crash, power loss, plugin unload). Reads the session journal,
  * prunes entries whose files no longer exist, and either hands the
  * surviving audio back to the user or discards it. What survives
- * depends on how the session wrote to disk: raw mid-stream segments
- * that have to be reassembled, or rotation parts that are already
- * complete files. Each track is recovered without transcoding, because a
+ * is raw mid-stream segments that have to be reassembled, and, where
+ * the session was cut into parts, the parts that are already complete
+ * files. A mobile session can leave both. Each track is recovered without transcoding, because a
  * raw reassembled container is the safest artifact a truncated stream can
  * produce. A session that merges its tracks also gets the merged file a
  * normal stop would have written, mixed from the PCM segments or decoded
