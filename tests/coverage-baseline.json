@@ -2,7 +2,7 @@
 	"coverage": {
 		"total": {
 			"statements": 99.53,
-			"branches": 97.39,
+			"branches": 97.41,
 			"functions": 99.64,
 			"lines": 99.52
 		},
@@ -56,6 +56,12 @@
 				"lines": 100
 			},
 			"src/actions/file/fileActions.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/actions/file/otherNotes.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -368,6 +374,12 @@
 				"lines": 100
 			},
 			"src/obsidian/actionNotice.ts": {
+				"statements": 100,
+				"branches": 100,
+				"functions": 100,
+				"lines": 100
+			},
+			"src/obsidian/appBackground.ts": {
 				"statements": 100,
 				"branches": 100,
 				"functions": 100,
@@ -711,7 +723,7 @@
 			},
 			"src/recording/CaptureTrack.ts": {
 				"statements": 100,
-				"branches": 96.15,
+				"branches": 96.66,
 				"functions": 100,
 				"lines": 100
 			},
@@ -776,10 +788,10 @@
 				"lines": 98.45
 			},
 			"src/recording/RecordingManager.ts": {
-				"statements": 99.44,
-				"branches": 94.65,
+				"statements": 99.45,
+				"branches": 94.73,
 				"functions": 100,
-				"lines": 99.43
+				"lines": 99.45
 			},
 			"src/recording/RecordingMarkerCoordinator.ts": {
 				"statements": 100,
@@ -935,7 +947,7 @@
 				"statements": 99.23,
 				"branches": 98.22,
 				"functions": 98.4,
-				"lines": 99.22
+				"lines": 99.23
 			},
 			"src/settings/TestRecording.ts": {
 				"statements": 100,
@@ -1317,7 +1329,7 @@
 			},
 			"src/templates/noteTemplate.ts": {
 				"statements": 100,
-				"branches": 98.5,
+				"branches": 98.61,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1329,7 +1341,7 @@
 			},
 			"src/templates/partFormats.ts": {
 				"statements": 100,
-				"branches": 90.9,
+				"branches": 91.66,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1341,7 +1353,7 @@
 			},
 			"src/templates/partProperties.ts": {
 				"statements": 100,
-				"branches": 83.33,
+				"branches": 87.5,
 				"functions": 100,
 				"lines": 100
 			},
@@ -1959,7 +1971,7 @@
 			},
 			"src/transcription/templatePass.ts": {
 				"statements": 100,
-				"branches": 90.74,
+				"branches": 91.37,
 				"functions": 100,
 				"lines": 100
 			},
@@ -2494,9 +2506,9 @@
 		}
 	},
 	"suite": {
-		"suites": 467,
-		"tests": 11168,
-		"passed": 11168,
+		"suites": 471,
+		"tests": 11309,
+		"passed": 11309,
 		"failed": 0,
 		"todo": 0
 	}

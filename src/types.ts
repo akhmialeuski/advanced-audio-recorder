@@ -148,15 +148,10 @@ export interface RecordingSessionConfig {
 	 */
 	sessionId: string;
 	/**
-	 * Chunk-buffer size that forces a part rotation, or null where a
-	 * plain buffer flush may write raw mid-stream segments instead.
-	 * A mid-stream segment carries no container header, so it only means
-	 * anything together with its siblings and the journal that lists
-	 * them. Where the operating system may kill the app without warning
-	 * (mobile), each flush has to leave a file that plays on its own,
-	 * which requires stopping and restarting the recorders: a rotation.
-	 * The platform capability midStreamSegmentFlush decides which of the
-	 * two a session gets.
+	 * Size at which a compressed recording ends one part file and starts
+	 * the next, or null where parts have no size limit. A part is encoded
+	 * from memory, so the platform capability maxPartBytes sets a limit
+	 * where memory is scarce (mobile).
 	 */
 	chunkRotationBytes: number | null;
 	/** Whether the session captures raw PCM for WAV output (desktop). */
@@ -248,6 +243,11 @@ export interface FinishedStream extends RecorderStream {
  * fields is the one being recorded now.
  */
 export type RecordingTarget = RecorderStream & {
+	/**
+	 * Everything the running recorder stream has handed over, on disk or not.
+	 * The size of the part it will become.
+	 */
+	streamBytes: number;
 	fileBaseName: string;
 	sourceName: string;
 	/**

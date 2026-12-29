@@ -9,13 +9,12 @@
  */
 
 import {
-	DESKTOP_FLUSH_THRESHOLD_BYTES,
 	MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
 	MAX_AUDIO_CLEANUP_SECONDS,
-	MOBILE_BUFFER_LIMIT_BYTES,
 	MOBILE_MAX_AUDIO_CLEANUP_SECONDS,
 	MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
 	MOBILE_MAX_DECODE_BYTES,
+	MOBILE_PART_LIMIT_BYTES,
 	WAVEFORM_MAX_DECODE_BYTES,
 } from '../constants';
 import { getPlatformKind, PlatformKind } from './platformKind';
@@ -43,21 +42,21 @@ export interface PlatformCapabilities {
 	/** Direct PCM capture via AudioWorklet for WAV output. */
 	readonly pcmWavCapture: boolean;
 	/**
-	 * Whether a plain buffer flush may leave a raw mid-stream segment on
-	 * disk. Such a segment carries no container header of its own, so it
-	 * is only usable where the finalization that follows is guaranteed to
-	 * concatenate the segments back into one container. Where the
-	 * operating system may kill the app without warning, every flush has
-	 * to produce a complete, self-contained file instead, which means
-	 * stopping and restarting the recorders: a part rotation.
+	 * Size at which a compressed recording ends one part file and starts the
+	 * next, counted over what is on disk already too, or null where parts
+	 * have no limit. A part is encoded from memory when it is saved, so where
+	 * memory is scarce no part may grow without one.
 	 */
-	readonly midStreamSegmentFlush: boolean;
+	readonly maxPartBytes: number | null;
+	/**
+	 * Whether the system may stop or end the app once it is in the
+	 * background, so that going there is the last safe moment to write.
+	 */
+	readonly suspendsInBackground: boolean;
 	/** Local (on-device) whisper.cpp transcription. */
 	readonly localTranscription: boolean;
 	/** Floating on-screen recording banner (mobile has no ribbon/status bar). */
 	readonly recordingBanner: boolean;
-	/** In-memory chunk buffer size that triggers a flush to disk. */
-	readonly chunkFlushThresholdBytes: number;
 	/**
 	 * Largest encoded file size the decode-heavy features (waveform,
 	 * cleanup, split) will load into memory.
@@ -89,10 +88,10 @@ const DESKTOP_CAPABILITIES: PlatformCapabilities = {
 	channelModeSelection: true,
 	sampleRateSelection: true,
 	pcmWavCapture: true,
-	midStreamSegmentFlush: true,
+	maxPartBytes: null,
+	suspendsInBackground: false,
 	localTranscription: true,
 	recordingBanner: false,
-	chunkFlushThresholdBytes: DESKTOP_FLUSH_THRESHOLD_BYTES,
 	maxDecodeBytes: WAVEFORM_MAX_DECODE_BYTES,
 	maxSourceReadBytes: Number.POSITIVE_INFINITY,
 	maxCleanupDecodedSamples: MAX_AUDIO_CLEANUP_DECODED_SAMPLES,
@@ -105,10 +104,10 @@ const MOBILE_CAPABILITIES: PlatformCapabilities = {
 	channelModeSelection: false,
 	sampleRateSelection: false,
 	pcmWavCapture: false,
-	midStreamSegmentFlush: false,
+	maxPartBytes: MOBILE_PART_LIMIT_BYTES,
+	suspendsInBackground: true,
 	localTranscription: false,
 	recordingBanner: true,
-	chunkFlushThresholdBytes: MOBILE_BUFFER_LIMIT_BYTES,
 	maxDecodeBytes: MOBILE_MAX_DECODE_BYTES,
 	maxSourceReadBytes: MOBILE_MAX_DECODE_BYTES,
 	maxCleanupDecodedSamples: MOBILE_MAX_CLEANUP_DECODED_SAMPLES,
@@ -158,9 +157,19 @@ export function isPcmWavCaptureSupported(kind?: PlatformKind): boolean {
 	return getPlatformCapabilities(kind).pcmWavCapture;
 }
 
-/** Whether a buffer flush may write a raw mid-stream segment here. */
-export function isMidStreamSegmentFlushAllowed(kind?: PlatformKind): boolean {
-	return getPlatformCapabilities(kind).midStreamSegmentFlush;
+/** Whether compressed recordings are cut into parts by size here. */
+export function arePartsSizeBounded(kind?: PlatformKind): boolean {
+	return getMaxPartBytes(kind) !== null;
+}
+
+/** Size at which a part of a compressed recording ends here, or null. */
+export function getMaxPartBytes(kind?: PlatformKind): number | null {
+	return getPlatformCapabilities(kind).maxPartBytes;
+}
+
+/** Whether the system may stop the app once it is in the background. */
+export function isSuspendedInBackground(kind?: PlatformKind): boolean {
+	return getPlatformCapabilities(kind).suspendsInBackground;
 }
 
 /** Whether local whisper.cpp transcription is available on this platform. */
@@ -171,11 +180,6 @@ export function isLocalTranscriptionSupported(kind?: PlatformKind): boolean {
 /** Whether the floating recording banner is used on this platform. */
 export function isRecordingBannerSupported(kind?: PlatformKind): boolean {
 	return getPlatformCapabilities(kind).recordingBanner;
-}
-
-/** Chunk-buffer size that triggers a flush to disk on this platform. */
-export function getChunkFlushThresholdBytes(kind?: PlatformKind): number {
-	return getPlatformCapabilities(kind).chunkFlushThresholdBytes;
 }
 
 /** Largest encoded file decode-heavy features load on this platform. */

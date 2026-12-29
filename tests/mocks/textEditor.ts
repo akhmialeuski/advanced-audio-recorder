@@ -65,6 +65,13 @@ export class Editor {
 		return !this.state.selection.main.empty;
 	}
 
+	getRange(from: EditorPosition, to: EditorPosition): string {
+		return this.state.sliceDoc(
+			this.posToOffset(from),
+			this.posToOffset(to),
+		);
+	}
+
 	replaceRange(
 		replacement: string,
 		from: EditorPosition,

@@ -169,13 +169,15 @@ export function recordingLinkAt(
 	position: EditorPosition,
 	sourcePath: string,
 ): RecordingLink | null {
-	const link = linkAtColumn(editor.getLine(position.line), position.ch);
+	const line = editor.getLine(position.line);
+	const link = linkAtColumn(line, position.ch);
 	const file = link
 		? app.metadataCache.getFirstLinkpathDest(link.path, sourcePath)
 		: null;
 	if (!link || !file || !isAudioFile(file)) {
 		return null;
 	}
+
 	return {
 		file,
 		link: {
@@ -184,6 +186,7 @@ export function recordingLinkAt(
 			line: position.line,
 			start: link.start,
 			end: link.end,
+			text: line.slice(link.start, link.end),
 		},
 		...(hasTimecodeSubpath(link.subpath)
 			? { atMoment: true as const }

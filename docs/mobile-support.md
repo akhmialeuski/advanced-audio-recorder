@@ -22,8 +22,8 @@ Most of the plugin works the same on a phone or tablet as on the desktop:
 - **Markers and chapters.** Add, rename, and jump to bookmarks and chapters, stored in the same sidecar file next to each recording, so they travel with the vault across devices. See [Markers and chapters](audio-player.md#markers-and-chapters).
 - **Format conversion.** Transcode a file to another format and bitrate from the right-click menu, up to the **256 MB** source ceiling every whole-file read on mobile is held to. A larger file is refused with a message naming the operation, which is what the phone can do about it, since exceeding the budget is the operating system killing the app rather than an error the plugin could catch. Preparing an oversized recording for transcription is refused the same way. See [Convert audio format](file-operations.md#convert-audio-format).
 - **Manual splitting.** Split an existing recording into fixed-duration parts, within a size the device can hold in memory. See [Splitting](splitting.md).
-- **Automatic splitting.** A live recording is saved as fixed-duration part files, which on a phone is also what bounds the loss when the operating system closes the app. See [Splitting](splitting.md#automatic-splitting-during-recording).
-- **Crash recovery.** A session the operating system interrupted is offered back on the next launch, with the part files it already wrote. See [Crash recovery on mobile](#crash-recovery-on-mobile).
+- **Automatic splitting.** A live recording is saved as fixed-duration part files, each a finished file of its own. See [Splitting](splitting.md#automatic-splitting-during-recording).
+- **Crash recovery.** A session the operating system interrupted is offered back on the next launch, with the part files it already wrote and the audio after them. See [Crash recovery on mobile](#crash-recovery-on-mobile).
 - **On-demand audio cleanup.** Run the high-pass filter, noise gate, and loudness leveling on an existing file, with tighter size and length limits than the desktop so the app stays within its memory budget. See [Audio cleanup](audio-cleanup.md).
 - **Cloud transcription.** Transcribe recordings with the Whisper API, Deepgram, Google Gemini, Mistral Voxtral, or AssemblyAI, with optional LLM post-processing. See [Transcription on mobile](#transcription-on-mobile) below.
 - **Recognizing voices.** The two files are added on the phone as well. An iPhone or iPad needs iOS 26 or later: earlier versions have no audio decoder that reads a part of a recording, so only WAV recordings can be listened to there. Not yet tried on a real phone. See [Recognizing voices](transcription-speakers.md#recognizing-voices).
@@ -44,11 +44,13 @@ The following features are **desktop-only** and do not run in the mobile app. Th
 
 ## Crash recovery on mobile
 
-An operating system that needs memory closes a backgrounded app without warning and without giving the app anything to catch, which is exactly what a long recording in the background invites. The plugin answers that by journaling the session: every part it rotates is recorded in `recording-journal.json` next to `data.json` as soon as the file is written.
+An operating system that needs memory closes a backgrounded app without warning and without giving the app anything to catch, which is exactly what a long recording in the background invites. The plugin answers that by writing the audio to temporary files while it records: every half minute, when the recording is paused, and at once when Obsidian leaves the screen because you switched apps or locked the phone. Those files and every finished part are recorded in `recording-journal.json` next to `data.json` as soon as they are written.
 
-When the vault opens again, an interrupted session is offered in a dialog naming its start time, the length already on disk, and the part files that hold it. **Recover audio** keeps those files where they are, because a rotated part already carries the name a finished recording would have given it. **Discard** deletes them, since on mobile they are the recording you turned down rather than extra output. Each session is answered on its own, and **Decide later** leaves the rest alone and asks again next time.
+Leaving Obsidian does not stop the recording. If the system lets it run in the background, it goes on into the same file, however often you switch. If the system took the microphone away meanwhile, the plugin says so when you return and saves what was recorded.
 
-Only what reached disk can be offered. Audio still buffered in memory at the moment the app is closed goes with the process, so a session killed before its first rotation leaves nothing and clears itself silently. See [Crash recovery](recording.md#crash-recovery) for the full behaviour on both platforms.
+When the vault opens again, an interrupted session is offered in a dialog naming its start time, the length of its finished parts, and what holds the recording. **Recover audio** keeps the part files where they are, because a finished part already carries its final name, and puts the temporary files after the last part together into one more file, `...-recovered`. **Discard** deletes both, since on mobile they are the recording you turned down rather than extra output. Each session is answered on its own, and **Decide later** leaves the rest alone and asks again next time.
+
+Only what reached disk can be offered. If the app is ended while it is on the screen, the last half minute or so goes with it. A session ended before anything was written clears itself silently. How the phone's own recorder divides its data decides whether an unfinished file plays to its very end, and this has not been tried on real phones yet. See [Crash recovery](recording.md#crash-recovery) for the full behaviour on both platforms.
 
 ## Recording formats and automatic fallback
 
@@ -59,9 +61,9 @@ The **Recording format** dropdown offers only the formats the device can genuine
 
 If the format stored in settings is one the current device cannot record - for example a **WebM** default synced from a desktop vault opened on an iPhone - recording does **not** fail. The plugin falls back to the platform's best recordable format and shows a notice so you know the file was saved in a different format than configured.
 
-Long recordings are handled by **part rotation** rather than in-memory growth. When a mobile recording reaches the in-memory buffer limit (about **50 MB**), the finished chunk is written as a complete, self-contained, playable part file (`...-part1`, `...-part2`, and so on) and capture continues seamlessly into the next part. Each part is a valid file on its own, so nothing is lost if the app is interrupted after a part has been written.
+Long recordings are handled by **part rotation**, because saving a recording takes memory in proportion to its length. When a part of a mobile recording reaches about **50 MB**, it is written as a complete, self-contained, playable part file (`...-part1`, `...-part2`, and so on) and capture continues seamlessly into the next part. Each part is a valid file on its own, so nothing is lost if the app is interrupted after a part has been written.
 
-The buffer limit is roughly fifty minutes of audio, which is also how much an interrupted session can lose, so turning on **Split recordings automatically** under **Settings > Advanced Audio Recorder > Audio splitting** is worth doing before a long meeting or lecture: it rotates a part on the duration you choose and brings that number down to it. See [Splitting](splitting.md#automatic-splitting-during-recording).
+The limit is roughly fifty minutes of audio. To get shorter finished files, turn on **Split recordings automatically** under **Settings > Advanced Audio Recorder > Audio splitting**: it rotates a part on the duration you choose. See [Splitting](splitting.md#automatic-splitting-during-recording).
 
 ## Transcription on mobile
 

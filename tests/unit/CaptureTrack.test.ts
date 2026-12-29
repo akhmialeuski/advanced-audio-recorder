@@ -115,6 +115,16 @@ describe('a PCM capture track', () => {
 		expect(recorder.stop).not.toHaveBeenCalled();
 	});
 
+	it('is asked for nothing, because the worklet holds nothing back', () => {
+		const recorder = makePcmRecorder();
+		const track = new PcmCaptureTrack(recorder);
+
+		track.deliverPending();
+
+		expect(recorder.pause).not.toHaveBeenCalled();
+		expect(recorder.stop).not.toHaveBeenCalled();
+	});
+
 	it('releases by stopping, and reports a refusal rather than throwing', async () => {
 		const error = new Error('worklet stuck');
 		const recorder = makePcmRecorder({
@@ -157,12 +167,27 @@ describe('a browser capture track', () => {
 	it.each([
 		{ name: 'pause', drive: (t: CaptureTrack): void => t.pause() },
 		{ name: 'resume', drive: (t: CaptureTrack): void => t.resume() },
+		{
+			name: 'deliverPending',
+			drive: (t: CaptureTrack): void => t.deliverPending(),
+		},
 	])('answers $name before it has a recorder at all', ({ drive }) => {
 		const track = makeBrowserTrack();
 
 		expect(() => {
 			drive(track);
 		}).not.toThrow();
+	});
+
+	it('asks a recorder a part boundary has stopped for nothing', () => {
+		// The browser throws when an inactive recorder is asked for data
+		const recorder = makeMediaRecorderDouble({ state: 'inactive' });
+		const track = makeBrowserTrack();
+		track.begin();
+
+		track.deliverPending();
+
+		expect(recorder.requestData).not.toHaveBeenCalled();
 	});
 
 	it('stops instantly when there is no recorder to wait for', async () => {

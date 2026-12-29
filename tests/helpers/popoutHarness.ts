@@ -109,6 +109,7 @@ export function makeApp(plugin: FakePlugin, file: TFile): App {
 		metadataCache: {
 			getFirstLinkpathDest: (linkPath: string) =>
 				linkPath.startsWith('rec') ? file : null,
+			resolvedLinks: {},
 		},
 		workspace: {
 			getActiveFile: () => ({ path: 'note.md' }),

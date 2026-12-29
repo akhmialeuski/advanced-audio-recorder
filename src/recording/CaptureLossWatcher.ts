@@ -101,6 +101,15 @@ export class CaptureLossWatcher {
 	}
 
 	/**
+	 * Reads the state of the streams again, for a loss whose event was missed
+	 * while the system kept the app stopped. Safe to call when nothing is
+	 * watched.
+	 */
+	recheck(): void {
+		this.reportStreamsAlreadyEnded(this.streams);
+	}
+
+	/**
 	 * Takes every subscription back down. Runs on every path that ends a
 	 * session, including the rollback of a failed start and plugin unload, and
 	 * is safe to call when nothing was ever started.
@@ -164,7 +173,7 @@ export class CaptureLossWatcher {
 	}
 
 	/**
-	 * Reports the streams that were already dead when the watch began.
+	 * Reports the streams that are dead already.
 	 *
 	 * Subscribing is not enough on its own. A device pulled out while the
 	 * recorders were still being built ends its track before anything is

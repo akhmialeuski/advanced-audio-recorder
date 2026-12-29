@@ -142,6 +142,8 @@ function obsidianEditorOver(
 		getLine: (line: number) => view.state.doc.line(line + 1).text,
 		lastLine: () => view.state.doc.lines - 1,
 		getValue: () => view.state.doc.toString(),
+		getRange: (from: EditorPosition, to: EditorPosition) =>
+			view.state.sliceDoc(posToOffset(from), posToOffset(to)),
 		offsetToPos,
 		posToOffset,
 		getCursor: () => offsetToPos(view.state.selection.main.head),

@@ -37,10 +37,7 @@ import {
 	buildMimeType,
 	effectiveBitrate,
 } from '../audio/AudioCapabilityDetector';
-import {
-	getChunkFlushThresholdBytes,
-	isMidStreamSegmentFlushAllowed,
-} from '../platform/capabilities';
+import { getMaxPartBytes } from '../platform/capabilities';
 
 /**
  * One session's fixed answers. Extends the configuration its collaborators
@@ -125,12 +122,14 @@ export function createCaptureSession(
 			: Array.from({ length: streamCount }, () =>
 					normalizeChannelMode(settings.recordingChannels),
 				);
+
 	// Read here, from the one place that answers them: both are rows of the
 	// multi-track page, and a session pairing the microphone with the system
 	// output shows none of that page, so it is mixed into one file and left at
 	// the levels it was recorded at whatever those rows were last set to.
 	const outputMode = effectiveOutputMode(settings);
 	const alignTrackLevels = effectiveTrackLevelAlignment(settings);
+
 	// A session writing one file per track never mixes, so it carries no
 	// placement at all rather than a set of neutral ones nothing reads.
 	const merging = outputMode === OutputMode.Single && trackOrder.length > 1;
@@ -142,16 +141,14 @@ export function createCaptureSession(
 				})),
 			)
 		: Object.freeze([]);
+
 	const requestedSplit = settings.autoSplitEnabled;
 	const autoSplitSkipped =
 		requestedSplit && outputMode === OutputMode.Single && streamCount > 1;
+
 	const session: CaptureSession = Object.freeze({
 		sessionId: request.sessionId,
-		// Platforms that must not leave raw mid-stream segments behind run
-		// their buffer flushes as full part rotations at this size boundary.
-		chunkRotationBytes: isMidStreamSegmentFlushAllowed()
-			? null
-			: getChunkFlushThresholdBytes(),
+		chunkRotationBytes: getMaxPartBytes(),
 		isWavPcm: request.isWavPcm,
 		// Normalized here for the same reason the channel modes are: the
 		// capture worklet, the header writer and the mixer all branch on it,
@@ -189,6 +186,7 @@ export function createCaptureSession(
 		}),
 		alignTrackLevels: merging && alignTrackLevels,
 	});
+
 	return { session, autoSplitSkipped };
 }
 

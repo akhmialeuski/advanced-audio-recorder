@@ -365,6 +365,7 @@ export const createDesktopRecorder = (
 /** Mutable view of a chunk target's write-chain internals. */
 export interface MutableTarget {
 	bufferedBytes: number;
+	streamBytes: number;
 	pcmBufferedBytes: number;
 	pendingWrite: Promise<void>;
 }

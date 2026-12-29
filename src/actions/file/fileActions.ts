@@ -55,6 +55,11 @@ import {
 	openStructureTranscript,
 	structureTranscriptFromCli,
 } from './structureTranscript';
+import {
+	confirmDelete,
+	describeLinksLeft,
+	otherNotesLinking,
+} from './otherNotes';
 import { SPEAKER_PARAMS, speakersFromCli } from './speakersCli';
 import {
 	CHAPTER_PARAMS,
@@ -435,10 +440,13 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 		// delete. A moment of the recording offers neither delete.
 		isAvailable: ({ origin }: FileContext): boolean =>
 			origin.offersPlainDelete(),
-		run: async ({ file, services }: FileContext): Promise<void> => {
+		run: async (context: FileContext): Promise<void> => {
+			const { file, services } = context;
 			try {
-				await moveToTrash(services.app, file);
-				new Notice('Recording deleted');
+				if (await confirmDelete(context)) {
+					await moveToTrash(services.app, file);
+					new Notice('Recording deleted');
+				}
 			} catch (error) {
 				reportFailedDelete(file, error);
 			}
@@ -448,12 +456,11 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			description: 'Move a recording to the trash.',
 			unavailable: ({ file }: FileContext): string =>
 				`${file.path} was named through a note, whose links to it a plain delete would leave broken. Use delete-with-links to remove them too, or name the recording alone with path=<recording>.`,
-			execute: async ({
-				file,
-				services,
-			}: FileContext): Promise<string> => {
+			execute: async (context: FileContext): Promise<string> => {
+				const { file, services } = context;
+				const notes = otherNotesLinking(context);
 				await moveToTrash(services.app, file);
-				return `Moved ${file.path} to the trash.`;
+				return `Moved ${file.path} to the trash.${describeLinksLeft(notes)}`;
 			},
 		},
 	},
@@ -476,7 +483,9 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 			origin.offersLinkDelete(),
 		run: async (context: FileContext): Promise<void> => {
 			try {
-				new Notice(await deleteRecordingWithLink(context));
+				if (await confirmDelete(context)) {
+					new Notice(await deleteRecordingWithLink(context));
+				}
 			} catch (error) {
 				reportFailedDelete(context.file, error);
 			}
@@ -487,7 +496,11 @@ export const FILE_ACTIONS: readonly FileAction[] = [
 				'Move a recording to the trash and remove its links from the note named.',
 			unavailable: ({ file }: FileContext): string =>
 				`Name the note to remove the links of ${file.path} from: ${HOW_TO_NAME_THE_NOTE}.`,
-			execute: deleteRecordingWithLink,
+			execute: async (context: FileContext): Promise<string> => {
+				const notes = otherNotesLinking(context);
+				const answer = await deleteRecordingWithLink(context);
+				return `${answer}${describeLinksLeft(notes)}`;
+			},
 		},
 	},
 ];

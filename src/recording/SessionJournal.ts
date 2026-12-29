@@ -103,12 +103,12 @@ export interface JournalSession {
 	 */
 	orphaned?: boolean;
 	/**
-	 * How the audio of this session reached disk. 'stream' is the
-	 * journaled pipeline whose flushes write raw mid-stream segments;
-	 * its part files are auto-split deliverables recovery never touches.
-	 * 'rotation' is the pipeline whose every flush is a full part
-	 * rotation, where the part files together ARE the interrupted
-	 * recording, so recovery offers them and a discard removes them.
+	 * Whose the part files of this session are. Its running audio reaches
+	 * disk as raw segments either way. On 'stream' the parts are auto-split
+	 * deliverables recovery never touches. On 'rotation' the platform cuts
+	 * the recording by size, so the part files are pieces of the
+	 * interrupted recording: recovery offers them and a discard removes
+	 * them.
 	 * Absent in journals written before the field existed, which were
 	 * all of the first kind.
 	 *

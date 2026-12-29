@@ -177,10 +177,10 @@ export class PartRotationController {
 	}
 
 	/**
-	 * The session's size-rotation boundary in bytes, or null when plain
-	 * buffer flushes are allowed (journaled desktop pipeline). The chunk
-	 * handler consults this to decide between a plain flush and leaving
-	 * the boundary to a rotation.
+	 * The size in bytes at which a part of the session ends, or null when
+	 * its parts have no size limit. The chunk handler consults this to
+	 * decide between flushing a buffer that grew too large and leaving it
+	 * to the rotation, which flushes it too.
 	 */
 	sizeRotationBytes(): number | null {
 		return this.session?.chunkRotationBytes ?? null;
@@ -188,9 +188,8 @@ export class PartRotationController {
 
 	/**
 	 * Launches a part rotation when the session reached a part
-	 * boundary - the auto-split time boundary, or the platform's
-	 * chunk-buffer size boundary (platforms whose flushes must produce
-	 * standalone files). Runs outside the per-target pendingWrite
+	 * boundary - the auto-split time boundary, or the platform's part
+	 * size boundary. Runs outside the per-target pendingWrite
 	 * chains and is guarded against reentry.
 	 */
 	maybeRotate(): void {
@@ -215,9 +214,9 @@ export class PartRotationController {
 
 	/**
 	 * Checks whether the MediaRecorder-based recording reached a part
-	 * boundary: the auto-split time boundary, or the chunk-buffer size
-	 * boundary on platforms whose flushes must produce standalone files
-	 * (see {@link RecordingSessionConfig.chunkRotationBytes}). PCM/WAV
+	 * boundary: the auto-split time boundary, or the size boundary on
+	 * platforms that limit the size of a part (see
+	 * {@link RecordingSessionConfig.chunkRotationBytes}). PCM/WAV
 	 * recordings split by exact byte count instead (see
 	 * finalizePcmPart).
 	 */
@@ -232,6 +231,7 @@ export class PartRotationController {
 		) {
 			return false;
 		}
+
 		if (session.splitEnabled) {
 			const activeMs =
 				this.partActiveMs + (Date.now() - this.activeAnchor);
@@ -239,12 +239,14 @@ export class PartRotationController {
 				return true;
 			}
 		}
+
 		const sizeBoundary = session.chunkRotationBytes;
 		if (sizeBoundary !== null) {
 			return this.hooks
 				.getTargets()
-				.some((target) => target.bufferedBytes >= sizeBoundary);
+				.some((target) => target.streamBytes >= sizeBoundary);
 		}
+
 		return false;
 	}
 
@@ -456,6 +458,7 @@ export class PartRotationController {
 
 			target.bufferedChunks = [];
 			target.bufferedBytes = 0;
+			target.streamBytes = 0;
 			target.segmentIndex = 0;
 			target.segmentPaths = [];
 			return written;

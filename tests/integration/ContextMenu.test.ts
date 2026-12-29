@@ -750,28 +750,20 @@ describe('ContextMenu', () => {
 
 		it('deletes the file and removes the link text on click', async () => {
 			const menu = new Menu();
-			jest.mocked(mockEditor.getLine).mockReturnValue(
-				'Text [[audio.mp3]] Text',
-			);
-			jest.mocked(mockEditor.getCursor).mockReturnValue({
-				line: 0,
-				ch: 7,
+			const note = mountLiveEditor({
+				doc: 'Text [[audio.mp3]] Text',
+				cursor: 7,
 			});
 			const file = makeAudioFile();
 			jest.mocked(mockMetadataCache.getFirstLinkpathDest).mockReturnValue(
 				file,
 			);
 
-			editorMenuCallback(menu, mockEditor, createMarkdownView());
+			editorMenuCallback(menu, note.editor, createMarkdownView());
 			await clickItem(menu, 'Delete recording & link to file');
 
 			expect(mockFileManager.trashFile).toHaveBeenCalledWith(file);
-			// "Text [[audio.mp3]] Text": the link spans columns 5..18
-			expect(mockEditor.replaceRange).toHaveBeenCalledWith(
-				'',
-				{ line: 0, ch: 5 },
-				{ line: 0, ch: 18 },
-			);
+			expect(note.text()).toBe('Text  Text');
 			expect(Notice).toHaveBeenCalledWith('Recording and link deleted');
 		});
 

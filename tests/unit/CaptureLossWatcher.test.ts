@@ -151,6 +151,17 @@ describe('CaptureLossWatcher', () => {
 		expect(onStreamEnded).toHaveBeenCalledWith(0, 0);
 	});
 
+	it('reports a stream that ended unheard once it is asked to look', () => {
+		const stream = streamDouble();
+		watchStreams([stream]);
+		const ended = streamDouble('ended').getTracks();
+		jest.spyOn(stream, 'getTracks').mockReturnValue(ended);
+
+		watcher.recheck();
+
+		expect(onStreamEnded.mock.calls).toEqual([[0, 0]]);
+	});
+
 	it('leaves a session whose tracks are all live alone', () => {
 		watch(2);
 

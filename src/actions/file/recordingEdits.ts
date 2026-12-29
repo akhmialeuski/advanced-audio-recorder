@@ -377,11 +377,16 @@ export async function deleteRecordingWithLink(
 	// to the recording, so the note's whole-file links go instead.
 	if (link?.subpath === '') {
 		await moveToTrash(app, file);
-		link.editor.replaceRange(
-			'',
-			{ line: link.line, ch: link.start },
-			{ line: link.line, ch: link.end },
-		);
+
+		// The note may have changed since the menu opened, while the delete
+		// was being confirmed or the file moved
+		const from = { line: link.line, ch: link.start };
+		const to = { line: link.line, ch: link.end };
+		if (link.editor.getRange(from, to) !== link.text) {
+			return 'Recording deleted. The note changed meanwhile, so its link was left in place.';
+		}
+
+		link.editor.replaceRange('', from, to);
 		return 'Recording and link deleted';
 	}
 

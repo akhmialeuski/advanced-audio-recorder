@@ -70,6 +70,8 @@ export class TrackWriteQueue {
 	private sessionBeganAt = 0;
 	/** When each track's buffer last went to disk, or was last tried. */
 	private readonly flushedAt = new WeakMap<RecordingTarget, number>();
+	/** Tracks whose next audio goes to disk as it arrives. */
+	private readonly flushOnArrival = new WeakSet<RecordingTarget>();
 
 	/**
 	 * Creates a new TrackWriteQueue.
@@ -182,39 +184,43 @@ export class TrackWriteQueue {
 	 * the others still record.
 	 * @param targets - The session's tracks
 	 * @param paused - Whether the capture is paused
-	 * @param endedOnly - Whether only streams that have ended may be written,
-	 *   because a file cut from a running one would not play on its own
 	 */
-	flushDue(
-		targets: readonly RecordingTarget[],
-		paused: boolean,
-		endedOnly: boolean,
-	): void {
+	flushDue(targets: readonly RecordingTarget[], paused: boolean): void {
 		for (const target of targets) {
-			if (this.isFlushDue(target, paused, endedOnly)) {
-				void this.enqueue(target, () =>
-					endedOnly
-						? this.flushStreams(target, target.unsavedStreams)
-						: this.flushBuffers(target),
-				);
+			if (this.isFlushDue(target, paused)) {
+				void this.enqueue(target, () => this.flushBuffers(target));
 			}
 		}
 	}
 
+	/**
+	 * Writes out what each track holds without waiting for the interval, and
+	 * its next audio as it arrives. A recorder asked for its data may have
+	 * none to give, so what is buffered does not wait for the answer.
+	 * @param targets - The session's tracks
+	 */
+	flushNow(targets: readonly RecordingTarget[]): void {
+		for (const target of targets) {
+			this.flushOnArrival.add(target);
+			void this.enqueue(target, () => this.flushBuffers(target));
+		}
+	}
+
 	/** Whether a track holds audio that should be on disk by now. */
-	private isFlushDue(
-		target: RecordingTarget,
-		paused: boolean,
-		endedOnly: boolean,
-	): boolean {
-		const running = endedOnly
-			? []
-			: [target.bufferedChunks, target.pcmBuffers];
-		const ended = target.unsavedStreams.map(
-			({ bufferedChunks }) => bufferedChunks,
-		);
-		if ([...running, ...ended].every((buffer) => buffer.length === 0)) {
+	private isFlushDue(target: RecordingTarget, paused: boolean): boolean {
+		const buffers = [
+			target.bufferedChunks,
+			target.pcmBuffers,
+			...target.unsavedStreams.map(
+				({ bufferedChunks }) => bufferedChunks,
+			),
+		];
+		if (buffers.every((buffer) => buffer.length === 0)) {
 			return false;
+		}
+
+		if (this.flushOnArrival.delete(target)) {
+			return true;
 		}
 
 		const since = this.flushedAt.get(target) ?? this.sessionBeganAt;
@@ -268,12 +274,8 @@ export class TrackWriteQueue {
 	 * the segments in capture order. Segments are byte
 	 * fragments of one continuous recorder stream; the finalization
 	 * paths concatenate them back into a whole container before any
-	 * conversion, so a flush is valid at any point of the stream. On
-	 * platforms whose flushes must produce standalone files instead
-	 * (mobile, no recovery journal), the rotation controller stops the
-	 * recorders before calling this, so the flushed segment is a
-	 * complete container that finalization immediately converts and
-	 * removes. Journaling is a no-op where no journal session is active.
+	 * conversion, so a flush is valid at any point of the stream.
+	 * Journaling is a no-op where no journal session is active.
 	 * @param target - Recording target to flush
 	 */
 	async flushChunkBuffer(target: RecordingTarget): Promise<void> {

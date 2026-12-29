@@ -3,9 +3,9 @@
  * (crash, power loss, plugin unload). Reads the session journal,
  * prunes entries whose files no longer exist, and either hands the
  * surviving audio back to the user or discards it. What survives
- * depends on how the session wrote to disk: raw mid-stream segments
- * that have to be reassembled, or rotation parts that are already
- * complete files. Each track is recovered without transcoding, because a
+ * is raw mid-stream segments that have to be reassembled, and, where
+ * the session was cut into parts, the parts that are already complete
+ * files. A mobile session can leave both. Each track is recovered without transcoding, because a
  * raw reassembled container is the safest artifact a truncated stream can
  * produce. A session that merges its tracks also gets the merged file a
  * normal stop would have written, mixed from the PCM segments or decoded
@@ -251,10 +251,10 @@ async function mergeAsStopWould(
 
 /**
  * Whether the session's part files are the interrupted recording
- * itself. They are on the rotation capture mode, where every part is a
- * forced buffer flush; on the stream mode they are auto-split
- * deliverables the user asked for, which recovery reports on but never
- * creates, moves, or deletes. A journal written before the field
+ * itself. They are on the rotation capture mode, where the platform
+ * cuts the recording by size, so they are pieces of it; on the stream mode
+ * they are auto-split deliverables the user asked for, which recovery
+ * reports on but never creates, moves, or deletes. A journal written before the field
  * existed can only have come from the stream mode.
  * @param session - Journaled session
  * @returns True when recovery owns the part files
